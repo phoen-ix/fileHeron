@@ -78,6 +78,7 @@
     "BULK_TOO_LARGE": "That selection is too large to download as one archive.",
     "CANNOT_DISABLE_SELF": "You cannot disable your own account.",
     "CANNOT_ERASE_SELF": "An administrator cannot erase their own account.",
+    "CONCATENATION_REFUSED": "This upload was sent in parts the server does not accept. Please start it again.",
     "CONTENT_CHANGED": "This share changed since you opened it. Review it again before approving.",
     "CRON_UNKNOWN": "No scheduled task by that name.",
     "DEFERRED_LENGTH_REFUSED": "This upload must state its size before it starts. Please start it again.",

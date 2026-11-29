@@ -344,3 +344,34 @@ async def test_post_receive_with_a_bad_envelope_does_not_raise(make_user, db, mo
     tus_hooks.handle_post_receive(db, bad)  # must not raise
 
     assert db.query(File).filter(File.id == _FILE_ID).one().last_progress_at is None
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        {"IsPartial": True, "IsFinal": False, "PartialUploads": None},
+        {"IsPartial": False, "IsFinal": True, "PartialUploads": ["a" * 32, "b" * 32]},
+    ],
+    ids=["partial", "final"],
+)
+def test_a_concatenated_upload_is_refused_before_anything_is_reserved(db, make_user, monkeypatch, flags):
+    """tusd offers the tus `concatenation` extension and has no switch for it;
+    nothing here uses it. The payloads are the ones tusd v2.10.4 sends for a
+    partial and for the final (measured), with the size the envelope
+    authorises - so the refusal is this check's, not the size check's."""
+    owner = make_user(email="up@test.local", role=UserRole.client)
+    _seed(db, owner)
+    charged = {}
+    monkeypatch.setattr(
+        tus_hooks.quota_svc, "reserve_bytes",
+        lambda db, *, user, additional_bytes, exclude_file_id=None: charged.update(n=additional_bytes) or 0,
+    )
+    body = _body(owner.id, upload_size=_MAX, upload_id="")
+    body["Event"]["Upload"].update(flags)
+    with pytest.raises(AppError) as exc:
+        tus_hooks.handle_pre_create(db, body)
+    assert (exc.value.status_code, exc.value.code) == (400, "CONCATENATION_REFUSED")
+    assert charged == {}
+
+    # The same creation without the flags is accepted: the flags are what refused it.
+    tus_hooks.handle_pre_create(db, _body(owner.id, upload_size=_MAX, upload_id=""))

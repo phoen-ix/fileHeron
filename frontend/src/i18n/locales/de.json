@@ -78,6 +78,7 @@
     "BULK_TOO_LARGE": "Diese Auswahl ist zu groß, um sie als ein Archiv herunterzuladen.",
     "CANNOT_DISABLE_SELF": "Sie können Ihr eigenes Konto nicht deaktivieren.",
     "CANNOT_ERASE_SELF": "Ein Administrator kann sein eigenes Konto nicht löschen.",
+    "CONCATENATION_REFUSED": "Dieser Upload wurde in Teilen gesendet, die der Server nicht annimmt. Bitte starten Sie ihn erneut.",
     "CONTENT_CHANGED": "Diese Freigabe hat sich geändert, seit Sie sie geöffnet haben. Bitte prüfen Sie sie erneut, bevor Sie genehmigen.",
     "CRON_UNKNOWN": "Keine geplante Aufgabe mit diesem Namen.",
     "DEFERRED_LENGTH_REFUSED": "Dieser Upload muss seine Größe vor dem Start angeben. Bitte starten Sie ihn erneut.",

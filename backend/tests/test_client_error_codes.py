@@ -59,6 +59,10 @@ _NOT_CLIENT_REACHABLE = {
         "raised only by POST /api/secrets/{id}/link, which the desktop client "
         "never calls (it only reads links back)"
     ),
+    "CONCATENATION_REFUSED": (
+        "raised by the tus pre-create hook only for an `Upload-Concat` creation, "
+        "which the desktop client's tus code never sends"
+    ),
     "DOWNLOAD_TICKET_REQUIRED": (
         "raised only on the anonymous /api/public/{token} download routes; the "
         "desktop client creates and shows links but never downloads through one"

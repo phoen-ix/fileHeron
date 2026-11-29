@@ -129,6 +129,21 @@ def handle_pre_create(db: Session, body: dict[str, Any]) -> None:
             "Deferred-length uploads are not accepted; declare Upload-Length up front.",
         )
 
+    # tus "concatenation": N partial uploads, then a final one tusd assembles
+    # from them server-side. tusd offers the extension and has no switch for
+    # it; nothing in the product uses it - the SPA and the desktop client send
+    # a file as ONE upload, and one authorised file row is one upload. Measured
+    # on the pinned tusd (v2.10.4): each partial and the final fire pre-create
+    # with these flags, and pre-finish and post-finish after it, so the checks
+    # below already ran on every one of them. Refused here so that stays a fact
+    # about one request, not an argument about how the three combine.
+    if upload.get("IsPartial") or upload.get("IsFinal"):
+        raise AppError(
+            400,
+            "CONCATENATION_REFUSED",
+            "Concatenated uploads are not accepted; send the file as one upload.",
+        )
+
     # Equality, not `<=`. The envelope IS the authorisation and pre-finish
     # already forces the final size to equal it, so an announcement that
     # disagrees is either a client bug or an attempt to widen the window

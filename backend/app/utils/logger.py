@@ -27,28 +27,51 @@ class _Formatter(jsonlogger.JsonFormatter):
         log_record["ts"] = self.formatTime(record, self.datefmt)
         log_record["level"] = record.levelname
         log_record["logger"] = record.name
+        # uvicorn passes a second copy of its message with terminal colour
+        # codes in it (`extra={"color_message": ...}`) for its own formatter.
+        log_record.pop("color_message", None)
+
+
+_FORMAT = "%(ts)s %(level)s %(name)s %(message)s"
+
+# Libraries that install a handler of their OWN, on their own logger, so
+# replacing root's handlers does not reach it:
+# - arq: a StreamHandler on `arq`, propagation on - every worker event was
+#   emitted twice, once plain by arq and once JSON by root (~58k of the
+#   worker's 125k lines);
+# - uvicorn: one on `uvicorn` and one on `uvicorn.access`, propagation OFF - so
+#   everything uvicorn logs itself, a traceback included, was plain text and
+#   never JSON (measured on the reference host, 2026-11-29).
+# Their records go to the one root handler, once.
+#
+# Four lines still escape, two per process, because each library logs them
+# before the hook this is called from: uvicorn's "Started server process" and
+# "Waiting for application startup.", and arq's "Starting worker for N
+# functions" and its Redis line. Closing them means handing each its own log
+# config on the command line (`uvicorn --log-config`, `arq --custom-log-dict`)
+# - and a start command in docker-compose.yml must also run the PREVIOUS
+# release's image, which a Rollback starts with the new compose file
+# (docs/engineering/self-update.md), so it cannot arrive in one release.
+_OWN_HANDLER_LOGGERS = ("arq", "uvicorn", "uvicorn.error", "uvicorn.access")
+_QUIET_LOGGERS = ("uvicorn.access", "sqlalchemy.engine", "asyncio")
 
 
 def configure_logging(level: str = "INFO") -> None:
     handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(_Formatter("%(ts)s %(level)s %(name)s %(message)s"))
+    handler.setFormatter(_Formatter(_FORMAT))
 
     root = logging.getLogger()
-    # Replace any handlers (uvicorn adds its own; we want JSON across the board)
     for h in list(root.handlers):
         root.removeHandler(h)
     root.addHandler(handler)
     root.setLevel(level.upper())
 
-    # arq installs its own StreamHandler on the `arq` logger, NOT on root, so
-    # the loop above cannot reach it: every worker event was emitted twice, once
-    # plain-text by arq and once JSON by root (~58k of the worker's 125k lines).
-    # Strip it and let the records propagate to the single root handler.
-    arq_logger = logging.getLogger("arq")
-    for h in list(arq_logger.handlers):
-        arq_logger.removeHandler(h)
-    arq_logger.propagate = True
+    for name in _OWN_HANDLER_LOGGERS:
+        own = logging.getLogger(name)
+        for h in list(own.handlers):
+            own.removeHandler(h)
+        own.propagate = True
 
-    # Quiet noisy libs
-    for noisy in ("uvicorn.access", "sqlalchemy.engine", "asyncio"):
+    for noisy in _QUIET_LOGGERS:
         logging.getLogger(noisy).setLevel("WARNING")
+

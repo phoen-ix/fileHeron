@@ -24,22 +24,38 @@ import re
 
 import pytest
 
+from app.utils import logger as logger_mod
 from app.utils.logger import configure_logging
 
 
 @pytest.fixture
 def logging_state():
     """configure_logging() mutates global logging state (it strips root
-    handlers, which pytest also installs). Restore everything afterwards."""
-    root = logging.getLogger()
-    arq = logging.getLogger("arq")
-    saved = (list(root.handlers), root.level, list(arq.handlers), arq.propagate, arq.level)
+    handlers, which pytest also installs, and those of every library logger it
+    names). Restore everything afterwards."""
+    names = {"", *logger_mod._OWN_HANDLER_LOGGERS, *logger_mod._QUIET_LOGGERS}
+    saved = {
+        name: (list(lg.handlers), lg.propagate, lg.level)
+        for name in names
+        for lg in [logging.getLogger(name)]
+    }
     yield
-    root.handlers[:] = saved[0]
-    root.setLevel(saved[1])
-    arq.handlers[:] = saved[2]
-    arq.propagate = saved[3]
-    arq.setLevel(saved[4])
+    for name, (handlers, propagate, level) in saved.items():
+        lg = logging.getLogger(name)
+        lg.handlers[:] = handlers
+        lg.propagate = propagate
+        lg.setLevel(level)
+
+
+def _capture_root() -> io.StringIO:
+    """Point the installed root handler(s) at a buffer and return it."""
+    buf = io.StringIO()
+    handlers = logging.getLogger().handlers
+    assert handlers, "no root handler installed"
+    for handler in handlers:
+        assert isinstance(handler, logging.StreamHandler), handler
+        handler.setStream(buf)
+    return buf
 
 
 def _configured_formatter() -> logging.Formatter:
@@ -148,3 +164,51 @@ def test_a_newline_in_a_logged_value_cannot_start_a_second_line(logging_state):
         assert warning["target_id"] == hostile
         assert error["message"] == f"handler {hostile} failed"
         assert hostile in error["exc_info"]
+
+
+
+def _emit_library_lines() -> None:
+    logging.getLogger("uvicorn.error").info(
+        "Started server process [%d]", 1, extra={"color_message": "Started [\x1b[36m%d\x1b[0m]"}
+    )
+    logging.getLogger("arq.worker").info("Starting worker for %d functions", 30)
+    logging.getLogger("fileheron.maintenance").warning("maintenance lifted")
+    logging.getLogger("uvicorn.access").info('1.2.3.4 - "GET /x HTTP/1.1" 200')
+
+
+def _lines(buf: io.StringIO) -> list[dict]:
+    out = []
+    for line in buf.getvalue().splitlines():
+        entry = json.loads(line)  # a plain-text line fails here
+        entry.pop("ts")
+        out.append(entry)
+    return out
+
+
+def test_uvicorns_own_lines_are_json_too(logging_state):
+    """uvicorn installs a handler on the `uvicorn` logger with propagation OFF,
+    so replacing root's handlers never reached it: its start-up lines - and any
+    traceback uvicorn prints itself - were plain text in a log that is
+    documented as one JSON object per line. Set up the way uvicorn does it,
+    then configured the way the app does it."""
+    import logging.config
+
+    import uvicorn.config
+
+    logging.config.dictConfig(uvicorn.config.LOGGING_CONFIG)
+    assert logging.getLogger("uvicorn").handlers, "uvicorn's config installed no handler - the premise moved"
+
+    configure_logging()
+    buf = _capture_root()
+    _emit_library_lines()
+
+    for name in logger_mod._OWN_HANDLER_LOGGERS:
+        assert logging.getLogger(name).handlers == [], f"{name} kept a handler of its own"
+    lines = _lines(buf)
+    assert [(e["logger"], e["level"]) for e in lines] == [
+        ("uvicorn.error", "INFO"),
+        ("arq.worker", "INFO"),
+        ("fileheron.maintenance", "WARNING"),
+    ], "one JSON line per event, and the access line stays quiet"
+    assert lines[0]["message"] == "Started server process [1]"
+    assert all("color_message" not in e for e in lines), "terminal colour codes leaked into the JSON"

@@ -84,6 +84,7 @@ from ..models.user_totp import UserTOTP
 from ..models.user_webauthn_credential import UserWebAuthnCredential
 from ..models.webhook import Webhook
 from ..utils import crypto
+from ..utils.columns import declared_width
 from ..utils.crypto import normalize_email
 from ..utils.timeutil import utc_now
 from ..version import GIT_SHA, VERSION
@@ -1040,6 +1041,9 @@ def _user_fields(d: dict) -> dict:
     return out
 
 
+_TOPIC_WIDTH = declared_width(UserNotificationTopicPreference.topic)
+
+
 def _validate_backup_payload(p: dict, actor: User) -> None:
     """Exercise the field coercions apply_backup performs, WITHOUT touching the
     DB, so a malformed-but-parseable backup is rejected with 400 BACKUP_CORRUPT
@@ -1058,7 +1062,13 @@ def _validate_backup_payload(p: dict, actor: User) -> None:
             NotificationCategory(pref["category"])
             NotificationChannel(pref["channel"])
         for pref in users.get("user_notification_topic_preferences", []):
-            _ = (pref["user_id"], pref["topic"])
+            _ = pref["user_id"]
+            # The one free-text column among these rows. Unchecked, a topic that
+            # does not fit failed at flush - AFTER every active share had been
+            # invalidated, the outcome this function exists to prevent.
+            topic = pref["topic"]
+            if not isinstance(topic, str) or not 0 < len(topic) <= _TOPIC_WIDTH:
+                raise ValueError("a topic preference has an unusable 'topic'")
             NotificationCategory(pref["category"])
             NotificationChannel(pref["channel"])
         for t in users.get("user_totp", []):

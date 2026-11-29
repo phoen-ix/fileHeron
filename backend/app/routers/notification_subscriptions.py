@@ -90,7 +90,9 @@ def update_subscriptions(
     db: Session = Depends(get_db),
 ) -> SubscriptionContextResponse:
     user = _resolve(db, request, token)
-    notification_prefs.update_preferences(db, user, payload.preferences)
+    notification_prefs.update_preferences(
+        db, user, payload.preferences, via=notification_prefs.VIA_MAIL_LINK, request=request
+    )
     db.commit()
     return SubscriptionContextResponse(
         display_name=user.display_name or "", items=_items(db, user)
@@ -105,7 +107,9 @@ def unsubscribe(
     db: Session = Depends(get_db),
 ) -> UnsubscribeResponse:
     user = _resolve(db, request, token)
-    prior = notification_prefs.unsubscribe_category(db, user, payload.category)
+    prior = notification_prefs.unsubscribe_category(
+        db, user, payload.category, via=notification_prefs.VIA_MAIL_LINK, request=request
+    )
     db.commit()
     return UnsubscribeResponse(
         items=_items(db, user),
@@ -127,7 +131,9 @@ def one_click_unsubscribe(
     confusing mail-client error - but the BODY says what actually happened."""
     user = _resolve(db, request, token)
     try:
-        notification_prefs.unsubscribe_category(db, user, category)
+        notification_prefs.unsubscribe_category(
+            db, user, category, via=notification_prefs.VIA_ONE_CLICK, request=request
+        )
         db.commit()
     except AppError as e:
         # A locked, operational or unknown category can't be one-click

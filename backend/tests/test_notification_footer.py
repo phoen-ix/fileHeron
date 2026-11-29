@@ -195,7 +195,7 @@ def test_the_endpoint_refuses_even_when_an_old_email_asks(category, make_user, d
     so the footer no longer emitting them is not the guard that holds."""
     user = make_user(email="admin@test.local", role=UserRole.admin)
     with pytest.raises(AppError) as ei:
-        notification_prefs.unsubscribe_category(db, user, category)
+        notification_prefs.unsubscribe_category(db, user, category, via=notification_prefs.VIA_ACCOUNT)
     assert ei.value.code == "NO_ONE_CLICK_UNSUBSCRIBE"
 
 
@@ -205,7 +205,7 @@ def test_an_operational_alert_is_still_switchable_deliberately(make_user, db):
     - turning the ops email off in the name of protecting it."""
     user = make_user(email="admin@test.local", role=UserRole.admin)
     notification_prefs.update_preferences(
-        db, user, {"ops_alert": NotificationChannel.both.value}
+        db, user, {"ops_alert": NotificationChannel.both.value}, via=notification_prefs.VIA_ACCOUNT
     )
     db.commit()
     assert notification_prefs.effective_channel(
@@ -213,7 +213,7 @@ def test_an_operational_alert_is_still_switchable_deliberately(make_user, db):
     ) == NotificationChannel.both
 
     notification_prefs.update_preferences(
-        db, user, {"ops_alert": NotificationChannel.off.value}
+        db, user, {"ops_alert": NotificationChannel.off.value}, via=notification_prefs.VIA_ACCOUNT
     )
     db.commit()
     assert notification_prefs.effective_channel(

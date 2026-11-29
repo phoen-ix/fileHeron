@@ -36,6 +36,8 @@ NOTICES = {
     "orphaned_files_reclaimed", "anomaly", "scan_guard_block",
 }
 
+_VIA = notification_prefs.VIA_ACCOUNT
+
 
 def _send(db, reason: str) -> None:
     admin_alerts.notify_admins(db, payload={"reason": reason, "detail": "x"})
@@ -75,7 +77,7 @@ def test_an_alarm_is_mailed_by_default_and_a_notice_only_rings_the_bell(db, make
 def test_each_alert_type_is_switched_on_its_own(db, make_user):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     notification_prefs.update_preferences(
-        db, admin, {"ops_alert:av_scan_failed": "in_app", "ops_alert:update_completed": "both"}
+        db, admin, {"ops_alert:av_scan_failed": "in_app", "ops_alert:update_completed": "both"}, via=_VIA
     )
     db.commit()
 
@@ -86,7 +88,7 @@ def test_each_alert_type_is_switched_on_its_own(db, make_user):
     _send(db, "storage_critical_low")  # untouched: still mailed
     assert _got(db, admin.id) == (3, 2)
 
-    notification_prefs.update_preferences(db, admin, {"ops_alert:storage_critical_low": "off"})
+    notification_prefs.update_preferences(db, admin, {"ops_alert:storage_critical_low": "off"}, via=_VIA)
     db.commit()
     _send(db, "storage_critical_low")
     assert _got(db, admin.id) == (3, 2)
@@ -111,7 +113,7 @@ def test_a_choice_made_for_all_operational_alerts_stays_the_fallback(db, make_us
     rows = [r for r in notification_prefs.list_preferences(db, admin) if r.topic]
     assert {r.channel for r in rows} == {NotificationChannel.both}
 
-    notification_prefs.update_preferences(db, admin, {"ops_alert:update_completed": "in_app"})
+    notification_prefs.update_preferences(db, admin, {"ops_alert:update_completed": "in_app"}, via=_VIA)
     db.commit()
     _send(db, "update_completed")
     assert _got(db, admin.id) == (2, 1)
@@ -151,7 +153,7 @@ def test_an_unknown_alert_type_and_a_non_admin_are_refused(db, make_user):
     for user, key in ((admin, "ops_alert:no_such_alarm"), (admin, "share_created:anything"),
                       (client, "ops_alert:av_scan_failed")):
         with pytest.raises(AppError) as refused:
-            notification_prefs.update_preferences(db, user, {key: "off"})
+            notification_prefs.update_preferences(db, user, {key: "off"}, via=_VIA)
         assert refused.value.code == "INVALID_CATEGORY"
     assert db.query(UserNotificationTopicPreference).count() == 0
 

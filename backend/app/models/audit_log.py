@@ -189,6 +189,11 @@ class AuditEventType(str, enum.Enum):
     # supersede; `email_change_policy_changed` on the settings PUT.
     email_change_requested = "email_change_requested"
     email_changed = "email_changed"
+    # A notification preference moved, and through which door (`via`: the
+    # account page, a mailed manage link, or the mail client's one-click). There
+    # was no record at all, so nobody could tell that a mail link scanner - not
+    # the user - had switched two of them off (2026-11-26).
+    notification_preference_changed = "notification_preference_changed"
     email_change_cancelled = "email_change_cancelled"
     email_change_policy_changed = "email_change_policy_changed"
     # Configuration backup / restore (v1.33.0). Export records categories +

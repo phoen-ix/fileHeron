@@ -86,10 +86,13 @@ def get_preferences(
 @router.put("/preferences", response_model=PreferencesResponse)
 def update_preferences(
     payload: UpdatePreferencesRequest,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PreferencesResponse:
-    notification_prefs.update_preferences(db, user, payload.preferences)
+    notification_prefs.update_preferences(
+        db, user, payload.preferences, via=notification_prefs.VIA_ACCOUNT, request=request
+    )
     db.commit()
     return _prefs_response(db, user)
 

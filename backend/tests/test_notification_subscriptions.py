@@ -239,3 +239,95 @@ async def test_a_legacy_link_keeps_working_across_a_revocation(
 
     r = await client.get(f"/api/notification-subscriptions/{legacy}")
     assert r.status_code == 200
+
+
+# ---- every change leaves an audit row, naming the door it came through ----
+#
+# There was none. On 2026-11-26 a mail link scanner switched two of a user's
+# preferences off and nothing recorded it: the only trace was the proxy's
+# access log.
+
+
+def _changes(db, user_id: int) -> list[dict]:
+    from app.models.audit_log import AuditEventType, AuditLog
+
+    rows = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.event_type == AuditEventType.notification_preference_changed.value,
+            AuditLog.actor_user_id == user_id,
+        )
+        .order_by(AuditLog.id)
+        .all()
+    )
+    return [r.extra for r in rows]
+
+
+@pytest.mark.asyncio
+async def test_a_change_through_the_mailed_link_is_audited(make_user, db, client):
+    user = make_user(email="u@test.local", role=UserRole.client)
+    t = tok.issue(user.id)
+    resp = await client.put(
+        f"/api/notification-subscriptions/{t}",
+        json={"preferences": {"share_created": "in_app", "share_expiring": "both"}},
+    )
+    assert resp.status_code == 200, resp.text
+    # share_expiring was already `both`: nothing moved, so nothing is recorded.
+    assert _changes(db, user.id) == [
+        {"preference": "share_created", "from": "both", "to": "in_app", "via": "mail_link"}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_an_unsubscribe_is_audited_once(make_user, db, client):
+    user = make_user(email="u@test.local")
+    t = tok.issue(user.id)
+    for _ in range(2):
+        resp = await client.post(
+            f"/api/notification-subscriptions/{t}/unsubscribe",
+            json={"category": "share_created"},
+        )
+        assert resp.status_code == 200, resp.text
+    assert _changes(db, user.id) == [
+        {"preference": "share_created", "from": "both", "to": "off", "via": "mail_link"}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_mail_clients_one_click_is_audited_as_such(make_user, db, client):
+    user = make_user(email="u@test.local")
+    t = tok.issue(user.id)
+    resp = await client.post(
+        f"/api/notification-subscriptions/{t}/one-click?category=share_created",
+        content="List-Unsubscribe=One-Click",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    assert resp.status_code == 200
+    assert [c["via"] for c in _changes(db, user.id)] == ["one_click"]
+
+
+@pytest.mark.asyncio
+async def test_a_refused_change_is_not_audited(make_user, db, client):
+    user = make_user(email="u@test.local")
+    t = tok.issue(user.id)
+    resp = await client.put(
+        f"/api/notification-subscriptions/{t}",
+        json={"preferences": {"share_created": "off", "login_alert": "off"}},
+    )
+    assert resp.status_code == 400
+    assert _changes(db, user.id) == []
+
+
+@pytest.mark.asyncio
+async def test_a_change_on_the_account_page_is_audited_as_such(make_user, db, client, login_as):
+    user = make_user(email="u@test.local", role=UserRole.client, password="Pass12345678!")
+    token, _ = await login_as("u@test.local", "Pass12345678!")
+    resp = await client.put(
+        "/api/notifications/preferences",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"preferences": {"share_created": "email"}},
+    )
+    assert resp.status_code == 200, resp.text
+    assert _changes(db, user.id) == [
+        {"preference": "share_created", "from": "both", "to": "email", "via": "account"}
+    ]

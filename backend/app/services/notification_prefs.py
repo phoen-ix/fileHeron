@@ -27,9 +27,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from fastapi import Request
 from sqlalchemy.orm import Session
 
 from ..middleware.errors import AppError
+from ..models.audit_log import AuditEventType
 from ..models.notification import ADMIN_ONLY_CATEGORIES, NotificationCategory
 from ..models.user import User, UserRole
 from ..models.user_notification_preference import (
@@ -38,6 +40,7 @@ from ..models.user_notification_preference import (
     UserNotificationTopicPreference,
 )
 from . import admin_alerts
+from .audit import record_audit_event
 from .notification import _DEFAULT_CHANNEL
 
 # `<category>:<topic>` in an update's keys.
@@ -222,11 +225,47 @@ def _set_topic(
         existing.channel = channel
 
 
-def update_preferences(db: Session, user: User, prefs: dict[str, str]) -> None:
+# How a preference was changed, as the audit row records it.
+VIA_ACCOUNT = "account"  # signed in, on the account page
+VIA_MAIL_LINK = "mail_link"  # the manage page a mail's footer links to
+VIA_ONE_CLICK = "one_click"  # the mail client's own Unsubscribe (RFC 8058)
+
+
+def _audit_change(
+    db: Session,
+    user: User,
+    *,
+    key: str,
+    old: NotificationChannel,
+    new: NotificationChannel,
+    via: str,
+    request: Request | None,
+) -> None:
+    if old == new:
+        return
+    record_audit_event(
+        db,
+        event_type=AuditEventType.notification_preference_changed,
+        actor_user_id=user.id,
+        target_type="user",
+        target_id=user.id,
+        metadata={"preference": key, "from": old.value, "to": new.value, "via": via},
+        request=request,
+    )
+
+
+def update_preferences(
+    db: Session,
+    user: User,
+    prefs: dict[str, str],
+    *,
+    via: str,
+    request: Request | None = None,
+) -> None:
     """Validate + upsert. Rejects unknown/hidden categories, unknown channels,
     and any attempt to change a LOCKED category. A key is a category, or
-    `<category>:<topic>` for one topic of a category chosen per topic. Caller
-    commits."""
+    `<category>:<topic>` for one topic of a category chosen per topic. Each
+    preference that actually moves gets an audit row. Caller commits."""
     hidden = hidden_categories(db, user)
     valid_cats = {c.value for c in NotificationCategory if c not in hidden}
     valid_chans = {c.value for c in NotificationChannel}
@@ -249,15 +288,25 @@ def update_preferences(db: Session, user: User, prefs: dict[str, str]) -> None:
     for key, chan_val in prefs.items():
         cat_key, _, topic = key.partition(TOPIC_SEP)
         category, channel = NotificationCategory(cat_key), NotificationChannel(chan_val)
+        old = effective_channel(db, user.id, category, topic or None)
         if topic:
             _set_topic(db, user.id, category, topic, channel)
         else:
             _set(db, user.id, category, channel)
+        _audit_change(db, user, key=key, old=old, new=channel, via=via, request=request)
 
 
-def unsubscribe_category(db: Session, user: User, category_value: str) -> NotificationChannel:
+def unsubscribe_category(
+    db: Session,
+    user: User,
+    category_value: str,
+    *,
+    via: str,
+    request: Request | None = None,
+) -> NotificationChannel:
     """Turn one category fully off. Returns the prior effective channel so the
-    caller can offer an Undo. Refuses hidden/locked categories. Caller commits."""
+    caller can offer an Undo. Refuses hidden/locked categories. Audited when it
+    changes something. Caller commits."""
     hidden = hidden_categories(db, user)
     try:
         category = NotificationCategory(category_value)
@@ -291,6 +340,9 @@ def unsubscribe_category(db: Session, user: User, category_value: str) -> Notifi
     )
     prior = existing.channel if existing is not None else _default_channel(category)
     _set(db, user.id, category, NotificationChannel.off)
+    _audit_change(
+        db, user, key=category.value, old=prior, new=NotificationChannel.off, via=via, request=request
+    )
     return prior
 
 

@@ -37,6 +37,7 @@ describe.each([
     const w = mount(view, {
       global: { plugins: [i18n], stubs: { RouterLink: true, AuthCanvas: { template: '<div><slot /></div>' } } },
     })
+    await w.get('[data-testid="mailed-link-act"]').trigger('click')
     await flushPromises()
     expect(w.find('[role="alert"]').exists()).toBe(true)
     expect(w.find('h1').text()).toBe(heading)

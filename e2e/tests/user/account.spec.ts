@@ -99,6 +99,7 @@ test.describe.serial('email change', () => {
     await expect(page.getByTestId('email-pending')).toContainText(next)
 
     await page.goto(`/confirm-email-change/${await mailedToken('confirm-email-change', next)}`)
+    await page.getByRole('button', { name: 'Confirm the change' }).click()
     await expect(page.getByRole('heading', { name: 'Email changed.' })).toBeVisible()
     await page.context().clearCookies()
     await signIn(page, { email: next, password: p.password })
@@ -126,9 +127,11 @@ test.describe.serial('email change', () => {
       } else {
         const token = await mailedToken('cancel-email-change', p.email)
         await page.goto(`/cancel-email-change/${token}`)
+        await page.getByRole('button', { name: 'Cancel the change' }).click()
         await expect(page.getByRole('heading', { name: 'Change cancelled.' })).toBeVisible()
         // The confirm link mailed to the new address is dead now.
         await page.goto(`/confirm-email-change/${await mailedToken('confirm-email-change', next)}`)
+        await page.getByRole('button', { name: 'Confirm the change' }).click()
         await expect(page.getByRole('heading', { name: 'Change not confirmed.' })).toBeVisible()
       }
     }

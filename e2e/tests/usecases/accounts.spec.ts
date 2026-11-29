@@ -1,6 +1,7 @@
-import type { Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 
 import {
+  ANNOUNCED_WITHIN,
   THE_ADMIN,
   browserOf,
   confirm,
@@ -19,7 +20,7 @@ import {
   uid,
 } from './lib'
 
-/* Accounts, from the admin's hand to the person's (COVERAGE.c.md, U1-U10).
+/* Accounts, from the admin's hand to the person's (COVERAGE.c.md, U1-U10, U28).
  * Each test is one hand-over followed to the end: the admin acts on a page,
  * and the person the account belongs to then does what follows from it - in
  * their own browser, through the sign-in form, with the very link or password
@@ -376,6 +377,7 @@ test('U8 an address the admin changes is the one that signs in: at once, and by 
   await tryToSignIn(page, later, person.password)
   await expect(page.getByRole('alert')).toHaveText(WRONG)
   await page.goto(link)
+  await page.getByRole('button', { name: 'Confirm the change' }).click()
   await expect(page.getByRole('heading', { name: 'Email changed.' })).toBeVisible()
   await tryToSignIn(page, now, person.password)
   await expect(page.getByRole('alert')).toHaveText(WRONG)
@@ -468,4 +470,82 @@ test('U10 an erased person can no longer sign in, and what they sent is gone for
   await expect(theirs.getByRole('button', { name: 'Download', exact: true })).toHaveCount(0)
   await theirs.context().close()
   await adminPage.context().close()
+})
+
+/** What a mail link scanner does with a link: opens it in a browser of its own,
+ * lets the page finish whatever it does by itself, and leaves. It follows
+ * links; it presses nothing. Nothing about the page is asserted here beyond
+ * that it rendered: whether opening it changed anything is read afterwards, on
+ * the affected person's screen. */
+async function scanned(browser: Browser, path: string): Promise<void> {
+  const scanner = await browserOf(browser)
+  await scanner.goto(path)
+  await expect(scanner.getByRole('heading', { level: 1 }).first()).toBeVisible()
+  await scanner.waitForLoadState('networkidle')
+  await scanner.context().close()
+}
+
+test('U28 a link in a mail acts when its reader presses the button; a scanner that only opens it changes nothing', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000)
+  const sender = await given.user('employee', 'scansender')
+  const person = await given.user('client', 'scanned')
+  await given.connected(sender, person)
+  await given.share(sender, { users: [person.id], notify: true, files: { 's.txt': 's' } })
+  const unsubscribe = `/manage-notifications/${await mailedToken('manage-notifications', person.email, ANNOUNCED_WITHIN)}?off=share_created`
+
+  // The person's own setting, on their own account page, before anything.
+  await signIn(page, person)
+  await page.goto('/account')
+  const shareMails = page
+    .locator('#notifications')
+    .getByRole('combobox', { name: 'Notify me via, for: Share', exact: true })
+  await expect(shareMails).toBeVisible()
+  const before = await shareMails.inputValue()
+
+  await scanned(browser, unsubscribe)
+  await page.reload()
+  await expect(shareMails).toHaveValue(before)
+
+  // The same link, opened by the person: the button is what unsubscribes.
+  const theirMail = await browserOf(browser)
+  await theirMail.goto(unsubscribe)
+  await theirMail.getByRole('button', { name: 'Unsubscribe' }).click()
+  await expect(theirMail.getByText('You\'ve been unsubscribed from "Share" emails.')).toBeVisible()
+  await theirMail.context().close()
+  await page.reload()
+  await expect(shareMails).toBeVisible()
+  await expect(shareMails).not.toHaveValue(before)
+  await signOut(page)
+
+  // An email change: a scanner on the old mailbox opens "cancel", one on the
+  // new mailbox opens "confirm". Neither happens until a person presses.
+  const adminPage = await browserOf(browser, THE_ADMIN)
+  await openUser(adminPage, person.email)
+  const next = `scanned-${uid()}@e2e.example`
+  await adminPage.getByLabel('Change email').fill(next)
+  await adminPage.getByLabel('Apply immediately (skip verification)').uncheck()
+  await adminPage.getByRole('button', { name: 'Change email' }).click()
+  await confirm(adminPage)
+  await expect(adminPage.getByText('Confirmation link', { exact: true })).toBeVisible()
+  await adminPage.context().close()
+  const confirmLink = `/confirm-email-change/${await mailedToken('confirm-email-change', next)}`
+  const cancelLink = `/cancel-email-change/${await mailedToken('cancel-email-change', person.email)}`
+
+  await scanned(browser, cancelLink)
+  await scanned(browser, confirmLink)
+
+  // Not confirmed: the new address does not sign in, the old one does.
+  await tryToSignIn(page, next, person.password)
+  await expect(page.getByRole('alert')).toHaveText(WRONG)
+  await signIn(page, person)
+  await signOut(page)
+
+  // Not cancelled either: the link still confirms, on the click.
+  await page.goto(confirmLink)
+  await page.getByRole('button', { name: 'Confirm the change' }).click()
+  await expect(page.getByRole('heading', { name: 'Email changed.' })).toBeVisible()
+  await signIn(page, { email: next, password: person.password })
 })

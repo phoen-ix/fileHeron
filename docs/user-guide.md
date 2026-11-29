@@ -242,6 +242,11 @@ A single scrollable page (left quick-nav with scroll-spy):
 - **API tokens** - if policy allows: **Full access** or **Limited** (tick exactly what it may do across *Sharing*, *Files* and *Secrets*); a limited token is refused (`403 INSUFFICIENT_SCOPE`) outside its scopes. Plaintext shown once. A token an administrator switched off is marked so in the list; it is refused until they reactivate it.
 
 Every email carries a **Manage subscriptions** footer link (and ordinary
-notifications a one-click **Unsubscribe**) that works **without logging in** via a
-signed token, plus native RFC 8058 one-click unsubscribe. If a 2FA enforcement policy
+notifications an **Unsubscribe** link) that works **without logging in** via a
+signed token, plus native RFC 8058 one-click unsubscribe. The Unsubscribe link
+opens the page and offers the change; one press of its **Unsubscribe** button
+applies it. Links that confirm or cancel an email change, or verify an address,
+work the same way: the page says what the link does and waits for the button -
+opening a link changes nothing, so a mail security scanner that opens it for you
+changes nothing either. If a 2FA enforcement policy
 covers your role/group, navigation forwards you to `/account/2fa` until you enrol.

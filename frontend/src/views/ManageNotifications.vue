@@ -25,7 +25,25 @@
         }}
       </p>
 
-      <div v-if="confirmedCategory" class="confirm-banner fh-rise" data-stagger="3">
+      <div
+        v-if="askedCategory"
+        class="confirm-banner fh-rise"
+        data-stagger="3"
+        data-testid="unsubscribe-ask"
+      >
+        <span>{{ t('manage_notifications.ask_unsubscribe', { category: askedLabel }) }}</span>
+        <button
+          type="button"
+          class="fh-btn"
+          data-testid="mailed-link-act"
+          :disabled="saving"
+          @click="unsubscribeAsked"
+        >
+          {{ t('manage_notifications.unsubscribe') }}
+        </button>
+      </div>
+
+      <div v-else-if="confirmedCategory" class="confirm-banner fh-rise" data-stagger="3">
         <span>{{ t('manage_notifications.unsubscribed', { category: confirmedLabel }) }}</span>
         <button type="button" class="fh-btn-text" :disabled="saving" @click="undo">
           {{ t('manage_notifications.undo') }}
@@ -37,7 +55,7 @@
       <NotificationPreferencesTable
         :items="items"
         :saving="saving"
-        :highlight="confirmedCategory"
+        :highlight="askedCategory ?? confirmedCategory"
         @change="onChange"
       />
 
@@ -78,14 +96,18 @@
   const { savedAt, flashSaved } = useSavedFlash()
   const saveError = ref(false)
 
+  // The category an `?off=` link names, until its button is pressed.
+  const askedCategory = ref<string | null>(null)
   const confirmedCategory = ref<string | null>(null)
   const previousChannel = ref<NotificationChannel | null>(null)
 
-  const confirmedLabel = computed(() => {
-    if (!confirmedCategory.value) return ''
-    const key = `notif_bell.cat.${confirmedCategory.value}`
-    return te(key) ? t(key) : confirmedCategory.value
-  })
+  function labelOf(category: string | null): string {
+    if (!category) return ''
+    const key = `notif_bell.cat.${category}`
+    return te(key) ? t(key) : category
+  }
+  const askedLabel = computed(() => labelOf(askedCategory.value))
+  const confirmedLabel = computed(() => labelOf(confirmedCategory.value))
 
   function codeOf(err: unknown): string {
     return asEnvelope(err)?.code ?? 'generic'
@@ -105,12 +127,14 @@
       loading.value = false
     }
 
-    // ?off=<category>: apply the one-click unsubscribe and confirm with Undo.
+    // ?off=<category>: OFFER the unsubscribe; its button applies it. Never
+    // applied on load - a mail link scanner renders this page too
+    // (composables/useMailedLinkAction.ts).
     // `one_click` is checked as well as `locked`: the operational alerts stay
     // changeable on this page but must not be switched off by following a link
     // from an email. Emails sent before that rule existed still carry an `?off=`
-    // for them, so this lands on the preferences view instead of silently
-    // disabling the alerting - the server refuses it either way.
+    // for them, so this lands on the preferences view with no offer - the
+    // server refuses it either way.
     const off = route.query.off
     if (typeof off === 'string' && off) {
       const row = items.value.find((i) => i.category === off)
@@ -120,20 +144,26 @@
       // Absent -> permitted, matching the field's server-side default; the
       // server refuses the operational ones regardless, and it is authoritative.
       if (row && !row.locked && row.one_click !== false && row.channel !== 'off') {
-        await applyUnsubscribe(off)
+        askedCategory.value = off
       }
     }
   }
 
-  async function applyUnsubscribe(category: string) {
+  async function unsubscribeAsked() {
+    const category = askedCategory.value
+    if (!category) return
     saving.value = true
+    saveError.value = false
+    askedCategory.value = null
     try {
       const { data } = await unsubscribeCategory(token.value, category)
       items.value = data.items
       confirmedCategory.value = data.category
       previousChannel.value = data.previous_channel
     } catch {
-      /* a locked/unknown category just no-ops the confirmation */
+      // Pressed, and it did not happen: say so and offer it again.
+      askedCategory.value = category
+      saveError.value = true
     } finally {
       saving.value = false
     }

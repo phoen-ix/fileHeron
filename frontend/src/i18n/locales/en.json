@@ -400,7 +400,10 @@
     "ok_title": "Email verified.",
     "error_title": "Verification failed.",
     "ok_subtitle": "You can now sign in.",
-    "to_login": "Continue to sign in"
+    "to_login": "Continue to sign in",
+    "ready_title": "Verify your email",
+    "ready_subtitle": "Press the button to confirm that this address is yours.",
+    "act": "Verify my email"
   },
   "confirm_email_change": {
     "eyebrow": "email change",
@@ -411,7 +414,10 @@
     "set_password_note": "Your single sign-on link was reset as part of this change. A separate email with a set-password link was sent to your new address so you can sign in.",
     "pending_title": "One step done.",
     "pending_subtitle": "Thanks - this address is confirmed. The change applies once the other address has confirmed too.",
-    "to_login": "Continue to sign in"
+    "to_login": "Continue to sign in",
+    "ready_title": "Confirm your new email",
+    "ready_subtitle": "Press the button to confirm this address for your account.",
+    "act": "Confirm the change"
   },
   "cancel_email_change": {
     "eyebrow": "email change",
@@ -419,7 +425,10 @@
     "ok_title": "Change cancelled.",
     "error_title": "Change not cancelled.",
     "ok_subtitle": "The pending email change has been cancelled. Nothing was changed on the account.",
-    "to_login": "Continue to sign in"
+    "to_login": "Continue to sign in",
+    "ready_title": "Cancel the email change?",
+    "ready_subtitle": "Press the button if you did not ask for this change. The account keeps its current address.",
+    "act": "Cancel the change"
   },
   "home": {
     "go_share": "Send a file",
@@ -1656,7 +1665,9 @@
       "INVALID_MANAGE_TOKEN": "This manage link is invalid. Sign in to change your notification settings.",
       "MANAGE_TOKEN_EXPIRED": "This manage link has expired. Open a more recent email, or sign in to change your settings.",
       "RATE_LIMITED": "Too many requests. Please wait a moment and try again."
-    }
+    },
+    "ask_unsubscribe": "Stop \"{category}\" emails?",
+    "unsubscribe": "Unsubscribe"
   },
   "admin_users": {
     "search_placeholder": "Search by name or email…",

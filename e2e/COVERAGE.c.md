@@ -33,7 +33,7 @@ and now hands over a set-password link (U3); the share form sent during maintena
 empty share (U20); the uploader was never told how a quarantine ended (U15).
 
 - **Run:** `npx playwright test tests/usecases` against a stack from `scripts/e2e.sh`.
-- **Items:** 27 hand-overs - ✅ 26 · ❌ 1 (c) - and 7 visibility chains (✅ 7), in 39 tests, plus 5 left out below.
+- **Items:** 28 hand-overs - ✅ 27 · ❌ 1 (c) - and 7 visibility chains (✅ 7), in 40 tests, plus 5 left out below.
 
 ## Accounts - `accounts.spec.ts`
 
@@ -50,6 +50,7 @@ empty share (U20); the uploader was never told how a quarantine ended (U15).
 | U8 | Admin changes an email address, at once and by confirmation link | the person signs in with the new address; the confirmation link is the one in their mail | `U8 an address the admin changes is the one that signs in: at once, and by the confirmation link` |
 | U9 | Admin revokes one session, then all | that device is signed out, then the rest | `U9 a session the admin revokes signs that device out; "Revoke all" signs out the rest` |
 | U10 | Admin erases a person | they cannot sign in; their share is off the recipient's list, and under "Any state" it is revoked, from "[erased]", with no file | `U10 an erased person can no longer sign in, and what they sent is gone for its recipient` |
+| U28 | A mail with an unsubscribe link, and an email change with its confirm and cancel links, are opened by a mail link scanner | the scanner opens each link and presses nothing: the person's notification setting on their account page is unchanged, the new address does not sign in and the old one does; then the person presses the button on the same links - they are unsubscribed, and the change is confirmed (so it was not cancelled either) | `U28 a link in a mail acts when its reader presses the button; a scanner that only opens it changes nothing` |
 
 ## Sharing - `sharing.spec.ts`
 

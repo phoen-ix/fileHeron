@@ -259,6 +259,7 @@ One doc per subsystem in `docs/engineering/`. They are not auto-loaded. **Before
 - Three unsubscribe tiers (`LOCKED_CATEGORIES`, `NO_ONE_CLICK_CATEGORIES`, the rest); the guard is `notification_prefs.unsubscribe_category`.
 - `ops_alert` is chosen per reason, not per category: one preference row per `admin_alerts.OPS_REASONS` entry (`ops_alert:<reason>`, table `user_notification_topic_preferences`), alarms defaulting to `both` and notices to `in_app`; a stored category row stays the fallback. A new reason needs its registry line, its bell headline and its preference label in both locales (`tests/test_ops_alert_reasons.py`).
 - An auth token in a mail must keep the canonical path form, or `mail_log` masking silently fails.
+- A page a mailed link opens changes nothing when it loads - mail link scanners render it. `?off=` offers and its button applies; confirm / cancel / verify go through `composables/useMailedLinkAction.ts` (`test_frontend_mailed_links.py`, over every public route).
 - Every template slug ships four files (`test_email_template_matrix.py`).
 - A route authenticated by a signed `?token=` (the SSE streams) must stay outside `_gate`.
 #### Inbound mail (IMAP) → [`inbound-mail.md`](docs/engineering/inbound-mail.md)

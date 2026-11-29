@@ -392,7 +392,10 @@ for (const [route, name, heading] of [
     await page.goto(route)
     await title(page, heading)
     await expect(page.locator('h1')).toBeVisible()
-    if (name === 'verify-email-invalid') await expect(page.locator('[role=alert], .fh-notice').first()).toBeVisible()
+    if (name === 'verify-email-invalid') {
+      await page.getByTestId('mailed-link-act').click()
+      await expect(page.locator('[role=alert], .fh-notice').first()).toBeVisible()
+    }
     await shoot(page, name)
   })
 }

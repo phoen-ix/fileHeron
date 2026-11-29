@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import en from '@/i18n/locales/en.json'
 
+import { click } from '../helpers/user'
+
 const ITEMS = [
   { category: 'share_created', channel: 'both', locked: false, one_click: true },
   { category: 'login_alert', channel: 'email', locked: true, one_click: false },
@@ -42,7 +44,7 @@ import ManageNotifications from '@/views/ManageNotifications.vue'
 
 function makeWrapper() {
   const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } })
-  return mount(ManageNotifications, { global: { plugins: [i18n] } })
+  return mount(ManageNotifications, { global: { plugins: [i18n] }, attachTo: document.body })
 }
 
 describe('ManageNotifications', () => {
@@ -71,19 +73,37 @@ describe('ManageNotifications', () => {
     expect(w.text()).toContain('Required')
   })
 
-  it('?off auto-applies the unsubscribe and offers Undo', async () => {
+  it('?off changes nothing when the page loads', async () => {
+    // A mail link scanner renders this page, scripts and all, seconds after
+    // the mail goes out. Applied on load, the link unsubscribed the recipient
+    // before they had read the mail (2026-11-20, 2026-11-26).
     routeQuery = { off: 'share_created' }
     const w = makeWrapper()
     await flushPromises()
+    expect(unsubscribeCategory).not.toHaveBeenCalled()
+    expect(updateSubscriptions).not.toHaveBeenCalled()
+    expect(w.get('[data-testid="unsubscribe-ask"]').text()).toContain('Share')
+    expect(w.text()).not.toContain('unsubscribed')
+  })
+
+  it('?off unsubscribes on the click and offers Undo', async () => {
+    routeQuery = { off: 'share_created' }
+    const w = makeWrapper()
+    await flushPromises()
+    await click(w.get('[data-testid="mailed-link-act"]').element)
+    await flushPromises()
+    expect(unsubscribeCategory).toHaveBeenCalledTimes(1)
     expect(unsubscribeCategory).toHaveBeenCalledWith('tok123', 'share_created')
     expect(w.text()).toContain('unsubscribed')
+    // The offer is gone: there is nothing to press a second time.
+    expect(w.find('[data-testid="unsubscribe-ask"]').exists()).toBe(false)
     // Undo restores the previous channel via an update call.
-    await w.findAll('button').find((b) => b.text() === 'Undo')!.trigger('click')
+    await click(w.findAll('button').find((b) => b.text() === 'Undo')!)
     await flushPromises()
     expect(updateSubscriptions).toHaveBeenCalledWith('tok123', { share_created: 'both' })
   })
 
-  it('?off still works when the backend does not send one_click', async () => {
+  it('?off still offers when the backend does not send one_click', async () => {
     // A rolling update, or a cached bundle against an older backend. Reading
     // the absent flag as "not allowed" would silently break unsubscribe for
     // every category; the server is the authority and refuses what it must.
@@ -96,20 +116,38 @@ describe('ManageNotifications', () => {
     routeQuery = { off: 'share_created' }
     const w = makeWrapper()
     await flushPromises()
+    await click(w.get('[data-testid="mailed-link-act"]').element)
+    await flushPromises()
     expect(unsubscribeCategory).toHaveBeenCalledWith('tok123', 'share_created')
     expect(w.text()).toContain('unsubscribed')
   })
 
-  it('?off does NOT auto-apply for an operational alert', async () => {
+  it('?off makes no offer for an operational alert', async () => {
     // ops_alert / server_error are the instance reporting that it is broken.
     // Mail sent before that rule existed still carries `?off=ops_alert`, so
-    // landing on this page must show the preferences rather than silently
-    // ending the alerting. The row is not `locked` - it stays changeable here.
+    // landing on this page must show the preferences rather than an offer to
+    // end the alerting. The row is not `locked` - it stays changeable here.
     routeQuery = { off: 'ops_alert' }
     const w = makeWrapper()
     await flushPromises()
+    expect(w.find('[data-testid="unsubscribe-ask"]').exists()).toBe(false)
     expect(unsubscribeCategory).not.toHaveBeenCalled()
+  })
+
+  it('a refused unsubscribe says so and can be pressed again', async () => {
+    unsubscribeCategory.mockRejectedValueOnce({ response: { status: 500 } })
+    routeQuery = { off: 'share_created' }
+    const w = makeWrapper()
+    await flushPromises()
+    await click(w.get('[data-testid="mailed-link-act"]').element)
+    await flushPromises()
+    expect(w.text()).toContain('could not be saved')
     expect(w.text()).not.toContain('unsubscribed')
+
+    await click(w.get('[data-testid="mailed-link-act"]').element)
+    await flushPromises()
+    expect(unsubscribeCategory).toHaveBeenCalledTimes(2)
+    expect(w.text()).toContain('unsubscribed')
   })
 
   it('changing a channel saves it', async () => {

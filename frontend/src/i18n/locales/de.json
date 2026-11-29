@@ -400,7 +400,10 @@
     "ok_title": "E-Mail bestätigt.",
     "error_title": "Bestätigung fehlgeschlagen.",
     "ok_subtitle": "Du kannst dich jetzt anmelden.",
-    "to_login": "Weiter zur Anmeldung"
+    "to_login": "Weiter zur Anmeldung",
+    "ready_title": "E-Mail-Adresse bestätigen",
+    "ready_subtitle": "Bestätige mit dem Button, dass diese Adresse dir gehört.",
+    "act": "Jetzt bestätigen"
   },
   "confirm_email_change": {
     "eyebrow": "E-Mail-Änderung",
@@ -411,7 +414,10 @@
     "set_password_note": "Deine Single-Sign-On-Verknüpfung wurde im Zuge dieser Änderung zurückgesetzt. An deine neue Adresse wurde eine separate E-Mail mit einem Link zum Setzen eines Passworts gesendet, damit du dich anmelden kannst.",
     "pending_title": "Ein Schritt erledigt.",
     "pending_subtitle": "Danke - diese Adresse ist bestätigt. Die Änderung wird wirksam, sobald auch die andere Adresse bestätigt hat.",
-    "to_login": "Weiter zur Anmeldung"
+    "to_login": "Weiter zur Anmeldung",
+    "ready_title": "Neue E-Mail-Adresse bestätigen",
+    "ready_subtitle": "Bestätige mit dem Button diese Adresse für dein Konto.",
+    "act": "Änderung bestätigen"
   },
   "cancel_email_change": {
     "eyebrow": "E-Mail-Änderung",
@@ -419,7 +425,10 @@
     "ok_title": "Änderung abgebrochen.",
     "error_title": "Änderung nicht abgebrochen.",
     "ok_subtitle": "Die ausstehende E-Mail-Änderung wurde abgebrochen. Am Konto wurde nichts geändert.",
-    "to_login": "Weiter zur Anmeldung"
+    "to_login": "Weiter zur Anmeldung",
+    "ready_title": "E-Mail-Änderung abbrechen?",
+    "ready_subtitle": "Drücke den Button, wenn du diese Änderung nicht angefordert hast. Das Konto behält seine bisherige Adresse.",
+    "act": "Änderung abbrechen"
   },
   "home": {
     "go_share": "Datei senden",
@@ -1656,7 +1665,9 @@
       "INVALID_MANAGE_TOKEN": "Dieser Verwaltungslink ist ungültig. Melde dich an, um deine Benachrichtigungseinstellungen zu ändern.",
       "MANAGE_TOKEN_EXPIRED": "Dieser Verwaltungslink ist abgelaufen. Öffne eine neuere E-Mail oder melde dich an, um deine Einstellungen zu ändern.",
       "RATE_LIMITED": "Zu viele Anfragen. Bitte warte einen Moment und versuche es erneut."
-    }
+    },
+    "ask_unsubscribe": "„{category}“-E-Mails abbestellen?",
+    "unsubscribe": "Abbestellen"
   },
   "admin_users": {
     "search_placeholder": "Nach Name oder E-Mail suchen …",

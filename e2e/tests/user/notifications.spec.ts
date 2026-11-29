@@ -43,7 +43,7 @@ test('the bell lights up live for a new share, opens it, and clears', async ({ p
   await expect(bell.locator('.bell-badge')).toHaveCount(0)
 })
 
-test('the mailed manage link saves a channel, unsubscribes in one click, and undoes it', async ({
+test('the mailed manage link saves a channel, unsubscribes on one click, and undoes it', async ({
   page,
 }) => {
   test.setTimeout(120_000)
@@ -62,7 +62,12 @@ test('the mailed manage link saves a channel, unsubscribes in one click, and und
   await page.reload()
   await expect(share).toHaveValue('in_app')
 
+  // The link offers; the click unsubscribes. Opening it changes nothing - a
+  // mail link scanner opens it too (usecases U28).
   await page.goto(`/manage-notifications/${token}?off=share_created`)
+  await expect(page.getByText('Stop "Share" emails?')).toBeVisible()
+  await expect(share).toHaveValue('in_app')
+  await page.getByRole('button', { name: 'Unsubscribe' }).click()
   await expect(page.getByText('You\'ve been unsubscribed from "Share" emails.')).toBeVisible()
   await expect(share).toHaveValue('off')
   await page.getByRole('button', { name: 'Undo' }).click()

@@ -7,7 +7,24 @@ summary and points here. Read this before changing the code listed below.
 
 ## Current state
 
-Backend **`v2.33.2`** is the newest tag (2026-11-28): the fleet pin round - ClamAV 1.5.5
+Backend **`v2.34.0`** is the newest tag (2026-11-29): the audit of 2026-11-29 (logs, host, the code since
+v2.31.0). **Mailed links:** four pages acted when they mounted - `ManageNotifications.vue` applied `?off=`, and
+`ConfirmEmailChange` / `CancelEmailChange` / `EmailVerify` POSTed their token in `onMounted` - so a mail link scanner
+that renders pages did it for the recipient: the reference host's Traefik log shows a user unsubscribed on 2026-11-20
+08:59:29 and 2026-11-26 08:04:33, 76 and 33 seconds after the mail. `?off=` now offers and its button applies; the
+other three go through `composables/useMailedLinkAction.ts`; `/one-click` (RFC 8058) is unchanged. Pinned over every
+public route by `backend/tests/test_frontend_mailed_links.py` (no non-GET API call reachable from a public page's
+mount code) and by use case U28, which fails against the old pages with the setting flipped. **Audit:**
+`notification_preference_changed` (preference, from, to, `via` = `account` / `mail_link` / `one_click`; `via` is a
+required keyword). **Logging:** `configure_logging` strips uvicorn's own handlers too; the four lines printed before
+the start-up hooks stay plain, because a log config on a start command would have to run the previous release's image
+as well (a first attempt added `--custom-log-dict` to the worker's compose command and was taken out for exactly that:
+a Rollback would have started the v2.33.2 worker with an argument it cannot resolve). **Error log:**
+`AppError(capture=False)` for the no-cookie refresh, 44 of the host's 241 rows; `TOTP_REQUIRED` stays captured.
+**Backup import:** a topic preference's `topic` is validated before the import invalidates the shares. **Uploads:**
+`CONCATENATION_REFUSED` at pre-create; measured on tusd v2.10.4, partial and final uploads fire pre-create, pre-finish
+and post-finish alike, so there was no bypass. No migration, no host step, no default move, no compose change, no
+client tag; a minor. **`v2.33.2`** (2026-11-28): the fleet pin round - ClamAV 1.5.5
 (ten CVEs in parsers every upload reaches: OLE2, CHM, LZX, XAR, InstallShield, UPX/yC, the
 phishing URL check), tusd v2.10.4 (upload-id hardening GHSA-4jc4-7xx3-gfcv; fileHeron runs
 filestore and tusd mints every id, so not reachable), redis 8.12.0 (new line; its changes are
@@ -195,8 +212,8 @@ audit on three anyio CVEs; tags are immutable, so the same commits shipped as
 v2.17.1 plus the anyio bump). **v2.17.1 shipped a sidebar showing nothing but
 "Overview"** (a `v-if` on the Overview link captured the categories' `v-else`;
 no test mounted AdminLayout); v2.17.2 is that one-line fix plus
-`tests/components/AdminLayout.test.ts`. **The reference host runs v2.33.1**
-(seen in `docker ps` on 2026-11-28, up since about 2026-11-23; v2.32.0 was an automatic update on 2026-11-21 02:32 UTC, v2.31.0 the same way the night before - its `updates.auto_scope` is `minor` and
+`tests/components/AdminLayout.test.ts`. **The reference host runs v2.33.2**
+(seen in `docker ps` on 2026-11-29: an automatic update that night at 02:32 UTC; v2.33.1 the same way about 2026-11-23, v2.32.0 on 2026-11-21 02:32 UTC, v2.31.0 the same way the night before - its `updates.auto_scope` is `minor` and
 `updates.auto_min_age_hours` 0, so minor releases install there too; v2.30.2 came by
 `scripts/deploy.sh` on 2026-11-15, after the nightly backup unit run by hand, as for v2.30.1
 the same morning; `CSP_ENFORCE=true` there since v2.30.1, so its SPA policy is enforced: no `csp` row in its error log from 2026-08-16 to
@@ -280,6 +297,7 @@ record.
 | v2.32.0 | - | - (minor: installed automatically only with `updates.auto_scope` `minor`/`any`, as on the reference host; no infra change) | **Behaviour change: a public-link download needs a click ticket** - a bare GET of `/api/public/{token}/files/{id}/download` or `/download-zip` answers 403 `DOWNLOAD_TICKET_REQUIRED`; scripts POST `/download-ticket` first. A link's download limit is editable (`PATCH /api/shares/{id}/public-link`). The recipient picker reopens its list for the next recipient. The announcement decision (`share.notify_if_downloadable`) locks the share row first in a fresh transaction and runs after every writer commits (scan release, `files-added`, approve), so a scan and a batch signal crossing no longer leave the mail to the minute sweep |
 | v2.33.1 (v2.33.0: tag only, no images) | `202611210001` `user_notification_topic_preferences` (additive: one new table, nothing altered; a rollback past it needs the `alembic stamp` recovery) | - (minor: installed automatically only with `updates.auto_scope` `minor`/`any`, as on the reference host; no infra change) | **Default move: ops ALARMS are mailed** - an admin without a stored choice now gets mail as well as the bell for `av_scan_failed`, ClamAV/Redis down, storage low or unreadable, a failed or repeatedly failing task, failing mail, a failed update; notices, `anomaly` and `scan_guard_block` stay bell-only; a stored `ops_alert` category choice keeps applying to every type. Two new notification categories (`file_quarantine_released`, `file_quarantine_purged`, default `both`) and their templates. API: `POST /api/admin/invites/{id}/activate` answers `ActivatedInviteResponse` (the user item plus `set_password_url`, `set_password_expires_at`); `ForcePasswordResetResponse.reset_url`, `ApiTokenListItem.disabled`, `ShareResponse.recipient_users` and `PreferenceItem.topic`/`group` are added fields. A quarantine release announces the share it restores. **Behaviour change: approvers are staff** - `share_approval.can_approve` refuses a client even when on the approver list or in a listed group, and `PUT /api/admin/settings/share-approval` answers `400 APPROVER_MUST_BE_STAFF` for one. `files_awaiting_review` and `content_fingerprint` are empty for a viewer who neither owns the share nor decides on it, and a non-owner's list row counts no file awaiting review. New route `GET /api/groups/mine` (the caller's own groups, any role) |
 | v2.33.2 | - | - (a patch: automatic updates install it. The executor recreates redis - its pin moved to `8.12.0-alpine3.23` - with the app stopped and no forced backup (db unchanged), then clamav (`1.5.5`) and tusd (`v2.10.4`) after the new app is verified; where infra sync skips, all three keep their old versions until `git fetch --tags && git merge --ff-only v2.33.2 && docker compose up -d --no-deps redis clamav tusd`, and the ClamAV/tusd fixes arrive only with it. A Rollback moves only the app, so v2.33.1 then runs on the new infra) | - (frontend image on nginx 1.31.10; the web app's minor/patch library group #87) |
+| v2.34.0 | - | - (minor: installed automatically only with `updates.auto_scope` = `minor`. `docker-compose.yml` is unchanged, so the executor recreates only the app containers and a Rollback to v2.33.2 needs nothing) | - (no default moves. Behaviour: the footer's `?off=` link and the confirm / cancel / verify links open a page that waits for a button instead of acting on load; mails already sent keep working. New audit event `notification_preference_changed`; new error code `CONCATENATION_REFUSED` on the tus pre-create hook; `AppError` takes `capture=False`) |
 
 Per-release admin-facing notes for v2.13.0 and newer are in `RELEASE_NOTES.md`,
 one `# file:Heron vX.Y.Z` section each, newest first; older releases live in

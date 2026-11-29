@@ -1,3 +1,68 @@
+# file:Heron v2.34.0
+
+**A link in a mail no longer does anything just by being opened.** Mail
+security scanners (Microsoft 365 and others) open every link in a mail and
+display the page before its reader has seen the mail. Four of file:Heron's
+pages acted as soon as they were displayed, so the scanner did it for the
+reader. Each of them now says what the link does and waits for one press of a
+button.
+
+**Changed: a mailed link acts on a button.**
+
+- **Unsubscribe.** The *Unsubscribe* link in a mail's footer opens the
+  notification settings and asks "Stop "..." emails?"; the **Unsubscribe**
+  button there applies it, and *Undo* is offered as before. The mail program's
+  own Unsubscribe button (RFC 8058) is unchanged: that request comes from the
+  mail program when its reader presses it.
+- **Confirm or cancel an email change, verify an address.** The page names what
+  the link does and waits for the button.
+- Links in mails that were already sent keep working; they now lead to the
+  button.
+
+What it did before: on the reference installation a person was unsubscribed
+from two kinds of notification within 80 seconds of each mail going out, and
+the owner of a public link stopped being told about downloads after the first
+two mails. With the default setting for email changes, the cancel link goes to
+the old address as soon as a change is requested, so a scanned mailbox would
+have cancelled every change before its owner could confirm it; on the new
+address the scanner would have confirmed it without anyone reading the mail.
+
+**Worth a look after updating:** someone whose mail is scanned this way may
+have notifications switched off that they never switched off. Each person sees
+their own choices under *Account → Notifications*. Nothing recorded past
+changes, so they cannot be listed for them - from this release on they are:
+
+**New: the audit log records a changed notification preference**
+(`notification_preference_changed`): which one, from and to which channel, and
+how - on the account page, through a mailed link, or by the mail program's
+Unsubscribe button.
+
+**Fixed**
+
+- **Log format.** What the web server process (uvicorn) logs itself, an error
+  trace included, is now one JSON object per line like everything else. Four
+  start-up lines stay plain text: the two each process prints before
+  file:Heron's own start-up code runs.
+- **Error log.** With 401 capture switched on, every page view by a signed-out
+  visitor left a row ("Refresh cookie missing"). It no longer does. A sign-in
+  that stops at the second factor is still recorded.
+- **Configuration backup.** An import refuses a per-alert-type notification
+  choice whose type name cannot be stored before it starts. It used to fail
+  half-way, after it had ended every active share.
+- **Uploads.** The large-upload server offers a way to send one file as
+  several uploads joined on the server, which file:Heron never uses. It is now
+  refused. No way around the upload checks was found; this closes an unused
+  path.
+
+## On this update
+
+- A minor release: automatic updates install it only where they include minor
+  versions.
+- No migration, no changed default, no host step. `docker-compose.yml` is
+  unchanged, so nothing but the app containers is recreated, and a Rollback to
+  v2.33.2 works as usual.
+- No desktop client release.
+
 # file:Heron v2.33.2
 
 **Security fixes in the virus scanner and the upload server; nothing changes in

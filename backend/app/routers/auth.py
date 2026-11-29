@@ -187,7 +187,11 @@ def refresh(
     db: Session = Depends(get_db),
 ) -> RefreshResponse:
     if not fh_refresh:
-        raise AppError(401, "AUTH_REQUIRED", "Refresh cookie missing.")
+        # Not an error worth a row: the SPA asks for a refresh on every page
+        # load, so this is every signed-out visitor - and every mail link
+        # scanner rendering a mailed page, twice each. 44 of the reference
+        # host's 241 error-log rows were this line (2026-11-29).
+        raise AppError(401, "AUTH_REQUIRED", "Refresh cookie missing.", capture=False)
     _user, access, expires_in, new_refresh_plain = jwt_session.rotate_refresh(
         db, refresh_token_plain=fh_refresh, request=request, settings=settings
     )

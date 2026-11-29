@@ -65,7 +65,13 @@ _NEVER_CAPTURE_CODES = frozenset({"JOB_NOT_FOUND", "TOKEN_EXPIRED"})
 
 
 class AppError(Exception):
-    """Raise this from any handler/service to produce an envelope response."""
+    """Raise this from any handler/service to produce an envelope response.
+
+    `capture=False` keeps ONE raise site out of the error log where its code
+    cannot go on `_NEVER_CAPTURE_CODES` whole: `AUTH_REQUIRED` from a refresh
+    with no cookie is every signed-out page load (the SPA's silent refresh),
+    while `AUTH_REQUIRED` anywhere else is the signal that surfaced the ungated
+    admin SSE route. The response is unchanged."""
 
     def __init__(
         self,
@@ -73,12 +79,15 @@ class AppError(Exception):
         code: str,
         message: str,
         details: dict[str, Any] | None = None,
+        *,
+        capture: bool = True,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
         self.details = details or {}
+        self.capture = capture
 
 
 # Two anonymous route families carry a live bearer secret in the PATH itself:
@@ -184,7 +193,7 @@ def _maybe_enqueue_error_event(
     cached flag), and behind a tighter front guard so high-volume 4xx noise can't
     starve 5xx or flood the queue; the worker re-checks the allowlist
     authoritatively. The real cooldown/cap (for alerts) live in the worker."""
-    if code in _NEVER_CAPTURE_CODES:
+    if code in _NEVER_CAPTURE_CODES or getattr(exc, "capture", True) is False:
         return
     try:
         from ..services import error_log, job_queue, rate_limit

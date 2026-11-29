@@ -363,6 +363,34 @@ def test_expired_access_token_is_not_captured_but_its_siblings_are(monkeypatch):
     ]
 
 
+@pytest.mark.asyncio
+async def test_a_refresh_with_no_cookie_is_not_captured_but_other_auth_required_is(
+    client, monkeypatch
+):
+    """The SPA asks for a refresh on every page load, so a refresh with no
+    cookie is every signed-out visitor: 44 of 241 error-log rows on the
+    reference host. `AUTH_REQUIRED` cannot go on the never-capture list whole -
+    elsewhere it is the signal that surfaced an ungated route - so this ONE
+    raise site opts out. Through the real routes, both halves."""
+    from app.services import error_log, job_queue, rate_limit
+
+    calls = []
+    monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: calls.append((name, kw)))
+    monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
+    monkeypatch.setattr(error_log, "capture_rate_per_min_cached", lambda: 100)
+    monkeypatch.setattr(rate_limit, "check_ip_allowed", lambda *a, **kw: True)
+
+    refresh = await client.post("/api/auth/refresh")
+    assert (refresh.status_code, refresh.json()["code"]) == (401, "AUTH_REQUIRED")
+    assert calls == [], "the silent refresh of a signed-out page reached the error log"
+
+    me = await client.get("/api/account/me")
+    assert (me.status_code, me.json()["code"]) == (401, "AUTH_REQUIRED")
+    assert [(kw["event"]["code"], kw["event"]["path"]) for _, kw in calls] == [
+        ("AUTH_REQUIRED", "/api/account/me")
+    ]
+
+
 def test_expired_access_token_really_raises_the_suppressed_code():
     """The suppression above is keyed on the literal string TOKEN_EXPIRED, and
     nothing else in the suite pins that the expiry path produces it - so a rename

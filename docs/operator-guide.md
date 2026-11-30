@@ -459,8 +459,8 @@ then trusting your registry account alone - or sign them the same way (the defau
 identity already follows `GHCR_OWNER`) and set
 `SHIM_SIGNER_IDENTITY_RE` to your workflow's identity if you renamed the
 repository. The database, Redis, ClamAV and tusd images are pinned by digest in
-`docker-compose.yml`, so a rebuild on Docker Hub arrives as a Dependabot pull
-request and is applied by the next update like any other infra change.
+`docker-compose.yml`, so a rebuild on Docker Hub arrives only with a release
+that moves the pin, applied by the next update like any other infra change.
 
 **When the infra step is skipped** the app update still runs, and the job shows
 a warning with the manual command:

@@ -363,7 +363,7 @@ def test_every_infra_image_is_pinned_by_digest(compose):
     """A tag on Docker Hub is re-pointed at rebuilds, and a tag-only pin follows
     them silently (the reference host ran older builds of three of these four
     tags on 2026-10-30 without anything saying so). `tag@sha256:` makes each
-    rebuild a Dependabot PR and lets the updater recreate the service when, and
+    rebuild a commit and lets the updater recreate the service when, and
     only when, the running image is not the pinned one. Generic over the four
     services, so a future bump that drops the digest fails here."""
     services = yaml.safe_load(compose)["services"]
@@ -460,9 +460,9 @@ def test_compose_has_no_development_fallback_for_the_environment():
 
 def test_scripts_pull_the_alpine_the_shim_is_built_on():
     """The host scripts ran a bare `alpine` for their chown/rm helpers - the one
-    image in the repo outside every pin and Dependabot (audit 2026-11-08). They
-    now name the tag the updater-shim Dockerfile is built FROM, which
-    Dependabot does bump, and this keeps the two in lockstep."""
+    image in the repo outside every pin (audit 2026-11-08). They now name the
+    tag the updater-shim Dockerfile is built FROM, which `fleet images`
+    watches, and this keeps the two in lockstep."""
     shim = (ROOT / "docker" / "updater-shim" / "Dockerfile").read_text(encoding="utf-8")
     m = re.search(r"^FROM (alpine:\S+)", shim, re.M)
     assert m, "the shim is no longer built FROM alpine - pick another reference"

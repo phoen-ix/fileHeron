@@ -428,7 +428,7 @@ jobs:
       # The updater images pin their apk packages by major (`pkg=~N`, see
       # docker/updater-executor/Dockerfile). Alpine drops a build from its index
       # the day a newer one lands, so only a build proves a pin still resolves -
-      # here, on every push and every Dependabot base-image bump, instead of
+      # here, on every push and every base-image bump, instead of
       # first on a release tag.
       - name: the updater images build (their apk pins resolve)
         run: |
@@ -455,7 +455,7 @@ jobs:
 
   # Supply-chain audit of the deps that actually ship. Python: the hash-locked
   # requirements.lock is the source of truth. Node: --omit=dev so dev-only tool
-  # CVEs (vitest/happy-dom etc., never bundled) don't block; Dependabot tracks
+  # CVEs (vitest/happy-dom etc., never bundled) don't block; Dependabot alerts track
   # those separately. Fails on high/critical in production deps.
   dependency-audit:
     runs-on: ubuntu-latest

@@ -1,7 +1,7 @@
 # The infra images (db, redis, clamav, tusd) are pinned `tag@sha256:<index
 # digest>`: a tag on Docker Hub is re-pointed at rebuilds, and a tag-only pin
-# follows them silently, where a digest pin makes each one a Dependabot PR
-# (the `docker` ecosystem bumps tag and digest together). The in-app updater
+# follows them silently, where a digest pin moves only in a commit (tag and
+# digest bumped together). The in-app updater
 # treats a digest bump like a tag bump - the service is recreated, health-gated,
 # with the forced backup for the database - and leaves a service alone whose
 # running image already IS the pinned digest (run.py::_running_matches_pinned_digest).
@@ -245,9 +245,8 @@ services:
     # attachment is fed to this clamd: CVE-2026-20213 (Aspack PE integer
     # overflow -> heap buffer overflow WRITE), -20214, -20215, -20216, -20217,
     # -20243 (several are trivial scanner crashes, which stall every user's
-    # downloads on 425 while files sit ready_unscanned). Tracked by the `docker`
-    # dependabot ecosystem as of 2026-07-30 - before that, nothing in the repo
-    # watched container pins at all.
+    # downloads on 425 while files sit ready_unscanned). Watched by `fleet
+    # images` now; before 2026-07-30 nothing watched container pins at all.
     image: clamav/clamav:1.5.5@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614
     container_name: ${COMPOSE_PROJECT_NAME:-fileheron}-clamav
     restart: unless-stopped

@@ -873,7 +873,7 @@ def _running_matches_pinned_digest(cid: str, want: str) -> bool:
     from the bare `name:tag` when the image it runs IS that digest.
 
     docker-compose.yml pins the infra images by digest since 2026-10-30, so a
-    Docker Hub rebuild under the same tag is a Dependabot PR and not a silent
+    Docker Hub rebuild under the same tag is a commit and not a silent
     drift. `.Config.Image` is the string the container was created with, so it
     differs from the pinned form for every container created before the pins -
     and recreating a data layer that is already on the pinned bytes would be a

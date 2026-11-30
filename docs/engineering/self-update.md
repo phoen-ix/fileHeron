@@ -169,7 +169,7 @@ anything on the host changes. The identity and the opt-out arrive from the
 shim as `EXECUTOR_SIGNER_IDENTITY_RE` / `EXECUTOR_REQUIRE_SIGNATURE`; the
 default identity follows `GHCR_OWNER`. Infra images (mariadb, redis, clamav,
 tusd) are not ours to sign: `docker-compose.yml` pins them `tag@sha256:` so a
-Docker Hub rebuild is a Dependabot PR, and `_running_matches_pinned_digest`
+Docker Hub rebuild lands only as a commit, and `_running_matches_pinned_digest`
 keeps `plan_infra` from recreating a container whose image already IS the
 pinned digest (`.Config.Image` differs for every container created before the
 pins). On the reference host on 2026-10-30 three of the four running builds

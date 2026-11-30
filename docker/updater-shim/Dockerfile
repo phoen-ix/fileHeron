@@ -12,8 +12,8 @@
 # The executor (changeable per-release) does all the real logic.
 # alpine:3.20 reached end-of-life, so this image stopped receiving security
 # updates - on the ONE container in the stack that holds the Docker socket
-# (audit 2026-07-30). Now tracked by the `docker` dependabot ecosystem added
-# in v2.2.0, so it will not silently rot again.
+# (audit 2026-07-30). Now watched by `fleet images`, so it will not silently
+# rot again.
 FROM alpine:3.24.4
 
 # docker CLI for the spawn; jq for reading the state file; bash for the shim

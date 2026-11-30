@@ -5,7 +5,7 @@ WORKDIR /app
 RUN chown node:node /app
 USER node
 
-COPY --chown=node:node frontend/package.json frontend/package-lock.json ./
+COPY --chown=node:node frontend/package.json frontend/package-lock.json frontend/.npmrc ./
 RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci --no-audit --no-fund
 
 # Source is mounted via docker-compose.dev.yml.

@@ -38,9 +38,10 @@ LOCK_PLATFORM=windows mise x uv@0.13.10 -- bash scripts/lock.sh client   # the d
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run test                # vitest      (make test-frontend)
 npm run build               # vue-tsc type-check + vite build (the pre-ship gate)
+npm run lint                # eslint, type-aware; old findings parked in eslint-suppressions.json
 ```
 
 ### End-to-end (Playwright, against a real compose stack)
@@ -108,6 +109,7 @@ shares) - **never commit that one**.
 | Frontend lint + format (eslint, prettier --check) | `make lint-frontend` (`make fmt` fixes formatting) |
 | Backend tests | `make test-backend` |
 | Frontend type-check + tests | `make build` + `make test-frontend` |
+| e2e suite: type-check, lint, format | `cd e2e && npm run typecheck && npm run lint && npm run format:check` |
 | Migrations up/down roundtrip + MariaDB semantics | `make test-mariadb` (throwaway MariaDB in Docker); also runs in CI (`alembic-roundtrip` job) |
 | e2e | runs in CI on PRs (`playwright`) |
 

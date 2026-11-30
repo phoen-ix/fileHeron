@@ -1533,9 +1533,11 @@ def _snapshot_redis(dest: Path) -> bool:
     if cid is None or run_capture(["docker", "cp", f"{cid}:/data/dump.rdb", str(dest)]) != 0:
         log_line("ERROR could not copy redis's dump.rdb")
         return False
+    # Redis (and Valkey before its RDB 80) write REDIS<nnnn>; Valkey 9 writes
+    # VALKEY<nnn>. Redis is what the update that moves to Valkey snapshots.
     with open(dest, "rb") as f:
-        if f.read(5) != b"REDIS":
-            log_line("ERROR redis.rdb does not start with the REDIS magic")
+        if not f.read(6).startswith((b"REDIS", b"VALKEY")):
+            log_line("ERROR redis.rdb starts with neither the REDIS nor the VALKEY magic")
             return False
     return True
 
@@ -1581,7 +1583,7 @@ def take_pre_update_backup(previous_tag: str, target_tag: str, alembic_head: str
     try:
         partial.mkdir(mode=0o700)
         db_bytes = _db_size_bytes(db_name, password)
-        redis_bytes = _du(WORKSPACE / "data" / "redis")
+        redis_bytes = _du(WORKSPACE / "data" / "valkey")
         if db_bytes is None:
             log_line("WARN backup: could not size the database; requiring 1 GiB free")
             needed = 1024 ** 3

@@ -160,11 +160,12 @@ jobs:
             tests/test_mariadb_semantics.py \
             tests/test_mariadb_row_locks.py
 
-  # Runs the handful of tests that need a REAL Redis. The quota enforcement Lua
-  # is the reason: the main suite's fake Redis re-implements it in Python, so the
-  # script that decides whether an upload is refused was asserted against a mock
-  # of itself and could not fail (audit 2026-07-30, tests-4). Skipped by default
-  # like the alembic roundtrip; this job is where it actually runs.
+  # Runs the handful of tests that need a REAL Redis - Valkey, as in production.
+  # The quota enforcement Lua is the reason: the main suite's fake Redis
+  # re-implements it in Python, so the script that decides whether an upload is
+  # refused was asserted against a mock of itself and could not fail (audit
+  # 2026-07-30, tests-4). Skipped by default like the alembic roundtrip; this job
+  # is where it actually runs.
   redis-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -175,11 +176,11 @@ jobs:
         working-directory: backend
     services:
       redis:
-        image: redis:8.12.0-alpine3.23
+        image: valkey/valkey:9.2.1-alpine3.24
         ports:
           - 6379:6379
         options: >-
-          --health-cmd="redis-cli ping" --health-interval=10s
+          --health-cmd="valkey-cli ping" --health-interval=10s
           --health-timeout=5s --health-retries=10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

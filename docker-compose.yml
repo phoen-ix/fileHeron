@@ -137,20 +137,28 @@ services:
         max-file: "3"
 
   redis:
-    image: redis:8.12.0-alpine3.23@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    # Valkey, the open-source fork of Redis: the same protocol and `redis-cli`
+    # (a symlink to valkey-cli in its image), so the app, the backup scripts and
+    # the updater talk to it as Redis (REDIS_* settings, redis-py). The service
+    # keeps its `redis` name because the in-app updater recreates only infra
+    # services that already have a container (run.py::plan_infra): a renamed
+    # service would never be created on an updated host. Its data lives in
+    # data/valkey, not data/redis: Valkey loads an RDB written by Redis 7.4 or
+    # newer only under `rdb-version-check relaxed`, so the first start is a fresh,
+    # empty dataset (queues, counters and caches - see docs/operator-guide.md).
+    image: valkey/valkey:9.2.1-alpine3.24@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
     container_name: ${COMPOSE_PROJECT_NAME:-fileheron}-redis
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]  # no setuid escalation (audit L23)
-    # The entrypoint drops to redis ONLY when the bounding set holds setuid AND
-    # setgid (`has_cap`) - without them redis-server silently runs as root. It
-    # then execs `setpriv --bounding-set=-all`, so redis itself keeps nothing.
+    # The entrypoint (`set -e`) chowns what valkey (uid 999) does not own under
+    # /data, then execs `setpriv --reuid=valkey`, so valkey-server keeps nothing.
+    # Without SETUID/SETGID setpriv fails and the container does not start.
     cap_drop: [ALL]
     cap_add:
-      - CHOWN            # fix_data_dir_perms chowns a daemon-created, root-owned /data (fresh install, CI)
-      - DAC_READ_SEARCH  # its `find .` enters appendonlydir (0700 redis); without it a "Permission denied" on every start
-      - FOWNER           # its chmod on the dir it has just chowned to redis
-      - SETGID           # setpriv --regid redis --clear-groups
-      - SETUID           # setpriv --reuid redis
+      - CHOWN            # `find . ! -user valkey -exec chown valkey` on a daemon-created, root-owned /data (fresh install, CI)
+      - DAC_READ_SEARCH  # that find enters appendonlydir (0700 valkey); without it find fails and `set -e` stops the entrypoint
+      - SETGID           # setpriv --regid valkey --clear-groups
+      - SETUID           # setpriv --reuid valkey
     mem_limit: ${REDIS_MEM_LIMIT:-512m}
     cpus: ${REDIS_CPUS:-1.0}
     # noeviction so we never silently drop rate-limit buckets or ARQ jobs under
@@ -165,12 +173,12 @@ services:
     # loud failure the noeviction policy is chosen for. Redis also needs
     # headroom above maxmemory for its own copy-on-write and client buffers
     # (audit 2026-07-30, docker-10). 400mb leaves ~22%.
-    command: redis-server --appendonly yes --maxmemory ${REDIS_MAXMEMORY:-400mb} --maxmemory-policy noeviction
+    command: valkey-server --appendonly yes --maxmemory ${REDIS_MAXMEMORY:-400mb} --maxmemory-policy noeviction
     volumes:
-      - ${COMPOSE_HOST_ROOT:-${PWD:-/opt/fileHeron}}/data/redis:/data
+      - ${COMPOSE_HOST_ROOT:-${PWD:-/opt/fileHeron}}/data/valkey:/data
     networks: [internal]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "valkey-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5

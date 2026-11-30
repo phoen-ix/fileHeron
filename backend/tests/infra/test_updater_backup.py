@@ -37,6 +37,7 @@ class FakeDocker:
         self.dump = DUMP
         self.dump_rc = 0
         self.save_reply = "OK\n"
+        self.rdb = RDB
         self.db_bytes = "1048576"
 
     def run(self, cmd, **kw):
@@ -69,7 +70,7 @@ def docker(executor, monkeypatch):
     def run_capture(cmd, env=None):
         fake.calls.append((cmd, {"env": env}))
         if cmd[:2] == ["docker", "cp"]:
-            Path(cmd[3]).write_bytes(RDB)
+            Path(cmd[3]).write_bytes(fake.rdb)
         return 0
 
     monkeypatch.setattr(executor, "run_capture", run_capture)
@@ -136,6 +137,21 @@ def test_a_failing_dump_fails(executor, docker):
 
 def test_a_redis_save_that_does_not_answer_ok_fails(executor, docker):
     docker.save_reply = "ERR Background save already in progress\n"
+    assert _backup(executor) is None
+    assert list(executor.BACKUP_ROOT.iterdir()) == []
+
+
+@pytest.mark.parametrize("rdb", [RDB, b"VALKEY080\xfa\x0avalkey-ver"], ids=["redis", "valkey"])
+def test_a_redis_and_a_valkey_snapshot_are_both_kept(executor, docker, rdb):
+    """The update that moves the service to Valkey snapshots the old Redis; every
+    later one snapshots Valkey 9, whose RDB starts VALKEY, not REDIS."""
+    docker.rdb = rdb
+    rel = _backup(executor)
+    assert rel and (executor.WORKSPACE / rel / "redis.rdb").read_bytes() == rdb
+
+
+def test_a_snapshot_with_neither_magic_fails(executor, docker):
+    docker.rdb = b"\x00\x00 not an rdb"
     assert _backup(executor) is None
     assert list(executor.BACKUP_ROOT.iterdir()) == []
 

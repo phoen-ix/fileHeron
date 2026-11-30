@@ -383,7 +383,7 @@ def test_every_infra_image_is_pinned_by_digest(compose):
 
 _CAPABILITY_SETS = {
     "db": ["CHOWN", "DAC_READ_SEARCH", "SETGID", "SETUID"],
-    "redis": ["CHOWN", "DAC_READ_SEARCH", "FOWNER", "SETGID", "SETUID"],
+    "redis": ["CHOWN", "DAC_READ_SEARCH", "SETGID", "SETUID"],
     "backend": [],
     "worker": [],
     "tusd": [],

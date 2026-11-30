@@ -112,7 +112,8 @@ echo "[restore] restoring redis snapshot …"
 # success: the restored instance came back EMPTY, losing every rate-limit
 # bucket and every queued ARQ job, and nothing said so (audit 2026-07-30,
 # ops-4). Verified against redis:7-alpine and 8.10, both with and without the AOF
-# directory present.
+# directory present; Valkey, which the service runs now, forked from Redis 7.2
+# and loads the same way.
 #
 # The sequence that works, and the reason for each step:
 #   1. stop redis and remove BOTH the AOF directory and the live dump.rdb
@@ -124,11 +125,11 @@ docker compose up -d redis
 sleep 2
 REDIS_CID="$(docker compose ps -q redis)"
 docker compose stop redis
-docker run --rm -v "$ROOT/data/redis":/d alpine:3.24.4 sh -c 'rm -rf /d/appendonlydir /d/dump.rdb'
+docker run --rm -v "$ROOT/data/valkey":/d alpine:3.24.4 sh -c 'rm -rf /d/appendonlydir /d/dump.rdb'
 docker cp "$BACKUP/redis.rdb" "$REDIS_CID:/data/dump.rdb"
-docker run --rm -v "$ROOT/data/redis":/d alpine:3.24.4 chown 999:999 /d/dump.rdb
+docker run --rm -v "$ROOT/data/valkey":/d alpine:3.24.4 chown 999:1000 /d/dump.rdb
 
-# The loader below holds ./data/redis. v2.13.1 hardened this whole sequence in
+# The loader below holds ./data/valkey. v2.13.1 hardened this whole sequence in
 # scripts/restore_drill_e2e.sh and the fixes were never brought back here - to
 # the REAL restore path - so all three defects it found lived on in this file:
 # a `sleep` standing in for a readiness gate, a discarded CONFIG SET error
@@ -149,9 +150,12 @@ trap loader_down EXIT
 
 echo "[restore] loading redis snapshot with AOF disabled …"
 docker rm -f -v "$REDIS_LOADER" >/dev/null 2>&1 || true
+# The service's image. `rdb-version-check relaxed`: a backup taken before the
+# move to Valkey holds a Redis 8 RDB, whose version Valkey otherwise refuses;
+# relaxed loads it unless it holds a type Valkey lacks (then the WARNING below).
 docker run -d --rm --name "$REDIS_LOADER" \
-    -v "$ROOT/data/redis":/data redis:8.12.0-alpine3.23 \
-    redis-server --appendonly no > /dev/null
+    -v "$ROOT/data/valkey":/data valkey/valkey:9.2.1-alpine3.24 \
+    valkey-server --appendonly no --rdb-version-check relaxed > /dev/null
 
 # Wait for DBSIZE to return an INTEGER, not for the socket to answer. redis-cli
 # exits 0 even on an error reply, so a PING loop breaks as soon as the port is

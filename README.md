@@ -134,7 +134,7 @@ admin mail log keeps a masked copy. Full operator walkthrough: [First install](d
 |---|---|
 | Backend | Python 3.15, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, ARQ |
 | Auth / crypto | argon2-cffi (Argon2id), PyJWT, py_webauthn, multi-provider OIDC code flow; cryptography (Fernet for secret fields, AES-256-GCM for files at rest) |
-| Data / cache | MariaDB 12.3, Redis 8 (ARQ queue, rate limits, quota Lua, SSE pubsub) |
+| Data / cache | MariaDB 12.3, Valkey 9 - Redis-compatible, the `redis` service (ARQ queue, rate limits, quota Lua, SSE pubsub) |
 | Upload | tusd (Go) + Uppy (browser) + any TUS client (API) |
 | Frontend | Vue 3, Vite, Pinia, Vue Router, vue-i18n, axios, dayjs, vitest - **no UI framework** (native `<input type=datetime-local>`); rich text via MIT ProseMirror |
 | Antivirus | ClamAV (clamd) |

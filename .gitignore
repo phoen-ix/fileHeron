@@ -62,8 +62,9 @@ Thumbs.db
 # Project data - bind mounts, never commit user files
 data/db/*
 !data/db/.gitkeep
-# No .gitkeep here: Redis 8 fixes /data ownership only when the dir holds
-# nothing but *.rdb and appendonlydir, so any tracked file leaves it root-owned.
+# No .gitkeep here: the redis service's entrypoint chowns /data itself. data/redis
+# is what Redis left behind before the service moved to Valkey (data/valkey).
+data/valkey/
 data/redis/
 data/uploads/*
 !data/uploads/.gitkeep

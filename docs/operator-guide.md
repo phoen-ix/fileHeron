@@ -149,7 +149,7 @@ Argon2id + HIBP guard passwords.
 ```
 ./data/
 ├── db/           # MariaDB datadir (bind-mounted)
-├── redis/        # Redis AOF + RDB
+├── valkey/       # Valkey AOF + RDB (the `redis` service runs Valkey)
 ├── uploads/      # tusd working dir; partial uploads
 ├── files/        # finalized uploads (yyyy/mm/{file-uuid}.bin)
 └── quarantine/   # ClamAV-flagged files
@@ -534,8 +534,8 @@ defaults: [ARQ workers + cron](developer-guide.md#arq-workers--cron).
 - **Upload stalls at "finalising"** - `data/uploads` and `data/files` must resolve to the same mount inside the backend container.
 - **Permission denied writing data/** - a missing bind-mount dir was recreated `root:root`. Chown only the app's own dirs:
   `docker run --rm -v "$PWD/data":/data alpine chown -R 1000:1000 /data/{uploads,quarantine,files,updater}` (no restart needed).
-  Do **not** `chown -R 1000:1000 /data` wholesale - that also rewrites `data/db` and `data/redis`, whose
-  datadirs MariaDB and Redis expect to own; they will refuse to start.
+  Do **not** `chown -R 1000:1000 /data` wholesale - that also rewrites `data/db` and `data/valkey`, whose
+  datadirs MariaDB and Valkey expect to own; they will refuse to start.
 
 ## Operator escape hatches
 

@@ -115,8 +115,8 @@ artifact_check "files.tar.gz lists cleanly" tar -tzf "$BACKUP/files.tar.gz"
 artifact_check "quarantine.tar.gz lists cleanly" tar -tzf "$BACKUP/quarantine.tar.gz"
 artifact_check "db.sql has a SQL header" \
     bash -c "head -n 5 '$BACKUP/db.sql' | grep -qE '(MariaDB|MySQL|sqlite|^-- )'"
-artifact_check "redis.rdb has the REDIS magic header" \
-    bash -c "head -c 9 '$BACKUP/redis.rdb' | grep -q '^REDIS'"
+artifact_check "redis.rdb has the REDIS or VALKEY magic header" \
+    bash -c "head -c 9 '$BACKUP/redis.rdb' | grep -qE '^(REDIS|VALKEY)'"
 
 # A dump that parses but declares almost nothing is the dangerous case: it
 # passes every header check and restores an empty instance.
@@ -178,7 +178,7 @@ trap cleanup EXIT
 
 # --- prepare the throwaway workspace ----------------------------------------
 log "preparing isolated workspace at $WORKSPACE ..."
-mkdir -p "$WORKSPACE/data/db" "$WORKSPACE/data/redis" "$WORKSPACE/data/files" \
+mkdir -p "$WORKSPACE/data/db" "$WORKSPACE/data/valkey" "$WORKSPACE/data/files" \
          "$WORKSPACE/data/quarantine" "$WORKSPACE/data/uploads" "$WORKSPACE/data/updater" \
          "$WORKSPACE/docker/mariadb"
 # init.sh, not init.sql: the .sql was renamed away on 2026-07-30 (6629aa7) and
@@ -240,15 +240,16 @@ log "restoring redis snapshot ..."
 REDIS_CID="$(dc ps -q redis)"
 REDIS_LOADER="${PROJECT}-redis-restore"
 dc stop redis >/dev/null
-docker run --rm -v "$WORKSPACE/data/redis":/d alpine:3.24.4 \
+docker run --rm -v "$WORKSPACE/data/valkey":/d alpine:3.24.4 \
     sh -c 'rm -rf /d/appendonlydir /d/dump.rdb' >/dev/null
 docker cp "$BACKUP/redis.rdb" "$REDIS_CID:/data/dump.rdb"
-docker run --rm -v "$WORKSPACE/data/redis":/d alpine:3.24.4 chown 999:999 /d/dump.rdb >/dev/null
+docker run --rm -v "$WORKSPACE/data/valkey":/d alpine:3.24.4 chown 999:1000 /d/dump.rdb >/dev/null
 
 docker rm -f "$REDIS_LOADER" >/dev/null 2>&1 || true
+# relaxed: a backup from before the move to Valkey holds a Redis 8 RDB (restore.sh).
 docker run -d --rm --name "$REDIS_LOADER" \
-    -v "$WORKSPACE/data/redis":/data redis:8.12.0-alpine3.23 \
-    redis-server --appendonly no >/dev/null
+    -v "$WORKSPACE/data/valkey":/data valkey/valkey:9.2.1-alpine3.24 \
+    valkey-server --appendonly no --rdb-version-check relaxed >/dev/null
 # Wait for DBSIZE to return an INTEGER, not for the socket to answer.
 #
 # A PING loop is not a readiness gate here. redis-cli exits 0 even when the

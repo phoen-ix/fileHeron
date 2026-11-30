@@ -12,8 +12,8 @@ skip-on-concurrent-move branch is what stops the hourly reconcile from
 clobbering a reservation made while it was reading.
 
 Skipped unless RUN_REDIS_TESTS=1 (the `redis-tests` CI job sets it, alongside a
-redis:7-alpine service). Locally: point REDIS_HOST/REDIS_PORT at a throwaway
-Redis and set the flag.
+Valkey service - the server production runs). Locally: point REDIS_HOST/REDIS_PORT
+at a throwaway Valkey and set the flag.
 
 From the 2026-07-30 audit.
 """

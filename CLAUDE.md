@@ -1,4 +1,4 @@
-# file:Heron - Claude Code handover
+# file:Heron
 
 > Directory and repository name `fileHeron` (no colon - filesystems forbid `:`). Display / brand name **file:Heron** (UI, emails, prose); all code, paths, container names, package names, env vars use **fileHeron**.
 
@@ -44,7 +44,7 @@ Every must/never rule, by subsystem; the area detail is in `docs/engineering/`.
 - **Keep §Current state and `releases.md` current on release.**
 - **The updater only ever offers TAGGED releases.** `server-release.yml` fires on `v[0-9]+.[0-9]+.[0-9]+` only, so a commit on `main` builds no image and is not an available update. A release also needs the desktop-client half bumped in `pyproject.toml` + `__init__.py` + `client/RELEASE_NOTES.md` in lockstep before its `client-v*` tag; CI checks that on every push.
 
-### Mail, first admin, escape hatches (README §Quickstart owns the steps)
+### Mail, first admin, escape hatches (README §Quick start owns the steps)
 
 - **No SMTP host ⇒ mail is not sent, and only OUTSIDE production is it printed** (`utils/emailing.py::send_email`): in production just recipient + subject are logged, since a body carries live one-time tokens (audit M13); the e2e helpers scrape reset/register tokens from the dev printout. Both halves pinned by `tests/test_mail_dev_fallback.py`.
 - **Operator escape hatch:** `docker compose exec backend python scripts/promote_user.py <email>` promotes any existing user to admin without the API - for an admin who lost TOTP + recovery codes. Repo path `backend/scripts/`, in-container `scripts/`.

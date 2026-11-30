@@ -45,12 +45,12 @@ admin console included: [the screenshot gallery](docs/screenshots/README.md).**<
 
 ## Table of contents
 
-- [Quickstart](#quickstart) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Highlights](#highlights) · [Documentation](#documentation)
+- [Quick start](#quick-start) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Highlights](#highlights) · [Documentation](#documentation)
 - [Using file:Heron](#using-fileheron) · [Administration](#administration) · [Operations](#operations) · [Configuration](#configuration)
 - [Development](#development): [Tests](#running-tests) · [Screenshots and E2E](#screenshots-and-end-to-end-tests) · [Conventions](#coding-conventions)
 - [License](#license)
 
-## Quickstart
+## Quick start
 
 **Production target** (the host's Traefik terminates TLS and routes to the
 loopback-bound compose stack):
@@ -299,4 +299,4 @@ PORT_BASE=8080 scripts/docs-screenshots.sh ../shots   # another port / output di
 
 ## License
 
-Released under the [MIT License](LICENSE).
+MIT - see [LICENSE](LICENSE).

@@ -1,8 +1,7 @@
 # NEVER BUILT. The version pins of the linter images ci.yml runs with
-# `docker run`, kept in a Dockerfile because that is what Dependabot's docker
-# ecosystem reads: a pin inside a workflow's `run:` line is watched by nothing.
-# All three sat 9 to 24 months behind until 2026-10-10, the same class
-# .github/dependabot.yml records for the clamav pin.
+# `docker run`, kept in a Dockerfile because that is what image checkers
+# (`fleet images`) read: a pin inside a workflow's `run:` line is watched by
+# nothing. All three sat 9 to 24 months behind until 2026-10-10.
 #
 # ci.yml reads each reference from here by its stage name (sed, the way it
 # reads the ruff and mypy pins from backend/pyproject.toml).

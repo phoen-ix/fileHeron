@@ -1,10 +1,10 @@
-"""The linter images CI runs with `docker run` are pinned where Dependabot looks.
+"""The linter images CI runs with `docker run` are pinned in a Dockerfile stub.
 
-Dependabot's docker ecosystem reads Dockerfiles and compose files, never a
-`docker run image:tag` inside a workflow, so shellcheck, actionlint and hadolint
-sat 9 to 24 months behind until 2026-10-10 with nothing proposing a bump. Their
-pins live in .github/ci-tools/Dockerfile now, a stub that is never built, and
-ci.yml reads each one from there by stage name.
+Image checkers read Dockerfiles and compose files, never a `docker run
+image:tag` inside a workflow, so shellcheck, actionlint and hadolint sat 9 to 24
+months behind until 2026-10-10 with nothing proposing a bump. Their pins live in
+.github/ci-tools/Dockerfile now, a stub that is never built (`fleet images`
+reads it), and ci.yml reads each one from there by stage name.
 """
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ import yaml
 _ROOT = Path(__file__).resolve().parents[3]
 _STUB = _ROOT / ".github" / "ci-tools" / "Dockerfile"
 _WORKFLOWS = _ROOT / ".github" / "workflows"
-_DEPENDABOT = _ROOT / ".github" / "dependabot.yml"
 
 _FROM = re.compile(r"^FROM (?P<image>[^\s:@]+):(?P<tag>\S+) AS (?P<stage>[\w-]+)$", re.M)
 
@@ -65,13 +64,3 @@ def test_no_workflow_names_a_tool_image_itself():
         for image in images:
             assert f"{image}:" not in text, f"{wf.name} pins {image} itself; read it from {_STUB}"
 
-
-def test_dependabot_watches_the_stub():
-    cfg = yaml.safe_load(_DEPENDABOT.read_text(encoding="utf-8"))
-    dirs = {
-        d
-        for update in cfg["updates"]
-        if update["package-ecosystem"] == "docker"
-        for d in (update.get("directories") or [update.get("directory")])
-    }
-    assert "/" + str(_STUB.parent.relative_to(_ROOT)) in dirs

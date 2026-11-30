@@ -1,3 +1,7 @@
+# The live project's name, whatever the checkout's directory. COMPOSE_PROJECT_NAME
+# still wins over it: the e2e, docs and drill stacks set their own.
+name: fileheron
+
 # The infra images (db, redis, clamav, tusd) are pinned `tag@sha256:<index
 # digest>`: a tag on Docker Hub is re-pointed at rebuilds, and a tag-only pin
 # follows them silently, where a digest pin moves only in a commit (tag and

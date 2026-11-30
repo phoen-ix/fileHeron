@@ -36,9 +36,9 @@ npm run build               # vue-tsc type-check + vite build (the pre-ship gate
 
 ### End-to-end (Playwright, against a real compose stack)
 
-**`COMPOSE_PROJECT_NAME` is not optional here.** Compose defaults the project
-name to the directory, which for a checkout at `fileHeron/` is `fileheron` -
-i.e. the *live* project. Without it this command recreates your running stack
+**`COMPOSE_PROJECT_NAME` is not optional here.** `docker-compose.yml` names
+the project `fileheron` - i.e. the *live* project - whatever the checkout's
+directory. Without it this command recreates your running stack
 with the e2e overrides: `AV_SKIP=true`, `ENVIRONMENT=development`,
 `COOKIE_SECURE=false`, a login rate limit of 1000, and two seeded accounts with
 published credentials. It is also what makes the teardown safe to run.

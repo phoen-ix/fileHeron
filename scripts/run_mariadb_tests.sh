@@ -27,8 +27,8 @@
 #
 # Nothing here touches the live stack: own network, own container names, own
 # database. That matters more than it sounds - docker-compose.e2e.yml carries a
-# warning for the same reason, because compose defaults its project name to the
-# directory and will happily recreate the production containers.
+# warning for the same reason, because docker-compose.yml names the live project
+# and compose will happily recreate the production containers.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

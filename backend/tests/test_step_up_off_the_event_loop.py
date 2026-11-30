@@ -11,6 +11,7 @@ Pinned generically: no direct call to a synchronous hashing or step-up gate
 anywhere in `app/` inside an `async def` body. Hand it to
 `run_in_threadpool` / `asyncio.to_thread` (passing the function, not calling it).
 """
+
 from __future__ import annotations
 
 import ast
@@ -19,16 +20,18 @@ from pathlib import Path
 APP = Path(__file__).resolve().parents[1] / "app"
 
 # Every function that hashes on the calling thread, directly or through a gate.
-BLOCKING = frozenset({
-    "argon2_hash",
-    "argon2_verify",
-    "password_matches",
-    "verify_password_or_403",
-    "_verify_password_or_403",
-    "guard_and_audit",
-    "_step_up_with_second_factor",
-    "_match_recovery_hash",
-})
+BLOCKING = frozenset(
+    {
+        "argon2_hash",
+        "argon2_verify",
+        "password_matches",
+        "verify_password_or_403",
+        "_verify_password_or_403",
+        "guard_and_audit",
+        "_step_up_with_second_factor",
+        "_match_recovery_hash",
+    }
+)
 
 
 def _violations(tree: ast.AST, where: str) -> list[str]:
@@ -59,9 +62,7 @@ def test_the_scanner_catches_a_planted_violation():
         "        argon2_hash(pw)\n"  # nested sync def: not the coroutine's own work
         "    await run_in_threadpool(step_up.verify_password_or_403, db, user, pw)\n"
     )
-    assert _violations(planted, "planted") == [
-        "planted:2 route() calls verify_password_or_403()"
-    ]
+    assert _violations(planted, "planted") == ["planted:2 route() calls verify_password_or_403()"]
 
 
 def test_no_async_def_hashes_on_the_event_loop():

@@ -2,6 +2,7 @@
 
 Phase 4: recipients are a multi-target structure with both user_ids
 and group_ids. A share must have at least one of either."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -43,6 +44,7 @@ class ShareRecipientsRequest(APIBaseModel):
 
 class PublicLinkOnCreate(APIBaseModel):
     """Optional inline public-link block for `POST /api/shares`."""
+
     password: str | None = Field(default=None, min_length=1, max_length=255)
     download_limit: int | None = Field(default=None, gt=0, le=100_000)
     notify_on_download: bool = False
@@ -106,8 +108,7 @@ class CreateShareRequest(APIBaseModel):
             and self.public_link is None
         ):
             raise ValueError(
-                "At least one user/group recipient is required, "
-                "or an inline public link must be attached."
+                "At least one user/group recipient is required, or an inline public link must be attached."
             )
         return self
 
@@ -125,6 +126,7 @@ class UpdateShareRequest(APIBaseModel):
     datetime replaces; supplying `expires_at_clear=true` clears the
     field (share becomes never-expire). Supplying both is a 400.
     """
+
     expires_at: datetime | None = None
     expires_at_clear: bool = False
     download_limit: int | None = Field(default=None, gt=0, le=100_000)
@@ -136,6 +138,7 @@ class FilesAddedRequest(APIBaseModel):
     batch-complete signal after uploading more files into an active share.
     `file_ids` are the freshly-uploaded file ids; `notify` opts into
     re-notifying the share's recipients."""
+
     notify: bool = False
     file_ids: list[str] = Field(default_factory=list, max_length=1000)
 
@@ -179,6 +182,7 @@ class FileInShareResponse(APIBaseModel):
 class ShareRecipientRef(APIBaseModel):
     """Compact recipient display info, used to render group/filter UI
     without a second roundtrip per row."""
+
     kind: str  # 'user' or 'group'
     id: int
     label: str
@@ -196,6 +200,7 @@ class InlinePublicLinkResult(APIBaseModel):
     request. Not a one-time secret: the token is stored encrypted, and the
     owner and admins can read the URL again via
     `GET /api/shares/{id}/public-link`."""
+
     id: str
     url: str
     qr_svg: str | None = None
@@ -215,6 +220,7 @@ class PublicLinkSummary(APIBaseModel):
     signed off on what looked like a named-recipient share and shipped a
     world-readable URL (audit 2026-07-30). Shown to the owner, admins and
     approvers - the URL itself stays owner-and-admin only."""
+
     has_password: bool
     download_limit: int | None
     downloads_remaining: int | None
@@ -285,27 +291,28 @@ class ApproveShareRequest(APIBaseModel):
     caller may omit is not an integrity check - and the party who benefits from
     omitting it is the one under review. Clients must read the digest from the
     share detail response and echo it back."""
+
     # `pattern` is not cosmetic: without it a non-ASCII value reached
     # `secrets.compare_digest`, which raises TypeError on non-ASCII str
     # operands - a 500 from the one route whose entire job is to answer 409
     # CONTENT_CHANGED. The value is a sha256 hexdigest slice, so hex-only
     # costs nothing.
-    content_fingerprint: str = Field(..., min_length=1, max_length=64,
-                                     pattern=r"^[0-9a-fA-F]{1,64}$")
+    content_fingerprint: str = Field(..., min_length=1, max_length=64, pattern=r"^[0-9a-fA-F]{1,64}$")
 
 
 class DecideAddedFilesRequest(APIBaseModel):
     """Body for `POST /api/shares/{id}/added-files/decide` - the decision on
     files appended to an already-approved share."""
+
     approve: bool
-    content_fingerprint: str = Field(..., min_length=1, max_length=64,
-                                     pattern=r"^[0-9a-fA-F]{1,64}$")
+    content_fingerprint: str = Field(..., min_length=1, max_length=64, pattern=r"^[0-9a-fA-F]{1,64}$")
     reason: str | None = Field(default=None, max_length=1000)
 
 
 class RejectShareRequest(APIBaseModel):
     """Body for `POST /api/shares/{id}/reject` - optional reason shown to the
     sender."""
+
     reason: str | None = Field(default=None, max_length=1000)
 
 

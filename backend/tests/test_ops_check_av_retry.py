@@ -7,6 +7,7 @@ landed on the hourly check at 13:04:01: one ping timed out, and every admin was
 mailed "av_unhealthy" about a daemon that never went down. A miss is now
 retried; only a failure that outlasts the retries alerts.
 """
+
 from __future__ import annotations
 
 import pytest

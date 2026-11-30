@@ -15,6 +15,7 @@ engine. They live here rather than in vitest for the reason
 test_frontend_a11y_tokens.py gives: vitest serves a stylesheet as an empty
 string, and rule 1 is only true if global.css says so.
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -74,9 +75,7 @@ def test_the_wrapper_scrolls_sideways():
 
 
 def test_no_table_cell_is_itself_a_flex_or_grid_box():
-    offenders = [
-        f"{p.relative_to(FRONTEND)}: .{cls}" for p in VUE for cls in _flex_cells(p.read_text())
-    ]
+    offenders = [f"{p.relative_to(FRONTEND)}: .{cls}" for p in VUE for cls in _flex_cells(p.read_text())]
     assert offenders == []
     cells = sum(len(_CELL_CLASS.findall(p.read_text())) for p in VUE)
     assert cells >= 20, f"scanned only {cells} classed cells"

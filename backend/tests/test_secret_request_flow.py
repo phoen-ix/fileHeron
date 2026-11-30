@@ -2,6 +2,7 @@
 answer, first answer wins, expiry without the sweep, cancel, anonymous answers,
 the requester's burn and both passphrase layers.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -100,10 +101,7 @@ def test_account_targets_are_told(db, people):
     g = group_with(db, ann, ann, cat)
     ask(db, ann, users=(ben,), groups=(g,))
     told = {
-        n.user_id
-        for n in db.query(Notification).filter(
-            Notification.category == NotificationCategory.secret_requested
-        )
+        n.user_id for n in db.query(Notification).filter(Notification.category == NotificationCategory.secret_requested)
     }
     assert told == {ben.id, cat.id}, "the requester is never asked their own request"
 
@@ -126,10 +124,14 @@ def test_an_answer_is_a_secret_only_the_requester_can_read(db, people):
     with pytest.raises(AppError) as exc:
         secret_reveal.reveal_for_user(db, secret_id=secret.id, user=ben, passphrase=None, ip=None)
     assert _code(exc) == "SECRET_REVEAL_FORBIDDEN", "the answerer is the sender: never a reader"
-    notes = db.query(Notification).filter(
-        Notification.user_id == ann.id,
-        Notification.category == NotificationCategory.secret_request_update,
-    ).all()
+    notes = (
+        db.query(Notification)
+        .filter(
+            Notification.user_id == ann.id,
+            Notification.category == NotificationCategory.secret_request_update,
+        )
+        .all()
+    )
     assert [n.payload_json["outcome"] for n in notes] == ["answered"]
 
 
@@ -142,9 +144,11 @@ def test_the_first_answer_wins(db, people):
         _answer(db, req.id, user=cat)
     assert _code(exc) == "SECRET_REQUEST_CLOSED"
     assert db.query(Secret).filter(Secret.request_id == req.id).count() == 1
-    link = db.query(SecretRequestTarget).filter(
-        SecretRequestTarget.request_id == req.id, SecretRequestTarget.kind == "link"
-    ).one()
+    link = (
+        db.query(SecretRequestTarget)
+        .filter(SecretRequestTarget.request_id == req.id, SecretRequestTarget.kind == "link")
+        .one()
+    )
     assert link.token_encrypted is None and link.token_hash, "the link closes, its hash stays"
 
 
@@ -262,9 +266,7 @@ def test_an_answer_through_a_link_has_no_sender_and_says_how_it_came(db, people,
     created = ask(db, ann, emails=("guest@example.com",), link=True)
     secret = _answer(db, created.request.id, token=created.link_token)
     assert secret.created_by_id is None and secret.answered_by_email is None
-    rows, total = secret_svc.list_for_user(
-        db, user=ann, box="received", states=None, q="", page=1, page_size=50
-    )
+    rows, total = secret_svc.list_for_user(db, user=ann, box="received", states=None, q="", page=1, page_size=50)
     assert [s.id for s in rows] == [secret.id] and total == 1, "an answer without a sender is listed"
 
 
@@ -307,9 +309,11 @@ def test_the_requester_may_burn_their_answer_unread(db, people):
     db.refresh(secret)
     assert secret.state == SecretState.revoked and secret.ciphertext is None
     # The answerer is not told - discarding your own answer is nobody's news.
-    assert not db.query(Notification).filter(
-        Notification.user_id == ben.id, Notification.category == NotificationCategory.secret_ended
-    ).count()
+    assert (
+        not db.query(Notification)
+        .filter(Notification.user_id == ben.id, Notification.category == NotificationCategory.secret_ended)
+        .count()
+    )
 
 
 def test_both_passphrases_guard_the_answer_and_a_wrong_one_costs_no_view(db, people):
@@ -324,19 +328,31 @@ def test_both_passphrases_guard_the_answer_and_a_wrong_one_costs_no_view(db, peo
     assert _code(exc) == "SECRET_REQUEST_PASSPHRASE_REQUIRED"
     with pytest.raises(AppError) as exc:
         reveal(
-            db, secret_id=secret.id, user=ann, passphrase="the answerer's own",
-            request_passphrase="wrong", ip=None,
+            db,
+            secret_id=secret.id,
+            user=ann,
+            passphrase="the answerer's own",
+            request_passphrase="wrong",
+            ip=None,
         )
     assert _code(exc) == "SECRET_REQUEST_PASSPHRASE_INVALID" and exc.value.status_code == 403
     with pytest.raises(AppError) as exc:
         reveal(
-            db, secret_id=secret.id, user=ann, passphrase="wrong",
-            request_passphrase="the requester's own", ip=None,
+            db,
+            secret_id=secret.id,
+            user=ann,
+            passphrase="wrong",
+            request_passphrase="the requester's own",
+            ip=None,
         )
     assert _code(exc) == "SECRET_PASSPHRASE_INVALID"
     result = reveal(
-        db, secret_id=secret.id, user=ann, passphrase="the answerer's own",
-        request_passphrase="the requester's own", ip=None,
+        db,
+        secret_id=secret.id,
+        user=ann,
+        passphrase="the answerer's own",
+        request_passphrase="the requester's own",
+        ip=None,
     )
     assert result.content == ANSWER and result.ended is True, "one view, and only the right one"
 

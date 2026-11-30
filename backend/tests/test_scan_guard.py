@@ -4,6 +4,7 @@ The refusals are the point. A control that denies service is only safe because
 of what it declines to do, so most of this file asserts that something does NOT
 get blocked.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -49,28 +50,20 @@ def test_an_authenticated_request_never_trips_a_signal():
     clicking Update enough times would ban the admin."""
     snap = _snap(signal_probe_path=True, signal_api_404=True, signal_auth_failure=True)
     for status in (400, 401, 403, 404, 409, 429):
-        assert sg.classify(
-            status=status, path="/.env", authenticated=True, snap=snap
-        ) is None
+        assert sg.classify(status=status, path="/.env", authenticated=True, snap=snap) is None
 
 
 def test_a_bait_path_trips_probe_path():
     snap = _snap()
     for path in ("/.env", "/.git/config", "/wp-config.php", "/.aws/credentials"):
-        assert sg.classify(
-            status=404, path=path, authenticated=False, snap=snap
-        ) == sg.SIGNAL_PROBE_PATH
+        assert sg.classify(status=404, path=path, authenticated=False, snap=snap) == sg.SIGNAL_PROBE_PATH
 
 
 def test_api_404s_are_ignored_unless_that_signal_is_on():
     snap = _snap()
-    assert sg.classify(
-        status=404, path="/api/files/abc", authenticated=False, snap=snap
-    ) is None
+    assert sg.classify(status=404, path="/api/files/abc", authenticated=False, snap=snap) is None
     on = _snap(signal_api_404=True)
-    assert sg.classify(
-        status=404, path="/api/files/abc", authenticated=False, snap=on
-    ) == sg.SIGNAL_API_404
+    assert sg.classify(status=404, path="/api/files/abc", authenticated=False, snap=on) == sg.SIGNAL_API_404
 
 
 def test_public_link_404s_are_never_counted():
@@ -84,9 +77,7 @@ def test_public_link_404s_are_never_counted():
         "/api/public/:token/files/1/download",
         "/api/notification-subscriptions/:token",
     ):
-        assert sg.classify(
-            status=404, path=path, authenticated=False, snap=snap
-        ) is None
+        assert sg.classify(status=404, path=path, authenticated=False, snap=snap) is None
 
 
 def test_the_telemetry_beacon_can_never_cause_a_block():
@@ -94,23 +85,33 @@ def test_the_telemetry_beacon_can_never_cause_a_block():
     guard, a visitor could report their way into a block - and, on a shared
     address, take their neighbours with them."""
     snap = _snap(signal_api_404=True, signal_probe_path=True)
-    assert sg.classify(
-        status=404, path="/api/telemetry/page-404", authenticated=False, snap=snap
-    ) is None
+    assert sg.classify(status=404, path="/api/telemetry/page-404", authenticated=False, snap=snap) is None
 
 
 def test_401_is_not_counted_unless_auth_failure_is_on():
     """The SPA's own refresh interceptor generates 401 storms, so counting them
     by default would block real users mid-session."""
-    assert sg.classify(
-        status=401, path="/api/auth/login", authenticated=False, snap=_snap(),
-        error_code="INVALID_CREDENTIALS",
-    ) is None
+    assert (
+        sg.classify(
+            status=401,
+            path="/api/auth/login",
+            authenticated=False,
+            snap=_snap(),
+            error_code="INVALID_CREDENTIALS",
+        )
+        is None
+    )
     on = _snap(signal_auth_failure=True)
-    assert sg.classify(
-        status=401, path="/api/auth/login", authenticated=False, snap=on,
-        error_code="INVALID_CREDENTIALS",
-    ) == sg.SIGNAL_AUTH_FAILURE
+    assert (
+        sg.classify(
+            status=401,
+            path="/api/auth/login",
+            authenticated=False,
+            snap=on,
+            error_code="INVALID_CREDENTIALS",
+        )
+        == sg.SIGNAL_AUTH_FAILURE
+    )
 
 
 def test_auth_failure_only_counts_credential_endpoints():
@@ -129,10 +130,16 @@ def test_auth_failure_only_counts_credential_endpoints():
         "/api/auth/webauthn/begin",
         "/api/auth/webauthn/complete",
     ):
-        assert sg.classify(
-            status=401, path=path, authenticated=False, snap=on,
-            error_code="INVALID_CREDENTIALS",
-        ) == sg.SIGNAL_AUTH_FAILURE, path
+        assert (
+            sg.classify(
+                status=401,
+                path=path,
+                authenticated=False,
+                snap=on,
+                error_code="INVALID_CREDENTIALS",
+            )
+            == sg.SIGNAL_AUTH_FAILURE
+        ), path
     for path in (
         "/api/shares",
         "/api/account/me",
@@ -146,10 +153,16 @@ def test_auth_failure_only_counts_credential_endpoints():
         "/api/auth/reset-password",
         "/api/auth/register-from-invite",
     ):
-        assert sg.classify(
-            status=401, path=path, authenticated=False, snap=on,
-            error_code="INVALID_CREDENTIALS",
-        ) is None, path
+        assert (
+            sg.classify(
+                status=401,
+                path=path,
+                authenticated=False,
+                snap=on,
+                error_code="INVALID_CREDENTIALS",
+            )
+            is None
+        ), path
 
 
 def test_totp_required_is_never_a_credential_offence():
@@ -160,16 +173,28 @@ def test_totp_required_is_never_a_credential_offence():
     guessing: a NAT'd office with 2FA on would block itself, at a threshold
     tuned for scanner bait, by logging in four times in an hour."""
     on = _snap(signal_auth_failure=True)
-    assert sg.classify(
-        status=401, path="/api/auth/login", authenticated=False, snap=on,
-        error_code="TOTP_REQUIRED",
-    ) is None
+    assert (
+        sg.classify(
+            status=401,
+            path="/api/auth/login",
+            authenticated=False,
+            snap=on,
+            error_code="TOTP_REQUIRED",
+        )
+        is None
+    )
     # Positive control in the same test: the identical request with a code that
     # DOES mean a wrong secret still counts, so this cannot go vacuous.
-    assert sg.classify(
-        status=401, path="/api/auth/login", authenticated=False, snap=on,
-        error_code="INVALID_TOTP",
-    ) == sg.SIGNAL_AUTH_FAILURE
+    assert (
+        sg.classify(
+            status=401,
+            path="/api/auth/login",
+            authenticated=False,
+            snap=on,
+            error_code="INVALID_TOTP",
+        )
+        == sg.SIGNAL_AUTH_FAILURE
+    )
 
 
 def test_a_403_after_a_correct_password_is_not_brute_force():
@@ -178,14 +203,26 @@ def test_a_403_after_a_correct_password_is_not_brute_force():
     legitimate user, not a guesser."""
     on = _snap(signal_auth_failure=True)
     for code in ("ACCOUNT_DISABLED", "EMAIL_NOT_VERIFIED"):
-        assert sg.classify(
-            status=403, path="/api/auth/login", authenticated=False, snap=on,
-            error_code=code,
-        ) is None, code
-    assert sg.classify(
-        status=403, path="/api/auth/login", authenticated=False, snap=on,
-        error_code="INVALID_CREDENTIALS",
-    ) == sg.SIGNAL_AUTH_FAILURE
+        assert (
+            sg.classify(
+                status=403,
+                path="/api/auth/login",
+                authenticated=False,
+                snap=on,
+                error_code=code,
+            )
+            is None
+        ), code
+    assert (
+        sg.classify(
+            status=403,
+            path="/api/auth/login",
+            authenticated=False,
+            snap=on,
+            error_code="INVALID_CREDENTIALS",
+        )
+        == sg.SIGNAL_AUTH_FAILURE
+    )
 
 
 def test_an_unknown_or_missing_error_code_does_not_count():
@@ -194,10 +231,16 @@ def test_an_unknown_or_missing_error_code_does_not_count():
     never reached the error handler carries no code at all."""
     on = _snap(signal_auth_failure=True)
     for code in (None, "SOME_FUTURE_CODE", ""):
-        assert sg.classify(
-            status=401, path="/api/auth/login", authenticated=False, snap=on,
-            error_code=code,
-        ) is None, code
+        assert (
+            sg.classify(
+                status=401,
+                path="/api/auth/login",
+                authenticated=False,
+                snap=on,
+                error_code=code,
+            )
+            is None
+        ), code
 
 
 def test_every_credential_prefix_is_a_route_this_app_serves():
@@ -215,9 +258,7 @@ def test_every_credential_prefix_is_a_route_this_app_serves():
 
     paths = [r.path for r in iter_api_routes(app)]
     for prefix in sg._CREDENTIAL_PREFIXES:
-        assert any(p.startswith(prefix) for p in paths), (
-            f"{prefix} matches no mounted route"
-        )
+        assert any(p.startswith(prefix) for p in paths), f"{prefix} matches no mounted route"
 
 
 def test_the_sse_streams_can_never_cause_a_block():
@@ -230,28 +271,20 @@ def test_the_sse_streams_can_never_cause_a_block():
     on = _snap(signal_auth_failure=True, signal_api_404=True)
     for path in ("/api/admin/system/stream", "/api/notifications/stream"):
         for status in (401, 403, 404):
-            assert sg.classify(
-                status=status, path=path, authenticated=False, snap=on
-            ) is None, f"{path} {status}"
+            assert sg.classify(status=status, path=path, authenticated=False, snap=on) is None, f"{path} {status}"
 
 
 def test_admin_lists_extend_and_suppress():
     extra = _snap(_extra_prefixes=("/api/hunt",))
-    assert sg.classify(
-        status=404, path="/api/hunt/x", authenticated=False, snap=extra
-    ) == sg.SIGNAL_PROBE_PATH
+    assert sg.classify(status=404, path="/api/hunt/x", authenticated=False, snap=extra) == sg.SIGNAL_PROBE_PATH
     ignored = _snap(_ignore_prefixes=("/.well-known",))
-    assert sg.classify(
-        status=404, path="/.well-known/x", authenticated=False, snap=ignored
-    ) is None
+    assert sg.classify(status=404, path="/.well-known/x", authenticated=False, snap=ignored) is None
 
 
 def test_2xx_and_5xx_are_never_signals():
     snap = _snap()
     for status in (200, 301, 500, 503):
-        assert sg.classify(
-            status=status, path="/.env", authenticated=False, snap=snap
-        ) is None
+        assert sg.classify(status=status, path="/.env", authenticated=False, snap=snap) is None
 
 
 # --- addresses -------------------------------------------------------------
@@ -265,11 +298,21 @@ def test_only_globally_routable_addresses_are_blockable():
     every scanner request resolve to nginx's own address - one source, 100% of
     404s, maximum path diversity. Blocking it would take /api/ down for the
     whole SPA."""
-    for bad in ("127.0.0.1", "::1", "10.0.0.5", "172.18.0.2", "192.168.1.10",
-                "169.254.169.254", "", "not-an-ip",
-                # RFC 5737 documentation ranges are non-global too, so anyone
-                # using them in their own testing cannot be blocked by accident.
-                "203.0.113.9", "198.51.100.7", "192.0.2.1"):
+    for bad in (
+        "127.0.0.1",
+        "::1",
+        "10.0.0.5",
+        "172.18.0.2",
+        "192.168.1.10",
+        "169.254.169.254",
+        "",
+        "not-an-ip",
+        # RFC 5737 documentation ranges are non-global too, so anyone
+        # using them in their own testing cannot be blocked by accident.
+        "203.0.113.9",
+        "198.51.100.7",
+        "192.0.2.1",
+    ):
         assert is_blockable(bad) is False, bad
     assert is_blockable(PUBLIC_IP) is True
     assert is_blockable("2001:4860:4860::8888") is True
@@ -279,9 +322,7 @@ def test_network_of_uses_ipaddress_not_string_surgery():
     assert sg.network_of("195.178.110.72") == "195.178.110.0/24"
     # A compressed IPv6 is exactly what splitting the text gets wrong.
     assert sg.network_of("2001:db8::1") == "2001:db8::/64"
-    assert ipaddress.ip_address("2001:db8::dead") in ipaddress.ip_network(
-        sg.network_of("2001:db8::1")
-    )
+    assert ipaddress.ip_address("2001:db8::dead") in ipaddress.ip_network(sg.network_of("2001:db8::1"))
 
 
 # The six IPv6 sources actually observed scanning the reference instance. They
@@ -354,9 +395,7 @@ def test_allowlist_parsing_drops_junk_without_raising():
 
 def test_the_ladder_doubles_and_is_capped():
     snap = _snap(block_minutes=60, max_block_minutes=1440, escalation=True)
-    assert [sg._duration_minutes(n, snap) for n in (1, 2, 3, 4, 5)] == [
-        60, 120, 240, 480, 960
-    ]
+    assert [sg._duration_minutes(n, snap) for n in (1, 2, 3, 4, 5)] == [60, 120, 240, 480, 960]
     # Capped, and there is deliberately no "permanent" at any strike count.
     assert sg._duration_minutes(9, snap) == 1440
     assert sg._duration_minutes(99, snap) == 1440
@@ -493,7 +532,8 @@ def test_settings_round_trip_and_the_guard_ships_disabled(db, make_user):
     admin = make_user(email="a@test.local", role=UserRole.admin)
     assert sg.get_settings(db)["enabled"] is False, "must ship OFF"
     out = sg.update_settings(
-        db, values={"enabled": True, "signal_probe_path": True, "threshold": 7},
+        db,
+        values={"enabled": True, "signal_probe_path": True, "threshold": 7},
         actor=admin,
     )
     db.commit()
@@ -507,9 +547,7 @@ def test_is_blocked_honours_expiry_release_and_allowlist(db, make_user):
     from app.models.user import UserRole
 
     admin = make_user(email="a@test.local", role=UserRole.admin)
-    sg.update_settings(
-        db, values={"enabled": True, "signal_probe_path": True}, actor=admin
-    )
+    sg.update_settings(db, values={"enabled": True, "signal_probe_path": True}, actor=admin)
     row = sg.apply_block(db, subject=PUBLIC_IP, reason="probe_path", snap=_snap())
     db.commit()
     sg.reset_cache()
@@ -555,11 +593,7 @@ def test_an_expired_network_block_needs_fresh_evidence_to_return(db):
     # 168h lookback.
     sg.apply_block(db, subject="195.178.110.75", reason="probe_path", snap=snap)
     db.commit()
-    live_nets = (
-        db.query(IpBlock)
-        .filter(IpBlock.is_network.is_(True), IpBlock.expires_at > utc_now())
-        .count()
-    )
+    live_nets = db.query(IpBlock).filter(IpBlock.is_network.is_(True), IpBlock.expires_at > utc_now()).count()
     assert live_nets == 0, "one address must not resurrect a lapsed network block"
 
     # Three FRESH addresses (the .75 above plus two more) escalate again - the
@@ -567,12 +601,7 @@ def test_an_expired_network_block_needs_fresh_evidence_to_return(db):
     for ip in ("195.178.110.76", "195.178.110.77"):
         sg.apply_block(db, subject=ip, reason="probe_path", snap=snap)
     db.commit()
-    assert (
-        db.query(IpBlock)
-        .filter(IpBlock.is_network.is_(True), IpBlock.expires_at > utc_now())
-        .count()
-        == 1
-    )
+    assert db.query(IpBlock).filter(IpBlock.is_network.is_(True), IpBlock.expires_at > utc_now()).count() == 1
 
 
 def test_is_blocked_refuses_to_act_on_a_non_global_address(db):
@@ -582,13 +611,16 @@ def test_is_blocked_refuses_to_act_on_a_non_global_address(db):
     updater - and the container would restart straight back into the block."""
     from app.services import settings as settings_svc
 
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SCAN_GUARD_ENABLED, value="true", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.SCAN_GUARD_ENABLED, value="true", actor=None)
     db.commit()
     row = sg.apply_block(
-        db, subject="10.0.0.0/8", reason="manual", source="manual",
-        is_network=True, snap=_snap(), minutes=60,
+        db,
+        subject="10.0.0.0/8",
+        reason="manual",
+        source="manual",
+        is_network=True,
+        snap=_snap(),
+        minutes=60,
     )
     db.commit()
     sg.reset_cache()
@@ -608,8 +640,12 @@ def test_changing_the_v6_prefix_releases_live_network_blocks(db, make_user):
     admin = make_user(email="a@test.local", role=UserRole.admin)
     snap = _snap(network_escalation=True)
     sg.apply_block(
-        db, subject="2a0a:4cc0:80:5a3e::/64", reason="network",
-        is_network=True, snap=snap, minutes=60,
+        db,
+        subject="2a0a:4cc0:80:5a3e::/64",
+        reason="network",
+        is_network=True,
+        snap=snap,
+        minutes=60,
     )
     db.commit()
     assert db.query(IpBlock).filter(IpBlock.is_network.is_(True)).count() == 1
@@ -660,7 +696,9 @@ def test_every_block_mails_the_admins(db, make_user, monkeypatch):
     calls = _capture_dispatch(monkeypatch)
 
     row = sg.apply_block(
-        db, subject=PUBLIC_IP, reason="probe_path",
+        db,
+        subject=PUBLIC_IP,
+        reason="probe_path",
         snap=_snap(notify_mode="every_block"),
     )
     db.commit()
@@ -674,9 +712,7 @@ def test_every_block_mails_the_admins(db, make_user, monkeypatch):
     assert payload["subject"] == PUBLIC_IP
 
 
-def test_the_mail_ceiling_drops_the_email_but_keeps_the_notification(
-    db, make_user, monkeypatch
-):
+def test_the_mail_ceiling_drops_the_email_but_keeps_the_notification(db, make_user, monkeypatch):
     """`max_new_blocks_per_min` is 60, so an uncapped `every_block` is up to 3600
     mails/admin/hour during a distributed scan. The cap must cost the mail only -
     the bell is the operator's actual view and must still receive every block."""
@@ -685,12 +721,12 @@ def test_the_mail_ceiling_drops_the_email_but_keeps_the_notification(
 
     make_user(email="a@test.local", role=UserRole.admin)
     calls = _capture_dispatch(monkeypatch)
-    monkeypatch.setattr(
-        rate_limit, "check_ip_allowed", lambda *a, **kw: False
-    )
+    monkeypatch.setattr(rate_limit, "check_ip_allowed", lambda *a, **kw: False)
 
     sg.apply_block(
-        db, subject=PUBLIC_IP, reason="probe_path",
+        db,
+        subject=PUBLIC_IP,
+        reason="probe_path",
         snap=_snap(notify_mode="every_block"),
     )
     db.commit()
@@ -705,9 +741,7 @@ def test_notify_off_dispatches_nothing(db, make_user, monkeypatch):
     make_user(email="a@test.local", role=UserRole.admin)
     calls = _capture_dispatch(monkeypatch)
 
-    sg.apply_block(
-        db, subject=PUBLIC_IP, reason="probe_path", snap=_snap(notify_mode="off")
-    )
+    sg.apply_block(db, subject=PUBLIC_IP, reason="probe_path", snap=_snap(notify_mode="off"))
     db.commit()
 
     assert calls == []
@@ -726,14 +760,18 @@ def test_a_manual_block_replaces_a_live_automatic_one(db, make_user):
     from app.models.user import UserRole
 
     admin = make_user(email="a@test.local", role=UserRole.admin)
-    auto = sg.apply_block(
-        db, subject=PUBLIC_IP, reason="probe_path", snap=_snap(), minutes=1440
-    )
+    auto = sg.apply_block(db, subject=PUBLIC_IP, reason="probe_path", snap=_snap(), minutes=1440)
     db.commit()
 
     manual = sg.apply_block(
-        db, subject=PUBLIC_IP, reason="manual", source="manual", minutes=60,
-        note="investigating", actor_id=admin.id, snap=_snap(),
+        db,
+        subject=PUBLIC_IP,
+        reason="manual",
+        source="manual",
+        minutes=60,
+        note="investigating",
+        actor_id=admin.id,
+        snap=_snap(),
     )
     db.commit()
 
@@ -754,8 +792,14 @@ def test_the_automatic_path_never_mutates_an_admins_block(db, make_user):
 
     admin = make_user(email="a@test.local", role=UserRole.admin)
     manual = sg.apply_block(
-        db, subject=PUBLIC_IP, reason="manual", source="manual", minutes=60,
-        note="mine", actor_id=admin.id, snap=_snap(),
+        db,
+        subject=PUBLIC_IP,
+        reason="manual",
+        source="manual",
+        minutes=60,
+        note="mine",
+        actor_id=admin.id,
+        snap=_snap(),
     )
     db.commit()
     before = (manual.expires_at, manual.strikes, manual.hit_count)
@@ -804,7 +848,7 @@ class _WatchStore:
 
     def zrange(self, key, start, stop):
         ordered = sorted(self.z.get(key, {}), key=lambda m: self.z[key][m])
-        return ordered[start:stop + 1]
+        return ordered[start : stop + 1]
 
     def zrangebyscore(self, key, lo, hi):
         cutoff = float(str(hi).lstrip("("))
@@ -876,11 +920,14 @@ def _attempt(db, email, outcome, *, n=1, age_sec=0):
     from app.models.login_attempt import LoginAttempt
 
     for _ in range(n):
-        db.add(LoginAttempt(
-            email=email, ip=PUBLIC_IP,
-            attempted_at=utc_now() - timedelta(seconds=age_sec),
-            outcome=outcome,
-        ))
+        db.add(
+            LoginAttempt(
+                email=email,
+                ip=PUBLIC_IP,
+                attempted_at=utc_now() - timedelta(seconds=age_sec),
+                outcome=outcome,
+            )
+        )
     db.commit()
 
 
@@ -894,9 +941,7 @@ def test_successes_from_one_account_do_not_excuse_a_stuffer(db):
     assert sg._shared_egress_suppresses(db, PUBLIC_IP, 3600) is False
 
     _attempt(db, "mine@test.local", LoginOutcome.success.value, n=2)
-    assert sg._shared_egress_suppresses(db, PUBLIC_IP, 3600) is False, (
-        "one account's successes excused a stuffer"
-    )
+    assert sg._shared_egress_suppresses(db, PUBLIC_IP, 3600) is False, "one account's successes excused a stuffer"
 
     # A SECOND account succeeding is what says "several people share this
     # address", and only then is the block withheld.
@@ -999,8 +1044,13 @@ def test_escalation_evidence_restarts_when_a_network_block_is_released_early(db)
     net = "45.148.10.0/24"
 
     long_block = sg.apply_block(
-        db, subject=net, reason="manual", source="manual", is_network=True,
-        minutes=60 * 24 * 30, snap=snap,
+        db,
+        subject=net,
+        reason="manual",
+        source="manual",
+        is_network=True,
+        minutes=60 * 24 * 30,
+        snap=snap,
     )
     db.commit()
     sg.release(db, block_id=long_block.id, actor_id=None)
@@ -1029,8 +1079,13 @@ def test_escalation_evidence_restarts_when_a_network_block_is_released_early(db)
     db.query(IpBlock).delete()
     db.commit()
     live = sg.apply_block(
-        db, subject=net, reason="manual", source="manual", is_network=True,
-        minutes=60, snap=snap,
+        db,
+        subject=net,
+        reason="manual",
+        source="manual",
+        is_network=True,
+        minutes=60,
+        snap=snap,
     )
     db.commit()
     for host in (11, 12):

@@ -20,6 +20,7 @@ id on the wrong page; a key the placement map hands to a page's own form
 (`null`) must not carry a `#tunable-` hash at all, because no TunableFields
 renders that id. This test reads all three.
 """
+
 from __future__ import annotations
 
 import re
@@ -35,13 +36,9 @@ from app.services import settings_registry
 _CANDIDATES = (Path("/repo"), Path(__file__).resolve().parents[2])
 REPO = next((c for c in _CANDIDATES if (c / "frontend" / "src").is_dir()), None)
 
-pytestmark = pytest.mark.skipif(
-    REPO is None, reason="frontend/ is not present in this checkout"
-)
+pytestmark = pytest.mark.skipif(REPO is None, reason="frontend/ is not present in this checkout")
 
-_ROW = re.compile(
-    r"""routeName:\s*'([a-z-]+)'.*?hash:\s*'#tunable-([a-z0-9_.]+)'"""
-)
+_ROW = re.compile(r"""routeName:\s*'([a-z-]+)'.*?hash:\s*'#tunable-([a-z0-9_.]+)'""")
 
 
 def _read(rel: str) -> str:
@@ -55,13 +52,13 @@ def _placement() -> tuple[dict[str, str], dict[str, str | None], str]:
     src = _read("adminTunablePlacement.ts")
     adv = re.search(r"ADVANCED_ROUTE = '([a-z-]+)'", src)
     assert adv, "ADVANCED_ROUTE not found"
-    g_block = src[src.index("GROUP_PLACEMENT"):src.index("KEY_PLACEMENT")]
+    g_block = src[src.index("GROUP_PLACEMENT") : src.index("KEY_PLACEMENT")]
     # A group may name its route as a literal or as the ADVANCED_ROUTE constant.
     groups = {
         g: (adv.group(1) if r == "ADVANCED_ROUTE" else r.strip("'"))
         for g, r in re.findall(r"^\s+([a-z_]+): ('[a-z-]+'|ADVANCED_ROUTE),", g_block, re.M)
     }
-    k_block = src[src.index("KEY_PLACEMENT"):src.index("export function placementFor")]
+    k_block = src[src.index("KEY_PLACEMENT") : src.index("export function placementFor")]
     keys: dict[str, str | None] = {}
     for key, route in re.findall(r"^\s+'([a-z0-9_.]+)': (null|'[a-z-]+'),", k_block, re.M):
         keys[key] = None if route == "null" else route.strip("'")
@@ -77,10 +74,7 @@ def _placement_for(key: str, group: str) -> str | None:
 
 
 def _served() -> list[settings_registry.Tunable]:
-    return [
-        t for t in settings_registry.TUNABLES
-        if t.group not in advanced._MANAGED_ELSEWHERE_GROUPS
-    ]
+    return [t for t in settings_registry.TUNABLES if t.group not in advanced._MANAGED_ELSEWHERE_GROUPS]
 
 
 def _indexed_rows() -> dict[str, str]:
@@ -95,9 +89,7 @@ def test_every_rendered_tunable_is_indexed_on_the_page_that_renders_it():
     rendered = {k: r for k, r in expected.items() if r is not None}
     missing = sorted(set(rendered) - set(rows))
     extra = sorted(set(rows) - set(rendered))
-    assert not missing and not extra, (
-        f"missing (unfindable): {missing}; extra (dead anchors): {extra}"
-    )
+    assert not missing and not extra, f"missing (unfindable): {missing}; extra (dead anchors): {extra}"
     wrong = {k: (rows[k], rendered[k]) for k in rendered if rows[k] != rendered[k]}
     assert not wrong, f"index points at the wrong page (indexed, renders): {wrong}"
 
@@ -118,9 +110,6 @@ def test_managed_elsewhere_groups_are_not_indexed_under_a_tunable_anchor():
     page under its own labels; a `#tunable-scan_guard.*` row would name an id
     that page never renders."""
     rows = _indexed_rows()
-    hidden = {
-        t.key for t in settings_registry.TUNABLES
-        if t.group in advanced._MANAGED_ELSEWHERE_GROUPS
-    }
+    hidden = {t.key for t in settings_registry.TUNABLES if t.group in advanced._MANAGED_ELSEWHERE_GROUPS}
     assert hidden, "expected at least one managed-elsewhere tunable (scan_guard)"
     assert not hidden & set(rows), sorted(hidden & set(rows))

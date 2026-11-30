@@ -4,6 +4,7 @@ A secret's text crosses the wire in exactly two places: OUT in
 ``create_secret``'s body and IN from ``reveal_secret``. Every other call is
 metadata. Passphrases always travel in a request BODY, never in a URL.
 """
+
 from __future__ import annotations
 
 from datetime import datetime

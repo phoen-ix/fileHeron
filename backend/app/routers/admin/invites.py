@@ -1,4 +1,5 @@
 """/api/admin/invites - list + revoke + regenerate + resend + activate."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -55,23 +56,14 @@ def list_invites(
     db: Session = Depends(get_db),
     _admin: User = Depends(get_current_admin),
 ) -> AdminInviteListResponse:
-    items, total = invite_svc.list_invites(
-        db, state_filter=state, page=page, page_size=page_size
-    )
+    items, total = invite_svc.list_invites(db, state_filter=state, page=page, page_size=page_size)
     inviter_ids = {inv.created_by_id for inv in items if inv.created_by_id}
     inviter_names: dict[int, str] = {}
     if inviter_ids:
-        rows = (
-            db.query(User.id, User.display_name)
-            .filter(User.id.in_(inviter_ids))
-            .all()
-        )
+        rows = db.query(User.id, User.display_name).filter(User.id.in_(inviter_ids)).all()
         inviter_names = {row[0]: row[1] for row in rows}
     return AdminInviteListResponse(
-        items=[
-            _to_invite_item(inv, inviter_names.get(inv.created_by_id))
-            for inv in items
-        ],
+        items=[_to_invite_item(inv, inviter_names.get(inv.created_by_id)) for inv in items],
         total=total,
         page=page,
         page_size=page_size,
@@ -93,9 +85,7 @@ def revoke_invite(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post(
-    "/invites/{invite_id}/regenerate", response_model=RegenerateInviteResponse
-)
+@router.post("/invites/{invite_id}/regenerate", response_model=RegenerateInviteResponse)
 def regenerate_invite(
     invite_id: int,
     request: Request,
@@ -105,9 +95,7 @@ def regenerate_invite(
     invite = db.query(InviteToken).filter(InviteToken.id == invite_id).one_or_none()
     if invite is None:
         raise AppError(404, "INVITE_NOT_FOUND", "Invite not found.")
-    plaintext = invite_svc.regenerate_invite(
-        db, invite=invite, actor=admin, request=request
-    )
+    plaintext = invite_svc.regenerate_invite(db, invite=invite, actor=admin, request=request)
     db.commit()
     base = site_svc.get_site_url(db).rstrip("/")
     return RegenerateInviteResponse(
@@ -127,9 +115,7 @@ async def resend_invite(
     invite = db.query(InviteToken).filter(InviteToken.id == invite_id).one_or_none()
     if invite is None:
         raise AppError(404, "INVITE_NOT_FOUND", "Invite not found.")
-    new_expires = await invite_svc.resend_invite(
-        db, invite=invite, actor=admin, request=request
-    )
+    new_expires = await invite_svc.resend_invite(db, invite=invite, actor=admin, request=request)
     db.commit()
     return ResendInviteResponse(ok=True, expires_at=new_expires)
 

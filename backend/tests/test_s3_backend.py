@@ -1,4 +1,5 @@
 """S3Backend against a moto-mocked bucket (v1.22.0)."""
+
 from __future__ import annotations
 
 import boto3

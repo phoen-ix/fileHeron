@@ -3,6 +3,7 @@
 The executor is plain Python with no third-party imports, so it is loaded
 straight from the file and exercised against a temp directory.
 """
+
 from __future__ import annotations
 
 import importlib.util

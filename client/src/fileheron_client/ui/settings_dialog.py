@@ -5,6 +5,7 @@ Was a ``CTkToplevel`` modal; now a ``CTkFrame`` placed full-cover over the root
 popup. Content (server/account/role/version rows, appearance + language pickers,
 diagnostics toggle, sign-out) and its handlers are unchanged; only the container
 and the close mechanism (place_forget/destroy instead of wait_window) differ."""
+
 from __future__ import annotations
 
 from typing import Callable, Optional
@@ -56,7 +57,8 @@ class SettingsOverlay(ctk.CTkFrame):
         outer.pack(fill="both", expand=True, padx=22, pady=20)
 
         ctk.CTkLabel(
-            outer, text=t("settings.title"),
+            outer,
+            text=t("settings.title"),
             font=ctk.CTkFont(size=16, weight="bold"),
         ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 12))
 
@@ -70,12 +72,8 @@ class SettingsOverlay(ctk.CTkFrame):
         base = 1
         for i, (label, value) in enumerate(rows):
             r = base + i
-            ctk.CTkLabel(outer, text=label, anchor="w").grid(
-                row=r, column=0, sticky="w", padx=(0, 12), pady=4
-            )
-            ctk.CTkLabel(outer, text=value, anchor="w", text_color="gray").grid(
-                row=r, column=1, sticky="ew", pady=4
-            )
+            ctk.CTkLabel(outer, text=label, anchor="w").grid(row=r, column=0, sticky="w", padx=(0, 12), pady=4)
+            ctk.CTkLabel(outer, text=value, anchor="w", text_color="gray").grid(row=r, column=1, sticky="ew", pady=4)
 
         outer.grid_columnconfigure(1, weight=1)
         next_row = base + len(rows)
@@ -92,12 +90,20 @@ class SettingsOverlay(ctk.CTkFrame):
             tok_cell = ctk.CTkFrame(outer, fg_color="transparent")
             tok_cell.grid(row=next_row, column=1, sticky="ew", pady=4)
             ctk.CTkLabel(
-                tok_cell, textvariable=self._token_var, anchor="w",
-                text_color="gray", justify="left", wraplength=300,
+                tok_cell,
+                textvariable=self._token_var,
+                anchor="w",
+                text_color="gray",
+                justify="left",
+                wraplength=300,
             ).pack(anchor="w")
             ctk.CTkLabel(
-                tok_cell, text=t("settings.api_token_hint"), anchor="w",
-                text_color="gray", justify="left", wraplength=300,
+                tok_cell,
+                text=t("settings.api_token_hint"),
+                anchor="w",
+                text_color="gray",
+                justify="left",
+                wraplength=300,
                 font=ctk.CTkFont(size=11),
             ).pack(anchor="w")
             next_row += 1
@@ -137,7 +143,11 @@ class SettingsOverlay(ctk.CTkFrame):
         # a full re-pack); takes effect on the next dialog/window open.
         lang_row = appearance_row + 1
         ctk.CTkLabel(outer, text=t("settings.language"), anchor="w").grid(
-            row=lang_row, column=0, sticky="w", padx=(0, 12), pady=(12, 4),
+            row=lang_row,
+            column=0,
+            sticky="w",
+            padx=(0, 12),
+            pady=(12, 4),
         )
         self._lang_label_to_code = {t(k): v for (k, v) in self._LOCALE_LABELS}
         self._lang_code_to_label = {v: k for (k, v) in self._lang_label_to_code.items()}
@@ -194,12 +204,19 @@ class SettingsOverlay(ctk.CTkFrame):
         btn_row = ctk.CTkFrame(outer, fg_color="transparent")
         btn_row.grid(row=diag_row + 1, column=0, columnspan=2, sticky="ew", pady=(20, 0))
         self._close_btn = ctk.CTkButton(
-            btn_row, text=t("common.close"), command=self._close, width=90,
+            btn_row,
+            text=t("common.close"),
+            command=self._close,
+            width=90,
         )
         self._close_btn.pack(side="right")
         signout_btn = ctk.CTkButton(
-            btn_row, text=t("settings.sign_out"), command=self._on_sign_out, width=90,
-            fg_color="#991b1b", hover_color="#7f1d1d",
+            btn_row,
+            text=t("settings.sign_out"),
+            command=self._on_sign_out,
+            width=90,
+            fg_color="#991b1b",
+            hover_color="#7f1d1d",
         )
         signout_btn.pack(side="right", padx=(0, 8))
         self._esc_targets.extend([self._close_btn, signout_btn])
@@ -207,8 +224,12 @@ class SettingsOverlay(ctk.CTkFrame):
         # Inline status line (e.g. a failed language save) - no popup.
         self._status_var = ctk.StringVar(value="")
         ctk.CTkLabel(
-            outer, textvariable=self._status_var, text_color="#991b1b",
-            anchor="w", wraplength=380, justify="left",
+            outer,
+            textvariable=self._status_var,
+            text_color="#991b1b",
+            anchor="w",
+            wraplength=380,
+            justify="left",
         ).grid(row=diag_row + 2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
 
         # Esc closes. No grab_set, so bind on each focusable control.
@@ -251,9 +272,7 @@ class SettingsOverlay(ctk.CTkFrame):
             except Exception:
                 pass
 
-        run_in_background(
-            self._app_root, _work, on_done=_done, on_failed=lambda _e: None
-        )
+        run_in_background(self._app_root, _work, on_done=_done, on_failed=lambda _e: None)
 
     # ---- show / hide -----------------------------------------------------
 
@@ -315,9 +334,11 @@ class SettingsOverlay(ctk.CTkFrame):
         def _failed(exc) -> None:
             try:
                 self._status_var.set(
-                    t("settings.language_save_failed",
-                      detail=(exc.localized() if hasattr(exc, "localized") else str(exc)),
-                      locale=applied)
+                    t(
+                        "settings.language_save_failed",
+                        detail=(exc.localized() if hasattr(exc, "localized") else str(exc)),
+                        locale=applied,
+                    )
                 )
             except Exception:
                 pass  # overlay already closed

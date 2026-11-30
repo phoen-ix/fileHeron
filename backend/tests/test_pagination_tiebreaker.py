@@ -12,6 +12,7 @@ tiebreaker while the other eleven OFFSET queries had one. This scan is generic
 on purpose - every function that calls `.offset(` - so the next paginated query
 is held to it too, not just today's thirteen (CLAUDE.md §Conventions).
 """
+
 from __future__ import annotations
 
 import ast
@@ -59,8 +60,7 @@ def _is_id_key(e: ast.AST, assigns: dict[str, ast.AST], depth: int = 0) -> bool:
 
 def _calls(fn: ast.AST, attr: str) -> list[ast.Call]:
     return [
-        n for n in ast.walk(fn)
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == attr
+        n for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == attr
     ]
 
 

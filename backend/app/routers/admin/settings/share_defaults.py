@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
@@ -31,9 +32,7 @@ def get_share_defaults_settings(
     db: Session = Depends(get_db),
     _admin: User = Depends(get_current_admin),
 ) -> ShareDefaultsResponse:
-    enabled = settings_svc.get_bool(
-        db, settings_svc.Keys.SHARE_NOTIFY_RECIPIENTS_DEFAULT, default=True
-    )
+    enabled = settings_svc.get_bool(db, settings_svc.Keys.SHARE_NOTIFY_RECIPIENTS_DEFAULT, default=True)
     return ShareDefaultsResponse(notify_recipients_default=enabled)
 
 
@@ -49,7 +48,7 @@ def update_share_defaults_settings(
         key=settings_svc.Keys.SHARE_NOTIFY_RECIPIENTS_DEFAULT,
         value="true" if payload.notify_recipients_default else "false",
         actor=admin,
-        )
+    )
     record_audit_event(
         db,
         event_type=AuditEventType.share_defaults_policy_changed,
@@ -60,6 +59,4 @@ def update_share_defaults_settings(
         request=request,
     )
     db.commit()
-    return ShareDefaultsResponse(
-        notify_recipients_default=payload.notify_recipients_default
-    )
+    return ShareDefaultsResponse(notify_recipients_default=payload.notify_recipients_default)

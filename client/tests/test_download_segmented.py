@@ -4,6 +4,7 @@ The single-stream cancel test that used to sit here exercised the legacy
 ``files.download_file``, which no UI path called; the resumable downloader's
 own cancel semantics are pinned in ``test_download_resume.py``.
 """
+
 from __future__ import annotations
 
 from fileheron_client.api import download_segmented as seg

@@ -12,6 +12,7 @@ seekable AND the continuation to be corroborated; v2.6.0 has both.
 `tests/test_zip_resume.py` proves the seek is byte-exact. This file is about the
 routes: status codes, headers, `If-Range`, and who pays.
 """
+
 from __future__ import annotations
 
 import io
@@ -119,9 +120,7 @@ async def test_a_range_gets_a_real_206(client, db, public_zip, redis_stub):
     total = int(full.headers["content-length"])
     assert len(full.content) == total
 
-    part = await client.get(
-        public_download_url(db, token), headers={"Range": f"bytes=500-{total - 1}"}
-    )
+    part = await client.get(public_download_url(db, token), headers={"Range": f"bytes=500-{total - 1}"})
     assert part.status_code == 206, part.text
     assert part.headers["content-range"] == f"bytes 500-{total - 1}/{total}"
     assert int(part.headers["content-length"]) == total - 500
@@ -129,9 +128,7 @@ async def test_a_range_gets_a_real_206(client, db, public_zip, redis_stub):
 
 
 @pytest.mark.asyncio
-async def test_an_interrupted_download_reassembles_into_a_valid_archive(
-    client, db, public_zip, redis_stub
-):
+async def test_an_interrupted_download_reassembles_into_a_valid_archive(client, db, public_zip, redis_stub):
     """The whole point: what the client already has, plus what it resumes, is a
     ZIP that opens and whose members are intact."""
     sh, link, token = public_zip
@@ -139,9 +136,7 @@ async def test_an_interrupted_download_reassembles_into_a_valid_archive(
     total = len(full.content)
     cut = total - 200  # somewhere in the central directory
 
-    resumed = await client.get(
-        public_download_url(db, token), headers={"Range": f"bytes={cut}-"}
-    )
+    resumed = await client.get(public_download_url(db, token), headers={"Range": f"bytes={cut}-"})
     assert resumed.status_code == 206
     blob = full.content[:cut] + resumed.content
     assert blob == full.content
@@ -152,29 +147,21 @@ async def test_an_interrupted_download_reassembles_into_a_valid_archive(
 
 
 @pytest.mark.asyncio
-async def test_a_range_past_the_end_is_416_with_the_length(
-    client, db, public_zip, redis_stub
-):
+async def test_a_range_past_the_end_is_416_with_the_length(client, db, public_zip, redis_stub):
     sh, link, token = public_zip
     full = await client.get(public_download_url(db, token))
     total = len(full.content)
-    r = await client.get(
-        public_download_url(db, token), headers={"Range": f"bytes={total + 5}-"}
-    )
+    r = await client.get(public_download_url(db, token), headers={"Range": f"bytes={total + 5}-"})
     assert r.status_code == 416
     assert r.headers["content-range"] == f"bytes */{total}"
 
 
 @pytest.mark.asyncio
-async def test_a_multi_range_request_falls_back_to_the_whole_archive(
-    client, db, public_zip, redis_stub
-):
+async def test_a_multi_range_request_falls_back_to_the_whole_archive(client, db, public_zip, redis_stub):
     """Nothing here serves multipart/byteranges; returning the full 200 is the
     behaviour RFC 9110 allows and the only one that cannot mislead a client."""
     sh, link, token = public_zip
-    r = await client.get(
-        public_download_url(db, token), headers={"Range": "bytes=0-10, 20-30"}
-    )
+    r = await client.get(public_download_url(db, token), headers={"Range": "bytes=0-10, 20-30"})
     assert r.status_code == 200
 
 
@@ -193,9 +180,7 @@ async def test_the_etag_is_stable_across_requests(client, db, public_zip, redis_
 
 
 @pytest.mark.asyncio
-async def test_a_quarantined_member_changes_the_etag_and_restarts_the_transfer(
-    client, db, public_zip, redis_stub
-):
+async def test_a_quarantined_member_changes_the_etag_and_restarts_the_transfer(client, db, public_zip, redis_stub):
     """The archive a client is resuming no longer exists. Splicing the new one
     onto the old prefix would hand back a corrupt file that still opens; the
     `If-Range` miss makes it a clean restart instead."""
@@ -245,48 +230,36 @@ async def test_a_corroborated_resume_is_free(client, db, public_zip, redis_stub)
     db.refresh(link)
     assert link.downloads_remaining == 0
 
-    resumed = await client.get(
-        public_download_url(db, token), headers={"Range": "bytes=800-"}
-    )
+    resumed = await client.get(public_download_url(db, token), headers={"Range": "bytes=800-"})
     assert resumed.status_code == 206, resumed.text
     db.refresh(link)
     assert link.downloads_remaining == 0
 
 
 @pytest.mark.asyncio
-async def test_an_uncorroborated_range_pays_like_any_other_download(
-    client, db, public_zip, redis_stub
-):
+async def test_an_uncorroborated_range_pays_like_any_other_download(client, db, public_zip, redis_stub):
     """`Range: bytes=1-` with no archive in flight is not a resume, it is a
     download that happens to skip a byte. Honouring the header alone here is
     exactly the bypass the old always-charge rule existed to prevent."""
     sh, link, token = public_zip
-    r = await client.get(
-        public_download_url(db, token), headers={"Range": "bytes=800-"}
-    )
+    r = await client.get(public_download_url(db, token), headers={"Range": "bytes=800-"})
     assert r.status_code == 206
     db.refresh(link)
     assert link.downloads_remaining == 0
 
 
 @pytest.mark.asyncio
-async def test_an_uncorroborated_range_cannot_drain_a_spent_link(
-    client, db, public_zip, redis_stub
-):
+async def test_an_uncorroborated_range_cannot_drain_a_spent_link(client, db, public_zip, redis_stub):
     sh, link, token = public_zip
     link.downloads_remaining = 0
     db.commit()
-    r = await client.get(
-        public_download_url(db, token), headers={"Range": "bytes=800-"}
-    )
+    r = await client.get(public_download_url(db, token), headers={"Range": "bytes=800-"})
     assert r.status_code == 410, r.text
     assert r.json()["code"] == "PUBLIC_LINK_EXHAUSTED"
 
 
 @pytest.mark.asyncio
-async def test_a_resume_of_a_different_archive_is_not_free(
-    client, db, public_zip, redis_stub, tmp_path
-):
+async def test_a_resume_of_a_different_archive_is_not_free(client, db, public_zip, redis_stub, tmp_path):
     """The evidence is keyed on the archive's ETag, so the mark left by
     downloading share A cannot buy a free ranged read of share B - nor of A
     after its member list changed."""
@@ -313,40 +286,30 @@ async def test_a_resume_of_a_different_archive_is_not_free(
     )
     db.commit()
 
-    r = await client.get(
-        public_download_url(db, token), headers={"Range": "bytes=800-"}
-    )
+    r = await client.get(public_download_url(db, token), headers={"Range": "bytes=800-"})
     assert r.status_code == 206
     db.refresh(link)
     assert link.downloads_remaining == before - 1
 
 
 @pytest.mark.asyncio
-async def test_a_corroborated_resume_is_not_logged_again(
-    client, db, public_zip, redis_stub
-):
+async def test_a_corroborated_resume_is_not_logged_again(client, db, public_zip, redis_stub):
     from app.models.download_log import DownloadLog
 
     sh, link, token = public_zip
     await client.get(public_download_url(db, token))
     n = db.query(DownloadLog).filter(DownloadLog.share_id == sh.id).count()
-    await client.get(
-        public_download_url(db, token), headers={"Range": "bytes=800-"}
-    )
+    await client.get(public_download_url(db, token), headers={"Range": "bytes=800-"})
     assert db.query(DownloadLog).filter(DownloadLog.share_id == sh.id).count() == n
 
 
 @pytest.mark.asyncio
-async def test_a_range_starting_at_zero_is_a_fresh_download_and_pays(
-    client, db, public_zip, redis_stub
-):
+async def test_a_range_starting_at_zero_is_a_fresh_download_and_pays(client, db, public_zip, redis_stub):
     """`bytes=0-` is not a continuation of anything."""
     sh, link, token = public_zip
     link.downloads_remaining = 2
     db.commit()
-    await client.get(
-        public_download_url(db, token), headers={"Range": "bytes=0-100"}
-    )
+    await client.get(public_download_url(db, token), headers={"Range": "bytes=0-100"})
     db.refresh(link)
     assert link.downloads_remaining == 1
 
@@ -355,9 +318,7 @@ async def test_a_range_starting_at_zero_is_a_fresh_download_and_pays(
 
 
 @pytest.mark.asyncio
-async def test_two_downloads_of_one_share_are_byte_identical(
-    client, db, public_zip, redis_stub
-):
+async def test_two_downloads_of_one_share_are_byte_identical(client, db, public_zip, redis_stub):
     """Without this the two halves of a resumed download belong to different
     archives. It held only by luck before: the DOS timestamp came from
     `time.time()`, so any two generations more than two seconds apart differed."""
@@ -421,9 +382,7 @@ async def test_the_authed_zip_resumes_too(client, db, authed_zip, redis_stub):
 
 
 @pytest.mark.asyncio
-async def test_the_authed_resume_is_free_after_a_paid_download(
-    client, db, authed_zip, redis_stub
-):
+async def test_the_authed_resume_is_free_after_a_paid_download(client, db, authed_zip, redis_stub):
     owner, sh = authed_zip
     url = f"/api/files/{sh.id}/download-zip?dt={_dt(sh.id, owner.id)}"
     await client.get(url)
@@ -437,17 +396,13 @@ async def test_the_authed_resume_is_free_after_a_paid_download(
 
 
 @pytest.mark.asyncio
-async def test_the_authed_range_pays_without_a_prior_download(
-    client, db, authed_zip, redis_stub
-):
+async def test_the_authed_range_pays_without_a_prior_download(client, db, authed_zip, redis_stub):
     owner, sh = authed_zip
     url = f"/api/files/{sh.id}/download-zip?dt={_dt(sh.id, owner.id)}"
     r = await client.get(url, headers={"Range": "bytes=700-"})
     assert r.status_code == 206
     db.refresh(sh)
-    assert sh.downloads_remaining == 0, (
-        "a range with no download behind it was served free"
-    )
+    assert sh.downloads_remaining == 0, "a range with no download behind it was served free"
     # It is served, and it is charged - which is the point. From here on the
     # user HAS a logged download, so their further ranges are genuine
     # continuations of it and correctly free; see the sibling test for the
@@ -455,9 +410,7 @@ async def test_the_authed_range_pays_without_a_prior_download(
 
 
 @pytest.mark.asyncio
-async def test_the_authed_credit_belongs_to_the_user_who_paid(
-    client, db, authed_zip, make_user, redis_stub
-):
+async def test_the_authed_credit_belongs_to_the_user_who_paid(client, db, authed_zip, make_user, redis_stub):
     """A stranger's ranged request must not ride on someone else's download -
     the durable evidence is scoped to (file, user)."""
     owner, sh = authed_zip
@@ -518,9 +471,7 @@ def test_the_range_parser_refuses_what_is_outside_the_resource(header):
 
 
 @pytest.mark.asyncio
-async def test_an_expensive_resume_degrades_to_the_full_archive(
-    client, db, public_zip, redis_stub, monkeypatch
-):
+async def test_an_expensive_resume_degrades_to_the_full_archive(client, db, public_zip, redis_stub, monkeypatch):
     """Never corrupt: when the CRCs a resume needs are not cached and re-reading
     them would cost too much, the whole archive is returned with a 200. That is
     always a valid answer to a Range request; a guessed CRC is not."""
@@ -533,9 +484,7 @@ async def test_an_expensive_resume_degrades_to_the_full_archive(
     full = await client.get(public_download_url(db, token))
     redis_stub.store.clear()  # cold CRC cache
 
-    r = await client.get(
-        public_download_url(db, token), headers={"Range": "bytes=2000-"}
-    )
+    r = await client.get(public_download_url(db, token), headers={"Range": "bytes=2000-"})
     assert r.status_code == 200
     assert "content-range" not in r.headers
     assert r.content == full.content

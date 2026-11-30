@@ -26,6 +26,7 @@ Rules that hold across both modules:
   address has an account" would tell the sender that a client exists) - the
   same rule as recipients without an account on shares.
 """
+
 from __future__ import annotations
 
 import logging
@@ -121,33 +122,25 @@ def _external_keys() -> dict[str, str]:
 
 
 def resolve_send_policy(db: Session) -> tuple[str, list[int], list[int]]:
-    return policy_gate.resolve_policy(
-        db, **_send_keys(), default_mode=SEND_DEFAULT_POLICY_MODE
-    )
+    return policy_gate.resolve_policy(db, **_send_keys(), default_mode=SEND_DEFAULT_POLICY_MODE)
 
 
 def resolve_external_policy(db: Session) -> tuple[str, list[int], list[int]]:
-    return policy_gate.resolve_policy(
-        db, **_external_keys(), default_mode=EXTERNAL_DEFAULT_POLICY_MODE
-    )
+    return policy_gate.resolve_policy(db, **_external_keys(), default_mode=EXTERNAL_DEFAULT_POLICY_MODE)
 
 
 def may_send(db: Session, user: User) -> bool:
     """True if `user` may send a secret at all (to someone with an account)."""
     if not is_enabled(db) or user.is_disabled:
         return False
-    return policy_gate.is_allowed(
-        db, user, **_send_keys(), default_mode=SEND_DEFAULT_POLICY_MODE
-    )
+    return policy_gate.is_allowed(db, user, **_send_keys(), default_mode=SEND_DEFAULT_POLICY_MODE)
 
 
 def may_send_external(db: Session, user: User) -> bool:
     """True if `user` may also send to an email address or create a link."""
     if user.role == UserRole.client or not may_send(db, user):
         return False
-    return policy_gate.is_allowed(
-        db, user, **_external_keys(), default_mode=EXTERNAL_DEFAULT_POLICY_MODE
-    )
+    return policy_gate.is_allowed(db, user, **_external_keys(), default_mode=EXTERNAL_DEFAULT_POLICY_MODE)
 
 
 def passphrase_failure_mode(db: Session) -> str:
@@ -210,11 +203,7 @@ def stored_url(db: Session, recipient: SecretRecipient) -> str | None:
 
 def recipient_by_token(db: Session, token: str) -> SecretRecipient:
     """The address/link recipient a token belongs to. 404 SECRET_NOT_FOUND."""
-    rec = (
-        db.query(SecretRecipient)
-        .filter(SecretRecipient.token_hash == sha256_hex(token))
-        .one_or_none()
-    )
+    rec = db.query(SecretRecipient).filter(SecretRecipient.token_hash == sha256_hex(token)).one_or_none()
     # An answer to a request has exactly one reader, the requester, so no token
     # opens it - not even one that exists from before replace_link refused
     # answers. Such a link also could not work: an answer sealed to the request
@@ -313,14 +302,10 @@ def account_reach(db: Session, secret: Secret, user_id: int) -> AccountReach:
     return AccountReach(direct=direct, groups=groups)
 
 
-def account_reach_many(
-    db: Session, secret_ids: list[str], user_id: int
-) -> dict[str, AccountReach]:
+def account_reach_many(db: Session, secret_ids: list[str], user_id: int) -> dict[str, AccountReach]:
     """`account_reach` for ONE person across many secrets - two queries for a
     page of the received box instead of two per row (audit 2026-11-08)."""
-    out: dict[str, AccountReach] = {
-        sid: AccountReach(direct=None, groups=[]) for sid in secret_ids
-    }
+    out: dict[str, AccountReach] = {sid: AccountReach(direct=None, groups=[]) for sid in secret_ids}
     if not secret_ids:
         return out
     for rec in db.query(SecretRecipient).filter(
@@ -352,9 +337,7 @@ def account_reach_many(
     return out
 
 
-def user_states_many(
-    db: Session, secret_ids: list[str], user_id: int
-) -> dict[str, SecretUserState]:
+def user_states_many(db: Session, secret_ids: list[str], user_id: int) -> dict[str, SecretUserState]:
     if not secret_ids:
         return {}
     rows = db.query(SecretUserState).filter(
@@ -369,11 +352,7 @@ def recipients_many(db: Session, secret_ids: list[str]) -> dict[str, list[Secret
     out: dict[str, list[SecretRecipient]] = {sid: [] for sid in secret_ids}
     if not secret_ids:
         return out
-    for rec in (
-        db.query(SecretRecipient)
-        .filter(SecretRecipient.secret_id.in_(secret_ids))
-        .order_by(SecretRecipient.id)
-    ):
+    for rec in db.query(SecretRecipient).filter(SecretRecipient.secret_id.in_(secret_ids)).order_by(SecretRecipient.id):
         out[rec.secret_id].append(rec)
     return out
 
@@ -397,15 +376,10 @@ def _disabled_ids(db: Session, user_ids: Iterable[int]) -> set[int]:
     ids = list(user_ids)
     if not ids:
         return set()
-    return {
-        uid
-        for (uid,) in db.query(User.id).filter(User.id.in_(ids), User.is_disabled.is_(True))
-    }
+    return {uid for (uid,) in db.query(User.id).filter(User.id.in_(ids), User.is_disabled.is_(True))}
 
 
-def views_left_for_user(
-    secret: Secret, state: SecretUserState, reach: AccountReach
-) -> int | None:
+def views_left_for_user(secret: Secret, state: SecretUserState, reach: AccountReach) -> int | None:
     """What this person may still view. None = no view limit."""
     x = secret.max_views
     if x is None:
@@ -500,9 +474,7 @@ def store_sealed(
     request_public_key = request_keys[2] if request_keys else None
     sealed = seal_secret(content, passphrase or None, request_public_key=request_public_key)
     burn_after: int | None = None
-    if (passphrase or request_keys) and (
-        lim.passphrase_failure_mode == "burn" or burn_on_failures
-    ):
+    if (passphrase or request_keys) and (lim.passphrase_failure_mode == "burn" or burn_on_failures):
         burn_after = lim.passphrase_max_failures
     secret = Secret(
         created_by_id=created_by_id,
@@ -557,9 +529,7 @@ def _connected_employee_ids(db: Session, client_id: int) -> set[int]:
 def validate_recipients(
     db: Session, sender: User, user_ids: list[int], group_ids: list[int]
 ) -> tuple[list[User], list[Group]]:
-    users_by_id = (
-        {u.id: u for u in db.query(User).filter(User.id.in_(user_ids))} if user_ids else {}
-    )
+    users_by_id = {u.id: u for u in db.query(User).filter(User.id.in_(user_ids))} if user_ids else {}
     users: list[User] = []
     for uid in user_ids:
         u = users_by_id.get(uid)
@@ -568,9 +538,7 @@ def validate_recipients(
         if u.id == sender.id:
             raise AppError(400, "SELF_SHARE", "Cannot share with yourself.")
         users.append(u)
-    groups_by_id = (
-        {g.id: g for g in db.query(Group).filter(Group.id.in_(group_ids))} if group_ids else {}
-    )
+    groups_by_id = {g.id: g for g in db.query(Group).filter(Group.id.in_(group_ids))} if group_ids else {}
     groups: list[Group] = []
     for gid in group_ids:
         g = groups_by_id.get(gid)
@@ -588,9 +556,7 @@ def validate_recipients(
         connected = _connected_employee_ids(db, sender.id)
         for u in users:
             if u.id not in connected:
-                raise AppError(
-                    403, "RECIPIENT_NOT_CONNECTED", f"You're not connected to user {u.id}."
-                )
+                raise AppError(403, "RECIPIENT_NOT_CONNECTED", f"You're not connected to user {u.id}.")
         return users, groups
 
     # Staff: exactly whom they could address a share to.
@@ -633,9 +599,7 @@ def create_secret(
     if not is_enabled(db):
         raise AppError(403, "SECRETS_DISABLED", "Secrets are turned off on this instance.")
     if not may_send(db, sender):
-        raise AppError(
-            403, "SECRET_NOT_ALLOWED", "Your administrator has restricted who may send secrets."
-        )
+        raise AppError(403, "SECRET_NOT_ALLOWED", "Your administrator has restricted who may send secrets.")
     emails = list(dict.fromkeys(emails))
     if (emails or create_link) and not may_send_external(db, sender):
         raise AppError(
@@ -676,9 +640,7 @@ def create_secret(
     user_ids = list(dict.fromkeys(user_ids))
     group_ids = list(dict.fromkeys(group_ids))
     if not user_ids and not group_ids and not emails and not create_link:
-        raise AppError(
-            400, "SECRET_NO_RECIPIENTS", "Add at least one recipient, or create a link."
-        )
+        raise AppError(400, "SECRET_NO_RECIPIENTS", "Add at least one recipient, or create a link.")
     users, groups = validate_recipients(db, sender, user_ids, group_ids)
 
     secret = store_sealed(
@@ -697,16 +659,10 @@ def create_secret(
 
     readers: list[int] = []
     for u in users:
-        db.add(
-            SecretRecipient(
-                secret_id=secret.id, kind=SecretRecipientKind.user, recipient_user_id=u.id
-            )
-        )
+        db.add(SecretRecipient(secret_id=secret.id, kind=SecretRecipientKind.user, recipient_user_id=u.id))
         readers.append(u.id)
     for g in groups:
-        rec = SecretRecipient(
-            secret_id=secret.id, kind=SecretRecipientKind.group, recipient_group_id=g.id
-        )
+        rec = SecretRecipient(secret_id=secret.id, kind=SecretRecipientKind.group, recipient_group_id=g.id)
         db.add(rec)
         db.flush()
         for uid in member_ids(db, g.id):
@@ -795,9 +751,7 @@ def _notify_received(
         payload["recipient_name"] = u.display_name
         # A member reached only through a group shares the group's views in
         # "each recipient" scope - the mail says so.
-        payload["shared_with_group"] = (
-            secret.view_scope == SecretViewScope.per_recipient and u.id not in direct
-        )
+        payload["shared_with_group"] = secret.view_scope == SecretViewScope.per_recipient and u.id not in direct
         notif_svc.dispatch(
             db,
             user=u,
@@ -808,9 +762,7 @@ def _notify_received(
         )
 
 
-def _mail_addresses(
-    db: Session, secret: Secret, sender: User, mailed: list[tuple[SecretRecipient, str]]
-) -> None:
+def _mail_addresses(db: Session, secret: Secret, sender: User, mailed: list[tuple[SecretRecipient, str]]) -> None:
     """Mail each address its own link. Rendered per address (each link is
     different), in the sender's locale (nothing is known about the recipient),
     with no unsubscribe footer (no account, no preferences). The passphrase is
@@ -1109,9 +1061,7 @@ def sweep_exhausted(db: Session, *, limit: int = 1000) -> int:
     cursor = _load_sweep_cursor()
     if cursor is not None:
         created, sid = cursor
-        query = query.filter(
-            or_(Secret.created_at > created, and_(Secret.created_at == created, Secret.id > sid))
-        )
+        query = query.filter(or_(Secret.created_at > created, and_(Secret.created_at == created, Secret.id > sid)))
     # One row past the batch says whether anything is left after it.
     rows = query.order_by(Secret.created_at, Secret.id).limit(limit + 1).all()
     batch = rows[:limit]
@@ -1127,9 +1077,7 @@ def revoke_all_active(db: Session, *, actor: User | None, reason: str, request=N
     return sum(
         1
         for s in active
-        if end_secret(
-            db, s, SecretState.revoked, actor=actor, reason=reason, notify=False, request=request
-        )
+        if end_secret(db, s, SecretState.revoked, actor=actor, reason=reason, notify=False, request=request)
     )
 
 
@@ -1265,7 +1213,7 @@ def user_state(db: Session, secret: Secret, user_id: int) -> SecretUserState | N
 
 
 def viewer_role(db: Session, secret: Secret, user: User) -> str | None:
-    """"sender" | "admin" | "recipient" | None. Anyone else gets a 404 - a
+    """ "sender" | "admin" | "recipient" | None. Anyone else gets a 404 - a
     secret's existence is not something a non-recipient learns."""
     if user.id == secret.created_by_id:
         return "sender"
@@ -1280,11 +1228,7 @@ def _list_query(db: Session, *, states: list[SecretState] | None, q: str):
     # OUTER: an answer to a request written without an account has no sender.
     # The join is also the sender the list renders (`sender_ref`), so load the
     # relationship from it rather than one lazy SELECT per row.
-    query = (
-        db.query(Secret)
-        .outerjoin(User, User.id == Secret.created_by_id)
-        .options(contains_eager(Secret.created_by))
-    )
+    query = db.query(Secret).outerjoin(User, User.id == Secret.created_by_id).options(contains_eager(Secret.created_by))
     if states:
         query = query.filter(Secret.state.in_(states))
     term = q.strip()
@@ -1322,10 +1266,7 @@ def list_for_user(
         )
     total = query.count()
     rows = (
-        query.order_by(Secret.created_at.desc(), Secret.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-        .all()
+        query.order_by(Secret.created_at.desc(), Secret.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
     )
     return rows, total
 
@@ -1341,10 +1282,7 @@ def list_all(
     query = _list_query(db, states=states, q=q)
     total = query.count()
     rows = (
-        query.order_by(Secret.created_at.desc(), Secret.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-        .all()
+        query.order_by(Secret.created_at.desc(), Secret.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
     )
     return rows, total
 
@@ -1395,21 +1333,10 @@ def erase_user(db: Session, user: User) -> int:
     for s in sent:
         db.delete(s)
     db.flush()
-    touched = {
-        sid
-        for (sid,) in db.query(SecretUserState.secret_id).filter(
-            SecretUserState.user_id == user.id
-        )
-    }
-    db.query(SecretAccessEvent).filter(SecretAccessEvent.user_id == user.id).delete(
-        synchronize_session=False
-    )
-    db.query(SecretGroupMember).filter(SecretGroupMember.user_id == user.id).delete(
-        synchronize_session=False
-    )
-    db.query(SecretUserState).filter(SecretUserState.user_id == user.id).delete(
-        synchronize_session=False
-    )
+    touched = {sid for (sid,) in db.query(SecretUserState.secret_id).filter(SecretUserState.user_id == user.id)}
+    db.query(SecretAccessEvent).filter(SecretAccessEvent.user_id == user.id).delete(synchronize_session=False)
+    db.query(SecretGroupMember).filter(SecretGroupMember.user_id == user.id).delete(synchronize_session=False)
+    db.query(SecretUserState).filter(SecretUserState.user_id == user.id).delete(synchronize_session=False)
     db.query(SecretRecipient).filter(
         SecretRecipient.kind == SecretRecipientKind.user,
         SecretRecipient.recipient_user_id == user.id,

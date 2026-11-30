@@ -11,6 +11,7 @@ broken" defaulting to email + bell and routine notices to the bell, each
 switchable on its own. A category-wide choice made before this stays the
 fallback for every type without a row of its own.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -27,13 +28,25 @@ from app.models.user_notification_preference import (
 from app.services import admin_alerts, notification_prefs
 
 ALARMS = {
-    "av_scan_failed", "av_unhealthy", "storage_critical_low", "storage_unreadable",
-    "cron_failed", "cron_failing", "redis_unhealthy", "smtp_failing", "update_failed",
+    "av_scan_failed",
+    "av_unhealthy",
+    "storage_critical_low",
+    "storage_unreadable",
+    "cron_failed",
+    "cron_failing",
+    "redis_unhealthy",
+    "smtp_failing",
+    "update_failed",
 }
 # Things that happened, and the two that can arrive by the dozen under attack.
 NOTICES = {
-    "update_auto_scheduled", "update_triggered", "rollback_triggered", "update_completed",
-    "orphaned_files_reclaimed", "anomaly", "scan_guard_block",
+    "update_auto_scheduled",
+    "update_triggered",
+    "rollback_triggered",
+    "update_completed",
+    "orphaned_files_reclaimed",
+    "anomaly",
+    "scan_guard_block",
 }
 
 _VIA = notification_prefs.VIA_ACCOUNT
@@ -60,7 +73,13 @@ def test_the_registry_sorts_every_reason_into_an_alarm_or_a_notice():
     assert _with_default(NotificationChannel.in_app) == NOTICES
     assert set(admin_alerts.OPS_REASONS) == ALARMS | NOTICES
     assert {s.group for s in admin_alerts.OPS_REASONS.values()} == {
-        "antivirus", "storage", "tasks", "services", "security", "updates", "housekeeping",
+        "antivirus",
+        "storage",
+        "tasks",
+        "services",
+        "security",
+        "updates",
+        "housekeeping",
     }
 
 
@@ -138,11 +157,10 @@ def test_the_list_has_one_row_per_alert_type_for_an_admin_only(db, make_user):
     assert len({r.category for r in others}) == len(others)
     # The grouped rows close the list: a plain row after the last group's
     # heading would read as part of that group.
-    assert rows[-len(ops):] == ops
+    assert rows[-len(ops) :] == ops
 
     assert not [
-        r for r in notification_prefs.list_preferences(db, client)
-        if r.category == NotificationCategory.ops_alert
+        r for r in notification_prefs.list_preferences(db, client) if r.category == NotificationCategory.ops_alert
     ]
 
 
@@ -150,8 +168,11 @@ def test_an_unknown_alert_type_and_a_non_admin_are_refused(db, make_user):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     client = make_user(email="client@test.local", role=UserRole.client)
 
-    for user, key in ((admin, "ops_alert:no_such_alarm"), (admin, "share_created:anything"),
-                      (client, "ops_alert:av_scan_failed")):
+    for user, key in (
+        (admin, "ops_alert:no_such_alarm"),
+        (admin, "share_created:anything"),
+        (client, "ops_alert:av_scan_failed"),
+    ):
         with pytest.raises(AppError) as refused:
             notification_prefs.update_preferences(db, user, {key: "off"}, via=_VIA)
         assert refused.value.code == "INVALID_CATEGORY"
@@ -188,7 +209,8 @@ async def test_the_preferences_route_takes_and_returns_alert_types(make_user, cl
     assert ops["av_scan_failed"]["one_click"] is False
 
     bad = await client.put(
-        "/api/notifications/preferences", headers=auth,
+        "/api/notifications/preferences",
+        headers=auth,
         json={"preferences": {"ops_alert:no_such_alarm": "off"}},
     )
     assert bad.status_code == 400 and bad.json()["code"] == "INVALID_CATEGORY"

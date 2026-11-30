@@ -8,6 +8,7 @@ Reads the file path from the DB row, asks clamd, and either:
 Retries (configured at the WorkerSettings level) handle the transient
 "clamd not yet ready / network blip" case.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -85,9 +86,7 @@ async def _release_unscanned(db, *, file_id: str, file: File, reason: str) -> di
     share_id = file.share_id
     outcome = await _release(db, file=file, verdict=av_release.unscanned(reason))
     if outcome == "superseded":
-        logger.info(
-            "av_scan: %s left ready_unscanned mid-scan; not releasing", file_id
-        )
+        logger.info("av_scan: %s left ready_unscanned mid-scan; not releasing", file_id)
         return {"file_id": file_id, "state": "superseded"}
     if outcome == "held":
         return {"file_id": file_id, "state": "awaiting_encryption", "av_unscanned": True}
@@ -195,6 +194,7 @@ async def _scan_file(db, _ctx, file_id: str) -> dict:
     # Local backend → path-scan (clamd reads the shared mount). Object store →
     # stream the bytes to clamd via INSTREAM (no shared path).
     from ..services.storage_backend import get_storage_backend
+
     backend = get_storage_backend()
 
     # Decide unscannable BEFORE scanning, against CLAMD_MAX_FILE_SIZE - the
@@ -227,9 +227,7 @@ async def _scan_file(db, _ctx, file_id: str) -> dict:
     # - which is exactly the case where clamd was never going to produce a
     # verdict anyway. Do not relax either check without revisiting this.
     if (file.size_bytes or 0) > CLAMD_MAX_FILE_SIZE and not settings.AV_SKIP:
-        return await _release_unscanned(
-            db, file_id=file_id, file=file, reason="exceeds_clamd_max_file_size"
-        )
+        return await _release_unscanned(db, file_id=file_id, file=file, reason="exceeds_clamd_max_file_size")
     # Both scan paths are BLOCKING socket I/O, and this is an `async def`
     # running on the ARQ worker's single event loop - so a slow scan used to
     # freeze every other job in the process (send_email, webhook_deliver,
@@ -274,10 +272,7 @@ async def _scan_file(db, _ctx, file_id: str) -> dict:
         # it a skip threshold would turn a documented tuning knob into a
         # silent antivirus off-switch: an infected file above the value
         # would be released `clean` instead of quarantined.
-        if (
-            (file.size_bytes or 0) > settings.AV_MAX_SCAN_BYTES
-            and not settings.AV_SKIP
-        ):
+        if (file.size_bytes or 0) > settings.AV_MAX_SCAN_BYTES and not settings.AV_SKIP:
             return await _release_unscanned(
                 db,
                 file_id=file_id,
@@ -315,23 +310,14 @@ async def _scan_file(db, _ctx, file_id: str) -> dict:
         # other clean files in it, released the same bytes from the quota a
         # second time and emailed the uploader about a file they had already
         # deleted (audit #2).
-        current_state = (
-            db.query(File.state)
-            .filter(File.id == file_id)
-            .with_for_update()
-            .scalar()
-        )
+        current_state = db.query(File.state).filter(File.id == file_id).with_for_update().scalar()
         if current_state != FileState.ready_unscanned:
             db.rollback()
-            logger.info(
-                "av_scan: %s left ready_unscanned mid-scan; not quarantining", file_id
-            )
+            logger.info("av_scan: %s left ready_unscanned mid-scan; not quarantining", file_id)
             return {"file_id": file_id, "state": "superseded"}
         quarantine_file(db, file=file, signature=result.signature)
         db.commit()
-        logger.warning(
-            "av_scan: %s INFECTED (%s) - quarantined", file_id, result.signature
-        )
+        logger.warning("av_scan: %s INFECTED (%s) - quarantined", file_id, result.signature)
         return {
             "file_id": file_id,
             "state": "infected",

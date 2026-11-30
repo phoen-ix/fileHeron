@@ -13,6 +13,7 @@ Revision ID: 202606051300
 Revises: 202606051200
 Create Date: 2026-06-05
 """
+
 from __future__ import annotations
 
 from alembic import op

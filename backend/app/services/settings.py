@@ -5,6 +5,7 @@ secret keys. Every admin-editable setting that is not a registry tunable lives
 here, one key each (`Keys`); the registry tunables (`settings_registry`) store
 their overrides in the same table.
 """
+
 from __future__ import annotations
 
 import logging
@@ -30,27 +31,27 @@ class Keys:
     # reaches zero enabled admins (audit 2026-07-30).
     SETUP_COMPLETED_AT = "setup.completed_at"
     API_TOKEN_POLICY_MODE = "api_token.policy_mode"
-    API_TOKEN_ALLOWED_USERS = "api_token.allowed_user_ids"   # JSON list[int]
+    API_TOKEN_ALLOWED_USERS = "api_token.allowed_user_ids"  # JSON list[int]
     API_TOKEN_ALLOWED_GROUPS = "api_token.allowed_group_ids"  # JSON list[int]
     PUBLIC_LINK_POLICY_MODE = "public_link.policy_mode"
-    PUBLIC_LINK_ALLOWED_USERS = "public_link.allowed_user_ids"   # JSON list[int]
+    PUBLIC_LINK_ALLOWED_USERS = "public_link.allowed_user_ids"  # JSON list[int]
     PUBLIC_LINK_ALLOWED_GROUPS = "public_link.allowed_group_ids"  # JSON list[int]
     # SMTP - admin-editable; password is the only encrypted field.
     SMTP_HOST = "smtp.host"
     SMTP_PORT = "smtp.port"
     SMTP_USER = "smtp.user"
-    SMTP_PASSWORD = "smtp.password"           # encrypted at rest
+    SMTP_PASSWORD = "smtp.password"  # encrypted at rest
     SMTP_FROM_EMAIL = "smtp.from_email"
     SMTP_FROM_NAME = "smtp.from_name"
-    SMTP_TLS_MODE = "smtp.tls_mode"           # 'implicit' | 'starttls' | 'none'
+    SMTP_TLS_MODE = "smtp.tls_mode"  # 'implicit' | 'starttls' | 'none'
     SMTP_HELO_HOSTNAME = "smtp.helo_hostname"  # EHLO/HELO name; plaintext
-    HOME_PAGE_ENABLED = "home_page.enabled"   # boolean: 'true' / 'false'
+    HOME_PAGE_ENABLED = "home_page.enabled"  # boolean: 'true' / 'false'
     # Login-page MOTD banner. When MOTD_ENABLED is true and MOTD_TEXT is
     # non-empty, /api/config-public surfaces both so the anonymous SPA
     # login view renders a notice. Plain text, no Markdown (kept simple
     # to avoid an HTML sanitizer dependency on the login surface).
-    MOTD_ENABLED = "motd.enabled"             # boolean
-    MOTD_TEXT = "motd.text"                   # plaintext, max ~500 chars
+    MOTD_ENABLED = "motd.enabled"  # boolean
+    MOTD_TEXT = "motd.text"  # plaintext, max ~500 chars
     # Admin-editable site URL. When set, overrides the ``APP_URL`` env
     # var for every user-facing URL builder (emails, public links,
     # notification link_url). WebAuthn RP origin + OIDC redirect URI
@@ -65,8 +66,8 @@ class Keys:
     SITE_TIMEZONE = "site.timezone"
     # 2FA enforcement policy. When neither key is set the env knob
     # `REQUIRE_2FA` is the source of truth.
-    TWOFA_REQUIRED_ROLES = "twofa.required_roles"        # JSON list[str]
-    TWOFA_REQUIRED_GROUPS = "twofa.required_group_ids"   # JSON list[int]
+    TWOFA_REQUIRED_ROLES = "twofa.required_roles"  # JSON list[str]
+    TWOFA_REQUIRED_GROUPS = "twofa.required_group_ids"  # JSON list[int]
     # Passkey sign-in (v2.27.0), off by default. While on, anyone may sign in
     # with a passkey alone, AND a passkey counts as 2FA - so a password sign-in
     # by someone with a passkey but no TOTP asks for the passkey. Tied to one
@@ -97,10 +98,10 @@ class Keys:
     # policy route, never by /settings/advanced.
     SECRETS_ENABLED = "secrets.enabled"  # boolean
     SECRETS_SEND_POLICY_MODE = "secrets.send_policy_mode"
-    SECRETS_SEND_ALLOWED_USERS = "secrets.send_allowed_user_ids"    # JSON list[int]
+    SECRETS_SEND_ALLOWED_USERS = "secrets.send_allowed_user_ids"  # JSON list[int]
     SECRETS_SEND_ALLOWED_GROUPS = "secrets.send_allowed_group_ids"  # JSON list[int]
     SECRETS_EXTERNAL_POLICY_MODE = "secrets.external_policy_mode"
-    SECRETS_EXTERNAL_ALLOWED_USERS = "secrets.external_allowed_user_ids"    # JSON list[int]
+    SECRETS_EXTERNAL_ALLOWED_USERS = "secrets.external_allowed_user_ids"  # JSON list[int]
     SECRETS_EXTERNAL_ALLOWED_GROUPS = "secrets.external_allowed_group_ids"  # JSON list[int]
     # "lock" (throttle + lock, the public-link pattern) | "burn" (after N wrong
     # passphrases the secret burns for that recipient). A sender may tighten a
@@ -109,12 +110,12 @@ class Keys:
     # Share-approval workflow (v1.24.0). All admin-tunable, read live via
     # services/share_approval.py. The approver set reuses the policy_gate shape
     # (mode + additive user/group allowlist; admin always passes).
-    SHARE_APPROVAL_ENABLED = "share_approval.enabled"            # boolean master switch
+    SHARE_APPROVAL_ENABLED = "share_approval.enabled"  # boolean master switch
     SHARE_APPROVAL_APPROVER_MODE = "share_approval.approver_mode"  # admins_only | employees_admins
-    SHARE_APPROVAL_APPROVER_USERS = "share_approval.approver_user_ids"   # JSON list[int]
+    SHARE_APPROVAL_APPROVER_USERS = "share_approval.approver_user_ids"  # JSON list[int]
     SHARE_APPROVAL_APPROVER_GROUPS = "share_approval.approver_group_ids"  # JSON list[int]
-    SHARE_APPROVAL_SCOPE = "share_approval.scope"                # outbound | all | outbound_to_clients
-    SHARE_APPROVAL_EXEMPT_APPROVERS = "share_approval.exempt_approvers"   # boolean (default true)
+    SHARE_APPROVAL_SCOPE = "share_approval.scope"  # outbound | all | outbound_to_clients
+    SHARE_APPROVAL_EXEMPT_APPROVERS = "share_approval.exempt_approvers"  # boolean (default true)
     SHARE_APPROVAL_ALLOW_CONTENT_REVIEW = "share_approval.allow_content_review"  # boolean (default true)
     # Global on/off for in-browser file preview (v1.23.0). Default true. When
     # false the SPA hides Preview buttons AND the preview endpoints refuse with
@@ -141,28 +142,28 @@ class Keys:
     # scheduler (`cron.release_check.*`) since v1.28.0; the `updates.check_mode`
     # key that used to hold it was left behind with nothing reading it, and its
     # documentation outlived the code by four releases (audit 2026-07-30).
-    UPDATES_API_URL = "updates.api_url"        # plain string
+    UPDATES_API_URL = "updates.api_url"  # plain string
     # Inbound mailbox / IMAP fetch (v1.27.0). Admin-editable; password is the
     # only encrypted field (mirrors SMTP). Read via services/imap_config.py.
-    IMAP_ENABLED = "imap.enabled"              # boolean master switch (default false)
+    IMAP_ENABLED = "imap.enabled"  # boolean master switch (default false)
     # When true (default), IMAP borrows the SMTP username/password (and host as a
     # default) so the admin doesn't re-enter the outgoing-email login.
     IMAP_USE_SMTP_CREDENTIALS = "imap.use_smtp_credentials"  # boolean
     IMAP_HOST = "imap.host"
     IMAP_PORT = "imap.port"
     IMAP_USER = "imap.user"
-    IMAP_PASSWORD = "imap.password"            # encrypted at rest
-    IMAP_TLS_MODE = "imap.tls_mode"            # 'implicit' | 'starttls' | 'none'
-    IMAP_MAILBOX = "imap.mailbox"              # source folder, default 'INBOX'
+    IMAP_PASSWORD = "imap.password"  # encrypted at rest
+    IMAP_TLS_MODE = "imap.tls_mode"  # 'implicit' | 'starttls' | 'none'
+    IMAP_MAILBOX = "imap.mailbox"  # source folder, default 'INBOX'
     # Opt OUT of TLS certificate verification. Default false = verify. Exists
     # only so an internal server with a self-signed cert is a deliberate,
     # auditable choice rather than the silent default it used to be.
-    IMAP_TLS_INSECURE = "imap.tls_insecure"     # boolean, default false
+    IMAP_TLS_INSECURE = "imap.tls_insecure"  # boolean, default false
     # What to do with a message on the server after ingest:
     #   'mark_read' (default) | 'untouched' | 'move' | 'delete'
     IMAP_POST_FETCH_ACTION = "imap.post_fetch_action"
-    IMAP_MOVE_FOLDER = "imap.move_folder"      # target folder when action='move'
-    IMAP_NOTIFY_MODE = "imap.notify_mode"      # 'off' (default) | 'human' | 'all'
+    IMAP_MOVE_FOLDER = "imap.move_folder"  # target folder when action='move'
+    IMAP_NOTIFY_MODE = "imap.notify_mode"  # 'off' (default) | 'human' | 'all'
     # Only accept mail whose From matches a registered, enabled user. Default
     # true - "no anonymous senders" is the product's stated policy and was
     # documented as implemented while nothing enforced it (audit #2).
@@ -228,20 +229,20 @@ class Keys:
     # Header-sized PNG rendition for the desktop client (Tk PhotoImage needs
     # PNG + can't resize). Generated at upload time from the original.
     BRANDING_LOGO_PNG_LOCATOR = "branding.logo_png_locator"
-    BRANDING_SHOW_HEADER = "branding.show_header"   # boolean
-    BRANDING_SHOW_LOGIN = "branding.show_login"     # boolean
-    BRANDING_SHOW_PUBLIC = "branding.show_public"   # boolean
-    BRANDING_SHOW_EMAIL = "branding.show_email"     # boolean
-    BRANDING_SHOW_CLIENT = "branding.show_client"   # boolean (desktop client)
-    BRANDING_LINK_URL = "branding.link_url"         # optional URL the logo links to
+    BRANDING_SHOW_HEADER = "branding.show_header"  # boolean
+    BRANDING_SHOW_LOGIN = "branding.show_login"  # boolean
+    BRANDING_SHOW_PUBLIC = "branding.show_public"  # boolean
+    BRANDING_SHOW_EMAIL = "branding.show_email"  # boolean
+    BRANDING_SHOW_CLIENT = "branding.show_client"  # boolean (desktop client)
+    BRANDING_LINK_URL = "branding.link_url"  # optional URL the logo links to
     # Legal pages (v1.31.0): admin-editable Imprint + Privacy, per-locale
     # markdown, each independently enabled. Shown as footer links on every page.
     LEGAL_IMPRINT_ENABLED = "legal.imprint_enabled"  # boolean
-    LEGAL_IMPRINT_EN = "legal.imprint_en"            # markdown
-    LEGAL_IMPRINT_DE = "legal.imprint_de"            # markdown
+    LEGAL_IMPRINT_EN = "legal.imprint_en"  # markdown
+    LEGAL_IMPRINT_DE = "legal.imprint_de"  # markdown
     LEGAL_PRIVACY_ENABLED = "legal.privacy_enabled"  # boolean
-    LEGAL_PRIVACY_EN = "legal.privacy_en"            # markdown
-    LEGAL_PRIVACY_DE = "legal.privacy_de"            # markdown
+    LEGAL_PRIVACY_EN = "legal.privacy_en"  # markdown
+    LEGAL_PRIVACY_DE = "legal.privacy_de"  # markdown
     # Low-disk degradation. The two thresholds are registry tunables (overlay
     # the config.Settings env defaults); `critical_low` is a plain runtime flag
     # the disk_check cron flips (not a tunable - never user-set).
@@ -259,8 +260,8 @@ class Keys:
     # in-progress ones finish; the rest of the app stays usable. Toggled manually
     # by an admin or automatically by the postpone-update flow. `pending_update`
     # holds the deferred self-update the drain worker fires once transfers drain.
-    MAINTENANCE_ENABLED = "maintenance.enabled"          # boolean
-    MAINTENANCE_MESSAGE = "maintenance.message"          # optional banner text
+    MAINTENANCE_ENABLED = "maintenance.enabled"  # boolean
+    MAINTENANCE_MESSAGE = "maintenance.message"  # optional banner text
     MAINTENANCE_PENDING_UPDATE = "maintenance.pending_update"  # JSON or absent
     # ISO timestamp of the moment a postponed update was handed to the updater.
     # Maintenance stays ON across the hand-off (the image pull is exactly when
@@ -308,21 +309,21 @@ class Keys:
     # ~20 tasks and switched each one on, the master switch read "enabled" while
     # every worker failure went unreported - 97 cron failures over 27 days
     # emailed nobody. See services/error_alert.py.
-    ERROR_ALERT_ENABLED = "error_alert.enabled"                  # boolean master switch (default false)
+    ERROR_ALERT_ENABLED = "error_alert.enabled"  # boolean master switch (default false)
     ERROR_ALERT_SOURCE_HTTP_5XX = "error_alert.source_http_5xx"  # boolean (default true)
     # boolean (default true) - supplies the default for cron.<name>.alert_on_failure
     ERROR_ALERT_SOURCE_WORKER = "error_alert.source_worker"
     ERROR_ALERT_SOURCE_HTTP_4XX = "error_alert.source_http_4xx"  # boolean (default false) - email captured 4xx too
     ERROR_ALERT_RECIPIENTS_MODE = "error_alert.recipients_mode"  # 'admins' | 'custom' (default 'admins')
     ERROR_ALERT_CUSTOM_RECIPIENTS = "error_alert.custom_recipients"  # CSV of email addresses
-    ERROR_ALERT_COOLDOWN_MINUTES = "error_alert.cooldown_minutes"    # registry tunable (int)
-    ERROR_ALERT_MAX_PER_HOUR = "error_alert.max_per_hour"            # registry tunable (int)
+    ERROR_ALERT_COOLDOWN_MINUTES = "error_alert.cooldown_minutes"  # registry tunable (int)
+    ERROR_ALERT_MAX_PER_HOUR = "error_alert.max_per_hour"  # registry tunable (int)
     # Error LOG (persist to the error_log table + the admin viewer). Decoupled
     # from the alert switch above: logging captures every qualifying error; the
     # cooldown/cap only throttle emails. See services/error_log.py.
-    ERROR_LOG_ENABLED = "error_log.enabled"            # boolean (default true) - persist 5xx + cron failures
-    ERROR_LOG_CAPTURE_4XX = "error_log.capture_4xx"    # boolean (default false) - also persist allowlisted 4xx
-    ERROR_LOG_4XX_CODES = "error_log.http_4xx_codes"   # CSV of HTTP status codes (e.g. "429,409")
+    ERROR_LOG_ENABLED = "error_log.enabled"  # boolean (default true) - persist 5xx + cron failures
+    ERROR_LOG_CAPTURE_4XX = "error_log.capture_4xx"  # boolean (default false) - also persist allowlisted 4xx
+    ERROR_LOG_4XX_CODES = "error_log.http_4xx_codes"  # CSV of HTTP status codes (e.g. "429,409")
     ERROR_LOG_RETENTION_DAYS = "error_log.retention_days"  # registry tunable (int; 0 disables prune)
     PUBLIC_LINK_ATTEMPT_RETENTION_DAYS = "retention.public_link_attempt_days"  # registry tunable
     SECRET_RETENTION_DAYS = "retention.secret_days"  # registry tunable; 0 keeps ended secrets
@@ -332,15 +333,15 @@ class Keys:
     # Auto-block sources that scan for secrets/CMS paths. The enforcement
     # counterpart to the error log above: same traffic, but it stops arriving.
     # Ships OFF - the only control here that denies service to a caller.
-    SCAN_GUARD_ENABLED = "scan_guard.enabled"                  # boolean (default FALSE)
+    SCAN_GUARD_ENABLED = "scan_guard.enabled"  # boolean (default FALSE)
     # Signals. `probe_path` needs no maintained denylist: nginx already routes
     # scanner bait to the backend while serving the SPA 200 for every other
     # unknown page path, so a 4xx on a non-/api/ path IS the bait classification.
-    SCAN_GUARD_SIGNAL_PROBE_PATH = "scan_guard.signal_probe_path"      # bool (default true)
+    SCAN_GUARD_SIGNAL_PROBE_PATH = "scan_guard.signal_probe_path"  # bool (default true)
     # 404s under /api/. OFF by default: an expired public link 404s, so this can
     # reach a real recipient. Excludes /api/public/* outright and additionally
     # requires path diversity before it fires.
-    SCAN_GUARD_SIGNAL_API_404 = "scan_guard.signal_api_404"            # bool (default FALSE)
+    SCAN_GUARD_SIGNAL_API_404 = "scan_guard.signal_api_404"  # bool (default FALSE)
     # 401/403 - login brute force. OFF by default: account lockout + the per-IP
     # login limiter already cover credential stuffing, and a NAT'd office shares
     # one address. Turning this on is what makes brute force auto-blockable.
@@ -353,17 +354,17 @@ class Keys:
     # counters are keyed on a hash and cannot be read back. Default ON (it is
     # what makes the blocked-sources page show a scan before it becomes a block);
     # turn it off to keep pre-threshold addresses out of Redis entirely.
-    SCAN_GUARD_WATCHLIST = "scan_guard.watchlist"                      # bool (default true)
-    SCAN_GUARD_ESCALATION = "scan_guard.escalation"                    # bool (default true)
+    SCAN_GUARD_WATCHLIST = "scan_guard.watchlist"  # bool (default true)
+    SCAN_GUARD_ESCALATION = "scan_guard.escalation"  # bool (default true)
     # /24 (IPv6 /64) escalation. OFF by default: escalating the reference
     # instance's two hot networks would block 512 addresses to suppress 14
     # observed ones, and a customer's mail-security gateway fetching /d/{token}
     # from many egress IPs in one /24 looks exactly like distributed guessing.
-    SCAN_GUARD_NETWORK_ESCALATION = "scan_guard.network_escalation"    # bool (default FALSE)
-    SCAN_GUARD_NOTIFY_MODE = "scan_guard.notify_mode"      # off | every_block
-    SCAN_GUARD_ALLOWLIST = "scan_guard.allowlist"          # CSV of IPs/CIDRs, never blocked
-    SCAN_GUARD_EXTRA_PATHS = "scan_guard.extra_paths"      # CSV of extra bait prefixes
-    SCAN_GUARD_IGNORE_PATHS = "scan_guard.ignore_paths"    # CSV of prefixes never counted
+    SCAN_GUARD_NETWORK_ESCALATION = "scan_guard.network_escalation"  # bool (default FALSE)
+    SCAN_GUARD_NOTIFY_MODE = "scan_guard.notify_mode"  # off | every_block
+    SCAN_GUARD_ALLOWLIST = "scan_guard.allowlist"  # CSV of IPs/CIDRs, never blocked
+    SCAN_GUARD_EXTRA_PATHS = "scan_guard.extra_paths"  # CSV of extra bait prefixes
+    SCAN_GUARD_IGNORE_PATHS = "scan_guard.ignore_paths"  # CSV of prefixes never counted
     # Registry tunables (int) - see config.Settings for defaults + reasoning.
     SCAN_GUARD_THRESHOLD = "scan_guard.threshold"
     # Credential failures get their OWN threshold. The scan threshold (3) is
@@ -570,7 +571,7 @@ def parse_int(raw: str | None, default: int) -> int:
         return default
     try:
         return int(str(raw).strip())
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
 
 

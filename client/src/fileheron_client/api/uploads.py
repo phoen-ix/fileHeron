@@ -7,6 +7,7 @@ Two paths:
   ``Upload-Metadata`` header. The actual chunked PATCH lives in
   ``fileheron_client.tus``.
 """
+
 from __future__ import annotations
 
 from pathlib import Path

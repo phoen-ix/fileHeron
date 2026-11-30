@@ -13,6 +13,7 @@ log. `masked` gates the admin resend action. Body columns are
 `deferred=True` so the high-volume list + CSV queries never load them -
 only the single-row detail endpoint pulls a body.
 """
+
 from __future__ import annotations
 
 import enum
@@ -52,11 +53,11 @@ class EmailStatus(str, enum.Enum):
 
 
 class EmailVia(str, enum.Enum):
-    queued = "queued"              # ARQ send_email_job (notifications)
-    direct = "direct"              # services/email.py synchronous auth senders
-    test = "test"                  # admin SMTP test-send
+    queued = "queued"  # ARQ send_email_job (notifications)
+    direct = "direct"  # services/email.py synchronous auth senders
+    test = "test"  # admin SMTP test-send
     dev_fallback = "dev_fallback"  # SMTP unconfigured → stdout, not actually sent
-    resend = "resend"              # admin re-enqueued a prior logged email
+    resend = "resend"  # admin re-enqueued a prior logged email
 
 
 class EmailLog(Base):
@@ -67,12 +68,8 @@ class EmailLog(Base):
     )
 
     id: Mapped[int] = mapped_column(_BigIntPK, primary_key=True, autoincrement=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now, index=True
-    )
-    updated_at: Mapped[datetime | None] = mapped_column(
-        DateTime(), nullable=True, default=utc_now, onupdate=utc_now
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now, index=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True, default=utc_now, onupdate=utc_now)
 
     recipient_email: Mapped[str] = mapped_column(String(320), nullable=False, index=True)
     recipient_user_id: Mapped[int | None] = mapped_column(
@@ -97,9 +94,7 @@ class EmailLog(Base):
     # Deferred: never loaded by the list/CSV queries, only the detail endpoint.
     body_text: Mapped[str | None] = mapped_column(_Body, nullable=True, deferred=True)
     body_html: Mapped[str | None] = mapped_column(_Body, nullable=True, deferred=True)
-    masked: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, index=True
-    )
+    masked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
 
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     smtp_code: Mapped[int | None] = mapped_column(Integer, nullable=True)

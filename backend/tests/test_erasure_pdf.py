@@ -1,4 +1,5 @@
 """Erasure preflight summary + PDF receipt generation."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -18,9 +19,7 @@ def _now() -> datetime:
 
 
 @pytest.mark.asyncio
-async def test_preflight_summary_counts_files_and_shares(
-    make_user, db, tmp_path
-):
+async def test_preflight_summary_counts_files_and_shares(make_user, db, tmp_path):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     target = make_user(email="t@test.local", role=UserRole.client)
 
@@ -114,14 +113,10 @@ async def test_erase_drops_client_employee_connection_rows(make_user, db):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     employee = make_user(email="emp@test.local", role=UserRole.employee)
     target_client = make_user(email="t@test.local", role=UserRole.client)
-    connection_svc.record_invite_connection(
-        db, inviter=employee, invitee=target_client
-    )
+    connection_svc.record_invite_connection(db, inviter=employee, invitee=target_client)
     db.commit()
     assert (
-        db.query(ClientEmployeeConnection)
-        .filter(ClientEmployeeConnection.client_user_id == target_client.id)
-        .count()
+        db.query(ClientEmployeeConnection).filter(ClientEmployeeConnection.client_user_id == target_client.id).count()
         == 1
     )
 

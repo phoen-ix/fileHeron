@@ -5,6 +5,7 @@ flow + JWKS/discovery/claim helpers) so admins editing providers don't
 drag in the entire login pipeline. The two modules are independent -
 `oidc.py` imports `get_client_secret` from here (one-way dependency).
 """
+
 from __future__ import annotations
 
 import logging
@@ -95,9 +96,7 @@ def list_all_providers(db: Session) -> list[OIDCProvider]:
 
 
 def get_provider(db: Session, provider_id: str) -> OIDCProvider:
-    row = (
-        db.query(OIDCProvider).filter(OIDCProvider.id == provider_id).one_or_none()
-    )
+    row = db.query(OIDCProvider).filter(OIDCProvider.id == provider_id).one_or_none()
     if row is None:
         raise AppError(404, "OIDC_PROVIDER_NOT_FOUND", "OIDC provider not found.")
     return row
@@ -119,11 +118,7 @@ def get_enabled_provider(db: Session, provider_id: str) -> OIDCProvider:
 def get_provider_for_user(db: Session, user: User) -> OIDCProvider | None:
     if not user.oidc_provider_id:
         return None
-    return (
-        db.query(OIDCProvider)
-        .filter(OIDCProvider.id == user.oidc_provider_id)
-        .one_or_none()
-    )
+    return db.query(OIDCProvider).filter(OIDCProvider.id == user.oidc_provider_id).one_or_none()
 
 
 def is_any_enabled(db: Session) -> bool:
@@ -132,11 +127,7 @@ def is_any_enabled(db: Session) -> bool:
 
 def is_provider_usable(provider: OIDCProvider) -> bool:
     """All three required fields populated."""
-    return bool(
-        provider.issuer_url
-        and provider.client_id
-        and provider.client_secret_encrypted
-    )
+    return bool(provider.issuer_url and provider.client_id and provider.client_secret_encrypted)
 
 
 def get_client_secret(provider: OIDCProvider) -> str:
@@ -153,7 +144,8 @@ def get_client_secret(provider: OIDCProvider) -> str:
         # was rotated without re-encrypting the provider secrets - say so.
         logger.error(  # noqa: TRY400 - a decrypt failure is a key-rotation config error the message names; the InvalidToken traceback adds nothing
             "oidc_admin.get_client_secret: decryption failed provider=%s: %s",
-            provider.id, e,
+            provider.id,
+            e,
         )
         raise AppError(
             500,

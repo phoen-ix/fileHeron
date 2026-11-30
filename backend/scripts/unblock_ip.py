@@ -19,6 +19,7 @@ Runnable BOTH ways, deliberately:
 work for four releases, and that was discovered by someone who was already locked
 out. A recovery tool that fails at the moment of need is worse than none.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -83,9 +84,7 @@ def main() -> int:
 
     db = SessionLocal()
     try:
-        live = db.query(IpBlock).filter(
-            IpBlock.released_at.is_(None), IpBlock.expires_at > utc_now()
-        )
+        live = db.query(IpBlock).filter(IpBlock.released_at.is_(None), IpBlock.expires_at > utc_now())
         if args.list:
             rows = live.all()
             if not rows:

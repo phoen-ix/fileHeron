@@ -7,6 +7,7 @@ never `share.state`, so a recipient of a REVOKED (or expired) share could
 keep downloading. The public path already gated on share state via
 `assert_link_usable`; this brings the authed path in line.
 """
+
 from __future__ import annotations
 
 import tempfile
@@ -26,12 +27,8 @@ def _setup(make_user, db, monkeypatch, *, state=ShareState.active, expires_in_da
     recipient = make_user(email="rec@test.local", role=UserRole.client, password="Pass12345678!")
 
     storage_dir = tempfile.mkdtemp(prefix="fh-test-storage-")
-    monkeypatch.setattr(
-        __import__("app.config", fromlist=["settings"]).settings, "STORAGE_ROOT", storage_dir
-    )
-    expires_at = (
-        datetime.now(tz=timezone.utc) + timedelta(days=expires_in_days)
-    ).replace(tzinfo=None)
+    monkeypatch.setattr(__import__("app.config", fromlist=["settings"]).settings, "STORAGE_ROOT", storage_dir)
+    expires_at = (datetime.now(tz=timezone.utc) + timedelta(days=expires_in_days)).replace(tzinfo=None)
     share = Share(
         kind=ShareKind.outbound,
         state=state,
@@ -63,9 +60,7 @@ def _setup(make_user, db, monkeypatch, *, state=ShareState.active, expires_in_da
 async def test_active_share_downloads(make_user, db, client, login_as, monkeypatch):
     _, _, _, file_row = _setup(make_user, db, monkeypatch)
     token, _ = await login_as("rec@test.local", "Pass12345678!")
-    r = await client.get(
-        f"/api/files/{file_row.id}/download", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get(f"/api/files/{file_row.id}/download", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
 
 
@@ -99,8 +94,6 @@ async def test_expired_share_blocks_download(make_user, db, client, login_as, mo
     share.expires_at = (datetime.now(tz=timezone.utc) - timedelta(hours=1)).replace(tzinfo=None)
     db.commit()
     token, _ = await login_as("rec@test.local", "Pass12345678!")
-    r = await client.get(
-        f"/api/files/{file_row.id}/download", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get(f"/api/files/{file_row.id}/download", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 410, r.text
     assert r.json()["code"] == "SHARE_EXPIRED"

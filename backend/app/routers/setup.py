@@ -4,6 +4,7 @@ Anonymous-accessible until the first admin exists. After that,
 GET returns required=false and POST returns 409. SPA renders the
 wizard view when required=true and 404s the route when false.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request

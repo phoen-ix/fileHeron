@@ -6,6 +6,7 @@ The task never applies anything itself - it writes the same pending record
 stop at the hand-off with release_apply.apply stubbed, and drive the outcome
 through the real job file.
 """
+
 from __future__ import annotations
 
 import json
@@ -50,11 +51,16 @@ def _set(db, key: str, value: str | None) -> None:
 def _cache(db, latest: str | None, *, published_h_ago: float | None = 48, checked_h_ago: float | None = 1):
     now = utc_now()
     _set(db, CacheKeys.LATEST_VERSION, latest)
-    _set(db, CacheKeys.LATEST_PUBLISHED_AT,
-         None if published_h_ago is None
-         else (now - timedelta(hours=published_h_ago)).strftime("%Y-%m-%dT%H:%M:%SZ"))
-    _set(db, CacheKeys.LAST_SUCCESS_AT,
-         None if checked_h_ago is None else (now - timedelta(hours=checked_h_ago)).isoformat())
+    _set(
+        db,
+        CacheKeys.LATEST_PUBLISHED_AT,
+        None if published_h_ago is None else (now - timedelta(hours=published_h_ago)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    )
+    _set(
+        db,
+        CacheKeys.LAST_SUCCESS_AT,
+        None if checked_h_ago is None else (now - timedelta(hours=checked_h_ago)).isoformat(),
+    )
 
 
 def _enable(db, scope: str = "patch", min_age: int = 24) -> None:
@@ -244,7 +250,11 @@ def _hand_off(db, monkeypatch, *, origin: str = "auto") -> str:
         assert au.schedule(db)["scheduled"] is True
     else:
         maintenance_svc.schedule_pending_update(
-            db, target_tag="v2.19.2", backup=True, requested_by=None, origin="admin",
+            db,
+            target_tag="v2.19.2",
+            backup=True,
+            requested_by=None,
+            origin="admin",
         )
         db.commit()
     result = maintenance_svc.apply_pending_update(db, reason="drain")
@@ -262,7 +272,9 @@ def _finish(job_id: str, status: str, error: str | None = None) -> None:
 def test_the_hand_off_remembers_the_job_and_its_origin(db, monkeypatch):
     job_id = _hand_off(db, monkeypatch)
     assert maintenance_svc.get_handoff_job(db) == {
-        "job_id": job_id, "target_tag": "v2.19.2", "origin": "auto",
+        "job_id": job_id,
+        "target_tag": "v2.19.2",
+        "origin": "auto",
     }
     triggered = _audit(db, AuditEventType.update_triggered)
     assert triggered[-1].extra["origin"] == "auto"
@@ -298,8 +310,11 @@ def test_an_automatic_update_that_failed_is_skipped_from_then_on(db, make_user, 
     row = _audit(db, AuditEventType.update_failed)[0]
     assert row.extra["error"] == "backend health check timed out"
     assert settings_svc.get(db, K.UPDATES_AUTO_SKIP_TAG) == "v2.19.2"
-    note = [n for n in db.query(Notification).filter(Notification.user_id == admin.id)
-            if n.payload_json.get("reason") == "update_failed"]
+    note = [
+        n
+        for n in db.query(Notification).filter(Notification.user_id == admin.id)
+        if n.payload_json.get("reason") == "update_failed"
+    ]
     assert len(note) == 1 and "not be retried" in note[0].payload_json["detail"]
     assert au.eligible_target(db, au.get_settings(db))[1] == "skipped_after_failure"
 
@@ -423,7 +438,8 @@ async def test_a_no_op_while_on_needs_no_password(client, db, make_user, login_a
     _enable(db)
     r = await client.put(
         "/api/admin/settings/auto-update",
-        json={"enabled": True, "scope": "patch", "min_age_hours": 24}, headers=h,
+        json={"enabled": True, "scope": "patch", "min_age_hours": 24},
+        headers=h,
     )
     assert r.status_code == 200, r.text
 
@@ -440,7 +456,9 @@ async def test_invalid_values_are_refused(client, make_user, login_as, body):
 async def test_the_advanced_settings_route_cannot_turn_it_on(client, db, make_user, login_as):
     h = await _headers(make_user, login_as)
     r = await client.put(
-        "/api/admin/settings/advanced", json={"updates": {K.UPDATES_AUTO_ENABLED: True}}, headers=h,
+        "/api/admin/settings/advanced",
+        json={"updates": {K.UPDATES_AUTO_ENABLED: True}},
+        headers=h,
     )
     assert r.status_code == 400
     assert au.get_settings(db).enabled is False
@@ -461,8 +479,14 @@ async def test_update_status_shows_it_with_its_schedule(client, db, make_user, l
     h = await _headers(make_user, login_as)
     r = await client.get("/api/admin/system/update-status", headers=h)
     assert r.json()["auto_update"] == {
-        "enabled": False, "scope": "patch", "min_age_hours": 24, "schedule_enabled": True,
-        "schedule_kind": "daily", "daily_time": "03:30", "interval_minutes": 60, "skipped_tag": None,
+        "enabled": False,
+        "scope": "patch",
+        "min_age_hours": 24,
+        "schedule_enabled": True,
+        "schedule_kind": "daily",
+        "daily_time": "03:30",
+        "interval_minutes": 60,
+        "skipped_tag": None,
     }
     _enable(db, "any", 0)
     _set(db, "cron.auto_update.daily_time", "04:45")

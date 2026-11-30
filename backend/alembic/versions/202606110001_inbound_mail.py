@@ -4,6 +4,7 @@ Stores messages fetched from the configured account over IMAP, plus their
 attachments (bytes live in the storage backend; rows track AV state). Re-runnable:
 guarded by `_has_table`.
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -51,7 +52,9 @@ def upgrade() -> None:
             sa.Column("has_attachments", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.UniqueConstraint("uidvalidity", "imap_uid", name="uq_inbound_uid"),
             sa.ForeignKeyConstraint(
-                ["sender_user_id"], ["users.id"], ondelete="SET NULL",
+                ["sender_user_id"],
+                ["users.id"],
+                ondelete="SET NULL",
                 name="fk_inbound_sender_user",
             ),
         )
@@ -78,7 +81,9 @@ def upgrade() -> None:
             sa.Column("storage_key", sa.String(length=512), nullable=False),
             sa.Column("av_state", sa.String(length=10), nullable=False),
             sa.ForeignKeyConstraint(
-                ["message_id"], ["inbound_messages.id"], ondelete="CASCADE",
+                ["message_id"],
+                ["inbound_messages.id"],
+                ondelete="CASCADE",
                 name="fk_inbound_att_message",
             ),
         )

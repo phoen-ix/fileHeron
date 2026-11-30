@@ -23,6 +23,7 @@ Because a passkey can stand in for the second factor, registering one AND
 removing one are gated on the current password (step-up), exactly like
 disabling TOTP.
 """
+
 from __future__ import annotations
 
 import logging
@@ -91,9 +92,7 @@ def list_credentials(
     return WebAuthnCredentialListResponse(items=[_to_item(c) for c in creds])
 
 
-@account_router.post(
-    "/register/begin", response_model=WebAuthnRegisterBeginResponse
-)
+@account_router.post("/register/begin", response_model=WebAuthnRegisterBeginResponse)
 async def register_begin(
     payload: WebAuthnRegisterBeginRequest,
     request: Request,
@@ -115,9 +114,7 @@ async def register_begin(
     return WebAuthnRegisterBeginResponse(options=options)
 
 
-@account_router.post(
-    "/register/complete", response_model=WebAuthnCredentialItem
-)
+@account_router.post("/register/complete", response_model=WebAuthnCredentialItem)
 async def register_complete(
     payload: WebAuthnRegisterCompleteRequest,
     request: Request,
@@ -145,9 +142,7 @@ async def register_complete(
     return _to_item(record)
 
 
-@account_router.delete(
-    "/{credential_db_id}", status_code=status.HTTP_204_NO_CONTENT
-)
+@account_router.delete("/{credential_db_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_credential(
     credential_db_id: int,
     payload: WebAuthnDeleteRequest,
@@ -162,9 +157,7 @@ def delete_credential(
     from ..services.step_up import verify_password_or_403
 
     verify_password_or_403(db, user, payload.password, request=request)
-    webauthn_svc.delete_credential(
-        db, user=user, credential_db_id=credential_db_id
-    )
+    webauthn_svc.delete_credential(db, user=user, credential_db_id=credential_db_id)
     from ..models.audit_log import AuditEventType
 
     record_audit_event(
@@ -195,9 +188,7 @@ async def auth_begin(
     the flow by calling /complete with the same `session`. Sharing the gate is
     what closes the previously-unthrottled password + enumeration oracle on
     this endpoint (audit H1)."""
-    user = await auth_svc.authenticate_first_factor(
-        db, email=payload.email, password=payload.password, request=request
-    )
+    user = await auth_svc.authenticate_first_factor(db, email=payload.email, password=payload.password, request=request)
 
     session_key = secrets.token_urlsafe(24)
     # With TOTP enabled the assertion has to carry user verification to count
@@ -263,7 +254,11 @@ async def auth_complete(
     # Mint the same session + forensic trail the password flow produces.
     rate_limit_svc.record_success(db, user=user)
     access, expires_in, refresh_plain = auth_svc.finalize_successful_login(
-        db, user=user, request=request, settings=settings, via="webauthn",
+        db,
+        user=user,
+        request=request,
+        settings=settings,
+        via="webauthn",
     )
     db.commit()
     _set_refresh_cookie(response, refresh_plain, db)
@@ -290,9 +285,9 @@ async def passkey_signin_begin(
     browser offers whichever passkeys it holds for this site."""
     ip = get_client_ip(request) or ""
     if not rate_limit_svc.check_ip_allowed(
-        "passkey_signin", ip,
-        settings_registry.effective(db, settings_registry.K.RATE_LIMIT_LOGIN)
-        * _PASSKEY_CEREMONIES_PER_LOGIN_ATTEMPT,
+        "passkey_signin",
+        ip,
+        settings_registry.effective(db, settings_registry.K.RATE_LIMIT_LOGIN) * _PASSKEY_CEREMONIES_PER_LOGIN_ATTEMPT,
         settings_registry.effective(db, settings_registry.K.LOGIN_RATE_WINDOW_SEC),
     ):
         raise AppError(429, "RATE_LIMITED", "Too many attempts; try again shortly.")
@@ -330,7 +325,8 @@ async def pending_passkey_begin(
     token's attempts."""
     ip = get_client_ip(request) or ""
     if not rate_limit_svc.check_ip_allowed(
-        "twofa_complete", ip,
+        "twofa_complete",
+        ip,
         settings_registry.effective(db, settings_registry.K.RATE_LIMIT_LOGIN),
     ):
         raise AppError(429, "RATE_LIMITED", "Too many attempts; try again shortly.")

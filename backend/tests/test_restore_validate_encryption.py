@@ -5,6 +5,7 @@ image the host runs - which may predate encryption at rest, with no service
 module and no `enc_version` column. So the check must skip there, never fail or
 crash, and the script must import nothing new at top level.
 """
+
 from __future__ import annotations
 
 import ast
@@ -23,9 +24,14 @@ from app.models.user import UserRole
 from app.utils import crypto, file_crypto
 from tests._encryption_helpers import encrypt_row, store_plain
 
-SCRIPT = next(p for p in (Path("/src/scripts/restore_validate.py"),
-                          Path(__file__).resolve().parents[2] / "scripts" / "restore_validate.py")
-              if p.is_file())
+SCRIPT = next(
+    p
+    for p in (
+        Path("/src/scripts/restore_validate.py"),
+        Path(__file__).resolve().parents[2] / "scripts" / "restore_validate.py",
+    )
+    if p.is_file()
+)
 
 
 @pytest.fixture(scope="module")
@@ -45,8 +51,14 @@ def stored(db, make_user):
     db.flush()
 
     def _make(data: bytes) -> File:
-        f = File(share_id=sh.id, original_filename="r.bin", size_bytes=len(data), uploaded_by_id=u.id,
-                 state=FileState.clean, storage_path=store_plain(data, name="rv"))
+        f = File(
+            share_id=sh.id,
+            original_filename="r.bin",
+            size_bytes=len(data),
+            uploaded_by_id=u.id,
+            state=FileState.clean,
+            storage_path=store_plain(data, name="rv"),
+        )
         db.add(f)
         db.commit()
         return f
@@ -100,8 +112,14 @@ def test_an_image_from_before_encryption_skips(rv, db, monkeypatch, capsys):
 # Every module the script imports at top level must exist in an image from
 # before encryption at rest (v2.23.0, the host's image when this was written).
 _OLD_IMAGE_MODULES = {
-    "app.database", "app.models.audit_log", "app.models.file", "app.models.oidc_provider",
-    "app.models.public_link", "app.models.share", "app.models.share_recipient", "app.models.user",
+    "app.database",
+    "app.models.audit_log",
+    "app.models.file",
+    "app.models.oidc_provider",
+    "app.models.public_link",
+    "app.models.share",
+    "app.models.share_recipient",
+    "app.models.user",
 }
 
 

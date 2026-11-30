@@ -20,6 +20,7 @@
   approval `content_fingerprint`, which covers size + state per file precisely
   because this column cannot be relied on (2026-08-16).
 """
+
 from __future__ import annotations
 
 import enum
@@ -61,6 +62,7 @@ class FileApprovalState(str, enum.Enum):
     So the mark lives on the FILE. `approved` is the default, which is what every
     pre-existing row and every deployment with approval switched off must be.
     """
+
     approved = "approved"
     pending_review = "pending_review"
 
@@ -108,9 +110,7 @@ class File(Base):
     # state so it stays downloadable (deliberate product decision: fileHeron
     # supports uploads far larger than any AV can scan), but this flag is what
     # the API, the UI warning and the audit trail read (audit 2026-07-30).
-    av_unscanned: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default="0", index=True
-    )
+    av_unscanned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0", index=True)
 
     # Files added to a share that was ALREADY approved wait for their own
     # decision; everything else is `approved` on arrival. Indexed because the

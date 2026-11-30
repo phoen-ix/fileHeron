@@ -4,6 +4,7 @@ Read-only. Most numbers are computed live from persisted timestamps; only the
 storage-growth trend reads the nightly `analytics_snapshots` rows. See
 `services/analytics.py`.
 """
+
 from __future__ import annotations
 
 import csv
@@ -63,7 +64,7 @@ def export_analytics_csv(
         for sh in b["top_shares"]:
             w.writerow(["top_share", sh["share_id"], sh["downloads"]])
         for q in b["quota_warnings"]:
-            w.writerow(["quota_warning", csv_safe(q["email"]), f'{q["pct"]}%'])
+            w.writerow(["quota_warning", csv_safe(q["email"]), f"{q['pct']}%"])
         yield buf.getvalue().encode("utf-8")
 
     return StreamingResponse(

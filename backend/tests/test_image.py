@@ -1,4 +1,5 @@
 """services/image.py::to_client_png - transcode + downscale to PNG."""
+
 from __future__ import annotations
 
 import io

@@ -8,6 +8,7 @@ file picker + a "notify recipients" checkbox, and on completion calls
 ``register_files_added`` (best-effort) so the share's recipients are re-notified
 when asked. Owner + active is enforced server-side by the upload endpoints.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -67,52 +68,72 @@ class AddFilesDialog:
         ctk.CTkLabel(
             outer,
             text=t("add_files.intro", subject=subject or t("share_list.no_subject")),
-            anchor="w", wraplength=500, justify="left",
+            anchor="w",
+            wraplength=500,
+            justify="left",
         ).pack(fill="x", pady=(0, 10))
 
         top_row = ctk.CTkFrame(outer, fg_color="transparent")
         top_row.pack(fill="x")
         self._add_btn = ctk.CTkButton(
-            top_row, text=t("add_files.add_btn"), command=self._pick_files, width=140,
+            top_row,
+            text=t("add_files.add_btn"),
+            command=self._pick_files,
+            width=140,
         )
         self._add_btn.pack(side="left")
         self._empty_var = ctk.StringVar(value=t("add_files.no_files"))
         ctk.CTkLabel(
-            top_row, textvariable=self._empty_var, anchor="w", text_color="gray",
+            top_row,
+            textvariable=self._empty_var,
+            anchor="w",
+            text_color="gray",
         ).pack(side="left", padx=(10, 0))
 
         self._scroll = ctk.CTkScrollableFrame(
-            outer, fg_color=("gray90", "gray20"), height=200,
+            outer,
+            fg_color=("gray90", "gray20"),
+            height=200,
         )
         self._scroll.pack(fill="both", expand=True, pady=(8, 8))
         self._scroll.grid_columnconfigure(0, weight=1)
 
         self._notify_var = ctk.BooleanVar(value=notify_default)
         self._notify_cb = ctk.CTkCheckBox(
-            outer, text=t("add_files.notify_label"), variable=self._notify_var,
+            outer,
+            text=t("add_files.notify_label"),
+            variable=self._notify_var,
         )
         self._notify_cb.pack(anchor="w", pady=(0, 8))
 
         self._status_var = ctk.StringVar(value="")
         ctk.CTkLabel(outer, textvariable=self._status_var, anchor="w").pack(
-            fill="x", pady=(0, 8),
+            fill="x",
+            pady=(0, 8),
         )
 
         btn_row = ctk.CTkFrame(outer, fg_color="transparent")
         btn_row.pack(fill="x")
         self._upload_btn = ctk.CTkButton(
-            btn_row, text=t("add_files.upload_btn"), command=self._start, width=140,
+            btn_row,
+            text=t("add_files.upload_btn"),
+            command=self._start,
+            width=140,
         )
         self._upload_btn.pack(side="right")
         self._close_btn = ctk.CTkButton(
-            btn_row, text=t("add_files.close_btn"), command=self._win.destroy,
-            width=110, fg_color="gray",
+            btn_row,
+            text=t("add_files.close_btn"),
+            command=self._win.destroy,
+            width=110,
+            fg_color="gray",
         )
         self._close_btn.pack(side="right", padx=(0, 8))
 
         self._refresh_upload_enabled()
         self._win.bind(
-            "<Escape>", lambda _e: None if self._uploading else self._win.destroy(),
+            "<Escape>",
+            lambda _e: None if self._uploading else self._win.destroy(),
         )
         # Modal focus WITHOUT wait_window - the uploads are async.
         self._win.after_idle(lambda: (self._win.grab_set(), self._win.focus_force()))
@@ -121,7 +142,8 @@ class AddFilesDialog:
 
     def _pick_files(self) -> None:
         paths = filedialog.askopenfilenames(
-            parent=self._win, title=t("add_files.pick_title"),
+            parent=self._win,
+            title=t("add_files.pick_title"),
         )
         for p in paths:
             if str(p) not in self._rows:
@@ -140,20 +162,33 @@ class AddFilesDialog:
         row.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(row, text=path.name, anchor="w").grid(row=0, column=0, sticky="ew")
         ctk.CTkLabel(
-            row, text=human_size(size), anchor="e", text_color="gray", width=80,
+            row,
+            text=human_size(size),
+            anchor="e",
+            text_color="gray",
+            width=80,
         ).grid(row=0, column=1, padx=8)
         bar = ctk.CTkProgressBar(row, width=140)
         bar.set(0)
         status = ctk.CTkLabel(row, text=t("add_files.state_pending"), width=90, anchor="w")
         remove = ctk.CTkButton(
-            row, text="✕", width=28, fg_color="transparent", border_width=1,
-            hover_color=("gray85", "gray25"), text_color=("gray10", "gray90"),
+            row,
+            text="✕",
+            width=28,
+            fg_color="transparent",
+            border_width=1,
+            hover_color=("gray85", "gray25"),
+            text_color=("gray10", "gray90"),
             command=lambda key=ps: self._remove_row(key),
         )
         remove.grid(row=0, column=2, padx=(8, 0))  # bar/status appear on upload
         self._rows[ps] = {
-            "path": path, "size": size, "row": row,
-            "bar": bar, "status": status, "remove": remove,
+            "path": path,
+            "size": size,
+            "row": row,
+            "bar": bar,
+            "status": status,
+            "remove": remove,
         }
 
     def _remove_row(self, key: str) -> None:
@@ -189,7 +224,8 @@ class AddFilesDialog:
             row["bar"].grid(row=0, column=2, padx=(0, 8))
             row["status"].grid(row=0, column=3, sticky="w")
             start_upload(
-                self._app_root, self._api,
+                self._app_root,
+                self._api,
                 share_id=self._share_id,
                 file_path=row["path"],
                 on_progress=self._on_progress,
@@ -253,7 +289,10 @@ class AddFilesDialog:
 
         def _do():
             return api_pkg.register_files_added(
-                self._api, self._share_id, notify=notify, file_ids=file_ids,
+                self._api,
+                self._share_id,
+                notify=notify,
+                file_ids=file_ids,
             )
 
         def _finish(registered_ok: bool):
@@ -274,7 +313,8 @@ class AddFilesDialog:
         # register_files_added failing (e.g. server < v1.12.0) must NOT lose the
         # upload - the files are already in the share. Degrade gracefully.
         run_in_background(
-            self._app_root, _do,
+            self._app_root,
+            _do,
             on_done=lambda _resp: _finish(True),
             on_failed=lambda _exc: _finish(False),
         )

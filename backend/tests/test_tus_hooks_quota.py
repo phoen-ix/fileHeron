@@ -14,6 +14,7 @@ it absorb arbitrary bytes. The release-side assertion below still matters - it
 guards the terminate path, which is reached by uploads that were created
 legitimately and can still carry an attacker-set Size.
 """
+
 from __future__ import annotations
 
 import time
@@ -70,30 +71,42 @@ def fake_quota_redis(monkeypatch):
 
 def _seed(db, owner):
     share = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, subject=None, message=None,
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        subject=None,
+        message=None,
         expires_at=datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(hours=1),
         state=ShareState.active,
     )
     db.add(share)
     db.flush()
-    db.add(File(
-        id=_FILE_ID, share_id=share.id, original_filename="big.bin",
-        mime_type="application/octet-stream", size_bytes=_MAX,
-        state=FileState.uploading, uploaded_by_id=owner.id,
-    ))
+    db.add(
+        File(
+            id=_FILE_ID,
+            share_id=share.id,
+            original_filename="big.bin",
+            mime_type="application/octet-stream",
+            size_bytes=_MAX,
+            state=FileState.uploading,
+            uploaded_by_id=owner.id,
+        )
+    )
     db.commit()
 
 
 def _body(owner_id, upload_size, *, deferred=False, upload_id="abc123"):
     env = {
-        "v": 1, "share_id": "00000000-0000-0000-0000-000000000001",
-        "file_id": _FILE_ID, "owner_user_id": owner_id, "filename": "big.bin",
-        "mime_type": "application/octet-stream", "max_size": _MAX,
+        "v": 1,
+        "share_id": "00000000-0000-0000-0000-000000000001",
+        "file_id": _FILE_ID,
+        "owner_user_id": owner_id,
+        "filename": "big.bin",
+        "mime_type": "application/octet-stream",
+        "max_size": _MAX,
         "exp": int(time.time()) + 600,
     }
     payload_b64, sig = ts.sign_envelope(env)
-    upload = {"ID": upload_id, "Size": upload_size,
-              "MetaData": {"fh_payload": payload_b64, "fh_sig": sig}}
+    upload = {"ID": upload_id, "Size": upload_size, "MetaData": {"fh_payload": payload_b64, "fh_sig": sig}}
     if deferred:
         upload["SizeIsDeferred"] = True
     return {"Event": {"Upload": upload}}
@@ -123,7 +136,8 @@ async def test_pre_create_reserves_max_size_not_client_size(make_user, db, monke
     _seed(db, owner)
     captured = {}
     monkeypatch.setattr(
-        tus_hooks.quota_svc, "reserve_bytes",
+        tus_hooks.quota_svc,
+        "reserve_bytes",
         lambda db, *, user, additional_bytes, exclude_file_id=None: (
             captured.update(n=additional_bytes, excluded=exclude_file_id) or 0
         ),
@@ -147,7 +161,8 @@ async def test_deferred_length_is_refused(make_user, db, monkeypatch):
     _seed(db, owner)
     charged = {}
     monkeypatch.setattr(
-        tus_hooks.quota_svc, "reserve_bytes",
+        tus_hooks.quota_svc,
+        "reserve_bytes",
         lambda db, *, user, additional_bytes, exclude_file_id=None: charged.update(n=additional_bytes) or 0,
     )
     with pytest.raises(AppError) as exc:
@@ -166,7 +181,8 @@ async def test_announced_size_must_equal_authorised_size(make_user, db, monkeypa
     owner = make_user(email="up@test.local", role=UserRole.client)
     _seed(db, owner)
     monkeypatch.setattr(
-        tus_hooks.quota_svc, "reserve_bytes",
+        tus_hooks.quota_svc,
+        "reserve_bytes",
         lambda db, *, user, additional_bytes, exclude_file_id=None: 0,
     )
     for bad in (0, _MAX - 1, _MAX + 1):
@@ -184,7 +200,8 @@ async def test_uppy_style_creation_retry_still_succeeds(make_user, db, monkeypat
     _seed(db, owner)
     calls = []
     monkeypatch.setattr(
-        tus_hooks.quota_svc, "reserve_bytes",
+        tus_hooks.quota_svc,
+        "reserve_bytes",
         lambda db, *, user, additional_bytes, exclude_file_id=None: calls.append(additional_bytes) or 0,
     )
     tus_hooks.handle_pre_create(db, _body(owner.id, _MAX, upload_id="first"))
@@ -202,9 +219,7 @@ async def test_uppy_style_creation_retry_still_succeeds(make_user, db, monkeypat
 
 
 @pytest.mark.asyncio
-async def test_a_replayed_creation_is_charged_once_by_the_redis_marker(
-    make_user, db, monkeypatch, fake_quota_redis
-):
+async def test_a_replayed_creation_is_charged_once_by_the_redis_marker(make_user, db, monkeypatch, fake_quota_redis):
     """The mechanism that actually bounds the replay, with tus_upload_id left
     NULL exactly as tusd leaves it.
 
@@ -224,7 +239,8 @@ async def test_a_replayed_creation_is_charged_once_by_the_redis_marker(
     _seed(db, owner)
     charged = []
     monkeypatch.setattr(
-        tus_hooks.quota_svc, "reserve_bytes",
+        tus_hooks.quota_svc,
+        "reserve_bytes",
         lambda db, *, user, additional_bytes, exclude_file_id=None: charged.append(additional_bytes) or 0,
     )
 
@@ -233,19 +249,14 @@ async def test_a_replayed_creation_is_charged_once_by_the_redis_marker(
         tus_hooks.handle_pre_create(db, _body(owner.id, _MAX, upload_id=""))
 
     assert charged == [_MAX], (
-        "the Redis reservation marker did not hold the charge to one; "
-        "tus_upload_id is NULL here, so nothing else can"
+        "the Redis reservation marker did not hold the charge to one; tus_upload_id is NULL here, so nothing else can"
     )
     row = db.query(File).filter(File.id == _FILE_ID).one()
-    assert row.tus_upload_id is None, (
-        "fixture drift: tusd sends no upload id at pre-create"
-    )
+    assert row.tus_upload_id is None, "fixture drift: tusd sends no upload id at pre-create"
 
 
 @pytest.mark.asyncio
-async def test_a_replay_with_redis_down_charges_every_time_by_design(
-    make_user, db, monkeypatch
-):
+async def test_a_replay_with_redis_down_charges_every_time_by_design(make_user, db, monkeypatch):
     """With Redis unreachable the once-marker cannot be taken, and
     `reserve_bytes_once` deliberately falls back to reserving - it fails OPEN.
 
@@ -268,7 +279,8 @@ async def test_a_replay_with_redis_down_charges_every_time_by_design(
     monkeypatch.setattr(quota_svc, "get_redis", _down)
     charged = []
     monkeypatch.setattr(
-        tus_hooks.quota_svc, "reserve_bytes",
+        tus_hooks.quota_svc,
+        "reserve_bytes",
         lambda db, *, user, additional_bytes, exclude_file_id=None: charged.append(additional_bytes) or 0,
     )
 
@@ -287,7 +299,8 @@ async def test_post_terminate_releases_max_size_not_client_size(make_user, db, m
     _seed(db, owner)
     captured = {}
     monkeypatch.setattr(
-        tus_hooks.quota_svc, "release_bytes",
+        tus_hooks.quota_svc,
+        "release_bytes",
         lambda *, user_id, bytes_to_free: captured.update(n=bytes_to_free),
     )
     # Attacker sets a huge Upload.Size before the terminate.
@@ -363,7 +376,8 @@ def test_a_concatenated_upload_is_refused_before_anything_is_reserved(db, make_u
     _seed(db, owner)
     charged = {}
     monkeypatch.setattr(
-        tus_hooks.quota_svc, "reserve_bytes",
+        tus_hooks.quota_svc,
+        "reserve_bytes",
         lambda db, *, user, additional_bytes, exclude_file_id=None: charged.update(n=additional_bytes) or 0,
     )
     body = _body(owner.id, upload_size=_MAX, upload_id="")

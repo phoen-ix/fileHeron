@@ -7,6 +7,7 @@ exit, etc).
 The writer is module-global and initialised by ``__main__.main()``.
 Calls made before init are silent no-ops (so it's safe to import +
 call from anywhere)."""
+
 from __future__ import annotations
 
 import sys

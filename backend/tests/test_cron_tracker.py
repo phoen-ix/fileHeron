@@ -1,4 +1,5 @@
 """Verify the @track_cron decorator records success + failure runs."""
+
 from __future__ import annotations
 
 import pytest
@@ -18,11 +19,7 @@ async def test_track_cron_records_success(db):
     assert out == {"work_done": 42}
 
     db.expire_all()
-    rows = (
-        db.query(CronRun)
-        .filter(CronRun.job_name == "test_job_success")
-        .all()
-    )
+    rows = db.query(CronRun).filter(CronRun.job_name == "test_job_success").all()
     assert len(rows) == 1
     row = rows[0]
     assert row.status == CronRunStatus.success
@@ -42,11 +39,7 @@ async def test_track_cron_records_failure_and_audits(db):
         await _job({})
 
     db.expire_all()
-    rows = (
-        db.query(CronRun)
-        .filter(CronRun.job_name == "test_job_failure")
-        .all()
-    )
+    rows = db.query(CronRun).filter(CronRun.job_name == "test_job_failure").all()
     assert len(rows) == 1
     row = rows[0]
     assert row.status == CronRunStatus.failure
@@ -88,11 +81,7 @@ async def test_an_explicit_failure_signal_records_failure_without_raising(db):
     assert calls["n"] == 1
 
     db.expire_all()
-    rows = (
-        db.query(CronRun)
-        .filter(CronRun.job_name == "test_job_reported_failure")
-        .all()
-    )
+    rows = db.query(CronRun).filter(CronRun.job_name == "test_job_reported_failure").all()
     assert len(rows) == 1
     assert rows[0].status == CronRunStatus.failure
     assert rows[0].error_msg is not None
@@ -114,6 +103,7 @@ async def test_an_explicit_failure_signal_records_failure_without_raising(db):
 async def test_a_result_that_merely_says_not_ok_is_still_a_success(db):
     """The signal is opt-in. Several crons return `ok` flags meaning something
     else entirely, and none of them should start reporting failures."""
+
     @track_cron("test_job_not_ok_but_no_signal")
     async def _job(_ctx):
         return {"ok": False, "error": "informational"}
@@ -121,10 +111,6 @@ async def test_a_result_that_merely_says_not_ok_is_still_a_success(db):
     await _job({})
 
     db.expire_all()
-    rows = (
-        db.query(CronRun)
-        .filter(CronRun.job_name == "test_job_not_ok_but_no_signal")
-        .all()
-    )
+    rows = db.query(CronRun).filter(CronRun.job_name == "test_job_not_ok_but_no_signal").all()
     assert len(rows) == 1
     assert rows[0].status == CronRunStatus.success

@@ -13,6 +13,7 @@ This test drives that exact sequence against the real backend (TestClient on
 isolated in-memory SQLite) with a real synthetic 2FA account, and asserts the
 routing decision matches the predicate both frontends ship.
 """
+
 from __future__ import annotations
 
 import re

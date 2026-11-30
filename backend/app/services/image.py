@@ -3,6 +3,7 @@
 Kept isolated so Pillow is only imported when actually transforming an image
 (logo upload), never at app boot.
 """
+
 from __future__ import annotations
 
 import io
@@ -38,9 +39,7 @@ def to_client_png(data: bytes, *, max_height: int = 48) -> bytes:
         with Image.open(io.BytesIO(data)) as img:
             declared = img.size[0] * img.size[1]
             if declared > _MAX_PIXELS:
-                raise AppError(
-                    400, "IMAGE_TOO_LARGE", "Logo image is too large to process."
-                )
+                raise AppError(400, "IMAGE_TOO_LARGE", "Logo image is too large to process.")
             rgba = img.convert("RGBA")  # forces a decode under the pixel cap
             if rgba.height > max_height:
                 new_w = max(1, round(rgba.width * (max_height / rgba.height)))

@@ -1,4 +1,5 @@
 """Auth API: login (with TOTP variant), refresh, me, 401 retry."""
+
 from __future__ import annotations
 
 import httpx
@@ -14,9 +15,7 @@ SERVER = "https://files.example.com"
 @respx.mock
 def test_login_happy_path():
     respx.post(f"{SERVER}/api/auth/login").mock(
-        return_value=httpx.Response(
-            200, json={"access_token": "ACCESS", "expires_in_seconds": 900}
-        )
+        return_value=httpx.Response(200, json={"access_token": "ACCESS", "expires_in_seconds": 900})
     )
     api = ApiClient(SERVER)
     out = auth_api.login(api, email="a@b.c", password="pw")
@@ -28,9 +27,7 @@ def test_login_happy_path():
 def test_login_non_json_200_raises_clean_apierror():
     """Finding C3: a 200 with a non-JSON body must surface as a clean
     ApiError(MALFORMED_RESPONSE), not a raw ValueError."""
-    respx.post(f"{SERVER}/api/auth/login").mock(
-        return_value=httpx.Response(200, text="<html>gateway</html>")
-    )
+    respx.post(f"{SERVER}/api/auth/login").mock(return_value=httpx.Response(200, text="<html>gateway</html>"))
     api = ApiClient(SERVER)
     with pytest.raises(ApiError) as ei:
         auth_api.login(api, email="a@b.c", password="pw")
@@ -39,9 +36,7 @@ def test_login_non_json_200_raises_clean_apierror():
 
 @respx.mock
 def test_me_non_json_200_raises_clean_apierror():
-    respx.get(f"{SERVER}/api/account/me").mock(
-        return_value=httpx.Response(200, text="not json")
-    )
+    respx.get(f"{SERVER}/api/account/me").mock(return_value=httpx.Response(200, text="not json"))
     api = ApiClient(SERVER, access_token="ACCESS")
     with pytest.raises(ApiError) as ei:
         auth_api.me(api)
@@ -93,20 +88,21 @@ def test_401_triggers_one_refresh_then_replays():
 
     me_route.side_effect = [
         httpx.Response(401, json={"code": "TOKEN_EXPIRED", "error": "expired"}),
-        httpx.Response(200, json={
-            # Backend retired the HMAC + email_hint design - see CLAUDE.md
-            # "Email storage": plaintext in users.email so notification
-            # dispatchers can address them. MeResponse expects 'email'.
-            "id": 1,
-            "email": "a@b.c",
-            "display_name": "A",
-            "role": "client",
-            "locale": "en",
-        }),
+        httpx.Response(
+            200,
+            json={
+                # Backend retired the HMAC + email_hint design - see CLAUDE.md
+                # "Email storage": plaintext in users.email so notification
+                # dispatchers can address them. MeResponse expects 'email'.
+                "id": 1,
+                "email": "a@b.c",
+                "display_name": "A",
+                "role": "client",
+                "locale": "en",
+            },
+        ),
     ]
-    refresh_route.return_value = httpx.Response(
-        200, json={"access_token": "NEW", "expires_in_seconds": 900}
-    )
+    refresh_route.return_value = httpx.Response(200, json={"access_token": "NEW", "expires_in_seconds": 900})
 
     api = ApiClient(SERVER, access_token="OLD")
     out = auth_api.me(api)
@@ -163,14 +159,15 @@ def test_login_with_recovery_happy_path():
         import json as _j
 
         captured.update(_j.loads(request.content))
-        return httpx.Response(
-            200, json={"access_token": "ACCESS", "expires_in_seconds": 900}
-        )
+        return httpx.Response(200, json={"access_token": "ACCESS", "expires_in_seconds": 900})
 
     respx.post(f"{SERVER}/api/auth/login/recovery").mock(side_effect=_on_call)
     api = ApiClient(SERVER)
     out = auth_api.login_with_recovery(
-        api, email="a@b.c", password="pw", recovery_code="abc123def456",
+        api,
+        email="a@b.c",
+        password="pw",
+        recovery_code="abc123def456",
     )
     assert out.access_token == "ACCESS"
     assert api.access_token == "ACCESS"
@@ -197,7 +194,10 @@ def test_login_with_recovery_invalid_code_raises_envelope():
     api = ApiClient(SERVER)
     with pytest.raises(ApiError) as ei:
         auth_api.login_with_recovery(
-            api, email="a@b.c", password="pw", recovery_code="bad-code",
+            api,
+            email="a@b.c",
+            password="pw",
+            recovery_code="bad-code",
         )
     assert ei.value.code == "INVALID_RECOVERY"
     assert ei.value.status_code == 401
@@ -219,7 +219,10 @@ def test_login_with_recovery_rate_limited_propagates():
     api = ApiClient(SERVER)
     with pytest.raises(ApiError) as ei:
         auth_api.login_with_recovery(
-            api, email="a@b.c", password="pw", recovery_code="abc123def456",
+            api,
+            email="a@b.c",
+            password="pw",
+            recovery_code="abc123def456",
         )
     assert ei.value.code == "RATE_LIMITED"
     assert ei.value.status_code == 429

@@ -1,4 +1,5 @@
 """Admin-only schemas."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -54,6 +55,7 @@ class UpdateUserRequest(APIBaseModel):
 class CreateUserRequest(APIBaseModel):
     """Admin creates a user directly - no invite, email pre-verified, with an
     admin-set password. Password floor matches every other set-password path."""
+
     email: EmailLike
     display_name: str = Field(..., min_length=1, max_length=120)
     password: str = Field(..., min_length=12, max_length=256)
@@ -71,6 +73,7 @@ class ForcePasswordResetResponse(APIBaseModel):
 
 class AdminChangeEmailRequest(APIBaseModel):
     """Body for POST /api/admin/users/{id}/email."""
+
     new_email: EmailLike
     # Admin-only escape hatch: apply at once regardless of the configured
     # verification mode (covers "user lost access to their old mailbox").
@@ -115,6 +118,7 @@ class EraseUserRequest(APIBaseModel):
     Erasure is irreversible and had neither a re-auth gate nor a confirm flag,
     while the self-update routes - which are recoverable - re-prompted for the
     password. `password` is the admin's own, re-confirmed."""
+
     password: str = Field(..., min_length=1, max_length=512)
 
 
@@ -165,6 +169,7 @@ class AdminAuditResponse(APIBaseModel):
 class AdminSettingsChangesResponse(APIBaseModel):
     """GET /api/admin/audit-log/settings-changes - the newest settings changes,
     for the admin Overview's "Recently changed" panel."""
+
     items: list[AdminAuditRow]
 
 
@@ -310,6 +315,7 @@ class ActivatedInviteResponse(AdminUserItem):
     with a one-time token for the admin to hand over - the same link "Force
     password reset" gives. The dialog used to promise an immediate SSO sign-in
     instead, which a staff account cannot do."""
+
     set_password_url: str
     set_password_expires_at: datetime
 
@@ -330,6 +336,7 @@ class ResendInviteResponse(APIBaseModel):
 class ErasePreflightResponse(APIBaseModel):
     """Numbers the admin sees before pressing an irreversible button.
     From `services/erasure.compute_erasure_summary`."""
+
     user_id: int
     display_name: str
     email: str
@@ -349,6 +356,7 @@ class InboxUnreadCountResponse(APIBaseModel):
 
 class QueuedResponse(APIBaseModel):
     """Accepted-and-enqueued acknowledgement (webhook test / delivery retry)."""
+
     queued: bool = True
 
 

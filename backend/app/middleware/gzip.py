@@ -28,6 +28,7 @@ the framework's own gzip policy is not the one this app wants. The routes also
 set ``X-Accel-Buffering: no`` and ``Cache-Control: no-transform``, which govern
 nginx and Traefik and say nothing about the ASGI stack in-process.
 """
+
 from __future__ import annotations
 
 from fastapi.middleware.gzip import GZipMiddleware

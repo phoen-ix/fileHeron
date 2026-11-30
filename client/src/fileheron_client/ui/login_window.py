@@ -10,6 +10,7 @@ v0.9.0 made this an in-window overlay (a ``CTkFrame`` placed full-cover over the
 single root: a dimmed backdrop + centered card) instead of a separate
 ``CTkToplevel``; the ``AppController`` owns the overlay⇄main swap. The auth
 calls (``api_pkg.login`` / ``login_with_recovery`` / ``me``) are unchanged."""
+
 from __future__ import annotations
 
 import re
@@ -85,35 +86,46 @@ class LoginOverlay(ctk.CTkFrame):
         outer.pack(fill="both", expand=True, padx=28, pady=24)
 
         ctk.CTkLabel(
-            outer, text=t("login.title", version=__version__),
+            outer,
+            text=t("login.title", version=__version__),
             font=ctk.CTkFont(size=16, weight="bold"),
         ).pack(fill="x", pady=(0, 8))
 
         if self._info:
             ctk.CTkLabel(
-                outer, text=self._info, text_color=("#1d4ed8", "#93c5fd"),
-                wraplength=380, justify="left",
+                outer,
+                text=self._info,
+                text_color=("#1d4ed8", "#93c5fd"),
+                wraplength=380,
+                justify="left",
             ).pack(fill="x", pady=(0, 8))
 
         # Error label is created now (so the step frames can pack `before` it)
         # but packed further down, after both step frames.
         self.error_var = ctk.StringVar(value="")
         self.error_label = ctk.CTkLabel(
-            outer, textvariable=self.error_var,
-            text_color="#991b1b", wraplength=380, justify="left",
+            outer,
+            textvariable=self.error_var,
+            text_color="#991b1b",
+            wraplength=380,
+            justify="left",
         )
 
         # ---- Step 1: credentials ----
         self._creds_frame = ctk.CTkFrame(outer, fg_color="transparent")
 
         ctk.CTkLabel(
-            self._creds_frame, text=t("login.intro"), wraplength=380, justify="left",
+            self._creds_frame,
+            text=t("login.intro"),
+            wraplength=380,
+            justify="left",
         ).pack(fill="x", pady=(0, 12))
 
         ctk.CTkLabel(self._creds_frame, text=t("login.server_url_label"), anchor="w").pack(fill="x")
         self.server_url_var = ctk.StringVar(value=self._cfg.server_url)
         self._server_entry = ctk.CTkEntry(
-            self._creds_frame, textvariable=self.server_url_var,
+            self._creds_frame,
+            textvariable=self.server_url_var,
             placeholder_text=t("login.server_url_placeholder"),
         )
         self._server_entry.pack(fill="x", pady=(0, 12))
@@ -138,7 +150,9 @@ class LoginOverlay(ctk.CTkFrame):
         ctk.CTkLabel(self._tok_frame, text=t("login.api_token_label"), anchor="w").pack(fill="x")
         self.api_token_var = ctk.StringVar()
         api_token_entry = ctk.CTkEntry(
-            self._tok_frame, textvariable=self.api_token_var, show="*",
+            self._tok_frame,
+            textvariable=self.api_token_var,
+            show="*",
             placeholder_text=t("login.api_token_placeholder"),
         )
         api_token_entry.pack(fill="x", pady=(0, 8))
@@ -147,8 +161,10 @@ class LoginOverlay(ctk.CTkFrame):
         toggle_row = ctk.CTkFrame(self._creds_frame, fg_color="transparent")
         toggle_row.pack(fill="x", pady=(4, 8))
         self.toggle_label = ctk.CTkLabel(
-            toggle_row, text=t("login.toggle_to_token"),
-            text_color=_LINK_COLOR, cursor="hand2",
+            toggle_row,
+            text=t("login.toggle_to_token"),
+            text_color=_LINK_COLOR,
+            cursor="hand2",
         )
         self.toggle_label.pack(side="left")
         self.toggle_label.bind("<Button-1>", self._on_toggle)
@@ -159,24 +175,33 @@ class LoginOverlay(ctk.CTkFrame):
         self._code_frame = ctk.CTkFrame(outer, fg_color="transparent")
         self._signing_as_var = ctk.StringVar(value="")
         ctk.CTkLabel(
-            self._code_frame, textvariable=self._signing_as_var,
-            anchor="w", text_color=_MUTED_COLOR,
+            self._code_frame,
+            textvariable=self._signing_as_var,
+            anchor="w",
+            text_color=_MUTED_COLOR,
         ).pack(fill="x", pady=(0, 10))
         ctk.CTkLabel(self._code_frame, text=t("login.code_label"), anchor="w").pack(fill="x")
         self.code_var = ctk.StringVar()
         self._code_entry = ctk.CTkEntry(
-            self._code_frame, textvariable=self.code_var,
+            self._code_frame,
+            textvariable=self.code_var,
             placeholder_text=t("login.code_placeholder"),
         )
         self._code_entry.pack(fill="x", pady=(0, 4))
         self._entries.append(self._code_entry)
         ctk.CTkLabel(
-            self._code_frame, text=t("login.code_help"),
-            wraplength=380, justify="left", text_color=_MUTED_COLOR,
+            self._code_frame,
+            text=t("login.code_help"),
+            wraplength=380,
+            justify="left",
+            text_color=_MUTED_COLOR,
         ).pack(fill="x", pady=(0, 8))
         back = ctk.CTkLabel(
-            self._code_frame, text=t("login.back_to_login"),
-            text_color=_LINK_COLOR, cursor="hand2", anchor="w",
+            self._code_frame,
+            text=t("login.back_to_login"),
+            text_color=_LINK_COLOR,
+            cursor="hand2",
+            anchor="w",
         )
         back.pack(fill="x")
         back.bind("<Button-1>", lambda _e: self._back_to_creds())
@@ -188,7 +213,10 @@ class LoginOverlay(ctk.CTkFrame):
         self.signin_btn = ctk.CTkButton(btn_row, text=t("login.sign_in"), command=self._on_signin)
         self.signin_btn.pack(side="right")
         ctk.CTkButton(
-            btn_row, text=t("login.quit"), command=self._on_cancel, fg_color="gray",
+            btn_row,
+            text=t("login.quit"),
+            command=self._on_cancel,
+            fg_color="gray",
         ).pack(side="right", padx=(0, 8))
 
         self._progress = ctk.CTkProgressBar(outer, mode="indeterminate")
@@ -336,7 +364,10 @@ class LoginOverlay(ctk.CTkFrame):
                     api_pkg.login(api, email=email, password=password, totp_code=normalized)
                 else:
                     api_pkg.login_with_recovery(
-                        api, email=email, password=password, recovery_code=code,
+                        api,
+                        email=email,
+                        password=password,
+                        recovery_code=code,
                     )
                 me = api_pkg.me(api)
                 return api, me, "password", server, email, public_config(api)
@@ -409,6 +440,7 @@ class LoginOverlay(ctk.CTkFrame):
         except Exception as exc:
             trace(f"_on_signed_in RAISED: {exc!r}")
             import traceback
+
             traceback.print_exc()
             self._set_busy(False)
             self._show_error(t("login.err_open_main_window", detail=repr(exc)))

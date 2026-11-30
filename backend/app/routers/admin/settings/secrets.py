@@ -5,6 +5,7 @@ The ceilings and throttle numbers are registry tunables, written by the one
 registry writer (`/settings/advanced`) and rendered on the same admin page.
 These keys are not, because they are allowlists like the public-link policy.
 """
+
 from __future__ import annotations
 
 import json
@@ -42,8 +43,7 @@ def _side(db: Session, policy: tuple[str, list[int], list[int]]) -> SecretPolicy
         allowed_user_ids=user_ids,
         allowed_group_ids=group_ids,
         allowed_users=[
-            SecretAllowedUser(id=u.id, display_name=u.display_name, email=u.email, role=u.role.value)
-            for u in users
+            SecretAllowedUser(id=u.id, display_name=u.display_name, email=u.email, role=u.role.value) for u in users
         ],
         allowed_groups=[SecretAllowedGroup(id=g.id, name=g.name) for g in groups],
     )
@@ -74,12 +74,8 @@ def _write_side(
     ids_users = list(dict.fromkeys(side.allowed_user_ids))
     ids_groups = list(dict.fromkeys(side.allowed_group_ids))
     settings_svc.set_value(db, key=mode_key, value=side.mode, actor=admin)
-    settings_svc.set_value(
-        db, key=users_key, value=json.dumps(ids_users) if ids_users else None, actor=admin
-    )
-    settings_svc.set_value(
-        db, key=groups_key, value=json.dumps(ids_groups) if ids_groups else None, actor=admin
-    )
+    settings_svc.set_value(db, key=users_key, value=json.dumps(ids_users) if ids_users else None, actor=admin)
+    settings_svc.set_value(db, key=groups_key, value=json.dumps(ids_groups) if ids_groups else None, actor=admin)
 
 
 @router.put("/settings/secrets", response_model=SecretPolicyResponse)
@@ -91,15 +87,11 @@ def update_secret_policy(
 ) -> SecretPolicyResponse:
     for side in (payload.send, payload.external):
         if side is not None:
-            policy_gate.assert_ids_exist(
-                db, user_ids=side.allowed_user_ids, group_ids=side.allowed_group_ids
-            )
+            policy_gate.assert_ids_exist(db, user_ids=side.allowed_user_ids, group_ids=side.allowed_group_ids)
     written: list[str] = []
     metadata: dict[str, object] = {}
     if payload.enabled is not None:
-        settings_svc.set_value(
-            db, key=K.SECRETS_ENABLED, value="true" if payload.enabled else "false", actor=admin
-        )
+        settings_svc.set_value(db, key=K.SECRETS_ENABLED, value="true" if payload.enabled else "false", actor=admin)
         written.append(K.SECRETS_ENABLED)
         metadata["enabled"] = payload.enabled
     if payload.send is not None:

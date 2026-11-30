@@ -10,6 +10,7 @@ per-segment bookkeeping (the ``.part`` size IS the contiguous offset).
 Both sidecars sit next to the user's chosen destination and are removed on a
 successful rename into place or an explicit discard.
 """
+
 from __future__ import annotations
 
 import json
@@ -102,7 +103,7 @@ def read(dest: Path) -> Optional[Checkpoint]:
             completed=[int(i) for i in raw.get("completed", [])],
             version=int(raw.get("version", VERSION)),
         )
-    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+    except OSError, ValueError, KeyError, TypeError, json.JSONDecodeError:
         return None
 
 

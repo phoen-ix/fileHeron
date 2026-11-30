@@ -10,6 +10,7 @@ so deleted rows kept being echoed in the response.
 This test pins the fix in two places - the detail response (file
 list + effective subject) and the list response (file_count + total
 size)."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -99,9 +100,7 @@ async def test_detail_hides_deleted_files(make_user, db, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_no_subject_share_keeps_filename_label_after_all_files_deleted(
-    make_user, db, client, login_as
-):
+async def test_no_subject_share_keeps_filename_label_after_all_files_deleted(make_user, db, client, login_as):
     """Regression: a share with no explicit subject AND all files
     deleted must still render with an identifiable label so the user
     can find it in /outbox under 'All states'. Falls back to the first

@@ -31,6 +31,7 @@ three times is deferred for a day (an admin can clear that). Each run first
 sweeps due purges and releases any file the release lane left held - the
 backstop for a kick that never arrived.
 """
+
 from __future__ import annotations
 
 import json
@@ -188,9 +189,7 @@ def _reason(exc: BaseException) -> str:
     return type(exc).__name__
 
 
-def _release_without_encrypting(
-    db: Session, file: File, verdict: str, *, reason: str | None
-) -> str:
+def _release_without_encrypting(db: Session, file: File, verdict: str, *, reason: str | None) -> str:
     share_id = file.share_id
     released = av_release.apply_verdict(
         db,
@@ -236,8 +235,7 @@ def release_one(db: Session, file_id: str, *, cancel: threading.Event | None = N
         raise
     except Exception as exc:
         db.rollback()
-        logger.warning("release lane: could not encrypt %s; releasing it as plaintext", file_id,
-                       exc_info=True)
+        logger.warning("release lane: could not encrypt %s; releasing it as plaintext", file_id, exc_info=True)
         outcome = _release_without_encrypting(db, file, verdict, reason=_reason(exc))
         file_encryption.sweep_purges(db)
         return outcome
@@ -299,8 +297,7 @@ def run_release_lane(db: Session, *, cancel: threading.Event | None = None) -> d
         # before trying, so either it got the lock itself or the mark is here.
         if not _is_dirty():
             return dict(totals)
-    logger.warning("release lane: still marked after %d passes; leaving the rest to the next run",
-                   _MAX_PASSES)
+    logger.warning("release lane: still marked after %d passes; leaving the rest to the next run", _MAX_PASSES)
     totals["passes_exhausted"] += 1
     return dict(totals)
 
@@ -399,12 +396,18 @@ def _candidates(db: Session, kind: str) -> Iterator[Any]:
 def _plaintext_remaining(db: Session) -> int:
     from sqlalchemy import func
 
-    files = db.query(func.count(File.id)).filter(
-        File.enc_version.is_(None), File.state.in_(_BACKFILL_FILE_STATES), File.storage_path.isnot(None)
-    ).scalar() or 0
-    atts = db.query(func.count(InboundAttachment.id)).filter(
-        InboundAttachment.enc_version.is_(None), InboundAttachment.storage_key.isnot(None)
-    ).scalar() or 0
+    files = (
+        db.query(func.count(File.id))
+        .filter(File.enc_version.is_(None), File.state.in_(_BACKFILL_FILE_STATES), File.storage_path.isnot(None))
+        .scalar()
+        or 0
+    )
+    atts = (
+        db.query(func.count(InboundAttachment.id))
+        .filter(InboundAttachment.enc_version.is_(None), InboundAttachment.storage_key.isnot(None))
+        .scalar()
+        or 0
+    )
     return int(files) + int(atts)
 
 
@@ -527,8 +530,7 @@ def run_backfill(
         "remaining": _plaintext_remaining(db),
         "stopped": stopped,
     }
-    settings_svc.set_value(db, key=settings_svc.Keys.STORAGE_ENCRYPT_LAST_RUN,
-                           value=json.dumps(summary), actor=None)
+    settings_svc.set_value(db, key=settings_svc.Keys.STORAGE_ENCRYPT_LAST_RUN, value=json.dumps(summary), actor=None)
     db.commit()
     result: dict[str, Any] = {**summary, "purged": purged["purged"], "held_released": held}
     # A run that tried and got nothing done is a failed run: the Scheduled

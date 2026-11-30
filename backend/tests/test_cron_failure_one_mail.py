@@ -6,6 +6,7 @@ who opted ops alerts into mail) and through the error-alert pipeline
 2026-09-18 and 2026-10-07. Where the error-alert pipeline will mail an admin,
 the ops alert now stays in the bell; everywhere else nothing changes.
 """
+
 from __future__ import annotations
 
 import pytest

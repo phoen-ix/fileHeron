@@ -9,6 +9,7 @@ that it fires, that it names what broke, that it does not fire on a value that
 fits, and that it leaves unbounded Text columns alone (reaching for a deferred
 one would emit SQL from inside before_flush).
 """
+
 from __future__ import annotations
 
 import pytest

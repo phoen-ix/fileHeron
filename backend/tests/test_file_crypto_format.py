@@ -5,6 +5,7 @@ file - a flipped bit, a truncation (mid-chunk or on a chunk boundary), reordered
 chunks, a chunk from another file, the wrong key - must fail authentication
 rather than return wrong bytes.
 """
+
 from __future__ import annotations
 
 import io
@@ -25,6 +26,7 @@ def _opener(blob: bytes, calls: list | None = None):
         if calls is not None:
             calls.append((a, b))
         return io.BytesIO(blob[a : b + 1])
+
     return _open
 
 

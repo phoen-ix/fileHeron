@@ -1,6 +1,7 @@
 """The storage-backend primitives encryption at rest reads and writes through:
 ranged reads, streamed create-only writes, sibling locators - on the local
 backend and on S3 (moto), which the suite otherwise rarely selects."""
+
 from __future__ import annotations
 
 import io
@@ -19,8 +20,12 @@ _BUCKET = "fh-ranges-bucket"
 @pytest.fixture
 def s3(monkeypatch):
     for k, v in {
-        "STORAGE_BACKEND": "s3", "S3_BUCKET": _BUCKET, "S3_REGION": "us-east-1",
-        "S3_ACCESS_KEY_ID": "test", "S3_SECRET_ACCESS_KEY": "test", "S3_KEY_PREFIX": "p/",
+        "STORAGE_BACKEND": "s3",
+        "S3_BUCKET": _BUCKET,
+        "S3_REGION": "us-east-1",
+        "S3_ACCESS_KEY_ID": "test",
+        "S3_SECRET_ACCESS_KEY": "test",
+        "S3_KEY_PREFIX": "p/",
     }.items():
         monkeypatch.setattr(f"app.config.settings.{k}", v)
     sb.reset_storage_backend_cache()
@@ -59,15 +64,14 @@ def test_an_encrypting_stream_round_trips_through_the_backend(backend):
     assert backend.size(loc) == file_crypto.ciphertext_size(len(data))
     opener = lambda a, b: backend.open_range(loc, a, b)  # noqa: E731
     assert b"".join(file_crypto.iter_plaintext(opener, key, len(data))) == data
-    assert b"".join(file_crypto.iter_plaintext(opener, key, len(data), 1_000_000, 1_048_600)) == (
-        data[1_000_000:1_048_601]
+    assert (
+        b"".join(file_crypto.iter_plaintext(opener, key, len(data), 1_000_000, 1_048_600))
+        == (data[1_000_000:1_048_601])
     )
 
 
 def test_sibling_locators_stay_beside_the_original(local, s3):
-    assert local.sibling_locator("/data/files/2026/10/abc.bin", "abc.1234.fhe") == (
-        "/data/files/2026/10/abc.1234.fhe"
-    )
+    assert local.sibling_locator("/data/files/2026/10/abc.bin", "abc.1234.fhe") == ("/data/files/2026/10/abc.1234.fhe")
     assert s3.sibling_locator("p/2026/10/abc.bin", "abc.1234.fhe") == "p/2026/10/abc.1234.fhe"
 
 

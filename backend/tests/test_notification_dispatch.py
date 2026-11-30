@@ -1,4 +1,5 @@
 """Notification dispatch service - channel resolution + persistence."""
+
 from __future__ import annotations
 
 from app.models.notification import Notification, NotificationCategory
@@ -46,9 +47,15 @@ def _dispatch_one(db, user, email_to="bob@example.com"):
         db,
         user=user,
         category=NotificationCategory.share_created,
-        payload={"sender_name": "A", "subject": "s", "message": None,
-                 "expires_at": None, "file_count": 1, "share_url": "https://x/y",
-                 "recipient_name": user.display_name},
+        payload={
+            "sender_name": "A",
+            "subject": "s",
+            "message": None,
+            "expires_at": None,
+            "file_count": 1,
+            "share_url": "https://x/y",
+            "recipient_name": user.display_name,
+        },
         email_to=email_to,
     )
 

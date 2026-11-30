@@ -15,6 +15,7 @@ report (an audit row, an alert, a finalized mail-log row, a failed-run mark)
 or a `raise`. The allowlist names the deliberate exceptions with their reason;
 a new bare error log fails here until it is classified.
 """
+
 from __future__ import annotations
 
 import ast
@@ -38,34 +39,26 @@ _REPORTS = {
 # (module stem, function) -> why its bare error log is not a lost failure.
 _ALLOWED: dict[tuple[str, str], str] = {
     ("av_scan", "_report_scan_failure"): (
-        "the report itself could not be written; the sweep's six-hour rule "
-        "(cleanup_stale_uploads) is the backstop"
+        "the report itself could not be written; the sweep's six-hour rule (cleanup_stale_uploads) is the backstop"
     ),
     ("notify_admin_error", "notify_admin_error"): (
         "the alert pipeline's own failure must not feed itself as a new alert"
     ),
     ("send_email", "_record_undeliverable_audit"): (
-        "the audit write that reports an undeliverable mail failed; the mail-log "
-        "row is still finalized by the caller"
+        "the audit write that reports an undeliverable mail failed; the mail-log row is still finalized by the caller"
     ),
     ("send_email", "_finalize_log"): (
-        "the mail-log write that records the outcome failed; there is no second "
-        "place to record a failed record"
+        "the mail-log write that records the outcome failed; there is no second place to record a failed record"
     ),
-    ("send_email", "_already_sent"): (
-        "the mail-log row could not be read: the mail is sent anyway, nothing failed"
-    ),
+    ("send_email", "_already_sent"): ("the mail-log row could not be read: the mail is sent anyway, nothing failed"),
     ("cron_dispatch", "_alarm"): (
-        "the alarm about a task that could not be dispatched could not be written "
-        "itself; the next tick tries again"
+        "the alarm about a task that could not be dispatched could not be written itself; the next tick tries again"
     ),
     ("webhook_deliver", "webhook_deliver"): (
-        "the delivery row already carries the error and stays `pending` in the "
-        "admin's delivery list"
+        "the delivery row already carries the error and stays `pending` in the admin's delivery list"
     ),
     ("drain_pending_update", "drain_pending_update"): (
-        "reporting how a handed-off update ended is retried on the next tick and "
-        "must never stop the drain"
+        "reporting how a handed-off update ended is retried on the next tick and must never stop the drain"
     ),
 }
 
@@ -125,11 +118,7 @@ def _bare_logs(fn: ast.AST) -> int:
 
     def visit(stmts: list[ast.stmt]) -> None:
         nonlocal bare
-        own = [
-            s
-            for s in stmts
-            if isinstance(s, ast.Expr) and _is_loud_log(s.value)
-        ]
+        own = [s for s in stmts if isinstance(s, ast.Expr) and _is_loud_log(s.value)]
         if own and not _reports(stmts):
             bare += len(own)
         for s in stmts:
@@ -174,14 +163,14 @@ def test_every_allowance_has_a_reason():
 
 def test_the_scan_catches_what_it_is_for():
     # The scan worker's error branch as it was on 2026-11-20.
-    before = '''
+    before = """
 async def av_scan_file(_ctx, file_id):
     result = scan(file_id)
     if result.state == "clean":
         return {"state": "clean"}
     logger.error("av_scan: %s error from clamd: %s", file_id, result.raw)
     return {"file_id": file_id, "state": "error"}
-'''
+"""
     assert _scan(before, "av_scan") == {("av_scan", "av_scan_file"): 1}
 
     after = before.replace(
@@ -190,14 +179,14 @@ async def av_scan_file(_ctx, file_id):
     )
     assert _scan(after, "av_scan") == {}
 
-    swallowed = '''
+    swallowed = """
 def job():
     try:
         work()
     except Exception:
         logger.exception("work failed")
     return {}
-'''
+"""
     assert _scan(swallowed, "x") == {("x", "job"): 1}
     log = 'logger.exception("work failed")'
     assert _scan(swallowed.replace(log, f"{log}\n        raise"), "x") == {}

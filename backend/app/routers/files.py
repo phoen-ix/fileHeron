@@ -1,4 +1,5 @@
 """/api/files/* - download a file (auth-gated) and delete a file."""
+
 from __future__ import annotations
 
 import logging
@@ -48,6 +49,7 @@ def _download_ip(request: Request) -> str | None:
     ip = get_client_ip(request)
     return ip[:_DOWNLOAD_IP_MAX] if ip else None
 
+
 logger = logging.getLogger("fileheron.files")
 
 router = APIRouter(prefix="/api/files", tags=["files"])
@@ -86,9 +88,7 @@ def _assert_preview_allowed(db: Session, share: Share, file: File) -> None:
     if not preview_svc.is_previewable(file.mime_type):
         raise AppError(415, "PREVIEW_UNSUPPORTED", "This file type can't be previewed.")
     if share.download_limit is not None and (share.downloads_remaining or 0) <= 0:
-        raise AppError(
-            410, "SHARE_DOWNLOAD_LIMIT_REACHED", "This share has reached its download limit."
-        )
+        raise AppError(410, "SHARE_DOWNLOAD_LIMIT_REACHED", "This share has reached its download limit.")
 
 
 def _resolve_download_user(
@@ -113,15 +113,9 @@ def _resolve_download_user(
     """
     if dt:
         user_id, issued_at = download_token_svc.verify_full(file_id, dt)
-        user = (
-            db.query(User)
-            .filter(User.id == user_id, User.is_disabled.is_(False))
-            .one_or_none()
-        )
+        user = db.query(User).filter(User.id == user_id, User.is_disabled.is_(False)).one_or_none()
         if user is None:
-            raise AppError(
-                401, "INVALID_DOWNLOAD_TOKEN", "Bad download token."
-            )
+            raise AppError(401, "INVALID_DOWNLOAD_TOKEN", "Bad download token.")
         # The URL stands in for the session that minted it, so a revoke (sign
         # out everywhere, password reset or change, admin revoke-all) ends it
         # too, as it does the access token and the SSE token (audit 2026-11-19).
@@ -149,6 +143,7 @@ def _resolve_download_user(
     # existing convention.
     if getattr(request.state, "auth_via", "") == "session":
         from ..services.twofa_policy import is_2fa_required
+
         if is_2fa_required(db, user):
             raise AppError(
                 403,
@@ -172,6 +167,7 @@ def get_download_url(
     share = db.query(Share).filter(Share.id == file.share_id).one()
     share_svc.assert_share_file_access(db, user=user, share=share, file=file)
     from ..services import maintenance as maintenance_svc
+
     maintenance_svc.refuse_if_maintenance(db, kind="download")
     file_svc.assert_state_servable(file)
     # v1.1.0: refuse to mint a signed URL for a share whose download
@@ -187,9 +183,7 @@ def get_download_url(
         )
     from ..services import settings_registry
 
-    ttl = settings_registry.effective(
-        db, settings_registry.K.DOWNLOAD_SIGNED_URL_TTL_SEC
-    )
+    ttl = settings_registry.effective(db, settings_registry.K.DOWNLOAD_SIGNED_URL_TTL_SEC)
     token = download_token_svc.issue(file_id, user.id, ttl_sec=ttl)
     return {"url": f"/api/files/{file_id}/download?dt={token}"}
 
@@ -212,10 +206,12 @@ def get_preview_url(
     share = db.query(Share).filter(Share.id == file.share_id).one()
     share_svc.assert_share_file_access(db, user=user, share=share, file=file)
     from ..services import maintenance as maintenance_svc
+
     maintenance_svc.refuse_if_maintenance(db, kind="download")
     _assert_preview_allowed(db, share, file)
 
     from ..services import settings_registry
+
     ttl = settings_registry.effective(db, settings_registry.K.DOWNLOAD_SIGNED_URL_TTL_SEC)
     token = download_token_svc.issue(file_id, user.id, ttl_sec=ttl)
     return {"url": f"/api/files/{file_id}/preview?dt={token}"}
@@ -244,9 +240,8 @@ def preview_file(
     share = db.query(Share).filter(Share.id == file.share_id).one()
     share_svc.assert_share_file_access(db, user=user, share=share, file=file)
     from ..services import maintenance as maintenance_svc
-    maintenance_svc.refuse_if_maintenance(
-        db, request=request, kind="download", file_id=file_id
-    )
+
+    maintenance_svc.refuse_if_maintenance(db, request=request, kind="download", file_id=file_id)
     # The gate belongs HERE, on the route that hands over the bytes. Putting it
     # only on the URL mint left the serve path unguarded, and the mint is a
     # pre-flight convenience - a `?dt=` token can be replayed straight at this
@@ -319,9 +314,8 @@ def download_file(
     share_svc.assert_share_file_access(db, user=user, share=share, file=file)
 
     from ..services import maintenance as maintenance_svc
-    maintenance_svc.refuse_if_maintenance(
-        db, request=request, kind="download", file_id=file_id
-    )
+
+    maintenance_svc.refuse_if_maintenance(db, request=request, kind="download", file_id=file_id)
 
     # Blocks downloads until the AV worker has cleared the file. The one ladder
     # (services/file.py); this route and the URL mint above carried their own
@@ -445,6 +439,7 @@ def download_file(
 
     from ..services import settings_registry
     from ..services.storage_backend import serve_response
+
     ttl = settings_registry.effective(db, settings_registry.K.DOWNLOAD_SIGNED_URL_TTL_SEC)
     return serve_response(
         backend,
@@ -471,6 +466,7 @@ def get_share_zip_url(
     share = share_svc.get_share_or_404(db, share_id)
     share_svc.assert_share_file_access(db, user=user, share=share)
     from ..services import maintenance as maintenance_svc
+
     maintenance_svc.refuse_if_maintenance(db, kind="download")
 
     if not file_svc.downloadable_files(db, share.id):
@@ -479,11 +475,10 @@ def get_share_zip_url(
     # Refuse to mint when the budget is already spent (NULL = unlimited). The
     # atomic decrement at consume time still closes the mint→consume race.
     if share.download_limit is not None and (share.downloads_remaining or 0) <= 0:
-        raise AppError(
-            410, "SHARE_DOWNLOAD_LIMIT_REACHED", "This share has reached its download limit."
-        )
+        raise AppError(410, "SHARE_DOWNLOAD_LIMIT_REACHED", "This share has reached its download limit.")
 
     from ..services import settings_registry
+
     ttl = settings_registry.effective(db, settings_registry.K.DOWNLOAD_SIGNED_URL_TTL_SEC)
     token = download_token_svc.issue(share.id, user.id, ttl_sec=ttl)
     return {"url": f"/api/files/{share.id}/download-zip?dt={token}"}
@@ -532,9 +527,7 @@ def download_share_zip(
             # RFC 9110 15.5.17: a 416 carries the resource length so the client
             # can recover. A bare Response rather than the usual error envelope
             # because Content-Range is the entire point of the reply.
-            return Response(
-                status_code=416, headers={"Content-Range": f"bytes */{total}"}
-            )
+            return Response(status_code=416, headers={"Content-Range": f"bytes */{total}"})
         byte_range = (parsed.start, parsed.end) if parsed else None
 
     # A continuation is free; a claim of one is not. Evidence must be that THIS
@@ -595,17 +588,11 @@ def download_share_zip(
             and share.download_limit is not None
             and not share_svc.try_decrement_share_counter(db, share=share)
         ):
-            raise AppError(
-                410, "SHARE_DOWNLOAD_LIMIT_REACHED", "This share has reached its download limit."
-            )
+            raise AppError(410, "SHARE_DOWNLOAD_LIMIT_REACHED", "This share has reached its download limit.")
         # Only the paying path marks, so a free continuation cannot renew it.
         transfer_activity.mark_download_paid(paid_key)
 
-        via = (
-            DownloadVia.api_token
-            if getattr(request.state, "auth_via", "") == "api_token"
-            else DownloadVia.auth
-        )
+        via = DownloadVia.api_token if getattr(request.state, "auth_via", "") == "api_token" else DownloadVia.auth
         # Clipped to the column like the single-file route: an over-long
         # forwarded address was a DataError here - after the budget decrement.
         ip = _download_ip(request)
@@ -682,9 +669,7 @@ def delete_file(
     share_id = file.share_id
     # Deferred purge: the bytes go after the commit, so a commit failure cannot
     # leave a `clean` row pointing at nothing (audit #2).
-    purge = file_svc.hard_delete(
-        db, file=file, reason="user_request", request=request, purge=False
-    )
+    purge = file_svc.hard_delete(db, file=file, reason="user_request", request=request, purge=False)
     # If this was the last non-deleted file in an active share, auto-revoke it
     # (shared helper - same behavior as the admin delete path).
     file_svc.revoke_share_if_empty(

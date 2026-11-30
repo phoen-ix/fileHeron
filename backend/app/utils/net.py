@@ -18,6 +18,7 @@ cases. A determined TOCTOU DNS-rebind between this check and httpx's own
 resolution is out of scope (would require pinning the connection to the
 validated IP); the realistic admin-SSRF vectors are covered.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -69,19 +70,13 @@ def _assert_addresses_allowed(infos, *, allow_private: bool) -> None:
             or ip.is_reserved
             or ip.is_unspecified
         ):
-            raise AppError(
-                400, "URL_BLOCKED", "Host resolves to a non-routable address."
-            )
+            raise AppError(400, "URL_BLOCKED", "Host resolves to a non-routable address.")
         # Private LAN ranges: blocked unless explicitly permitted.
         if not allow_private and ip.is_private:
-            raise AppError(
-                400, "URL_BLOCKED", "Host resolves to a private address."
-            )
+            raise AppError(400, "URL_BLOCKED", "Host resolves to a private address.")
 
 
-def assert_public_http_url(
-    url: str, *, allow_private: bool = False, require_https: bool = True
-) -> None:
+def assert_public_http_url(url: str, *, allow_private: bool = False, require_https: bool = True) -> None:
     """Raise AppError(400) if `url` is not a safe outbound target."""
     parsed = urlparse(url or "")
     scheme = (parsed.scheme or "").lower()
@@ -101,9 +96,7 @@ def assert_public_http_url(
     except socket.gaierror as e:
         # `details.reason` lets a caller tell "may resolve later" from "will
         # never be allowed" without matching the message text.
-        raise AppError(
-            400, "URL_BLOCKED", f"Could not resolve host: {host}", details={"reason": "unresolved"}
-        ) from e
+        raise AppError(400, "URL_BLOCKED", f"Could not resolve host: {host}", details={"reason": "unresolved"}) from e
 
     _assert_addresses_allowed(infos, allow_private=allow_private)
 

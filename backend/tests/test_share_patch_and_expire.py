@@ -1,5 +1,6 @@
 """PATCH /api/shares/{id} (editable expiry) + POST /{id}/expire
 (force-expire-now) - post-Phase 10."""
+
 from __future__ import annotations
 
 import os
@@ -53,9 +54,7 @@ def _make_file(db, *, share, uploader, name: str = "a.bin", size: int = 1024):
 
 @pytest.mark.asyncio
 async def test_owner_can_extend_expiry(make_user, db, client, login_as):
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = _make_share(db, sender, rec, days_ahead=2)
     db.commit()
@@ -71,28 +70,20 @@ async def test_owner_can_extend_expiry(make_user, db, client, login_as):
     db.refresh(share)
     assert share.expires_at > _future(20)
 
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.share_expiry_updated.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.share_expiry_updated.value).all()
     assert len(rows) == 1
     assert rows[0].extra["new_expires_at"].startswith(new_iso[:10])
 
 
 @pytest.mark.asyncio
 async def test_patch_refuses_past_expiry(make_user, db, client, login_as):
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = _make_share(db, sender, rec)
     db.commit()
     token, _ = await login_as("hr@test.local", "Pass12345678!")
 
-    past = (
-        datetime.now(tz=timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
-    ).isoformat()
+    past = (datetime.now(tz=timezone.utc).replace(tzinfo=None) - timedelta(hours=1)).isoformat()
     resp = await client.patch(
         f"/api/shares/{share.id}",
         json={"expires_at": past},
@@ -105,9 +96,7 @@ async def test_patch_refuses_past_expiry(make_user, db, client, login_as):
 @pytest.mark.asyncio
 async def test_patch_refuses_non_owner(make_user, db, client, login_as):
     sender = make_user(email="hr@test.local", role=UserRole.admin)
-    rec = make_user(
-        email="r@test.local", role=UserRole.client, password="Pass12345678!"
-    )
+    rec = make_user(email="r@test.local", role=UserRole.client, password="Pass12345678!")
     share = _make_share(db, sender, rec)
     db.commit()
     token, _ = await login_as("r@test.local", "Pass12345678!")
@@ -122,9 +111,7 @@ async def test_patch_refuses_non_owner(make_user, db, client, login_as):
 
 @pytest.mark.asyncio
 async def test_patch_refuses_revoked_share(make_user, db, client, login_as):
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = _make_share(db, sender, rec)
     share.state = ShareState.revoked
@@ -144,12 +131,8 @@ async def test_patch_refuses_revoked_share(make_user, db, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_expire_now_deletes_files_and_flips_state(
-    make_user, db, client, login_as, tmp_path
-):
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_expire_now_deletes_files_and_flips_state(make_user, db, client, login_as, tmp_path):
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = _make_share(db, sender, rec)
     f1 = _make_file(db, share=share, uploader=sender, name="a.bin")
@@ -184,12 +167,8 @@ async def test_expire_now_deletes_files_and_flips_state(
 
 
 @pytest.mark.asyncio
-async def test_expire_now_refuses_when_already_inactive(
-    make_user, db, client, login_as
-):
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_expire_now_refuses_when_already_inactive(make_user, db, client, login_as):
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = _make_share(db, sender, rec)
     share.state = ShareState.expired
@@ -205,13 +184,9 @@ async def test_expire_now_refuses_when_already_inactive(
 
 
 @pytest.mark.asyncio
-async def test_expire_now_refuses_non_owner(
-    make_user, db, client, login_as
-):
+async def test_expire_now_refuses_non_owner(make_user, db, client, login_as):
     sender = make_user(email="hr@test.local", role=UserRole.admin)
-    rec = make_user(
-        email="r@test.local", role=UserRole.client, password="Pass12345678!"
-    )
+    rec = make_user(email="r@test.local", role=UserRole.client, password="Pass12345678!")
     share = _make_share(db, sender, rec)
     db.commit()
     token, _ = await login_as("r@test.local", "Pass12345678!")
@@ -226,9 +201,7 @@ async def test_expire_now_refuses_non_owner(
 @pytest.mark.asyncio
 async def test_expire_now_zero_files_succeeds(make_user, db, client, login_as):
     """A share with no files still flips state cleanly."""
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = _make_share(db, sender, rec)
     db.commit()

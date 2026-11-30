@@ -41,6 +41,7 @@ one decision to make deliberately, not a change to smuggle in here.
 **Nothing here may raise.** Both halves are wrapped and default to serving the
 request.
 """
+
 from __future__ import annotations
 
 import logging

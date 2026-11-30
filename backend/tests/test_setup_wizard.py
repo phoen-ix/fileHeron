@@ -1,5 +1,6 @@
 """v1.0.0 first-admin setup wizard: anonymous /setup/status + one-shot
 /setup/admin. Lockout after first admin exists."""
+
 from __future__ import annotations
 
 import pytest
@@ -31,6 +32,7 @@ async def test_complete_setup_creates_admin(client, db):
     assert body["user_id"]
 
     from app.models.user import User
+
     db.expire_all()
     user = db.query(User).filter(User.email == "first.admin@test.local").one()
     assert user.role == UserRole.admin
@@ -143,9 +145,7 @@ async def test_the_setup_route_is_rate_limited(client, db, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_a_taken_email_is_refused_before_the_breach_check(
-    db, make_user, monkeypatch
-):
+async def test_a_taken_email_is_refused_before_the_breach_check(db, make_user, monkeypatch):
     """Ordering, not just outcome: `assert_password_not_breached` makes an
     outbound request to api.pwnedpasswords.com, so running it first let an
     anonymous caller drive that request with an email already destined for 409.
@@ -206,9 +206,7 @@ async def test_a_configured_setup_token_is_required(client, db, monkeypatch):
         assert r.json()["code"] == "SETUP_TOKEN_INVALID"
     assert db.query(User).count() == 0
 
-    r = await client.post(
-        "/api/setup/admin", json={**_FIRST_ADMIN, "setup_token": "s3cret-setup-token"}
-    )
+    r = await client.post("/api/setup/admin", json={**_FIRST_ADMIN, "setup_token": "s3cret-setup-token"})
     assert r.status_code == 200, r.text
 
 
@@ -248,14 +246,18 @@ def test_install_generates_the_setup_token_before_the_stack_comes_up(tmp_path):
     example = (Path(__file__).resolve().parents[2] / ".env.example").read_text(encoding="utf-8")
     assert re.search(r"^SETUP_TOKEN=$", example, re.M)
 
-    helpers = src[src.index("_secure_env_files() {"):src.index('echo "[install] generating any missing secrets"')]
+    helpers = src[src.index("_secure_env_files() {") : src.index('echo "[install] generating any missing secrets"')]
     (tmp_path / ".env").write_text("SETUP_TOKEN=\n")
     bash = shutil.which("bash")
     assert bash
     # S603: an absolute bash running this repo's own script text.
     subprocess.run(  # noqa: S603
         [bash, "-c", helpers + "gen_secret SETUP_TOKEN\n"],
-        cwd=tmp_path, check=True, capture_output=True, text=True, timeout=30,
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     env = (tmp_path / ".env").read_text()
     assert re.fullmatch(r"SETUP_TOKEN=[0-9a-f]{64}\n", env), env

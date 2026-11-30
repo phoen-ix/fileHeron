@@ -7,6 +7,7 @@ build-time `python -c "import app.main; import app.workers.worker"` so the exact
 class of failure that took prod down in v1.25.0/.1 (a module imported in code
 but never declared in pyproject) also fails fast in the unit suite.
 """
+
 from __future__ import annotations
 
 import importlib

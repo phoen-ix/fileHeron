@@ -7,6 +7,7 @@ dialog (10-500 chars, validated at the schema layer).
 
 Caller commits in both operations.
 """
+
 from __future__ import annotations
 
 import logging
@@ -74,9 +75,7 @@ def _refuse_unless_infected(file: File) -> None:
         )
 
 
-def release(
-    db: Session, *, admin: User, file: File, reason: str, request=None
-) -> None:
+def release(db: Session, *, admin: User, file: File, reason: str, request=None) -> None:
     """Move bytes back to active storage, reset file → clean, restore the
     parent share if it was revoked specifically by AV (not by an admin
     after the fact), and re-reserve uploader quota."""
@@ -111,7 +110,8 @@ def release(
             except Exception:
                 logger.warning(
                     "quarantine release: could not restore %s after rollback",
-                    old_loc, exc_info=True,
+                    old_loc,
+                    exc_info=True,
                 )
 
         run_after_rollback(db, _move_back)
@@ -147,8 +147,7 @@ def release(
             # exist on disk; rejecting would leave the file in a
             # half-released state. Log it for ops awareness.
             logger.warning(
-                "release: uploader %d would exceed quota after re-reservation; "
-                "allowing the release anyway",
+                "release: uploader %d would exceed quota after re-reservation; allowing the release anyway",
                 uploader.id,
             )
 
@@ -200,9 +199,7 @@ def release(
     )
 
 
-def purge(
-    db: Session, *, admin: User, file: File, request=None
-) -> None:
+def purge(db: Session, *, admin: User, file: File, request=None) -> None:
     """Unlink the quarantined bytes from disk and transition the file
     row to ``state=deleted`` so it disappears from /admin/quarantine
     (which filters to ``state=infected``). The ``file_quarantine_purged``

@@ -3,6 +3,7 @@
 Its own module rather than another 150 lines in `routers/admin/settings.py`,
 which is already ~1500 lines. Same shape as `admin/imap.py` and `admin/backup.py`.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -56,9 +57,7 @@ def _to_row(row: IpBlock) -> IpBlockRow:
 def _settings_response(db: Session) -> ScanGuardSettingsResponse:
     data = guard_svc.get_settings(db)
     now = utc_now()
-    live = db.query(IpBlock).filter(
-        IpBlock.released_at.is_(None), IpBlock.expires_at > now
-    )
+    live = db.query(IpBlock).filter(IpBlock.released_at.is_(None), IpBlock.expires_at > now)
     data["active_ip_blocks"] = live.filter(IpBlock.is_network.is_(False)).count()
     data["active_network_blocks"] = live.filter(IpBlock.is_network.is_(True)).count()
     data.pop("_extra_prefixes", None)
@@ -80,9 +79,7 @@ def update_scan_guard(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> ScanGuardSettingsResponse:
-    guard_svc.update_settings(
-        db, values=payload.model_dump(), actor=admin, request=request
-    )
+    guard_svc.update_settings(db, values=payload.model_dump(), actor=admin, request=request)
     db.commit()
     return _settings_response(db)
 
@@ -116,9 +113,7 @@ def list_blocks(
         try:
             ipaddress.ip_address(covers.strip())
         except ValueError:
-            raise AppError(
-                400, "SUBJECT_INVALID", "`covers` must be a single IP address."
-            ) from None
+            raise AppError(400, "SUBJECT_INVALID", "`covers` must be a single IP address.") from None
 
     rows, total = guard_svc.list_blocks(
         db,
@@ -131,9 +126,7 @@ def list_blocks(
         page=page,
         page_size=page_size,
     )
-    return IpBlockListResponse(
-        items=[_to_row(r) for r in rows], total=total, page=page, page_size=page_size
-    )
+    return IpBlockListResponse(items=[_to_row(r) for r in rows], total=total, page=page, page_size=page_size)
 
 
 @router.post(
@@ -154,9 +147,7 @@ def create_block(
     try:
         net = ipaddress.ip_network(subject, strict=False)
     except ValueError:
-        raise AppError(
-            400, "SUBJECT_INVALID", "Enter an IP address or a CIDR network."
-        ) from None
+        raise AppError(400, "SUBJECT_INVALID", "Enter an IP address or a CIDR network.") from None
     is_network = net.num_addresses > 1
     # The same refusal the automatic path applies. A manual block must not be a
     # way around it: banning loopback or the compose bridge would take out the
@@ -219,9 +210,7 @@ def release_block(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> None:
-    row = guard_svc.release(
-        db, block_id=block_id, actor_id=admin.id, request=request
-    )
+    row = guard_svc.release(db, block_id=block_id, actor_id=admin.id, request=request)
     if row is None:
         raise AppError(404, "IP_BLOCK_NOT_FOUND", "No such active block.")
     db.commit()
@@ -255,9 +244,7 @@ def allow_block(
     that the guard will simply block again, and the admin would have to notice
     the second half failed.
     """
-    row, entries = guard_svc.release_and_allow(
-        db, block_id=block_id, actor=admin, request=request
-    )
+    row, entries = guard_svc.release_and_allow(db, block_id=block_id, actor=admin, request=request)
     db.commit()
     guard_svc.reset_cache()
     return AllowBlockResponse(block=_to_row(row), allowlist=entries["entries"])
@@ -279,9 +266,7 @@ def add_allowlist_entry(
     admin: User = Depends(get_current_admin),
 ) -> AllowlistResponse:
     try:
-        guard_svc.allowlist_add(
-            db, entry=payload.entry, actor=admin, request=request
-        )
+        guard_svc.allowlist_add(db, entry=payload.entry, actor=admin, request=request)
         db.commit()
     except IntegrityError:
         # Two admins added the first-ever entry at the same moment; there was no
@@ -289,9 +274,7 @@ def add_allowlist_entry(
         # `app_settings.key` decided it. One retry succeeds against the row the
         # winner created.
         db.rollback()
-        raise AppError(
-            409, "CONFLICT_RETRY", "The allowlist changed at the same time. Retry."
-        ) from None
+        raise AppError(409, "CONFLICT_RETRY", "The allowlist changed at the same time. Retry.") from None
     guard_svc.reset_cache()
     return AllowlistResponse(**guard_svc.allowlist_entries(db))
 

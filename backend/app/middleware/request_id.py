@@ -10,6 +10,7 @@ pipes the response through an anyio stream wrapper, which defeats
 crawl. A pure-ASGI middleware only wraps ``send`` to inject the header on the
 response-start message and leaves the body path (incl. sendfile) untouched.
 """
+
 from __future__ import annotations
 
 import uuid

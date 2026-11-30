@@ -2,6 +2,7 @@
 endpoint, so the TOTP secret never leaves the server in a way the frontend
 bundle could leak. Uses the qrcode library's SvgPathImage factory.
 """
+
 from __future__ import annotations
 
 import io

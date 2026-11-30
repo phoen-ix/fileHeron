@@ -6,6 +6,7 @@ people down the side, the ways to the content across the top
 the ZIP link and the ZIP, the preview link and the preview), and the status
 each of them is answered with. Adding a person or a way in is one row.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -145,8 +146,7 @@ async def test_a_held_share_is_for_its_sender_and_the_approvers_only(world, cont
     assert {who: await w.lists(who, share) for who in expected} == dict.fromkeys(expected, False)
 
     queue = {
-        who: share.id
-        in [row["id"] for row in (await w.get(who, "/api/shares/pending-approval")).json()["items"]]
+        who: share.id in [row["id"] for row in (await w.get(who, "/api/shares/pending-approval")).json()["items"]]
         for who in expected
     }
     assert queue == {**dict.fromkeys(expected, False), "admin": True, "reviewer": True}
@@ -366,9 +366,7 @@ async def test_a_held_submission_is_not_shown_to_staff_who_do_not_approve(world)
     teammate = w.person("teammate", CLIENT)
     w.group("Team", submitter, teammate, by=admin)
     _approval(w, reviewers=[], content_review=True)
-    share = w.share(
-        submitter, kind=ShareKind.inbound, state=ShareState.pending_approval, approval_was_required=True
-    )
+    share = w.share(submitter, kind=ShareKind.inbound, state=ShareState.pending_approval, approval_was_required=True)
     file = w.file(share)
 
     expected = {

@@ -8,6 +8,7 @@ Phase 4 model:
     * client → connected employees only (no client enumeration)
 - /api/users/me/connections returns my current connection list.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
@@ -62,9 +63,9 @@ def search(
     if me.role == UserRole.employee:
         # Employees see all employees/admins (small team, no privacy issue)
         # plus their connected clients.
-        connected_clients = select(
-            ClientEmployeeConnection.client_user_id
-        ).where(ClientEmployeeConnection.employee_user_id == me.id)
+        connected_clients = select(ClientEmployeeConnection.client_user_id).where(
+            ClientEmployeeConnection.employee_user_id == me.id
+        )
         query = query.filter(
             or_(
                 User.role.in_([UserRole.employee, UserRole.admin]),
@@ -72,9 +73,9 @@ def search(
             )
         )
     elif me.role == UserRole.client:
-        connected_employees = select(
-            ClientEmployeeConnection.employee_user_id
-        ).where(ClientEmployeeConnection.client_user_id == me.id)
+        connected_employees = select(ClientEmployeeConnection.employee_user_id).where(
+            ClientEmployeeConnection.client_user_id == me.id
+        )
         query = query.filter(User.id.in_(connected_employees))
 
     if q.strip():
@@ -103,18 +104,10 @@ def my_connections(
 
     # Pull all connection rows on either side; group by counterparty + role.
     if me.role == UserRole.client:
-        rows = (
-            db.query(ClientEmployeeConnection)
-            .filter(ClientEmployeeConnection.client_user_id == me.id)
-            .all()
-        )
+        rows = db.query(ClientEmployeeConnection).filter(ClientEmployeeConnection.client_user_id == me.id).all()
         counterparty_attr = "employee_user_id"
     else:
-        rows = (
-            db.query(ClientEmployeeConnection)
-            .filter(ClientEmployeeConnection.employee_user_id == me.id)
-            .all()
-        )
+        rows = db.query(ClientEmployeeConnection).filter(ClientEmployeeConnection.employee_user_id == me.id).all()
         counterparty_attr = "client_user_id"
 
     sources_by_user: dict[int, list[ConnectionSource]] = {}
@@ -125,11 +118,7 @@ def my_connections(
     if not sources_by_user:
         return ConnectionListResponse(items=[])
 
-    users = (
-        db.query(User)
-        .filter(User.id.in_(list(sources_by_user.keys())), User.is_disabled.is_(False))
-        .all()
-    )
+    users = db.query(User).filter(User.id.in_(list(sources_by_user.keys())), User.is_disabled.is_(False)).all()
     items = [
         ConnectionItem(
             user_id=u.id,

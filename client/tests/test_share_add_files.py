@@ -1,5 +1,6 @@
 """v0.10.0 add-files-to-an-active-share: API method, MeResponse field, and
 AST-structural guards on the dialog + detail view (no display needed)."""
+
 from __future__ import annotations
 
 import ast
@@ -47,7 +48,10 @@ def test_register_files_added_sends_notify_and_file_ids():
     respx.post(f"{SERVER}/api/shares/share-1/files-added").mock(side_effect=_handler)
     api = ApiClient(SERVER, api_token="fh_xx_yy")
     out = shares_api.register_files_added(
-        api, "share-1", notify=True, file_ids=["f1", "f2"],
+        api,
+        "share-1",
+        notify=True,
+        file_ids=["f1", "f2"],
     )
     raw = captured["body"].replace(b" ", b"")
     assert b'"notify":true' in raw
@@ -66,10 +70,16 @@ def test_register_files_added_is_exported():
 
 def test_me_response_parses_notify_default():
     base = {
-        "id": 1, "email": "a@b.c", "display_name": "A",
-        "role": "employee", "locale": "en",
+        "id": 1,
+        "email": "a@b.c",
+        "display_name": "A",
+        "role": "employee",
+        "locale": "en",
     }
-    assert MeResponse.model_validate({**base, "share_notify_recipients_default": False}).share_notify_recipients_default is False
+    assert (
+        MeResponse.model_validate({**base, "share_notify_recipients_default": False}).share_notify_recipients_default
+        is False
+    )
     # Absent on an older server → defaults to True.
     assert MeResponse.model_validate(base).share_notify_recipients_default is True
 
@@ -83,19 +93,17 @@ def test_add_files_dialog_is_non_blocking():
     tree = ast.parse((_SRC / "ui" / "add_files_dialog.py").read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            assert node.func.attr != "wait_window", (
-                "AddFilesDialog must stay non-blocking (no wait_window)."
-            )
+            assert node.func.attr != "wait_window", "AddFilesDialog must stay non-blocking (no wait_window)."
 
 
 def test_add_files_dialog_reuses_upload_and_notify():
     src = (_SRC / "ui" / "add_files_dialog.py").read_text(encoding="utf-8")
-    assert "start_upload(" in src        # reuses the existing upload worker
+    assert "start_upload(" in src  # reuses the existing upload worker
     assert "register_files_added(" in src  # calls the v1.12.0 notify endpoint
 
 
 def test_share_detail_has_owner_gated_add_files():
     src = (_SRC / "ui" / "share_detail_view.py").read_text(encoding="utf-8")
     assert "def _add_files" in src
-    assert "def _is_owner" in src        # owner-only gate (not _can_manage/admin)
+    assert "def _is_owner" in src  # owner-only gate (not _can_manage/admin)
     assert "add_files_btn" in src

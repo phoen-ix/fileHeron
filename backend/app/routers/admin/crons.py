@@ -5,6 +5,7 @@ and live status, and lets an admin change the schedule. The on-demand "Run now"
 stays on ``/api/admin/system/crons/{name}/run``. Cadence is enforced by the
 minute dispatcher (workers/cron_dispatch.py) reading services/cron_schedule.py.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -48,26 +49,31 @@ def _items(db: Session, names, tz: str, now) -> list[CronScheduleItem]:
         c = counts.get(name, {})
         last_status = None
         if last is not None:
-            last_status = (
-                last.status.value if isinstance(last.status, CronRunStatus) else last.status
-            )
+            last_status = last.status.value if isinstance(last.status, CronRunStatus) else last.status
         nxt = cs.next_run_at(res, snap.last_runs[name], now, tz)
-        out.append(CronScheduleItem(
-            name=name, group=spec.group, description=spec.description,
-            enabled=res.enabled, kind=res.kind, interval_minutes=res.interval_minutes,
-            daily_time=res.daily_time, min_interval_minutes=spec.min_interval_min,
-            alert_on_failure=res.alert_on_failure,
-            last_run_at=(last.started_at.isoformat() if last and last.started_at else None),
-            last_status=last_status,
-            last_duration_ms=(last.duration_ms if last else None),
-            last_error=(last.error_msg if last else None),
-            next_run_at=(nxt.isoformat() if nxt else None),
-            last_24h=CronCounts(
-                success=c.get("success", 0),
-                failure=c.get("failure", 0),
-                running=c.get("running", 0),
-            ),
-        ))
+        out.append(
+            CronScheduleItem(
+                name=name,
+                group=spec.group,
+                description=spec.description,
+                enabled=res.enabled,
+                kind=res.kind,
+                interval_minutes=res.interval_minutes,
+                daily_time=res.daily_time,
+                min_interval_minutes=spec.min_interval_min,
+                alert_on_failure=res.alert_on_failure,
+                last_run_at=(last.started_at.isoformat() if last and last.started_at else None),
+                last_status=last_status,
+                last_duration_ms=(last.duration_ms if last else None),
+                last_error=(last.error_msg if last else None),
+                next_run_at=(nxt.isoformat() if nxt else None),
+                last_24h=CronCounts(
+                    success=c.get("success", 0),
+                    failure=c.get("failure", 0),
+                    running=c.get("running", 0),
+                ),
+            )
+        )
     return out
 
 
@@ -81,9 +87,7 @@ def list_crons(
     return CronListResponse(
         items=_items(db, list(cs.REGISTRY), tz, now),
         site_timezone=tz,
-        error_alerts_enabled=settings_svc.get_bool(
-            db, settings_svc.Keys.ERROR_ALERT_ENABLED, default=False
-        ),
+        error_alerts_enabled=settings_svc.get_bool(db, settings_svc.Keys.ERROR_ALERT_ENABLED, default=False),
     )
 
 
@@ -100,7 +104,8 @@ def update_cron(
     spec = cs.REGISTRY[name]
     if payload.kind == "interval" and payload.interval_minutes < spec.min_interval_min:
         raise AppError(
-            400, "INTERVAL_TOO_SMALL",
+            400,
+            "INTERVAL_TOO_SMALL",
             f"Interval must be at least {spec.min_interval_min} minute(s).",
         )
 
@@ -111,24 +116,31 @@ def update_cron(
     settings_svc.set_value(db, key=k("enabled"), value=en, actor=admin)
     settings_svc.set_value(db, key=k("kind"), value=payload.kind, actor=admin)
     settings_svc.set_value(
-        db, key=k("interval_minutes"), value=str(payload.interval_minutes),
-        actor=admin, )
-    settings_svc.set_value(
-        db, key=k("daily_time"), value=payload.daily_time, actor=admin
+        db,
+        key=k("interval_minutes"),
+        value=str(payload.interval_minutes),
+        actor=admin,
     )
+    settings_svc.set_value(db, key=k("daily_time"), value=payload.daily_time, actor=admin)
     settings_svc.set_value(
-        db, key=k("alert_on_failure"),
+        db,
+        key=k("alert_on_failure"),
         value="true" if payload.alert_on_failure else "false",
-        actor=admin, )
+        actor=admin,
+    )
     record_audit_event(
         db,
         event_type=AuditEventType.cron_schedule_changed,
         actor_user_id=admin.id,
         target_type="cron",
         target_id=name,
-        metadata={"enabled": payload.enabled, "kind": payload.kind,
-                  "interval_minutes": payload.interval_minutes, "daily_time": payload.daily_time,
-                  "alert_on_failure": payload.alert_on_failure},
+        metadata={
+            "enabled": payload.enabled,
+            "kind": payload.kind,
+            "interval_minutes": payload.interval_minutes,
+            "daily_time": payload.daily_time,
+            "alert_on_failure": payload.alert_on_failure,
+        },
         request=request,
     )
     db.commit()

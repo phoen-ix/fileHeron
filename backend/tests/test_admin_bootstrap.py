@@ -1,4 +1,5 @@
 """Admin bootstrap is idempotent and respects env."""
+
 from __future__ import annotations
 
 import pytest
@@ -54,13 +55,9 @@ async def test_bootstrap_idempotent_on_second_run(make_user, db, monkeypatch):
     make_user(email="boot@test.local", password="x", role=UserRole.admin, email_verified=True)
     monkeypatch.setattr(settings, "ADMIN_BOOTSTRAP_EMAIL", "boot@test.local")
 
-    before = db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.admin_bootstrapped.value
-    ).count()
+    before = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.admin_bootstrapped.value).count()
     bootstrap_admin_if_configured(db)
-    after = db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.admin_bootstrapped.value
-    ).count()
+    after = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.admin_bootstrapped.value).count()
     # No change-of-state → no audit row added.
     assert after == before
 
@@ -81,9 +78,7 @@ async def test_bootstrap_does_not_create_second_admin(make_user, db, monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_bootstrap_promote_existing_client_prunes_connections(
-    make_user, db, monkeypatch
-):
+async def test_bootstrap_promote_existing_client_prunes_connections(make_user, db, monkeypatch):
     """Promoting a client → admin via bootstrap cleans the client-slot
     connection rows; otherwise they'd describe a client↔admin pairing
     where the 'client' is actually an admin now."""
@@ -100,24 +95,14 @@ async def test_bootstrap_promote_existing_client_prunes_connections(
     )
     connection_svc.record_invite_connection(db, inviter=employer, invitee=target)
     db.commit()
-    assert (
-        db.query(ClientEmployeeConnection)
-        .filter(ClientEmployeeConnection.client_user_id == target.id)
-        .count()
-        == 1
-    )
+    assert db.query(ClientEmployeeConnection).filter(ClientEmployeeConnection.client_user_id == target.id).count() == 1
 
     monkeypatch.setattr(settings, "ADMIN_BOOTSTRAP_EMAIL", "boot@test.local")
     monkeypatch.setattr(settings, "ADMIN_BOOTSTRAP_PASSWORD", "")
     bootstrap_admin_if_configured(db)
 
     db.expire_all()
-    assert (
-        db.query(ClientEmployeeConnection)
-        .filter(ClientEmployeeConnection.client_user_id == target.id)
-        .count()
-        == 0
-    )
+    assert db.query(ClientEmployeeConnection).filter(ClientEmployeeConnection.client_user_id == target.id).count() == 0
     audit = (
         db.query(AuditLog)
         .filter(AuditLog.event_type == AuditEventType.admin_bootstrapped.value)

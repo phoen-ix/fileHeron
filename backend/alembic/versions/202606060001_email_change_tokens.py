@@ -11,6 +11,7 @@ Revision ID: 202606060001
 Revises: 202606051500
 Create Date: 2026-06-06
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -46,18 +47,14 @@ def upgrade() -> None:
             sa.Column("cancel_token_hash", sa.String(64), nullable=True),
             sa.Column("new_confirmed_at", sa.DateTime(), nullable=True),
             sa.Column("old_confirmed_at", sa.DateTime(), nullable=True),
-            sa.Column(
-                "oidc_mode", sa.String(16), nullable=False, server_default="reset_setpw"
-            ),
+            sa.Column("oidc_mode", sa.String(16), nullable=False, server_default="reset_setpw"),
             sa.Column("initiated_by_id", sa.Integer(), nullable=True),
             sa.Column("created_at", sa.DateTime(), nullable=False),
             sa.Column("expires_at", sa.DateTime(), nullable=False),
             sa.Column("used_at", sa.DateTime(), nullable=True),
             sa.Column("cancelled_at", sa.DateTime(), nullable=True),
             sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
-            sa.ForeignKeyConstraint(
-                ["initiated_by_id"], ["users.id"], ondelete="SET NULL"
-            ),
+            sa.ForeignKeyConstraint(["initiated_by_id"], ["users.id"], ondelete="SET NULL"),
         )
     for name, cols, unique in _INDEXES:
         if not _has_index(bind, "email_change_tokens", name):

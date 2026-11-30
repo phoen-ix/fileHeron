@@ -56,6 +56,7 @@ then, once:
     central directory: (46 + name + zip64 extra (28)) per member
     zip64 EOCD (56) + zip64 EOCD locator (20) + EOCD (22)
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -167,9 +168,7 @@ class SizedZipStream:
     which is what makes a ranged resume possible; see the module docstring.
     """
 
-    def __init__(
-        self, *, mtime: float | None = None, crc_cache: CrcCache | None = None
-    ) -> None:
+    def __init__(self, *, mtime: float | None = None, crc_cache: CrcCache | None = None) -> None:
         self._entries: list[_Entry] = []
         self._mtime = _DOS_EPOCH if mtime is None else mtime
         self._crc_cache = crc_cache
@@ -259,9 +258,7 @@ class SizedZipStream:
         if offset <= 0:
             return 0
         cost = 0
-        for e, (_h, d_start, desc_start) in zip(
-            self._entries, self._positions(), strict=True
-        ):
+        for e, (_h, d_start, desc_start) in zip(self._entries, self._positions(), strict=True):
             if offset >= desc_start + _DATA_DESCRIPTOR:
                 if self._cached_crc(e) is None:
                     cost += e.size
@@ -334,9 +331,7 @@ class SizedZipStream:
             except Exception:  # pragma: no cover
                 pass
         if read != e.size:
-            raise ZipSizeMismatchError(
-                f"{e.arcname}: declared {e.size} bytes, produced {read}"
-            )
+            raise ZipSizeMismatchError(f"{e.arcname}: declared {e.size} bytes, produced {read}")
         crc &= 0xFFFFFFFF
         self._remember_crc(e, crc)
         return crc
@@ -453,9 +448,7 @@ class SizedZipStream:
         crcs: list[int] = []
         cd_offset = (positions[-1][2] + _DATA_DESCRIPTOR) if positions else 0
 
-        for e, (h_start, d_start, desc_start) in zip(
-            self._entries, positions, strict=True
-        ):
+        for e, (h_start, d_start, desc_start) in zip(self._entries, positions, strict=True):
             e.offset = h_start
             if offset >= desc_start + _DATA_DESCRIPTOR:
                 # Wholly behind the window - but the central directory still
@@ -533,11 +526,11 @@ class SizedZipStream:
                 # Cannot be recovered from: Content-Length is already committed.
                 logger.error(
                     "zip member %r declared %d bytes but produced %d",
-                    e.arcname, e.size, read,
+                    e.arcname,
+                    e.size,
+                    read,
                 )
-                raise ZipSizeMismatchError(
-                    f"{e.arcname}: declared {e.size} bytes, produced {read}"
-                )
+                raise ZipSizeMismatchError(f"{e.arcname}: declared {e.size} bytes, produced {read}")
             crc &= 0xFFFFFFFF
             if not seeked:
                 self._remember_crc(e, crc)
@@ -552,10 +545,7 @@ class SizedZipStream:
                 if remaining <= 0:
                     return
 
-        cd_size = sum(
-            _CENTRAL_HEADER + len(e.name_bytes) + _CENTRAL_ZIP64_EXTRA
-            for e in self._entries
-        )
+        cd_size = sum(_CENTRAL_HEADER + len(e.name_bytes) + _CENTRAL_ZIP64_EXTRA for e in self._entries)
 
         pos = cd_offset
         for e, crc in zip(self._entries, crcs, strict=True):

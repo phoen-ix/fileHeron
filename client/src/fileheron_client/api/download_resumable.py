@@ -17,6 +17,7 @@ the server's HTTP Range support (Starlette ``FileResponse``). The single-stream
 ``files.download_file`` entry point is unchanged; the UI calls
 ``download_file_resumable``.
 """
+
 from __future__ import annotations
 
 import logging
@@ -59,27 +60,21 @@ class _EitherEvent:
 
     __slots__ = ("_a", "_b")
 
-    def __init__(
-        self, a: Optional[threading.Event], b: threading.Event
-    ) -> None:
+    def __init__(self, a: Optional[threading.Event], b: threading.Event) -> None:
         self._a, self._b = a, b
 
     def is_set(self) -> bool:
         return (self._a is not None and self._a.is_set()) or self._b.is_set()
 
 
-def _raise_if_stopped(
-    cancel: Optional[threading.Event], pause: Optional[threading.Event]
-) -> None:
+def _raise_if_stopped(cancel: Optional[threading.Event], pause: Optional[threading.Event]) -> None:
     if cancel is not None and cancel.is_set():
         raise DownloadCancelled
     if pause is not None and pause.is_set():
         raise DownloadPaused
 
 
-def _probe(
-    api: ApiClient, url: str, headers: dict, _retried: bool = False
-) -> Optional[tuple[int, Optional[str]]]:
+def _probe(api: ApiClient, url: str, headers: dict, _retried: bool = False) -> Optional[tuple[int, Optional[str]]]:
     """One tiny ranged GET. Returns (total, etag) iff the server honours
     ranges (HTTP 206 with a parseable Content-Range), else None.
 
@@ -111,7 +106,10 @@ def _probe(
     sent = {**headers, **api.auth_header(), "Range": "bytes=1-1"}
     try:
         with api._http.stream(
-            "GET", url, headers=sent, follow_redirects=True,
+            "GET",
+            url,
+            headers=sent,
+            follow_redirects=True,
         ) as resp:
             if resp.status_code == 401:
                 # The probe runs before every transfer, so refreshing here is
@@ -185,11 +183,7 @@ def download_file_resumable(
                 code="RESUME_PROBE_FAILED",
                 message="Couldn't reach the server to resume this download; try again.",
             )
-        if (
-            cp.file_id == file_id
-            and cp.total == total
-            and (etag is None or cp.etag is None or cp.etag == etag)
-        ):
+        if cp.file_id == file_id and cp.total == total and (etag is None or cp.etag is None or cp.etag == etag):
             resume = cp
         else:
             ckpt.discard(dest)  # the remote file changed → can't reuse
@@ -199,20 +193,36 @@ def download_file_resumable(
     if resume is not None:
         use_segmented = resume.mode == "segmented"
     else:
-        use_segmented = (
-            ranges_ok and total is not None and total >= SEGMENT_THRESHOLD and n > 1
-        )
+        use_segmented = ranges_ok and total is not None and total >= SEGMENT_THRESHOLD and n > 1
 
     if use_segmented:
         return _run_segmented(
-            api, url, headers, file_id=file_id, dest=dest, total=total or 0,
-            etag=etag, n=n, resume=resume, on_progress=on_progress,
-            cancel=cancel, pause=pause,
+            api,
+            url,
+            headers,
+            file_id=file_id,
+            dest=dest,
+            total=total or 0,
+            etag=etag,
+            n=n,
+            resume=resume,
+            on_progress=on_progress,
+            cancel=cancel,
+            pause=pause,
         )
     return _run_single(
-        api, url, headers, file_id=file_id, dest=dest, total=total, etag=etag,
-        ranges_ok=ranges_ok, resume=resume, on_progress=on_progress,
-        cancel=cancel, pause=pause,
+        api,
+        url,
+        headers,
+        file_id=file_id,
+        dest=dest,
+        total=total,
+        etag=etag,
+        ranges_ok=ranges_ok,
+        resume=resume,
+        on_progress=on_progress,
+        cancel=cancel,
+        pause=pause,
     )
 
 
@@ -236,18 +246,26 @@ def _finalize(api: ApiClient, part: Path, dest: Path, total: Optional[int] = Non
             raise OSError(f"cannot stat downloaded file: {e}") from e
         if actual != total:
             raise OSError(
-                f"downloaded {actual} bytes, expected {total} - refusing to "
-                "save a file that does not match the server"
+                f"downloaded {actual} bytes, expected {total} - refusing to save a file that does not match the server"
             )
     ckpt.replace_with_retry(part, dest)
     motw.tag_downloaded(dest, host_url=str(api.server_url).rstrip("/"))
 
 
 def _run_single(
-    api: ApiClient, url: str, headers: dict, *, file_id: str, dest: Path,
-    total: Optional[int], etag: Optional[str], ranges_ok: bool,
-    resume: Optional[ckpt.Checkpoint], on_progress: ProgressCb,
-    cancel: Optional[threading.Event], pause: Optional[threading.Event],
+    api: ApiClient,
+    url: str,
+    headers: dict,
+    *,
+    file_id: str,
+    dest: Path,
+    total: Optional[int],
+    etag: Optional[str],
+    ranges_ok: bool,
+    resume: Optional[ckpt.Checkpoint],
+    on_progress: ProgressCb,
+    cancel: Optional[threading.Event],
+    pause: Optional[threading.Event],
 ) -> Path:
     part = ckpt.part_path(dest)
     offset = 0
@@ -288,7 +306,9 @@ def _run_single(
         #
         # follow_redirects for an S3 backend's 307 -> presigned URL.
         with api._http.stream(
-            "GET", url, headers={**req_headers, **api.auth_header()},
+            "GET",
+            url,
+            headers={**req_headers, **api.auth_header()},
             follow_redirects=True,
         ) as resp:
             if resp.status_code == 206:
@@ -315,9 +335,7 @@ def _run_single(
             # resume can actually match.
             ckpt.write(
                 dest,
-                ckpt.Checkpoint(
-                    file_id=file_id, total=total or 0, etag=etag, mode="single"
-                ),
+                ckpt.Checkpoint(file_id=file_id, total=total or 0, etag=etag, mode="single"),
             )
 
             done = start_at
@@ -375,9 +393,18 @@ def _preallocate(part: Path, total: int) -> None:
 
 
 def _run_segmented(
-    api: ApiClient, url: str, headers: dict, *, file_id: str, dest: Path,
-    total: int, etag: Optional[str], n: int, resume: Optional[ckpt.Checkpoint],
-    on_progress: ProgressCb, cancel: Optional[threading.Event],
+    api: ApiClient,
+    url: str,
+    headers: dict,
+    *,
+    file_id: str,
+    dest: Path,
+    total: int,
+    etag: Optional[str],
+    n: int,
+    resume: Optional[ckpt.Checkpoint],
+    on_progress: ProgressCb,
+    cancel: Optional[threading.Event],
     pause: Optional[threading.Event],
 ) -> Path:
     part = ckpt.part_path(dest)
@@ -400,8 +427,12 @@ def _run_segmented(
         ckpt.write(
             dest,
             ckpt.Checkpoint(
-                file_id=file_id, total=total, etag=etag, mode="segmented",
-                segment_size=seg_size, completed=sorted(completed),
+                file_id=file_id,
+                total=total,
+                etag=etag,
+                mode="segmented",
+                segment_size=seg_size,
+                completed=sorted(completed),
             ),
         )
 
@@ -464,9 +495,7 @@ def _run_segmented(
 
     try:
         futmap = {
-            pool.submit(
-                _fetch_segment, api, url, headers, part, s, e, _bump, cancel, seg_pause
-            ): i
+            pool.submit(_fetch_segment, api, url, headers, part, s, e, _bump, cancel, seg_pause): i
             for (i, s, e) in todo
         }
         for fut in as_completed(futmap):
@@ -491,9 +520,7 @@ def _run_segmented(
         # Cancel cost the full _STOP_SETTLE_SEC, which is the opposite of this
         # commit's point and of the sentence that used to be here claiming it
         # was "normally instant".
-        futures_wait(
-            [f for f in futmap if not f.cancelled()], timeout=_STOP_SETTLE_SEC
-        )
+        futures_wait([f for f in futmap if not f.cancelled()], timeout=_STOP_SETTLE_SEC)
         ckpt.discard(dest)
         raise
     except Exception:

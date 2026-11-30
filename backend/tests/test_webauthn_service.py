@@ -4,6 +4,7 @@ We don't try to exercise the cryptographic ceremony end-to-end here -
 that requires a real authenticator. Instead we test the lifecycle around
 it: list, delete, "no credentials" error, options shape.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -78,9 +79,7 @@ def test_delete_credential_owner_only(make_user, db):
 async def test_authenticate_begin_requires_credentials(make_user, db):
     user = make_user(email="u@test.local", role=UserRole.client)
     with pytest.raises(AppError) as exc:
-        await webauthn_svc.authenticate_begin(
-            db, user=user, session_key="anything"
-        )
+        await webauthn_svc.authenticate_begin(db, user=user, session_key="anything")
     assert exc.value.code == "WEBAUTHN_NO_CREDENTIALS"
 
 
@@ -117,9 +116,7 @@ async def test_authenticate_begin_user_verification_follows_the_flag(make_user, 
     monkeypatch.setattr(webauthn_svc, "_redis", lambda: _FakeRedis())
 
     relaxed = await webauthn_svc.authenticate_begin(db, user=user, session_key="s1")
-    strict = await webauthn_svc.authenticate_begin(
-        db, user=user, session_key="s2", require_user_verification=True
-    )
+    strict = await webauthn_svc.authenticate_begin(db, user=user, session_key="s2", require_user_verification=True)
 
     assert relaxed["userVerification"] == "preferred"
     assert strict["userVerification"] == "required"

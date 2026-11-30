@@ -9,6 +9,7 @@ Revision ID: 202605312000
 Revises: 202605170200
 Create Date: 2026-05-31
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -33,8 +34,7 @@ def upgrade() -> None:
     now = datetime.now(tz=timezone.utc).replace(tzinfo=None)
     bind.execute(
         sa.text(
-            "UPDATE shares SET terminated_at = :now "
-            "WHERE state IN ('revoked', 'deleted') AND terminated_at IS NULL"
+            "UPDATE shares SET terminated_at = :now WHERE state IN ('revoked', 'deleted') AND terminated_at IS NULL"
         ).bindparams(sa.bindparam("now", type_=sa.DateTime())),
         {"now": now},
     )

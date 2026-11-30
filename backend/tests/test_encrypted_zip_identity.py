@@ -6,6 +6,7 @@ add_stream with the row's plaintext size and a seekable decrypting reader, so
 the archive - and its signature, length, CRCs - must not change when a share's
 files are encrypted. Asserted on the PRODUCED BYTES, never on LAYOUT_VERSION.
 """
+
 from __future__ import annotations
 
 import io
@@ -45,8 +46,14 @@ def share_files(db, make_user):
     db.flush()
     rows = []
     for i, data in enumerate(CONTENTS):
-        f = File(share_id=sh.id, original_filename=f"m{i}.bin", size_bytes=len(data),
-                 uploaded_by_id=u.id, state=FileState.clean, storage_path=store_plain(data))
+        f = File(
+            share_id=sh.id,
+            original_filename=f"m{i}.bin",
+            size_bytes=len(data),
+            uploaded_by_id=u.id,
+            state=FileState.clean,
+            storage_path=store_plain(data),
+        )
         db.add(f)
         rows.append(f)
     db.commit()

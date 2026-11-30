@@ -14,6 +14,7 @@ Revision ID: 202609280001
 Revises: 202609240001
 Create Date: 2026-09-28
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -52,9 +53,7 @@ def upgrade() -> None:
             sa.Column("notified_at", sa.DateTime(), nullable=True),
         )
     if not _has_index(bind, _TABLE, "ix_share_external_recipients_share_id"):
-        op.create_index(
-            "ix_share_external_recipients_share_id", _TABLE, ["share_id"]
-        )
+        op.create_index("ix_share_external_recipients_share_id", _TABLE, ["share_id"])
     if not _has_index(bind, _TABLE, "uq_share_external_recipients_share_email"):
         op.create_index(
             "uq_share_external_recipients_share_email",

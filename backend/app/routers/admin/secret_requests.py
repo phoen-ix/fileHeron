@@ -3,6 +3,7 @@
 An admin sees who asked whom for what and the state; they never see a link or
 an answer's text (the answer is a secret, readable by the requester alone).
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -32,9 +33,7 @@ def list_requests(
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ) -> AdminSecretRequestListResponse:
-    rows, total = request_svc.list_all(
-        db, states=state or None, q=q, page=page, page_size=page_size
-    )
+    rows, total = request_svc.list_all(db, states=state or None, q=q, page=page, page_size=page_size)
     items = [
         AdminSecretRequestListItem(
             id=req.id,

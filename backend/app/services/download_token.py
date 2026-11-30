@@ -40,6 +40,7 @@ the abuse window small. If stricter attribution is needed in the
 future, bind the token to the issuing IP / UA fingerprint at
 issuance.
 """
+
 from __future__ import annotations
 
 from ..middleware.errors import AppError
@@ -80,10 +81,8 @@ def verify_full(file_id: str, token: str) -> tuple[int, int]:
         user_id = int(user_str)
         iat = int(iat_str)
         exp = int(exp_str)
-    except (ValueError, AttributeError):
-        raise AppError(
-            401, "INVALID_DOWNLOAD_TOKEN", "Bad download token."
-        ) from None
+    except ValueError, AttributeError:
+        raise AppError(401, "INVALID_DOWNLOAD_TOKEN", "Bad download token.") from None
 
     if exp < _now():
         raise AppError(401, "DOWNLOAD_TOKEN_EXPIRED", "Download token expired.")

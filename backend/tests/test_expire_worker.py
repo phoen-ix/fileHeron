@@ -1,4 +1,5 @@
 """ARQ expire_files cleanup worker."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -60,6 +61,7 @@ async def test_expire_files_transitions_share_and_deletes(make_user, db, tmp_pat
     # The worker uses SessionLocal for its own session. Override that to
     # share our test session so we see the same DB.
     from app.workers import expire_files as ef_module
+
     monkeypatch.setattr(ef_module, "SessionLocal", lambda: db)
 
     result = await expire_files(None)
@@ -80,6 +82,7 @@ async def test_expire_files_idempotent(make_user, db, tmp_path, monkeypatch):
     _make_expired_share(db, sender, recipient.id)
 
     from app.workers import expire_files as ef_module
+
     monkeypatch.setattr(ef_module, "SessionLocal", lambda: db)
 
     r1 = await expire_files(None)
@@ -91,9 +94,7 @@ async def test_expire_files_idempotent(make_user, db, tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_expire_files_state_commit_is_independent_of_byte_purge(
-    make_user, db, tmp_path, monkeypatch
-):
+async def test_expire_files_state_commit_is_independent_of_byte_purge(make_user, db, tmp_path, monkeypatch):
     """M14: the state transition is committed BEFORE bytes are unlinked, so a
     byte-purge failure can't revert a file back to a downloadable state with its
     bytes gone. Here the on-disk purge fails, yet the row is durably `deleted`
@@ -117,6 +118,7 @@ async def test_expire_files_state_commit_is_independent_of_byte_purge(
     db.commit()
 
     from app.workers import expire_files as ef_module
+
     monkeypatch.setattr(ef_module, "SessionLocal", lambda: db)
 
     class _Boom:
@@ -126,6 +128,7 @@ async def test_expire_files_state_commit_is_independent_of_byte_purge(
     # The purge moved into services/file.py so the owner-driven expire paths
     # share the same post-commit ordering; patch it where it now lives.
     from app.services import file as file_svc
+
     monkeypatch.setattr(file_svc, "get_storage_backend", lambda: _Boom())
 
     result = await expire_files(None)
@@ -155,6 +158,7 @@ async def test_expire_files_skips_active_shares(make_user, db, tmp_path, monkeyp
     db.commit()
 
     from app.workers import expire_files as ef_module
+
     monkeypatch.setattr(ef_module, "SessionLocal", lambda: db)
 
     result = await expire_files(None)

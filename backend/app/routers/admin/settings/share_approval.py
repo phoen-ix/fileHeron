@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 import json
@@ -44,10 +45,7 @@ def _share_approval_response(db: Session) -> ShareApprovalSettingsResponse:
         approver_user_ids=user_ids,
         approver_group_ids=group_ids,
         approver_users=[
-            ApproverUserRef(
-                id=u.id, display_name=u.display_name, email=u.email, role=u.role.value
-            )
-            for u in users
+            ApproverUserRef(id=u.id, display_name=u.display_name, email=u.email, role=u.role.value) for u in users
         ],
         approver_groups=[ApproverGroupRef(id=g.id, name=g.name) for g in groups],
         scope=share_approval_svc.effective_scope(db),  # type: ignore[arg-type]

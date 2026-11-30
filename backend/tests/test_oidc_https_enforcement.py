@@ -12,6 +12,7 @@ HTTPS is now the default. OIDC_ALLOW_INSECURE_HTTP exists only for a
 self-hosted IdP on a trusted private network with no TLS, and is env-only so it
 cannot be flipped from a compromised admin session.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -22,9 +23,7 @@ from app.utils.net import assert_public_http_url
 
 
 def test_https_is_the_default():
-    assert settings.OIDC_ALLOW_INSECURE_HTTP is False, (
-        "the insecure opt-out must default to off"
-    )
+    assert settings.OIDC_ALLOW_INSECURE_HTTP is False, "the insecure opt-out must default to off"
 
 
 def test_plain_http_is_rejected_when_https_is_required(no_dns):
@@ -49,9 +48,7 @@ def no_dns(monkeypatch):
     def _fake(host, port, *a, **kw):
         return [(_socket.AF_INET, _socket.SOCK_STREAM, 6, "", ("10.1.2.3", port or 443))]
 
-    monkeypatch.setattr(
-        "app.utils.net.socket.getaddrinfo", _fake, raising=True
-    )
+    monkeypatch.setattr("app.utils.net.socket.getaddrinfo", _fake, raising=True)
 
 
 def test_https_is_accepted(no_dns):
@@ -89,10 +86,6 @@ def test_no_call_site_hardcodes_insecure_http(module, attr):
     import inspect
 
     src = inspect.getsource(importlib.import_module(module))
-    assert "require_https=False" not in src, (
-        f"{module} still hardcodes require_https=False"
-    )
+    assert "require_https=False" not in src, f"{module} still hardcodes require_https=False"
     if "assert_public_http_url" in src:
-        assert "OIDC_ALLOW_INSECURE_HTTP" in src, (
-            f"{module} calls the SSRF guard without consulting the opt-out"
-        )
+        assert "OIDC_ALLOW_INSECURE_HTTP" in src, f"{module} calls the SSRF guard without consulting the opt-out"

@@ -13,6 +13,7 @@ into an explicit, observable signal:
   `storage.critical_low` flag, and alerts admins; `routers/uploads.py` gates
   new uploads on the same check (downloads stay up).
 """
+
 from __future__ import annotations
 
 import logging
@@ -62,10 +63,6 @@ def is_storage_critical_low(db: Session, storage_root: str) -> bool:
     if "error" in stats:
         return False
 
-    threshold_pct = settings_registry.effective(
-        db, settings_svc.Keys.STORAGE_LOW_THRESHOLD_PERCENT
-    )
-    threshold_bytes = settings_registry.effective(
-        db, settings_svc.Keys.STORAGE_LOW_THRESHOLD_BYTES
-    )
+    threshold_pct = settings_registry.effective(db, settings_svc.Keys.STORAGE_LOW_THRESHOLD_PERCENT)
+    threshold_bytes = settings_registry.effective(db, settings_svc.Keys.STORAGE_LOW_THRESHOLD_BYTES)
     return stats["percent_free"] < threshold_pct or stats["free_bytes"] < threshold_bytes

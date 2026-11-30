@@ -1,4 +1,5 @@
 """WebAuthn / passkey schemas (Phase 8)."""
+
 from __future__ import annotations
 
 from datetime import datetime

@@ -16,6 +16,7 @@ The event ID is the notifications.id BIGINT, exposed as the SSE
 server emits any rows newer than that ID before going back to live
 streaming.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -219,9 +220,7 @@ async def stream_admin_events() -> AsyncIterator[bytes]:
                 yield b": close\n\n"
                 return
             timeout = max(0.5, min(KEEPALIVE_SEC, deadline - now))
-            msg = await pubsub.get_message(
-                ignore_subscribe_messages=True, timeout=timeout
-            )
+            msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=timeout)
             if msg is None:
                 yield b": keepalive\n\n"
                 continue
@@ -279,9 +278,7 @@ def _catchup_frames(user_id: int, last_event_id: int) -> list[tuple[bytes, int]]
                 "payload": n.payload_json,
             }
             frame = (
-                "event: notification\n"
-                f"id: {n.id}\n"
-                f"data: {json.dumps(payload, separators=(',', ':'))}\n\n"
+                f"event: notification\nid: {n.id}\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n"
             ).encode()
             out.append((frame, n.id))
     except Exception:
@@ -326,9 +323,7 @@ async def stream_for_user(user_id: int, last_event_id: int | None = None) -> Asy
                 yield b": close\n\n"
                 return
             timeout = max(0.5, min(KEEPALIVE_SEC, deadline - now))
-            msg = await pubsub.get_message(
-                ignore_subscribe_messages=True, timeout=timeout
-            )
+            msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=timeout)
             if msg is None:
                 # Keepalive comment - keeps proxies from killing the connection.
                 yield b": keepalive\n\n"

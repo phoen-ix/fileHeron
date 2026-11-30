@@ -5,6 +5,7 @@ value or a wiring that looked plausible in the source - and because this repo
 already keeps its cross-language checks here (test_error_log_path_redaction.py,
 test_admin_log_date_filters.py).
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -21,9 +22,7 @@ def _read(rel: str) -> str:
 def _code(text: str) -> str:
     """Drop `//` line comments. These assertions are about what the code does;
     matching on prose is the exact defect zip-5 was filed for."""
-    return "\n".join(
-        line for line in text.splitlines() if not line.lstrip().startswith("//")
-    )
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
 
 
 def test_an_unscanned_file_is_not_labelled_ready():
@@ -40,13 +39,9 @@ def test_an_unscanned_file_is_not_labelled_ready():
     import json
 
     for loc in ("en", "de"):
-        messages = json.loads(
-            (FRONTEND / "i18n" / "locales" / f"{loc}.json").read_text()
-        )
+        messages = json.loads((FRONTEND / "i18n" / "locales" / f"{loc}.json").read_text())
         label = messages["files"]["state"]["ready_unscanned"].lower()
-        assert "ready" not in label and "bereit" not in label, (
-            f"{loc}: an unscanned file is still labelled ready"
-        )
+        assert "ready" not in label and "bereit" not in label, f"{loc}: an unscanned file is still labelled ready"
 
 
 def test_a_group_header_selects_only_its_own_group():
@@ -83,9 +78,7 @@ def test_the_scheduled_tasks_page_starts_its_stream():
     forever and an operator concluded the worker was wedged."""
     src = _read("views/AdminScheduledTasks.vue")
     assert "sse.start()" in src
-    assert "Object.assign(it, before)" in src, (
-        "a refused save left the row showing a cadence that is not in effect"
-    )
+    assert "Object.assign(it, before)" in src, "a refused save left the row showing a cadence that is not in effect"
 
 
 def test_the_quarantine_dialog_closes_on_escape():
@@ -158,10 +151,7 @@ def test_a_password_change_keeps_this_device_signed_in():
     """`change_password` revokes every refresh token, this device's included, so
     the tab kept working on its unexpired access token and was bounced to /login
     up to 15 minutes later, mid-task."""
-    backend = (
-        pathlib.Path(__file__).resolve().parents[1]
-        / "app" / "routers" / "account.py"
-    ).read_text()
+    backend = (pathlib.Path(__file__).resolve().parents[1] / "app" / "routers" / "account.py").read_text()
     body = backend.split("async def change_password(")[1].split("\n@router")[0]
     # Re-minted through jwt_session (not recorded as a login), and the new
     # refresh cookie set through the one cookie policy.
@@ -176,7 +166,7 @@ def test_a_password_change_keeps_this_device_signed_in():
     ["admins_installed", "oidc_issuers", "webhook_urls"],
 )
 def test_the_import_preview_names_what_it_installs(needle):
-    """"users_insert: 6" told an admin nothing about what they were approving: a
+    """ "users_insert: 6" told an admin nothing about what they were approving: a
     backup handed over "from the old server" can carry an admin row with a known
     password hash and a webhook shipping every share event to an external
     host."""
@@ -192,11 +182,7 @@ def test_the_danger_button_class_exists():
     rendered identically to every Save button in the product."""
     css = _read("styles/global.css")
     assert ".fh-btn--danger" in css
-    users = [
-        p.name
-        for p in FRONTEND.rglob("*.vue")
-        if "fh-btn--danger" in p.read_text()
-    ]
+    users = [p.name for p in FRONTEND.rglob("*.vue") if "fh-btn--danger" in p.read_text()]
     assert users, "nothing uses the class - check the selector"
 
 

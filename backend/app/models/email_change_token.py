@@ -20,6 +20,7 @@ required sides have clicked their link.
   pending change was killed (old-email "it wasn't me", admin revoke, or
   superseded by a newer request). Both NULL ⇒ still pending.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -40,32 +41,22 @@ class EmailChangeToken(Base):
     )
     new_email: Mapped[str] = mapped_column(String(254), nullable=False)
 
-    new_token_hash: Mapped[str] = mapped_column(
-        String(64), unique=True, index=True, nullable=False
-    )
-    old_token_hash: Mapped[str | None] = mapped_column(
-        String(64), unique=True, index=True, nullable=True
-    )
-    cancel_token_hash: Mapped[str | None] = mapped_column(
-        String(64), unique=True, index=True, nullable=True
-    )
+    new_token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    old_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
+    cancel_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
 
     new_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
     old_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
 
     # Frozen at request time: 'reset_setpw' | 'reset_only' | 'keep'.
-    oidc_mode: Mapped[str] = mapped_column(
-        String(16), nullable=False, default="reset_setpw"
-    )
+    oidc_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="reset_setpw")
     # NULL once the initiator's account is erased (FK SET NULL). Equal to
     # user_id ⇒ self-initiated; different ⇒ an admin staged it for the user.
     initiated_by_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)
     expires_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)

@@ -6,6 +6,7 @@ link (default staff; a client never). A client can only reach the employees
 they are connected to. At least one limit is required, the admin ceilings hold,
 and the lifetime ceiling ends a views-only secret too.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -96,9 +97,7 @@ async def test_the_send_policy_decides(db, staff, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_a_client_may_send_to_a_connected_employee_by_default(
-    db, staff, make_user, client, login_as
-):
+async def test_a_client_may_send_to_a_connected_employee_by_default(db, staff, make_user, client, login_as):
     enable(db)
     emp, _ = staff
     cl = make_user(email="cl@test.local", role=UserRole.client, password=PW)
@@ -130,9 +129,7 @@ async def test_a_client_cannot_address_a_group(db, staff, make_user, client, log
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("external", [{"recipients": {"emails": ["x@example.com"]}}, {"create_link": True}])
-async def test_a_client_never_sends_out_of_the_organisation(
-    db, make_user, client, login_as, external
-):
+async def test_a_client_never_sends_out_of_the_organisation(db, make_user, client, login_as, external):
     """Not even when the external policy says everyone: an address or a link
     leaves the organisation, and a client is not who sends it."""
     enable(db, **{K.SECRETS_EXTERNAL_POLICY_MODE: "everyone"})
@@ -182,7 +179,9 @@ async def test_at_least_one_limit_is_required(db, staff, client, login_as):
     enable(db)
     emp, col = staff
     resp = await _post(
-        client, login_as, emp.email,
+        client,
+        login_as,
+        emp.email,
         _body(max_views=None, expires_at=None, recipients={"user_ids": [col.id]}),
     )
     assert resp.status_code == 400, resp.text
@@ -207,7 +206,9 @@ async def test_an_expiry_in_the_past_is_refused(db, staff, client, login_as):
     enable(db)
     emp, col = staff
     resp = await _post(
-        client, login_as, emp.email,
+        client,
+        login_as,
+        emp.email,
         _body(expires_at=(utc_now() - timedelta(minutes=1)).isoformat(), recipients={"user_ids": [col.id]}),
     )
     assert resp.status_code == 400, resp.text
@@ -281,13 +282,13 @@ def test_burn_mode_is_frozen_onto_the_secret(db, staff):
 
 
 @pytest.mark.asyncio
-async def test_the_response_carries_no_content_and_the_link_in_the_fragment(
-    db, staff, client, login_as
-):
+async def test_the_response_carries_no_content_and_the_link_in_the_fragment(db, staff, client, login_as):
     enable(db)
     emp, col = staff
     resp = await _post(
-        client, login_as, emp.email,
+        client,
+        login_as,
+        emp.email,
         _body(recipients={"user_ids": [col.id]}, create_link=True),
     )
     assert resp.status_code == 201, resp.text
@@ -312,9 +313,7 @@ def test_account_recipients_are_told_without_the_content(db, staff, make_user):
     # is never told about their own secret.
     g = group_with(db, emp, emp, third)
     created = send(db, emp, users=(col,), groups=(g,))
-    notes = db.query(Notification).filter(
-        Notification.category == NotificationCategory.secret_received
-    ).all()
+    notes = db.query(Notification).filter(Notification.category == NotificationCategory.secret_received).all()
     assert {n.user_id for n in notes} == {col.id, third.id}
     for n in notes:
         assert CONTENT not in str(n.payload_json)

@@ -1,4 +1,5 @@
 """Schemas for the configuration backup / restore admin endpoints."""
+
 from __future__ import annotations
 
 from typing import Any, Literal
@@ -28,15 +29,13 @@ class BackupExportRequest(BaseModel):
         if self.secret_mode == "passphrase":
             if not self.passphrase or len(self.passphrase) < _MIN_PASSPHRASE:
                 raise ValueError(
-                    f"A passphrase of at least {_MIN_PASSPHRASE} characters is required "
-                    "for passphrase mode."
+                    f"A passphrase of at least {_MIN_PASSPHRASE} characters is required for passphrase mode."
                 )
         elif self.passphrase:
             raise ValueError("passphrase is only valid with secret_mode=passphrase.")
         if self.include_env and self.secret_mode != "passphrase":
             raise ValueError(
-                "include_env requires secret_mode=passphrase (the snapshot contains "
-                "plaintext infrastructure secrets)."
+                "include_env requires secret_mode=passphrase (the snapshot contains plaintext infrastructure secrets)."
             )
         # de-dupe while preserving order
         self.categories = list(dict.fromkeys(self.categories))

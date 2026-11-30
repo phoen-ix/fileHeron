@@ -15,6 +15,7 @@ stored in the keyring too - it never has been, and the difference is exactly
 what an operator needs to know to answer "what is on this laptop"
 (audit 2026-07-30, client-9).
 """
+
 from __future__ import annotations
 
 import json
@@ -79,7 +80,7 @@ def load_config() -> ClientConfig:
         return ClientConfig()
     try:
         raw = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except OSError, json.JSONDecodeError:
         return ClientConfig()
     cfg = ClientConfig()
     if not isinstance(raw, dict):
@@ -95,7 +96,7 @@ def load_config() -> ClientConfig:
         cfg.enable_diagnostic_logging = raw["enable_diagnostic_logging"]
     try:
         conns = int(raw.get("download_connections"))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         conns = cfg.download_connections
     cfg.download_connections = max(MIN_DOWNLOAD_CONNECTIONS, min(conns, MAX_DOWNLOAD_CONNECTIONS))
     return cfg
@@ -161,9 +162,7 @@ def get_secret(kind: str, server_url: str) -> Optional[str]:
     a UI flow (finding C1): persistence is best-effort, so degrade to None
     and let the caller fall back to asking the user."""
     try:
-        return keyring.get_password(
-            KEYRING_SERVICE, _secret_username(kind, server_url)
-        )
+        return keyring.get_password(KEYRING_SERVICE, _secret_username(kind, server_url))
     except Exception as exc:  # keyring.errors.KeyringError + backend quirks
         _log.warning("keyring get_secret(%s) failed: %r", kind, exc)
         return None
@@ -187,9 +186,7 @@ def set_secret(kind: str, server_url: str, value: str) -> bool:
     asked for it again every launch with nothing to explain why.
     """
     try:
-        keyring.set_password(
-            KEYRING_SERVICE, _secret_username(kind, server_url), value
-        )
+        keyring.set_password(KEYRING_SERVICE, _secret_username(kind, server_url), value)
         return True
     except Exception as exc:
         _log.warning("keyring set_secret(%s) failed: %r", kind, exc)
@@ -219,9 +216,7 @@ def keyring_problem() -> Optional[str]:
 
 def clear_secret(kind: str, server_url: str) -> None:
     try:
-        keyring.delete_password(
-            KEYRING_SERVICE, _secret_username(kind, server_url)
-        )
+        keyring.delete_password(KEYRING_SERVICE, _secret_username(kind, server_url))
     except keyring.errors.PasswordDeleteError:
         pass  # nothing stored - fine
     except Exception as exc:

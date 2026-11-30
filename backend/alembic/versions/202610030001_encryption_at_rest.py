@@ -19,6 +19,7 @@ Revision ID: 202610030001
 Revises: 202610020001
 Create Date: 2026-10-03
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -47,9 +48,7 @@ def upgrade() -> None:
         op.create_index("ix_files_enc_state", "files", ["enc_version", "state"])
 
     _add_column(bind, "inbound_attachments", sa.Column("enc_version", sa.SmallInteger(), nullable=True))
-    _add_column(
-        bind, "inbound_attachments", sa.Column("key_encrypted", sa.String(length=255), nullable=True)
-    )
+    _add_column(bind, "inbound_attachments", sa.Column("key_encrypted", sa.String(length=255), nullable=True))
 
     if not _has_table(bind, "storage_purge_queue"):
         op.create_table(
@@ -68,9 +67,7 @@ def upgrade() -> None:
             sa.Column("created_at", sa.DateTime(), nullable=False),
         )
     if not _has_index(bind, "storage_purge_queue", "ix_storage_purge_queue_due"):
-        op.create_index(
-            "ix_storage_purge_queue_due", "storage_purge_queue", ["not_before", "id"]
-        )
+        op.create_index("ix_storage_purge_queue_due", "storage_purge_queue", ["not_before", "id"])
 
 
 _ENCRYPTED_ROWS = {

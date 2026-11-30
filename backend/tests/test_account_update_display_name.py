@@ -1,4 +1,5 @@
 """PATCH /api/account/display-name: self-service display name updates."""
+
 from __future__ import annotations
 
 import pytest
@@ -97,9 +98,7 @@ async def test_patch_display_name_round_trip_via_me(make_user, client, login_as)
 
 
 @pytest.mark.asyncio
-async def test_patch_display_name_does_not_mutate_other_fields(
-    make_user, db, client, login_as
-):
+async def test_patch_display_name_does_not_mutate_other_fields(make_user, db, client, login_as):
     admin = make_user(
         email="admin@test.local",
         role=UserRole.admin,

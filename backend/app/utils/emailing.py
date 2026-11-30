@@ -12,6 +12,7 @@ production with SMTP configured we send via aiosmtplib.
 
 Phase 6a wraps this in an ARQ worker with retry + backoff.
 """
+
 from __future__ import annotations
 
 import logging
@@ -31,6 +32,7 @@ class SmtpConfig:
     """Resolved SMTP settings used by the send pipeline. Build via
     `services/email.py::resolve_smtp_config(db)` - never read
     `app.config.settings.SMTP_*` directly outside that resolver."""
+
     host: str
     port: int
     user: str

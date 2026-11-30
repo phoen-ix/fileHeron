@@ -18,6 +18,7 @@ most plausibly lose: that a CORRECT password does not reset the window before
 the code is checked, which would hand a hijacked session an unthrottled oracle
 for the code.
 """
+
 from __future__ import annotations
 
 import pyotp
@@ -79,9 +80,7 @@ async def _enrolled(make_user, client, login_as, email: str):
     setup = await client.post("/api/account/2fa/setup", headers=headers)
     assert setup.status_code == 200, setup.text
     secret = setup.json()["secret_b32"]
-    enable = await client.post(
-        "/api/account/2fa/enable", headers=headers, json={"code": pyotp.TOTP(secret).now()}
-    )
+    enable = await client.post("/api/account/2fa/enable", headers=headers, json={"code": pyotp.TOTP(secret).now()})
     assert enable.status_code == 200, enable.text
     return headers, secret, enable.json()["recovery_codes"]
 
@@ -104,9 +103,7 @@ async def _still_enabled(client, headers) -> bool:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("route", ROUTES)
-async def test_a_wrong_password_answers_403_and_is_audited(
-    make_user, client, login_as, db, route
-):
+async def test_a_wrong_password_answers_403_and_is_audited(make_user, client, login_as, db, route):
     headers, _secret, codes = await _enrolled(make_user, client, login_as, "a@test.local")
 
     r = await client.post(route, headers=headers, json={"password": WRONG, "code_or_recovery": codes[0]})
@@ -163,9 +160,7 @@ async def test_code_guesses_are_throttled_even_with_the_right_password(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("route", ROUTES)
-async def test_passing_both_secrets_clears_the_window(
-    make_user, client, login_as, db, route, real_step_up_throttle
-):
+async def test_passing_both_secrets_clears_the_window(make_user, client, login_as, db, route, real_step_up_throttle):
     """Ordinary use never accumulates: one typo, then the right code, and the
     counter is gone - cleared AFTER the second factor, not between the two."""
     from app.services import rate_limit as rl
@@ -223,8 +218,6 @@ async def test_removing_a_passkey_needs_the_password(make_user, client, login_as
     assert _step_up_failures(db) == ["bad_password"]
     assert db.query(UserWebAuthnCredential).filter_by(id=cred.id).count() == 1
 
-    right = await client.request(
-        "DELETE", f"/api/account/webauthn/{cred.id}", json={"password": PW}, headers=headers
-    )
+    right = await client.request("DELETE", f"/api/account/webauthn/{cred.id}", json={"password": PW}, headers=headers)
     assert right.status_code == 204, right.text
     assert db.query(UserWebAuthnCredential).filter_by(id=cred.id).count() == 0

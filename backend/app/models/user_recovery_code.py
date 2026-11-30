@@ -1,6 +1,7 @@
 """Per-user TOTP recovery codes. Each is hashed with Argon2id; consume sets
 `used_at`. Caller decides regen vs single-use exhaustion.
 """
+
 from __future__ import annotations
 
 from datetime import datetime

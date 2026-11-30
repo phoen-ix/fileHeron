@@ -11,6 +11,7 @@ Implemented as **pure ASGI** (not BaseHTTPMiddleware) so it doesn't wrap the
 response body - preserving ``FileResponse``'s zero-copy ``os.sendfile`` for
 large downloads (BaseHTTPMiddleware throttled them to a crawl).
 """
+
 from __future__ import annotations
 
 from starlette.datastructures import MutableHeaders
@@ -48,9 +49,7 @@ def apply_security_headers(response, *, is_production: bool) -> None:
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Content-Security-Policy"] = _CSP
     if is_production:
-        response.headers["Strict-Transport-Security"] = (
-            "max-age=31536000; includeSubDomains"
-        )
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
 
 class SecurityHeadersMiddleware:
@@ -72,9 +71,7 @@ class SecurityHeadersMiddleware:
                 headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
                 headers["Content-Security-Policy"] = _CSP
                 if self._is_production:
-                    headers["Strict-Transport-Security"] = (
-                        "max-age=31536000; includeSubDomains"
-                    )
+                    headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
             await send(message)
 
         await self._app(scope, receive, send_wrapper)

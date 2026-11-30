@@ -2,6 +2,7 @@
 
 Mocks the clamd network call so tests don't need a live ClamAV.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -66,6 +67,7 @@ async def test_av_scan_clean_marks_file_clean(make_user, db, tmp_path, monkeypat
         lambda _path: ScanResult(state="clean", signature=None, raw="OK"),
     )
     from app.workers import av_scan as worker_mod
+
     monkeypatch.setattr(worker_mod, "SessionLocal", lambda: db)
 
     result = await av_scan_file(None, file.id)
@@ -76,9 +78,7 @@ async def test_av_scan_clean_marks_file_clean(make_user, db, tmp_path, monkeypat
 
 
 @pytest.mark.asyncio
-async def test_a_file_clamd_cannot_open_is_streamed_and_released(
-    make_user, db, tmp_path, monkeypatch
-):
+async def test_a_file_clamd_cannot_open_is_streamed_and_released(make_user, db, tmp_path, monkeypatch):
     """The exact reply a 0600 direct upload drew from clamd (2026-11-20). Before
     the fallback the worker answered `error` and the file stayed ready_unscanned
     on every hourly retry; files stored that way before v2.31.1 still exist."""
@@ -99,6 +99,7 @@ async def test_a_file_clamd_cannot_open_is_streamed_and_released(
 
     monkeypatch.setattr(av_scan_svc, "scan_stream", fake_stream)
     from app.workers import av_scan as worker_mod
+
     monkeypatch.setattr(worker_mod, "SessionLocal", lambda: db)
 
     result = await av_scan_file(None, file.id)
@@ -121,9 +122,7 @@ def test_an_open_failure_streams_and_keeps_the_streamed_verdict(tmp_path, monkey
 
     stored = tmp_path / "x.bin"
     stored.write_bytes(b"x")
-    monkeypatch.setattr(
-        av_scan_svc, "scan_path", lambda _p: ScanResult(state="error", signature=None, raw=raw)
-    )
+    monkeypatch.setattr(av_scan_svc, "scan_path", lambda _p: ScanResult(state="error", signature=None, raw=raw))
     monkeypatch.setattr(
         av_scan_svc,
         "scan_stream",
@@ -148,9 +147,7 @@ def test_any_other_clamd_error_is_returned_without_a_second_scan(tmp_path, monke
 
     stored = tmp_path / "x.bin"
     stored.write_bytes(b"x")
-    monkeypatch.setattr(
-        av_scan_svc, "scan_path", lambda _p: ScanResult(state="error", signature=None, raw=raw)
-    )
+    monkeypatch.setattr(av_scan_svc, "scan_path", lambda _p: ScanResult(state="error", signature=None, raw=raw))
 
     def must_not_stream(_fh):
         raise AssertionError("streamed after an error that was not an open failure")
@@ -170,14 +167,13 @@ async def test_av_scan_infected_quarantines_and_revokes(make_user, db, tmp_path,
     monkeypatch.setattr(
         av_scan_svc,
         "scan_path",
-        lambda _path: ScanResult(
-            state="infected", signature="Eicar-Test-Signature", raw="..."
-        ),
+        lambda _path: ScanResult(state="infected", signature="Eicar-Test-Signature", raw="..."),
     )
     # Quarantine reads QUARANTINE_DIR via the storage backend → app.config.settings.
     monkeypatch.setattr("app.config.settings.QUARANTINE_DIR", str(tmp_path / "quarantine"))
 
     from app.workers import av_scan as worker_mod
+
     monkeypatch.setattr(worker_mod, "SessionLocal", lambda: db)
 
     result = await av_scan_file(None, file.id)
@@ -209,14 +205,13 @@ async def test_av_scan_infected_does_not_resurrect_deleted_file(make_user, db, t
 
     def _scan_then_expire(_path):
         # Simulate share expiry deleting the file WHILE the scan runs.
-        db.query(File).filter(File.id == file_id).update(
-            {File.state: FileState.deleted}, synchronize_session=False
-        )
+        db.query(File).filter(File.id == file_id).update({File.state: FileState.deleted}, synchronize_session=False)
         db.commit()
         return ScanResult(state="infected", signature="Eicar-Test-Signature", raw="...")
 
     monkeypatch.setattr(av_scan_svc, "scan_path", _scan_then_expire)
     from app.workers import av_scan as worker_mod
+
     monkeypatch.setattr(worker_mod, "SessionLocal", lambda: db)
 
     result = await av_scan_file(None, file_id)
@@ -252,6 +247,7 @@ async def test_av_scan_oversize_clean_is_not_trusted(make_user, db, tmp_path, mo
     # Treat the 5-byte file as 'oversize' for the test.
     monkeypatch.setattr("app.config.settings.AV_MAX_SCAN_BYTES", 2)
     from app.workers import av_scan as worker_mod
+
     monkeypatch.setattr(worker_mod, "SessionLocal", lambda: db)
 
     result = await av_scan_file(None, file.id)
@@ -280,6 +276,7 @@ async def test_av_scan_skip_in_unexpected_state(make_user, db, tmp_path, monkeyp
         lambda p: called.append(p) or ScanResult(state="clean", signature=None, raw="OK"),
     )
     from app.workers import av_scan as worker_mod
+
     monkeypatch.setattr(worker_mod, "SessionLocal", lambda: db)
 
     result = await av_scan_file(None, file.id)
@@ -292,9 +289,7 @@ def test_quarantine_releases_quota_and_audits(make_user, db, tmp_path, monkeypat
     can confirm the audit + quota plumbing without async."""
     sender = make_user(email="hr@test.local", role=UserRole.admin)
     recipient = make_user(email="cli@test.local", role=UserRole.client)
-    _, file, _ = _seed_file_for_scan(
-        db, sender, recipient, tmp_path, content=b"x" * 1234
-    )
+    _, file, _ = _seed_file_for_scan(db, sender, recipient, tmp_path, content=b"x" * 1234)
     monkeypatch.setattr("app.config.settings.QUARANTINE_DIR", str(tmp_path / "q"))
 
     quarantine_file(db, file=file, signature="Test-Sig")
@@ -305,6 +300,7 @@ def test_quarantine_releases_quota_and_audits(make_user, db, tmp_path, monkeypat
     assert f_after.state == FileState.infected
 
     from app.models.audit_log import AuditEventType, AuditLog
+
     audits = (
         db.query(AuditLog)
         .filter(

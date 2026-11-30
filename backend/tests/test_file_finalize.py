@@ -1,4 +1,5 @@
 """finalize_to_disk: tusd upload → permanent storage."""
+
 from __future__ import annotations
 
 import errno
@@ -37,9 +38,7 @@ def _make_share(make_user, db) -> Share:
         subject=None,
         state=ShareState.active,
         created_by_id=sender.id,
-        expires_at=(datetime.now(tz=timezone.utc) + timedelta(days=1)).replace(
-            tzinfo=None
-        ),
+        expires_at=(datetime.now(tz=timezone.utc) + timedelta(days=1)).replace(tzinfo=None),
     )
     db.add(s)
     db.commit()
@@ -76,9 +75,7 @@ def test_finalize_works_when_rename_succeeds(make_user, db, fake_tus_dirs):
     assert not src.exists()
 
 
-def test_finalize_falls_back_to_copy_on_exdev(
-    make_user, db, fake_tus_dirs, monkeypatch
-):
+def test_finalize_falls_back_to_copy_on_exdev(make_user, db, fake_tus_dirs, monkeypatch):
     """Cross-device link case (Docker bind mounts on different
     filesystems): os.rename raises EXDEV → shutil.move auto-falls
     back to copy + unlink. The file still lands at storage_path."""
@@ -138,9 +135,7 @@ def test_finalize_raises_when_upload_missing(make_user, db, fake_tus_dirs):
     from app.middleware.errors import AppError
 
     with pytest.raises(AppError) as exc:
-        file_svc.finalize_to_disk(
-            db, file=file_row, tus_upload_id="not_on_disk"
-        )
+        file_svc.finalize_to_disk(db, file=file_row, tus_upload_id="not_on_disk")
     assert exc.value.code == "UPLOAD_MISSING"
 
 
@@ -176,8 +171,6 @@ def test_finalize_refuses_a_tus_file_of_the_wrong_size(make_user, db, fake_tus_d
     assert file_row.storage_path is None  # no locator written
     assert src.read_bytes() == b"NOT FOUR BYTES"  # not moved
     assert not any(p.is_file() for p in storage_root.rglob("*"))
-    row = db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.upload_size_mismatch.value
-    ).one()
+    row = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.upload_size_mismatch.value).one()
     assert row.target_id == str(file_row.id)
     assert row.extra == {"expected_bytes": 4, "on_disk_bytes": 14, "tus_upload_id": src.name}

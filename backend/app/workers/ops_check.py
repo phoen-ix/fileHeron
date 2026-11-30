@@ -17,6 +17,7 @@ extended outages.
 The cron_tracker decorator records this run too, so the System view
 can show "ops_check last ran 23 minutes ago".
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -75,9 +76,11 @@ async def _check_av() -> str | None:
     real outage does not freeze the worker's event loop for half a minute."""
     try:
         from ..config import settings
+
         if getattr(settings, "AV_SKIP", False):
             return None
         from ..services import av_scan
+
         for attempt in range(_AV_PING_ATTEMPTS):
             if attempt:
                 await asyncio.sleep(_AV_PING_RETRY_DELAY_SEC)
@@ -133,8 +136,7 @@ def _check_failing_crons(db) -> str | None:
         return None
     worst = sorted(rows, key=lambda r: -r[1])
     return "; ".join(
-        f"{name} failed {n} times in the last "
-        f"{int(_CRON_FAILURE_LOOKBACK.total_seconds() // 3600)}h"
+        f"{name} failed {n} times in the last {int(_CRON_FAILURE_LOOKBACK.total_seconds() // 3600)}h"
         for name, n in worst
     )
 

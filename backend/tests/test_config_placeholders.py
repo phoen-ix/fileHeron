@@ -9,6 +9,7 @@ The important test here is `test_env_example_values_are_all_caught`: it reads th
 real .env.example rather than a copy of the strings, so the two files cannot
 drift apart again without turning this suite red.
 """
+
 from __future__ import annotations
 
 import os
@@ -90,9 +91,7 @@ def test_production_boots_with_real_secrets():
     """Control: the neutral values above must NOT trip the guard, otherwise the
     refusal tests below would pass for the wrong reason."""
     result = _boot({})
-    assert result.returncode == 0, (
-        f"boot with real secrets failed unexpectedly:\n{result.stderr}"
-    )
+    assert result.returncode == 0, f"boot with real secrets failed unexpectedly:\n{result.stderr}"
 
 
 @pytest.mark.parametrize("key", GUARDED_KEYS)
@@ -102,8 +101,7 @@ def test_production_refuses_env_example_placeholder(key):
     shipped = _env_example_values()[key]
     result = _boot({key: shipped})
     assert result.returncode != 0, (
-        f"production booted with {key}={shipped!r} from .env.example; "
-        "it must refuse to start."
+        f"production booted with {key}={shipped!r} from .env.example; it must refuse to start."
     )
     assert key in result.stdout + result.stderr
 

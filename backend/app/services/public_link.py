@@ -20,6 +20,7 @@ guesses from one address lock the link for every legitimate recipient,
 which is a denial of service dressed as a control (audit M5). This
 docstring omitted it while the code 220 lines below enforced it.
 """
+
 from __future__ import annotations
 
 import logging
@@ -85,9 +86,7 @@ def stored_url(db: Session, link: PublicLink) -> str | None:
     try:
         return public_url(db, decrypt_setting(link.token_encrypted))
     except Exception:
-        logger.warning(
-            "decrypt_setting failed for public_link %s; URL not surfaced", link.id
-        )
+        logger.warning("decrypt_setting failed for public_link %s; URL not surfaced", link.id)
         return None
 
 
@@ -96,9 +95,7 @@ class CreatedLink(NamedTuple):
     plaintext_token: str  # shown to creator once
 
 
-def _assert_publishing_needs_no_review(
-    db: Session, share: Share, actor: User, *, widening: bool = False
-) -> None:
+def _assert_publishing_needs_no_review(db: Session, share: Share, actor: User, *, widening: bool = False) -> None:
     """A link - or a WIDER one - published past four-eyes review. Shared by
     `create_link` and `update_limit` (raising or removing a limit hands the same
     anonymous URL to more downloads than the approver saw)."""
@@ -107,11 +104,7 @@ def _assert_publishing_needs_no_review(
     # review - the same escalation attaching a link while pending was fixed for,
     # one state later. An admin passes (they are the approver set's floor and can
     # already approve anything); the owner cannot self-serve it.
-    if (
-        share.approval_was_required
-        and share.state == ShareState.active
-        and actor.role != UserRole.admin
-    ):
+    if share.approval_was_required and share.state == ShareState.active and actor.role != UserRole.admin:
         raise AppError(
             409,
             "APPROVAL_REQUIRED",
@@ -126,11 +119,7 @@ def _assert_publishing_needs_no_review(
     # to an approved share, which is judged by the stored
     # `approval_was_required`. Admins pass as above; an exempt approver's own
     # share passes because `is_approval_required` already exempts it.
-    if (
-        share.state == ShareState.active
-        and not share.approval_was_required
-        and actor.role != UserRole.admin
-    ):
+    if share.state == ShareState.active and not share.approval_was_required and actor.role != UserRole.admin:
         from . import share_approval as approval_svc
 
         if approval_svc.is_approval_required(db, share, with_public_link=True):
@@ -161,9 +150,7 @@ def create_link(
     # predecessor was already gone (audit 2026-11-08). The API schema refuses
     # it too (gt=0); service callers have no schema in front of them.
     if download_limit is not None and download_limit <= 0:
-        raise AppError(
-            400, "INVALID_DOWNLOAD_LIMIT", "download_limit must be a positive integer."
-        )
+        raise AppError(400, "INVALID_DOWNLOAD_LIMIT", "download_limit must be a positive integer.")
     if not is_allowed_to_create(db, actor):
         raise AppError(
             403,
@@ -174,9 +161,7 @@ def create_link(
     # the approval policy holds for review still gets its link attached; the link
     # stays unusable (assert_link_usable is active-only) until the share is approved.
     if share.state not in (ShareState.active, ShareState.pending_approval):
-        raise AppError(
-            409, "SHARE_NOT_ACTIVE", "Cannot create a public link for a non-active share."
-        )
+        raise AppError(409, "SHARE_NOT_ACTIVE", "Cannot create a public link for a non-active share.")
     if share.created_by_id != actor.id and actor.role != UserRole.admin:
         raise AppError(403, "FORBIDDEN", "Only the share owner or an admin can do that.")
     _assert_publishing_needs_no_review(db, share, actor)
@@ -192,9 +177,7 @@ def create_link(
     # token_hash is already dead (assert_link_usable rejects revoked links), and
     # keeping the row would serve no purpose the audit log doesn't already
     # cover.
-    existing = (
-        db.query(PublicLink).filter(PublicLink.share_id == share.id).one_or_none()
-    )
+    existing = db.query(PublicLink).filter(PublicLink.share_id == share.id).one_or_none()
     if existing is not None and existing.revoked_at is None:
         raise AppError(
             409,
@@ -238,28 +221,18 @@ def create_link(
 
 
 def get_active_link_for_share(db: Session, share_id: str) -> PublicLink | None:
-    return (
-        db.query(PublicLink)
-        .filter(PublicLink.share_id == share_id, PublicLink.revoked_at.is_(None))
-        .one_or_none()
-    )
+    return db.query(PublicLink).filter(PublicLink.share_id == share_id, PublicLink.revoked_at.is_(None)).one_or_none()
 
 
 def get_link_by_token(db: Session, token: str) -> PublicLink:
     """Look up by hashed token. Raises 404 PUBLIC_LINK_NOT_FOUND."""
-    record = (
-        db.query(PublicLink)
-        .filter(PublicLink.token_hash == sha256_hex(token))
-        .one_or_none()
-    )
+    record = db.query(PublicLink).filter(PublicLink.token_hash == sha256_hex(token)).one_or_none()
     if record is None:
         raise AppError(404, "PUBLIC_LINK_NOT_FOUND", "Public link not found.")
     return record
 
 
-def assert_link_usable(
-    db: Session, link: PublicLink, *, allow_exhausted_continuation: bool = False
-) -> None:
+def assert_link_usable(db: Session, link: PublicLink, *, allow_exhausted_continuation: bool = False) -> None:
     """Validate link state. Raises if revoked, locked-out, expired share,
     counter exhausted, or share revoked/expired/deleted.
 
@@ -274,14 +247,8 @@ def assert_link_usable(
             "PUBLIC_LINK_LOCKED",
             "This public link is temporarily locked due to repeated failed unlocks.",
         )
-    if (
-        not allow_exhausted_continuation
-        and link.downloads_remaining is not None
-        and link.downloads_remaining <= 0
-    ):
-        raise AppError(
-            410, "PUBLIC_LINK_EXHAUSTED", "This public link's download limit has been reached."
-        )
+    if not allow_exhausted_continuation and link.downloads_remaining is not None and link.downloads_remaining <= 0:
+        raise AppError(410, "PUBLIC_LINK_EXHAUSTED", "This public link's download limit has been reached.")
     share = db.query(Share).filter(Share.id == link.share_id).one_or_none()
     if share is None:
         raise AppError(404, "SHARE_NOT_FOUND", "Share for this public link is missing.")
@@ -330,9 +297,7 @@ def assert_download_ticket(ticket: str | None, *, link_id: str, target: str) -> 
         exp = int(exp_str)
     except ValueError:
         exp, sig = 0, ""
-    if exp < signed_token.now_epoch() or not constant_time_equals(
-        _ticket_sig(link_id, target, exp), sig
-    ):
+    if exp < signed_token.now_epoch() or not constant_time_equals(_ticket_sig(link_id, target, exp), sig):
         raise AppError(
             403,
             "DOWNLOAD_TICKET_REQUIRED",
@@ -366,9 +331,7 @@ MIN_DISTINCT_IPS_FOR_LOCK = 3
 
 
 def _recent_failure_count(db: Session, link: PublicLink) -> int:
-    window_sec = settings_registry.effective(
-        db, settings_registry.K.PUBLIC_LINK_PASSWORD_WINDOW_SEC
-    )
+    window_sec = settings_registry.effective(db, settings_registry.K.PUBLIC_LINK_PASSWORD_WINDOW_SEC)
     cutoff = utc_now() - timedelta(seconds=window_sec)
     return (
         db.query(PublicLinkAttempt)
@@ -384,9 +347,7 @@ def _recent_failure_count(db: Session, link: PublicLink) -> int:
 def recent_ip_failure_count(db: Session, link: PublicLink, ip: str | None) -> int:
     if ip is None:
         return 0
-    window_sec = settings_registry.effective(
-        db, settings_registry.K.PUBLIC_LINK_PASSWORD_WINDOW_SEC
-    )
+    window_sec = settings_registry.effective(db, settings_registry.K.PUBLIC_LINK_PASSWORD_WINDOW_SEC)
     cutoff = utc_now() - timedelta(seconds=window_sec)
     return (
         db.query(PublicLinkAttempt)
@@ -403,16 +364,13 @@ def recent_ip_failure_count(db: Session, link: PublicLink, ip: str | None) -> in
 def ip_is_rate_limited(db: Session, link: PublicLink, ip: str | None) -> bool:
     """True when THIS ip has hit the per-IP failure cap in the window.
     The unlock router refuses it (429) without locking out other IPs."""
-    return (
-        recent_ip_failure_count(db, link, ip)
-        >= settings_registry.effective(db, settings_registry.K.PUBLIC_LINK_PASSWORD_RATE_LIMIT)
+    return recent_ip_failure_count(db, link, ip) >= settings_registry.effective(
+        db, settings_registry.K.PUBLIC_LINK_PASSWORD_RATE_LIMIT
     )
 
 
 def _recent_distinct_failure_ips(db: Session, link: PublicLink) -> int:
-    window_sec = settings_registry.effective(
-        db, settings_registry.K.PUBLIC_LINK_PASSWORD_WINDOW_SEC
-    )
+    window_sec = settings_registry.effective(db, settings_registry.K.PUBLIC_LINK_PASSWORD_WINDOW_SEC)
     cutoff = utc_now() - timedelta(seconds=window_sec)
     return (
         db.query(PublicLinkAttempt.ip)
@@ -450,9 +408,7 @@ def verify_password(
         return False
 
     ok = argon2_verify(link.password_hash, password)
-    outcome = (
-        PublicLinkAttemptOutcome.success if ok else PublicLinkAttemptOutcome.failure
-    )
+    outcome = PublicLinkAttemptOutcome.success if ok else PublicLinkAttemptOutcome.failure
     _record_attempt(db, link=link, ip=ip, outcome=outcome)
     if ok:
         return True
@@ -479,9 +435,7 @@ def verify_password(
     return False
 
 
-def decrement_counter(
-    db: Session, *, link: PublicLink
-) -> tuple[bool, int | None]:
+def decrement_counter(db: Session, *, link: PublicLink) -> tuple[bool, int | None]:
     """Atomically decrement downloads_remaining iff > 0.
 
     Returns ``(allowed, new_remaining)``:
@@ -534,9 +488,7 @@ def update_limit(
     if share.created_by_id != actor.id and actor.role != UserRole.admin:
         raise AppError(403, "FORBIDDEN", "Only the share owner or an admin can do that.")
     if new_limit is not None and new_limit <= 0:
-        raise AppError(
-            400, "INVALID_DOWNLOAD_LIMIT", "download_limit must be a positive integer."
-        )
+        raise AppError(400, "INVALID_DOWNLOAD_LIMIT", "download_limit must be a positive integer.")
     if share.state not in (ShareState.active, ShareState.pending_approval):
         raise AppError(409, "SHARE_NOT_ACTIVE", "Only an active share's link can be changed.")
     # Locked: a download decrementing between this read and the write below
@@ -550,11 +502,7 @@ def update_limit(
     elif new_limit is None:
         return link
     else:
-        used = (
-            old_limit - old_remaining
-            if old_limit is not None and old_remaining is not None
-            else 0
-        )
+        used = old_limit - old_remaining if old_limit is not None and old_remaining is not None else 0
         limit, remaining = new_limit, max(0, new_limit - used)
 
     widening = old_remaining is not None and (remaining is None or remaining > old_remaining)
@@ -594,9 +542,7 @@ def update_limit(
     return link
 
 
-def revoke(
-    db: Session, *, actor: User, link: PublicLink, request=None
-) -> None:
+def revoke(db: Session, *, actor: User, link: PublicLink, request=None) -> None:
     if link.revoked_at is not None:
         return  # idempotent
     if link.created_by_id != actor.id and actor.role != UserRole.admin:
@@ -613,9 +559,7 @@ def revoke(
     )
 
 
-def record_consumption(
-    db: Session, *, link: PublicLink, file_id: str | None, ip: str | None, request=None
-) -> None:
+def record_consumption(db: Session, *, link: PublicLink, file_id: str | None, ip: str | None, request=None) -> None:
     """Audit row for a successful download. Caller has already done the
     counter decrement and DownloadLog insert. `file_id` is None for a bulk-ZIP
     download (no single file)."""
@@ -681,7 +625,8 @@ def notify_owner_on_download(
     by ``decrement_counter`` on success, but routes that pass NULL-limit
     links never see a refresh - explicit param keeps both paths honest)."""
     _notify_owner(
-        db, link,
+        db,
+        link,
         filename=file.original_filename,
         size_bytes=file.size_bytes,
         downloads_remaining=downloads_remaining,
@@ -700,7 +645,8 @@ def notify_owner_on_archive_download(
     file, so the payload reports a synthetic '<n> files (ZIP)' label + the
     combined size instead of one filename - never leak the file list."""
     _notify_owner(
-        db, link,
+        db,
+        link,
         filename=f"{file_count} files (ZIP)",
         size_bytes=total_bytes,
         downloads_remaining=downloads_remaining,

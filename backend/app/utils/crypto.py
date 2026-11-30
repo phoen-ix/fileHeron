@@ -23,6 +23,7 @@ be audited in one place and unit-tested.
   (v2.24.0). A fresh key per secret, optionally under an Argon2id key derived
   from the sender's passphrase, wrapped by the same instance Fernet key.
 """
+
 from __future__ import annotations
 
 import base64
@@ -244,9 +245,7 @@ def encrypt_with_passphrase(plaintext: bytes, passphrase: str, salt: bytes) -> s
     return Fernet(key).encrypt(plaintext).decode("ascii")
 
 
-def decrypt_with_passphrase(
-    token: str, passphrase: str, salt: bytes, *, n: int, r: int, p: int
-) -> bytes:
+def decrypt_with_passphrase(token: str, passphrase: str, salt: bytes, *, n: int, r: int, p: int) -> bytes:
     """Raises cryptography.fernet.InvalidToken on a wrong passphrase / tampered
     token - the caller maps that to BACKUP_BAD_PASSPHRASE."""
     key = derive_backup_key(passphrase, salt, n=n, r=r, p=p)
@@ -308,7 +307,7 @@ def unwrap_file_key(wrapped: str, *, kind: str, row_id: str) -> bytes:
     head = _FILE_KEY_MAGIC + bytes([_FILE_KEY_KINDS[kind], len(rid)]) + rid
     if not payload.startswith(head) or len(payload) != len(head) + 32:
         raise FileKeyMismatchError(f"file key does not belong to {kind} {row_id}")
-    return payload[len(head):]
+    return payload[len(head) :]
 
 
 # ---------------------------------------------------------------------------
@@ -517,9 +516,7 @@ def _open_request_layer(
     except ValueError as e:
         raise SecretUndecryptableError("secret request kdf salt") from e
     ephemeral_pub = _unb64_key(req_ephemeral_key)
-    private = X25519PrivateKey.from_private_bytes(
-        _argon2_raw(request_passphrase, salt, t=t, m=m, p=p)
-    )
+    private = X25519PrivateKey.from_private_bytes(_argon2_raw(request_passphrase, salt, t=t, m=m, p=p))
     shared = private.exchange(X25519PublicKey.from_public_bytes(ephemeral_pub))
     kek = _request_kek(shared, ephemeral_pub, private.public_key().public_bytes_raw())
     try:

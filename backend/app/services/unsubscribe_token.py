@@ -36,6 +36,7 @@ delivered - refusing them would break every Manage-subscriptions and RFC 8058
 one-click link in flight, which is the opposite of protecting the recipient.
 They age out on their own within one TTL.
 """
+
 from __future__ import annotations
 
 from ..middleware.errors import AppError
@@ -93,7 +94,7 @@ def verify_full(token: str) -> tuple[int, int | None]:
             iat = None
         else:
             raise ValueError("wrong number of parts")
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         raise AppError(401, "INVALID_MANAGE_TOKEN", "Bad manage link.") from None
 
     if exp < _now():

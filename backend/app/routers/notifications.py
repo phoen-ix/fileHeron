@@ -10,6 +10,7 @@ The /stream endpoint is SSE: long-lived HTTP connection that drains a
 per-user Redis pubsub channel. Closes after 60s; the frontend is
 expected to reconnect.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, Query, Request
@@ -45,11 +46,7 @@ stream_router = APIRouter(prefix="/api/notifications", tags=["notifications-stre
 
 
 def _unread_count(db: Session, user_id: int) -> int:
-    return (
-        db.query(Notification)
-        .filter(Notification.user_id == user_id, Notification.read_at.is_(None))
-        .count()
-    )
+    return db.query(Notification).filter(Notification.user_id == user_id, Notification.read_at.is_(None)).count()
 
 
 def _to_item(n: Notification) -> NotificationItem:
@@ -68,10 +65,7 @@ def _to_item(n: Notification) -> NotificationItem:
 
 def _prefs_response(db: Session, user: User) -> PreferencesResponse:
     return PreferencesResponse(
-        items=[
-            PreferenceItem.from_row(r)
-            for r in notification_prefs.list_preferences(db, user)
-        ]
+        items=[PreferenceItem.from_row(r) for r in notification_prefs.list_preferences(db, user)]
     )
 
 
@@ -165,9 +159,7 @@ def delete_all(
 
 
 @router.get("/stream-token", response_model=StreamTokenResponse)
-def get_stream_token(
-    request: Request, user: User = Depends(get_current_user)
-) -> dict:
+def get_stream_token(request: Request, user: User = Depends(get_current_user)) -> dict:
     """Mint a short-lived signed token the SPA passes to EventSource as
     ?token=<…>. EventSource cannot send Authorization headers; this is
     the workaround. Mirrors the /api/files/{id}/download-url pattern.
@@ -191,11 +183,7 @@ def _resolve_stream_user(
     (curl/CI). Mirrors `_resolve_download_user` in routers/files.py."""
     if token:
         user_id, issued_at = sse_token_svc.verify_full(token)
-        user = (
-            db.query(User)
-            .filter(User.id == user_id, User.is_disabled.is_(False))
-            .one_or_none()
-        )
+        user = db.query(User).filter(User.id == user_id, User.is_disabled.is_(False)).one_or_none()
         if user is None:
             raise AppError(401, "INVALID_SSE_TOKEN", "Bad SSE token.")
         # This token is a second bearer credential for the session, so it has to
@@ -275,9 +263,7 @@ async def stream(
     # can return a clean 429; release in the generator's finally, which
     # Starlette invokes on completion OR client disconnect.
     if not sse_svc.try_acquire_user_stream(user_id):
-        raise AppError(
-            429, "TOO_MANY_STREAMS", "Too many concurrent connections; close some tabs."
-        )
+        raise AppError(429, "TOO_MANY_STREAMS", "Too many concurrent connections; close some tabs.")
 
     async def _capped_stream():
         try:

@@ -4,6 +4,7 @@
 and never re-ran, so this whole family had never been examined. Each test below
 is one finding; each names what it would cost.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -167,7 +168,7 @@ def test_delete_expunges_only_its_own_message():
 
 
 def test_mail_from_an_unknown_sender_is_refused_before_anything_is_stored(db, monkeypatch):
-    """"No anonymous senders by policy" was documented and not implemented: any
+    """ "No anonymous senders by policy" was documented and not implemented: any
     internet sender could land admin-downloadable attachments on the storage
     backend, attributable to no user, counted against no quota and behind no
     rate limit. 50,000 x 40 MB fills the volume MariaDB and every upload
@@ -208,17 +209,20 @@ def test_the_gate_can_be_turned_off(db):
 
 def _mk_attachment_mail(n: int, *, size: int = 4) -> bytes:
     parts = b"".join(
-        b'--bb\r\nContent-Type: application/octet-stream\r\n'
-        b'Content-Disposition: attachment; filename="a%d.bin"\r\n\r\n%s\r\n'
-        % (i, b"x" * size)
+        b"--bb\r\nContent-Type: application/octet-stream\r\n"
+        b'Content-Disposition: attachment; filename="a%d.bin"\r\n\r\n%s\r\n' % (i, b"x" * size)
         for i in range(n)
     )
     return (
-        f"From: Grace <{SENDER}>\r\n"
-        "Subject: many\r\n"
-        "Message-ID: <many@example.com>\r\n"
-        "Content-Type: multipart/mixed; boundary=bb\r\n\r\n"
-    ).encode() + parts + b"--bb--\r\n"
+        (
+            f"From: Grace <{SENDER}>\r\n"
+            "Subject: many\r\n"
+            "Message-ID: <many@example.com>\r\n"
+            "Content-Type: multipart/mixed; boundary=bb\r\n\r\n"
+        ).encode()
+        + parts
+        + b"--bb--\r\n"
+    )
 
 
 def test_the_attachment_count_is_bounded(db, make_user, monkeypatch, tmp_path):
@@ -229,19 +233,13 @@ def test_the_attachment_count_is_bounded(db, make_user, monkeypatch, tmp_path):
 
     make_user(email=SENDER, role=UserRole.client)
     db.commit()
-    monkeypatch.setattr(
-        av_scan, "scan_stream", lambda _fh: type("R", (), {"state": "clean"})()
-    )
+    monkeypatch.setattr(av_scan, "scan_stream", lambda _fh: type("R", (), {"state": "clean"})())
     parsed = inbound_parse.parse(_mk_attachment_mail(inbound_mail.MAX_ATTACHMENTS_PER_MESSAGE + 20))
     msg = inbound_mail.ingest(db, parsed, uid=1, uidvalidity=1)
     db.flush()
-    stored = db.query(InboundAttachment).filter(
-        InboundAttachment.message_id == msg.id
-    ).count()
+    stored = db.query(InboundAttachment).filter(InboundAttachment.message_id == msg.id).count()
     assert stored == inbound_mail.MAX_ATTACHMENTS_PER_MESSAGE
-    assert "not stored" in (msg.body_text or ""), (
-        "the admin has no way to learn that attachments were discarded"
-    )
+    assert "not stored" in (msg.body_text or ""), "the admin has no way to learn that attachments were discarded"
 
 
 def test_a_storage_failure_is_not_silently_a_paperclip(db, make_user, monkeypatch):
@@ -254,14 +252,10 @@ def test_a_storage_failure_is_not_silently_a_paperclip(db, make_user, monkeypatc
 
     make_user(email=SENDER, role=UserRole.client)
     db.commit()
-    monkeypatch.setattr(
-        av_scan, "scan_stream", lambda _fh: type("R", (), {"state": "clean"})()
-    )
+    monkeypatch.setattr(av_scan, "scan_stream", lambda _fh: type("R", (), {"state": "clean"})())
 
     backend = storage_svc.get_storage_backend()
-    monkeypatch.setattr(
-        backend, "finalize", lambda *a, **kw: (_ for _ in ()).throw(OSError("disk full"))
-    )
+    monkeypatch.setattr(backend, "finalize", lambda *a, **kw: (_ for _ in ()).throw(OSError("disk full")))
     monkeypatch.setattr(storage_svc, "get_storage_backend", lambda: backend)
 
     parsed = inbound_parse.parse(_mk_attachment_mail(1))
@@ -281,15 +275,12 @@ def test_the_total_body_size_is_capped(db, make_user):
     the server."""
     make_user(email=SENDER, role=UserRole.client)
     db.commit()
-    parts = b"".join(
-        b"--bb\r\nContent-Type: text/plain\r\n\r\n" + (b"z" * 900_000) + b"\r\n"
-        for _ in range(20)
-    )
+    parts = b"".join(b"--bb\r\nContent-Type: text/plain\r\n\r\n" + (b"z" * 900_000) + b"\r\n" for _ in range(20))
     raw = (
-        f"From: Grace <{SENDER}>\r\n"
-        "Subject: long\r\n"
-        "Content-Type: multipart/mixed; boundary=bb\r\n\r\n"
-    ).encode() + parts + b"--bb--\r\n"
+        (f"From: Grace <{SENDER}>\r\nSubject: long\r\nContent-Type: multipart/mixed; boundary=bb\r\n\r\n").encode()
+        + parts
+        + b"--bb--\r\n"
+    )
     parsed = inbound_parse.parse(raw)
     assert len(parsed.body_text) <= inbound_parse._MAX_BODY_TOTAL + 200
     assert "truncated" in parsed.body_text
@@ -358,6 +349,4 @@ def test_an_unknown_message_size_is_fetched_with_a_bound(db, make_user, monkeypa
     db.commit()
 
     imap_poll.run_poll(db=db, session_opener=lambda _cfg: _Sess())
-    assert seen.get("max_bytes") == imap_poll.MAX_MESSAGE_BYTES, (
-        "the message was downloaded with no ceiling at all"
-    )
+    assert seen.get("max_bytes") == imap_poll.MAX_MESSAGE_BYTES, "the message was downloaded with no ceiling at all"

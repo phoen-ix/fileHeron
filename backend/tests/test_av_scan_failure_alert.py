@@ -11,6 +11,7 @@ Now the first failed scan writes a `file_scan_failed` audit row and sends every
 admin the `av_scan_failed` ops alert at once - at most one alert an hour while
 scans keep failing; every failure keeps its audit row.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -117,9 +118,7 @@ def _alerts(db, user_id: int) -> list[Notification]:
 
 
 @pytest.mark.asyncio
-async def test_a_scan_clamd_cannot_complete_is_recorded_and_alarmed(
-    db, people, ids, scan, tmp_path
-):
+async def test_a_scan_clamd_cannot_complete_is_recorded_and_alarmed(db, people, ids, scan, tmp_path):
     file_id, share_id = _file(db, people["sender"], people["client"], tmp_path, "plan.pdf")
     scan(ScanResult(state="error", signature=None, raw=DENIED))
 
@@ -145,9 +144,7 @@ async def test_a_scan_clamd_cannot_complete_is_recorded_and_alarmed(
 
 
 @pytest.mark.asyncio
-async def test_every_failure_is_recorded_but_admins_are_alarmed_once_an_hour(
-    db, people, ids, scan, tmp_path
-):
+async def test_every_failure_is_recorded_but_admins_are_alarmed_once_an_hour(db, people, ids, scan, tmp_path):
     first, _ = _file(db, people["sender"], people["client"], tmp_path, "one.pdf")
     second, _ = _file(db, people["sender"], people["client"], tmp_path, "two.pdf")
     scan(ScanResult(state="error", signature=None, raw=DENIED))
@@ -172,9 +169,7 @@ async def test_a_verdict_raises_no_alarm(db, people, ids, scan, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_a_scan_job_that_crashes_is_recorded_and_alarmed_too(
-    db, people, ids, scan, tmp_path
-):
+async def test_a_scan_job_that_crashes_is_recorded_and_alarmed_too(db, people, ids, scan, tmp_path):
     file_id, _ = _file(db, people["sender"], people["client"], tmp_path, "crash.pdf")
     scan(OSError("[Errno 5] Input/output error"))
 
@@ -188,9 +183,7 @@ async def test_a_scan_job_that_crashes_is_recorded_and_alarmed_too(
 
 
 @pytest.mark.asyncio
-async def test_clamd_being_unreachable_is_a_retry_not_a_failed_scan(
-    db, people, ids, scan, tmp_path
-):
+async def test_clamd_being_unreachable_is_a_retry_not_a_failed_scan(db, people, ids, scan, tmp_path):
     """The job comes back (arq Retry); ops_check's ping is what reports a clamd
     that stays down, as `av_unhealthy`."""
     file_id, _ = _file(db, people["sender"], people["client"], tmp_path, "later.pdf")

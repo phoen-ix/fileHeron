@@ -4,6 +4,7 @@ An admin sees every secret's label, sender, recipients and counts, and may burn
 one early through `POST /api/secrets/{id}/burn`. There is no admin route that
 reads a secret's content or its links, by design.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
@@ -28,16 +29,11 @@ def list_secrets(
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ) -> AdminSecretListResponse:
-    rows, total = secret_svc.list_all(
-        db, states=state or None, q=q, page=page, page_size=page_size
-    )
+    rows, total = secret_svc.list_all(db, states=state or None, q=q, page=page, page_size=page_size)
     items = []
     for s in rows:
         recipients = (
-            db.query(SecretRecipient)
-            .filter(SecretRecipient.secret_id == s.id)
-            .order_by(SecretRecipient.id)
-            .all()
+            db.query(SecretRecipient).filter(SecretRecipient.secret_id == s.id).order_by(SecretRecipient.id).all()
         )
         items.append(
             AdminSecretListItem(

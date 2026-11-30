@@ -18,6 +18,7 @@ Revision ID: 202609280003
 Revises: 202609280002
 Create Date: 2026-09-28
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -36,15 +37,11 @@ def upgrade() -> None:
     if not _has_column(bind, "shares", "expires_in_sec"):
         op.add_column("shares", sa.Column("expires_in_sec", sa.Integer(), nullable=True))
     if not _has_column(bind, "shares", "pending_added_notice"):
-        op.add_column(
-            "shares", sa.Column("pending_added_notice", sa.Integer(), nullable=True)
-        )
+        op.add_column("shares", sa.Column("pending_added_notice", sa.Integer(), nullable=True))
     if not _has_column(bind, "shares", "upload_batch_done"):
         op.add_column(
             "shares",
-            sa.Column(
-                "upload_batch_done", sa.Boolean(), nullable=False, server_default="0"
-            ),
+            sa.Column("upload_batch_done", sa.Boolean(), nullable=False, server_default="0"),
         )
 
 

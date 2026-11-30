@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 import logging
@@ -123,13 +124,19 @@ def update_branding_settings(
     for attr, key in bool_map.items():
         if attr in fields:
             settings_svc.set_value(
-                db, key=key, value="true" if getattr(payload, attr) else "false",
-                actor=admin, )
+                db,
+                key=key,
+                value="true" if getattr(payload, attr) else "false",
+                actor=admin,
+            )
     if "link_url" in fields:
         # Validator turns "" into the clear sentinel; store None to drop the row.
         settings_svc.set_value(
-            db, key=settings_svc.Keys.BRANDING_LINK_URL,
-            value=(payload.link_url or None), actor=admin, )
+            db,
+            key=settings_svc.Keys.BRANDING_LINK_URL,
+            value=(payload.link_url or None),
+            actor=admin,
+        )
     record_audit_event(
         db,
         event_type=AuditEventType.branding_changed,
@@ -179,6 +186,7 @@ async def upload_branding_logo(
     backend = get_storage_backend()
     locator = backend.generate_locator(f"branding-logo-{uuid.uuid4().hex}")
     from pathlib import Path
+
     Path(_cfg.TUS_UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(dir=_cfg.TUS_UPLOAD_DIR, suffix=".logo")
     try:
@@ -215,14 +223,23 @@ async def upload_branding_logo(
     previous_png = settings_svc.get(db, settings_svc.Keys.BRANDING_LOGO_PNG_LOCATOR)
     settings_svc.set_value(db, key=settings_svc.Keys.BRANDING_LOGO_LOCATOR, value=locator, actor=admin)
     settings_svc.set_value(
-        db, key=settings_svc.Keys.BRANDING_LOGO_FILENAME,
-        value=(file.filename or "logo")[:_LOGO_FILENAME_MAX], actor=admin, )
+        db,
+        key=settings_svc.Keys.BRANDING_LOGO_FILENAME,
+        value=(file.filename or "logo")[:_LOGO_FILENAME_MAX],
+        actor=admin,
+    )
     settings_svc.set_value(
-        db, key=settings_svc.Keys.BRANDING_LOGO_CONTENT_TYPE,
-        value=content_type, actor=admin, )
+        db,
+        key=settings_svc.Keys.BRANDING_LOGO_CONTENT_TYPE,
+        value=content_type,
+        actor=admin,
+    )
     settings_svc.set_value(
-        db, key=settings_svc.Keys.BRANDING_LOGO_PNG_LOCATOR,
-        value=png_locator, actor=admin, )
+        db,
+        key=settings_svc.Keys.BRANDING_LOGO_PNG_LOCATOR,
+        value=png_locator,
+        actor=admin,
+    )
     record_audit_event(
         db,
         event_type=AuditEventType.branding_changed,

@@ -1,5 +1,6 @@
 """Regression: Message.get_param returns a (charset, lang, value) tuple for an
 RFC2231-encoded parameter; classify must not AttributeError on .lower()."""
+
 from __future__ import annotations
 
 from email import message_from_string

@@ -1,5 +1,6 @@
 """_smtp_error_hint(exc) - maps caught SMTP exceptions to an actionable
 admin hint. Pure function; first-match-wins ordering matters."""
+
 from __future__ import annotations
 
 from aiosmtplib.errors import SMTPResponseException
@@ -15,9 +16,7 @@ def test_auth_failure_535_gives_credentials_hint():
 
 def test_client_rejected_554_gives_relay_hint():
     # The exact shape of the incident that prompted this feature.
-    hint = _smtp_error_hint(
-        SMTPResponseException(554, "5.7.1 Client host rejected: Access denied")
-    )
+    hint = _smtp_error_hint(SMTPResponseException(554, "5.7.1 Client host rejected: Access denied"))
     assert hint is not None
     assert "refused this client" in hint.lower()
 
@@ -25,9 +24,7 @@ def test_client_rejected_554_gives_relay_hint():
 def test_auth_checked_before_relay_when_text_contains_access_denied():
     # A 535 whose body also says "access denied" must still be classified as
     # an auth problem, not relay - rule order guards this.
-    hint = _smtp_error_hint(
-        SMTPResponseException(535, "5.7.8 access denied: authentication required")
-    )
+    hint = _smtp_error_hint(SMTPResponseException(535, "5.7.8 access denied: authentication required"))
     assert hint is not None
     assert "authentication" in hint.lower()
     assert "refused this client" not in hint.lower()

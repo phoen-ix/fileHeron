@@ -8,6 +8,7 @@ every mailed and copied link a dead page. The backend builds the links
 (`public_link.public_url`, `secret.secret_url`) and masks them in the mail log
 from these constants, so this file reads both sides.
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -17,9 +18,7 @@ import pytest
 
 from app.config import Settings, settings
 
-_ROUTER = (
-    pathlib.Path(__file__).resolve().parents[2] / "frontend" / "src" / "router" / "index.ts"
-)
+_ROUTER = pathlib.Path(__file__).resolve().parents[2] / "frontend" / "src" / "router" / "index.ts"
 _NAMES = ("PUBLIC_LINK_BASE_PATH", "SECRET_LINK_BASE_PATH", "REQUEST_LINK_BASE_PATH")
 
 

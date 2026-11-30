@@ -7,6 +7,7 @@ only to those who sent it, decide on it or administer the instance. Most of
 this was tested by calling the search function or reading connection rows
 (audit 2026-11-22); `_visibility_world.py` says why that is not enough.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -79,9 +80,7 @@ async def test_a_search_finds_only_the_people_one_may_address(org):
     assert await _found(w, "admin", "erased") == set()
 
     hit = (await w.get("carl", "/api/users/search", params={"q": "ann"})).json()["items"]
-    assert hit == [
-        {"user_id": w["anna"].id, "display_name": "Anna", "email": "anna@test.local", "role": "employee"}
-    ]
+    assert hit == [{"user_id": w["anna"].id, "display_name": "Anna", "email": "anna@test.local", "role": "employee"}]
 
 
 @pytest.mark.asyncio

@@ -4,6 +4,7 @@ Mirrors routers/admin/audit.py (cursor/offset pagination, recipient
 hydration, CSV-injection-safe streaming export). Bodies are deferred on
 the model, so the list + CSV never load them - only the detail endpoint.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -62,9 +63,7 @@ def _mail_query(
             )
         )
     if recipient_email:
-        query = query.filter(
-            EmailLog.recipient_email.ilike(contains(recipient_email), escape=LIKE_ESCAPE)
-        )
+        query = query.filter(EmailLog.recipient_email.ilike(contains(recipient_email), escape=LIKE_ESCAPE))
     if recipient_user_id is not None:
         query = query.filter(EmailLog.recipient_user_id == recipient_user_id)
     if category:
@@ -137,11 +136,7 @@ def list_mail(
             )
         )
         total = 0
-        rows = (
-            query.order_by(EmailLog.created_at.desc(), EmailLog.id.desc())
-            .limit(page_size)
-            .all()
-        )
+        rows = query.order_by(EmailLog.created_at.desc(), EmailLog.id.desc()).limit(page_size).all()
         effective_page = 1
     else:
         total = query.count()
@@ -159,10 +154,7 @@ def list_mail(
         for u in db.query(User).filter(User.id.in_(user_ids)).all():
             names[u.id] = u.display_name
 
-    items = [
-        _row(r, names.get(r.recipient_user_id) if r.recipient_user_id else None)
-        for r in rows
-    ]
+    items = [_row(r, names.get(r.recipient_user_id) if r.recipient_user_id else None) for r in rows]
     next_cursor: str | None = None
     if len(rows) == page_size and rows:
         last = rows[-1]
@@ -220,8 +212,7 @@ async def resend_mail(
         raise AppError(
             409,
             "MAIL_RESEND_MASKED",
-            "This email can't be resent: its one-time auth link was redacted "
-            "at rest (or it was a test/dev entry).",
+            "This email can't be resent: its one-time auth link was redacted at rest (or it was a test/dev entry).",
         )
 
     # The manage-subscriptions footer is redacted at rest but resend stays
@@ -232,12 +223,8 @@ async def resend_mail(
     # keeps the redacted form (audit 2026-07-30).
     from ...services import mail_log as mail_log_svc
 
-    out_text = mail_log_svc.remint_footer(
-        orig.body_text, user_id=orig.recipient_user_id
-    )
-    out_html = mail_log_svc.remint_footer(
-        orig.body_html, user_id=orig.recipient_user_id
-    )
+    out_text = mail_log_svc.remint_footer(orig.body_text, user_id=orig.recipient_user_id)
+    out_html = mail_log_svc.remint_footer(orig.body_html, user_id=orig.recipient_user_id)
 
     new_row = EmailLog(
         recipient_email=orig.recipient_email,

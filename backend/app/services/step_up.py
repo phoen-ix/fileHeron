@@ -37,6 +37,7 @@ is one uvicorn process, and a 64 MiB Argon2id verify on the event loop freezes
 every download and stream for ~0.2 s. Pinned by
 `tests/test_step_up_off_the_event_loop.py` (audit 2026-11-19).
 """
+
 from __future__ import annotations
 
 from typing import NoReturn

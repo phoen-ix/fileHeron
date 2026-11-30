@@ -6,6 +6,7 @@ mail-log, inbox and session searches did not, so `_` - common in email
 addresses - matched any character and `%` matched everything. One helper now
 (`utils/like.py`), and these pin the three that had nothing.
 """
+
 from __future__ import annotations
 
 import pytest

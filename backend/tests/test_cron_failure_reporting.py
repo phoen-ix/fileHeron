@@ -15,6 +15,7 @@ allowlist names the deliberate exceptions with their reason; a new swallowing
 handler fails here until it is classified rather than silently inheriting the
 green status.
 """
+
 from __future__ import annotations
 
 import ast
@@ -35,8 +36,7 @@ _SCANNED = sorted(_APP.glob("workers/*.py")) + [_APP / "services" / "release_che
 # (module stem, function name) -> why its swallowing handler is not a failure.
 _ALLOWED: dict[tuple[str, str], str] = {
     ("drain_pending_update", "_drain_pending_update_tracked"): (
-        "an unparseable deadline fires the update instead of wedging it forever: "
-        "a fallback value, nothing failed"
+        "an unparseable deadline fires the update instead of wedging it forever: a fallback value, nothing failed"
     ),
 }
 
@@ -74,9 +74,7 @@ def _swallowing_handlers(fn: ast.AST) -> list[int]:
     """Line numbers of `except` handlers in `fn`'s own body that never raise."""
     out = []
     for node in _own_nodes(fn):
-        if isinstance(node, ast.ExceptHandler) and not any(
-            isinstance(n, ast.Raise) for n in _own_nodes(node)
-        ):
+        if isinstance(node, ast.ExceptHandler) and not any(isinstance(n, ast.Raise) for n in _own_nodes(node)):
             out.append(node.lineno)
     return out
 
@@ -150,8 +148,7 @@ async def test_share_expiring_reports_a_warning_it_could_not_dispatch(make_user,
         created_by_id=sender.id,
         kind=ShareKind.outbound,
         subject="Quarterly figures",
-        expires_at=datetime.now(tz=timezone.utc).replace(tzinfo=None)
-        + timedelta(hours=24, minutes=15),
+        expires_at=datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(hours=24, minutes=15),
         state=ShareState.active,
     )
     db.add(share)

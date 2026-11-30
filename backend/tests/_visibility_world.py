@@ -12,6 +12,7 @@ and files are rows made directly (the addressing rules have their own tests,
 and must not decide who a visibility test can set up), files are real bytes on
 disk, and a person's bearer token is minted without a sign-in.
 """
+
 from __future__ import annotations
 
 import io
@@ -72,9 +73,7 @@ class World:
     # the connections between a group's clients and its staff.
 
     def group(self, name: str, *members: User, by: User, inbox: bool = False) -> Group:
-        g = group_svc.create_group(
-            self.db, actor=by, name=name, description=None, is_company_inbox=inbox
-        )
+        g = group_svc.create_group(self.db, actor=by, name=name, description=None, is_company_inbox=inbox)
         for m in members:
             group_svc.add_member(self.db, actor=by, group=g, user=m)
         self.db.commit()

@@ -6,6 +6,7 @@ INSUFFICIENT_SCOPE everywhere else, that unrestricted tokens + JWT sessions are
 unaffected, and the two awkward enforcement points (inline public-link on
 share-create; the bearer download path vs the exempt ?dt= path).
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -228,8 +229,11 @@ async def test_download_bearer_requires_scope(make_user, db, client):
     admin = make_user(email="a@test.local", role=UserRole.admin)
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = share_svc.create_share(
-        db, created_by=admin, kind=ShareKind.outbound,
-        recipient_user_ids=[rec.id], expires_at=_future(),
+        db,
+        created_by=admin,
+        kind=ShareKind.outbound,
+        recipient_user_ids=[rec.id],
+        expires_at=_future(),
     )
     db.commit()
     fid = await _seed_clean_file(client, db, admin, share.id)
@@ -257,8 +261,11 @@ async def test_download_dt_path_is_scope_exempt(make_user, db, client):
     admin = make_user(email="a@test.local", role=UserRole.admin)
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = share_svc.create_share(
-        db, created_by=admin, kind=ShareKind.outbound,
-        recipient_user_ids=[rec.id], expires_at=_future(),
+        db,
+        created_by=admin,
+        kind=ShareKind.outbound,
+        recipient_user_ids=[rec.id],
+        expires_at=_future(),
     )
     db.commit()
     fid = await _seed_clean_file(client, db, admin, share.id)
@@ -306,7 +313,9 @@ def test_normalize_dedupes_and_sorts():
 def test_token_scope_set_roundtrip(make_user, db):
     user = make_user(email="a@test.local")
     rec, _ = api_token_svc.create_token(
-        db, owner=user, name="t",
+        db,
+        owner=user,
+        name="t",
         scopes=api_token_svc.normalize_scopes(["files:upload", "shares:create"]),
     )
     db.commit()

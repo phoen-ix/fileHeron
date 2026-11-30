@@ -1,4 +1,5 @@
 """Audit log emits one row per privileged action."""
+
 from __future__ import annotations
 
 import pytest
@@ -71,7 +72,5 @@ async def test_refresh_rotation_emits_audit(make_user, client, db):
     assert refresh.status_code == 200
 
     db.expire_all()
-    rows = db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.refresh_token_rotated.value
-    ).all()
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.refresh_token_rotated.value).all()
     assert len(rows) >= 1

@@ -6,6 +6,7 @@ Auto-revoke on last-file-delete keeps the lifecycle honest. Audit
 metadata `reason: last_file_deleted` distinguishes this path from
 manual revoke or AV-triggered revoke.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -57,9 +58,7 @@ def _seed(db, sender, recipient, tmp_path, *, n: int = 2) -> tuple[Share, list[F
 
 
 @pytest.mark.asyncio
-async def test_delete_last_file_revokes_share(
-    make_user, db, client, login_as, tmp_path
-):
+async def test_delete_last_file_revokes_share(make_user, db, client, login_as, tmp_path):
     sender = make_user(email="s@test.local", role=UserRole.employee, password="Pass12345678!")
     recipient = make_user(email="r@test.local", role=UserRole.client)
     share, files = _seed(db, sender, recipient, tmp_path, n=2)
@@ -95,9 +94,7 @@ async def test_delete_last_file_revokes_share(
 
 
 @pytest.mark.asyncio
-async def test_delete_when_other_files_remain_keeps_share_active(
-    make_user, db, client, login_as, tmp_path
-):
+async def test_delete_when_other_files_remain_keeps_share_active(make_user, db, client, login_as, tmp_path):
     sender = make_user(email="s@test.local", role=UserRole.employee, password="Pass12345678!")
     recipient = make_user(email="r@test.local", role=UserRole.client)
     share, files = _seed(db, sender, recipient, tmp_path, n=3)
@@ -122,9 +119,7 @@ async def test_delete_when_other_files_remain_keeps_share_active(
 
 
 @pytest.mark.asyncio
-async def test_delete_in_already_revoked_share_does_not_re_audit(
-    make_user, db, client, login_as, tmp_path
-):
+async def test_delete_in_already_revoked_share_does_not_re_audit(make_user, db, client, login_as, tmp_path):
     """If the share was already revoked (e.g., AV quarantine, manual
     revoke), deleting a file shouldn't fire a second share_revoked
     audit row."""

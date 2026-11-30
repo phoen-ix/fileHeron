@@ -1,6 +1,7 @@
 """cleanup_read_notifications worker - age-out in-app notifications by
 ``created_at`` (read state retired in v1.6.1); recent ones are kept, and the
 ``days <= 0`` setting disables it. Read state no longer matters."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -47,6 +48,7 @@ async def test_deletes_old_notifications_by_age(make_user, db, monkeypatch):
     old_id, old_read_id, recent_id = old.id, old_read.id, recent.id
 
     from app.workers import cleanup_read_notifications as worker_mod
+
     monkeypatch.setattr(worker_mod, "SessionLocal", lambda: db)
     db.commit = lambda: None
     db.close = lambda: None
@@ -69,6 +71,7 @@ async def test_disabled_when_retention_zero(make_user, db, monkeypatch):
 
     monkeypatch.setattr(cfg, "NOTIFICATION_READ_RETENTION_DAYS", 0)
     from app.workers import cleanup_read_notifications as worker_mod
+
     monkeypatch.setattr(worker_mod, "SessionLocal", lambda: db)
     db.commit = lambda: None
     db.close = lambda: None

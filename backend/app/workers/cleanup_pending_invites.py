@@ -19,6 +19,7 @@ Filter: ``used_user_id IS NULL AND created_at < (now - INVITE_RETENTION_DAYS)``.
 Idempotent: re-running picks up no work once the matching set has been
 deleted, because the predicate stays stable.
 """
+
 from __future__ import annotations
 
 import logging
@@ -44,9 +45,8 @@ async def cleanup_pending_invites(_ctx) -> dict:
     db = SessionLocal()
     try:
         from ..services import settings_registry
-        retention_days = settings_registry.effective(
-            db, settings_registry.K.INVITE_RETENTION_DAYS
-        )
+
+        retention_days = settings_registry.effective(db, settings_registry.K.INVITE_RETENTION_DAYS)
         cutoff = utc_now() - timedelta(days=retention_days)
         result = db.execute(
             delete(InviteToken).where(

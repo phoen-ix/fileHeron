@@ -11,6 +11,7 @@ Includes:
 - change_password: verifies current, HIBP-checks new, revokes all sessions
 - resolve_user_from_access_token: JWT decoder used by `dependencies.get_current_user`
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -180,6 +181,7 @@ def _create_user_from_invite(
     # via the connection service so the rule lives in one place.
     if inviter is not None:
         from .connection import record_invite_connection
+
         record_invite_connection(db, inviter=inviter, invitee=user)
 
         # Notify the inviter that their invite was consumed.
@@ -359,7 +361,9 @@ def finalize_successful_login(
     _, refresh_plain = create_refresh_token(db, user, request)
     is_new_device = _record_login_device(db, user=user, request=request)
     _record_login_attempt(
-        db, email_value=email_value or user.email, ip=_request_ip(request),
+        db,
+        email_value=email_value or user.email,
+        ip=_request_ip(request),
         outcome=LoginOutcome.success,
     )
     record_audit_event(
@@ -373,6 +377,7 @@ def finalize_successful_login(
     )
     if is_new_device and notify_new_device:
         from .login_alert import fire_new_device_alert
+
         fire_new_device_alert(db, user=user, request=request, via=via)
     return access, expires_in, refresh_plain
 
@@ -463,6 +468,7 @@ async def ahash(plaintext: str) -> str:
     """`argon2_hash` off the event loop - the same cost as a verify, and every
     `async def` that sets a password used to pay it on the loop."""
     return await asyncio.to_thread(argon2_hash, plaintext)
+
 
 async def authenticate_first_factor(
     db: Session,
@@ -589,9 +595,7 @@ async def authenticate_first_factor(
             )
         if should_email:
             try:
-                await _maybe_send_lockout_email(
-                    db=db, user=user, request=request
-                )
+                await _maybe_send_lockout_email(db=db, user=user, request=request)
                 rate_limit_svc.mark_lockout_email_sent(db, user=user)
             except Exception:
                 logger.exception(
@@ -704,9 +708,7 @@ async def login(
     - WEBAUTHN_REQUIRED - passkey sign-in is on and the account's second factor
                           is a passkey: finish through /api/auth/webauthn/*
     """
-    user = await authenticate_first_factor(
-        db, email=email, password=password, request=request
-    )
+    user = await authenticate_first_factor(db, email=email, password=password, request=request)
     ip = _request_ip(request)
     em_email = normalize_email(email)
 
@@ -738,9 +740,7 @@ async def login(
                 )
             if should_email:
                 try:
-                    await _maybe_send_lockout_email(
-                        db=db, user=user, request=request
-                    )
+                    await _maybe_send_lockout_email(db=db, user=user, request=request)
                     rate_limit_svc.mark_lockout_email_sent(db, user=user)
                 except Exception:
                     logger.exception(
@@ -766,7 +766,11 @@ async def login(
     # window expires on its own after LOGIN_RATE_WINDOW_SEC.
 
     access, expires_in, refresh_plain = finalize_successful_login(
-        db, user=user, request=request, settings=settings, via="password",
+        db,
+        user=user,
+        request=request,
+        settings=settings,
+        via="password",
         email_value=em_email,
     )
     return user, access, expires_in, refresh_plain
@@ -784,9 +788,7 @@ async def login_with_recovery(
     """Login using a recovery code instead of a TOTP code. Same auth gates as
     `login()` (rate limit, lockout, password, disabled, email-verified). On
     success, the recovery code is consumed (cannot be re-used)."""
-    user = await authenticate_first_factor(
-        db, email=email, password=password, request=request
-    )
+    user = await authenticate_first_factor(db, email=email, password=password, request=request)
     ip = _request_ip(request)
     em_email = normalize_email(email)
 
@@ -795,9 +797,7 @@ async def login_with_recovery(
         db.commit()
         raise AppError(409, "TOTP_NOT_ENABLED", "Two-factor auth is not enabled for this account.")
 
-    if not await totp_svc.aconsume_recovery_code(
-        db, user=user, code=recovery_code, request=request
-    ):
+    if not await totp_svc.aconsume_recovery_code(db, user=user, code=recovery_code, request=request):
         just_locked, should_email = rate_limit_svc.record_failure(db, user=user)
         _record_login_attempt(db, email_value=em_email, ip=ip, outcome=LoginOutcome.bad_recovery)
         record_audit_event(
@@ -810,8 +810,12 @@ async def login_with_recovery(
             request=request,
         )
         await _after_second_factor_failure(
-            db, user=user, request=request, just_locked=just_locked,
-            should_email=should_email, via="bad_recovery",
+            db,
+            user=user,
+            request=request,
+            just_locked=just_locked,
+            should_email=should_email,
+            via="bad_recovery",
         )
         db.commit()
         raise AppError(401, "INVALID_RECOVERY", "Recovery code is invalid or already used.")
@@ -820,7 +824,11 @@ async def login_with_recovery(
     # The shared per-IP window is intentionally not cleared on success (audit L1).
 
     access, expires_in, refresh_plain = finalize_successful_login(
-        db, user=user, request=request, settings=settings, via="recovery_code",
+        db,
+        user=user,
+        request=request,
+        settings=settings,
+        via="recovery_code",
         email_value=em_email,
     )
     return user, access, expires_in, refresh_plain
@@ -830,9 +838,7 @@ async def login_with_recovery(
 # call them directly.
 
 
-def begin_password_reset(
-    db: Session, *, email: str, request: Request | None
-) -> tuple[User, str] | None:
+def begin_password_reset(db: Session, *, email: str, request: Request | None) -> tuple[User, str] | None:
     """Returns (user, plaintext_token) or None if no user with that email
     exists. Caller awaits the email send. We never reveal account existence
     to the client - the API endpoint always returns 200 regardless.
@@ -865,9 +871,7 @@ async def consume_password_reset(
     db: Session, *, plaintext_token: str, new_password: str, request: Request | None
 ) -> User:
     record = (
-        db.query(PasswordResetToken)
-        .filter(PasswordResetToken.token_hash == sha256_hex(plaintext_token))
-        .one_or_none()
+        db.query(PasswordResetToken).filter(PasswordResetToken.token_hash == sha256_hex(plaintext_token)).one_or_none()
     )
     if record is None:
         raise AppError(404, "RESET_TOKEN_INVALID", "Reset link is invalid.")
@@ -935,11 +939,7 @@ def begin_email_verification(db: Session, *, user: User) -> str:
 
 
 def consume_email_verification(db: Session, *, plaintext_token: str, request: Request | None) -> User:
-    record = (
-        db.query(EmailVerifyToken)
-        .filter(EmailVerifyToken.token_hash == sha256_hex(plaintext_token))
-        .one_or_none()
-    )
+    record = db.query(EmailVerifyToken).filter(EmailVerifyToken.token_hash == sha256_hex(plaintext_token)).one_or_none()
     if record is None:
         raise AppError(404, "VERIFY_TOKEN_INVALID", "Verification link is invalid.")
     if record.used_at is not None:
@@ -1048,9 +1048,7 @@ async def complete_pending_second_factor(
         raise AppError(409, "TOTP_NOT_ENABLED", "Two-factor auth is not enabled.")
 
     if recovery_code:
-        ok = await totp_svc.aconsume_recovery_code(
-            db, user=user, code=recovery_code, request=request
-        )
+        ok = await totp_svc.aconsume_recovery_code(db, user=user, code=recovery_code, request=request)
         outcome, reason = LoginOutcome.bad_recovery, "bad_recovery"
     elif totp_code:
         ok = totp_svc.verify_at_login(db, user=user, code=totp_code)
@@ -1071,8 +1069,12 @@ async def complete_pending_second_factor(
             request=request,
         )
         await _after_second_factor_failure(
-            db, user=user, request=request, just_locked=just_locked,
-            should_email=should_email, via=reason,
+            db,
+            user=user,
+            request=request,
+            just_locked=just_locked,
+            should_email=should_email,
+            via=reason,
         )
         db.commit()
         raise AppError(
@@ -1086,7 +1088,11 @@ async def complete_pending_second_factor(
     # used to - handed a failing second factor a freshly reset lockout counter.
     rate_limit_svc.record_success(db, user=user)
     access, expires_in, refresh_plain = finalize_successful_login(
-        db, user=user, request=request, settings=settings, via=f"{via}+2fa",
+        db,
+        user=user,
+        request=request,
+        settings=settings,
+        via=f"{via}+2fa",
     )
     return user, access, expires_in, refresh_plain
 
@@ -1101,9 +1107,7 @@ def _require_passkey_signin(db: Session) -> None:
         raise AppError(403, "PASSKEY_SIGNIN_DISABLED", "Passkey sign-in is switched off.")
 
 
-def _record_passkey_failure(
-    db: Session, *, user: User | None, request: Request | None, reason: str, via: str
-) -> None:
+def _record_passkey_failure(db: Session, *, user: User | None, request: Request | None, reason: str, via: str) -> None:
     """The login_attempts row and the login_failure audit a failed passkey owes
     - and deliberately NOT record_failure. A credential id is no secret (it
     travels in clear in every ceremony), so counting failures against the
@@ -1146,13 +1150,9 @@ async def login_with_passkey(
     stranger could learn."""
     _require_passkey_signin(db)
     try:
-        user = await webauthn_svc.signin_complete(
-            db, session_key=session_key, credential_response=credential_response
-        )
+        user = await webauthn_svc.signin_complete(db, session_key=session_key, credential_response=credential_response)
     except webauthn_svc.PasskeySigninError as e:
-        _record_passkey_failure(
-            db, user=e.user, request=request, reason=f"passkey_{e.reason}", via="passkey"
-        )
+        _record_passkey_failure(db, user=e.user, request=request, reason=f"passkey_{e.reason}", via="passkey")
         raise AppError(401, "PASSKEY_SIGNIN_FAILED", "That passkey could not sign you in.") from None
 
     # The same account-state gate as the password flow; the assertion is spent
@@ -1161,7 +1161,11 @@ async def login_with_passkey(
 
     rate_limit_svc.record_success(db, user=user)
     access, expires_in, refresh_plain = finalize_successful_login(
-        db, user=user, request=request, settings=settings, via="passkey",
+        db,
+        user=user,
+        request=request,
+        settings=settings,
+        via="passkey",
     )
     return user, access, expires_in, refresh_plain
 
@@ -1180,18 +1184,14 @@ def _pending_for_passkey(db: Session, pending_token: str, settings) -> tuple[Use
     # passkey without user verification) must not be finished by that same
     # passkey a second time.
     if via == "webauthn":
-        raise AppError(
-            409, "PASSKEY_ALREADY_PRESENTED", "This sign-in already used your passkey; enter your code."
-        )
+        raise AppError(409, "PASSKEY_ALREADY_PRESENTED", "This sign-in already used your passkey; enter your code.")
     _require_passkey_signin(db)
     if rate_limit_svc.is_account_locked(user):
         raise AppError(423, "ACCOUNT_LOCKED", "Account is temporarily locked.")
     return user, via
 
 
-async def begin_pending_passkey(
-    db: Session, *, pending_token: str, settings
-) -> tuple[str, dict[str, Any]]:
+async def begin_pending_passkey(db: Session, *, pending_token: str, settings) -> tuple[str, dict[str, Any]]:
     """Start finishing a pending sign-in (SSO, today) with a passkey. Returns
     (session, options). An account with TOTP needs a passkey that VERIFIES the
     user to stand in for the code - the same rule as /api/auth/webauthn/* - so
@@ -1242,6 +1242,10 @@ async def complete_pending_with_passkey(
 
     rate_limit_svc.record_success(db, user=user)
     access, expires_in, refresh_plain = finalize_successful_login(
-        db, user=user, request=request, settings=settings, via=f"{via}+passkey",
+        db,
+        user=user,
+        request=request,
+        settings=settings,
+        via=f"{via}+passkey",
     )
     return user, access, expires_in, refresh_plain

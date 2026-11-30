@@ -16,6 +16,7 @@ there is no host-side path to sending. The cost is that this cannot report a
 failure whose cause is the stack being down - that case stays a `failed` unit,
 which is why the wrapper also logs to the journal before calling this.
 """
+
 from __future__ import annotations
 
 # Match promote_user.py: make both `python scripts/<name>.py` (the documented

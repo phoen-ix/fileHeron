@@ -19,6 +19,7 @@ address and the leading bytes of its Argon2 hash into `error_log.message` and
 into the alert email - which `recipients_mode=custom` can point at an external
 mailbox.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -66,19 +67,11 @@ def test_the_spa_prefix_list_covers_every_token_route_the_router_declares():
 
     from app.middleware.errors import _SECRET_SPA_PREFIXES
 
-    router = (
-        pathlib.Path(__file__).resolve().parents[2]
-        / "frontend"
-        / "src"
-        / "router"
-        / "index.ts"
-    )
+    router = pathlib.Path(__file__).resolve().parents[2] / "frontend" / "src" / "router" / "index.ts"
     declared = set(re.findall(r"path:\s*'(/[a-z-]+)/:token'", router.read_text()))
     assert declared, "the router no longer declares any /:token route - check the regex"
     missing = declared - set(_SECRET_SPA_PREFIXES)
-    assert missing == set(), (
-        f"SPA routes carrying a token are not redacted before being stored: {missing}"
-    )
+    assert missing == set(), f"SPA routes carrying a token are not redacted before being stored: {missing}"
 
 
 # --- bound parameters -------------------------------------------------------
@@ -158,9 +151,7 @@ def captured_events(monkeypatch, db):
 
 @pytest.mark.asyncio
 async def test_the_spa_404_beacon_stores_no_token(client, captured_events):
-    r = await client.post(
-        "/api/telemetry/page-404", json={"path": f"/reset-password/{LIVE_TOKEN}/typo"}
-    )
+    r = await client.post("/api/telemetry/page-404", json={"path": f"/reset-password/{LIVE_TOKEN}/typo"})
     assert r.status_code == 204
     assert captured_events, "the beacon enqueued nothing - the gates are not open"
     assert LIVE_TOKEN not in captured_events[0]["path"]
@@ -175,13 +166,9 @@ async def test_the_csp_sink_stores_no_token(client, captured_events):
             "effective-directive": "img-src",
         }
     }
-    r = await client.post(
-        "/api/telemetry/csp-report", json=body, headers={"content-type": "application/csp-report"}
-    )
+    r = await client.post("/api/telemetry/csp-report", json=body, headers={"content-type": "application/csp-report"})
     assert r.status_code == 204
     assert captured_events, "the sink enqueued nothing - the gate is not open"
     ev = captured_events[0]
     assert LIVE_TOKEN not in ev["path"]
-    assert LIVE_TOKEN not in ev["message"], (
-        "the blocked URI carries the same token the document URI does"
-    )
+    assert LIVE_TOKEN not in ev["message"], "the blocked URI carries the same token the document URI does"

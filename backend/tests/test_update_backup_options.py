@@ -6,6 +6,7 @@ with a postponed update, or the admin default) and the registry values the
 executor applies itself. It all rides in the job file's `options` block; the
 executor re-validates every field (tests/infra/test_updater_infra_sync.py).
 """
+
 from __future__ import annotations
 
 import json
@@ -135,15 +136,13 @@ async def _admin_headers(make_user, login_as, email):
 @pytest.mark.parametrize(
     ("setting", "sent", "expected"),
     [
-        (None, None, True),      # no choice sent: the shipped default (on)
+        (None, None, True),  # no choice sent: the shipped default (on)
         ("false", None, False),  # no choice sent: the admin turned the default off
-        ("false", True, True),   # the dialog's choice wins
+        ("false", True, True),  # the dialog's choice wins
         (None, False, False),
     ],
 )
-async def test_update_puts_the_backup_choice_in_the_job(
-    client, db, make_user, login_as, setting, sent, expected
-):
+async def test_update_puts_the_backup_choice_in_the_job(client, db, make_user, login_as, setting, sent, expected):
     if setting is not None:
         _set(db, settings_registry.K.UPDATES_BACKUP_DEFAULT, setting)
     headers = await _admin_headers(make_user, login_as, f"adm-bk-{setting}-{sent}@test.local")
@@ -156,9 +155,7 @@ async def test_update_puts_the_backup_choice_in_the_job(
 
 
 @pytest.mark.asyncio
-async def test_a_postponed_update_keeps_the_choice_and_update_now_may_override_it(
-    client, db, make_user, login_as
-):
+async def test_a_postponed_update_keeps_the_choice_and_update_now_may_override_it(client, db, make_user, login_as):
     headers = await _admin_headers(make_user, login_as, "adm-bk-pp@test.local")
     r = await client.post(
         "/api/admin/system/update",
@@ -185,14 +182,14 @@ async def test_a_postponed_update_keeps_the_choice_and_update_now_may_override_i
 def test_the_drain_path_uses_the_stored_choice(db, monkeypatch):
     calls = []
     monkeypatch.setattr(
-        release_apply, "apply",
-        lambda *, action, target_tag, options=None: calls.append(options)
-        or {"job_id": "j", "action": action, "target_tag": target_tag},
+        release_apply,
+        "apply",
+        lambda *, action, target_tag, options=None: (
+            calls.append(options) or {"job_id": "j", "action": action, "target_tag": target_tag}
+        ),
     )
     maintenance_svc.set_enabled(db, True, actor=None)
-    maintenance_svc.set_pending_update(
-        db, {"target_tag": "v9.9.9", "deadline_iso": "x", "backup": False}, actor=None
-    )
+    maintenance_svc.set_pending_update(db, {"target_tag": "v9.9.9", "deadline_iso": "x", "backup": False}, actor=None)
     db.commit()
     maintenance_svc.apply_pending_update(db, reason="drain")
     assert calls[0]["backup"] is False

@@ -4,6 +4,7 @@ Pure (no DB/IMAP) so it's testable on raw bytes. HTML is sanitised with nh3 here
 so a poisoned body can never reach the DB un-sanitised; the detail view renders
 it in a sandboxed iframe as a second layer.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -159,7 +160,7 @@ def parse(raw: bytes) -> ParsedMessage:
         charset = part.get_content_charset() or "utf-8"
         try:
             text = payload.decode(charset, errors="replace")
-        except (LookupError, TypeError):
+        except LookupError, TypeError:
             text = payload.decode("utf-8", errors="replace")
         if ctype == "text/plain":
             text_parts.append(text[:_MAX_BODY])
@@ -188,18 +189,14 @@ def parse(raw: bytes) -> ParsedMessage:
         # dangling, so the stored HTML is still well-formed. Re-sanitising can
         # itself grow the string (a cut through `&amp;` leaves `&am`, which is
         # escaped again), so clamp once more afterwards without sanitising.
-        body_html = email_svc.sanitize_html(
-            _truncate_to_bytes(body_html, _MAX_BODY_TOTAL - marker) + _TRUNCATED
-        )
+        body_html = email_svc.sanitize_html(_truncate_to_bytes(body_html, _MAX_BODY_TOTAL - marker) + _TRUNCATED)
         if _encoded_len(body_html) > _MAX_BODY_TOTAL:
             body_html = _truncate_to_bytes(body_html, _MAX_BODY_TOTAL)
     if body_text is not None:
         remaining = _MAX_BODY_TOTAL - (_encoded_len(body_html) if body_html else 0)
         if _encoded_len(body_text) > remaining:
             body_text = (
-                _truncate_to_bytes(body_text, max(0, remaining - marker)) + _TRUNCATED
-                if remaining > marker
-                else ""
+                _truncate_to_bytes(body_text, max(0, remaining - marker)) + _TRUNCATED if remaining > marker else ""
             ) or None
 
     return ParsedMessage(

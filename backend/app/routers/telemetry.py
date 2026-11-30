@@ -19,6 +19,7 @@ fire-and-forget: it must never error the caller. Rows are `source="spa"` and, li
 any unauthenticated input, client-asserted (spoofable from the caller's own IP) -
 bounded by the opt-in gate + rate limit; logged, never emailed.
 """
+
 from __future__ import annotations
 
 import logging
@@ -54,12 +55,8 @@ class CspReport(BaseModel):
     model ignores the rest."""
 
     document_uri: str = Field(default="", max_length=512, alias="document-uri")
-    violated_directive: str = Field(
-        default="", max_length=128, alias="violated-directive"
-    )
-    effective_directive: str = Field(
-        default="", max_length=128, alias="effective-directive"
-    )
+    violated_directive: str = Field(default="", max_length=128, alias="violated-directive")
+    effective_directive: str = Field(default="", max_length=128, alias="effective-directive")
     blocked_uri: str = Field(default="", max_length=512, alias="blocked-uri")
     source_file: str = Field(default="", max_length=512, alias="source-file")
     line_number: int | None = Field(default=None, alias="line-number")
@@ -145,10 +142,15 @@ def report_page_404(body: Page404Request, request: Request) -> Response:
         # a 404 (audit #2).
         path = _redact_path((body.path or "").split("?", 1)[0])[:_PATH_MAX]
         event = _beacon_event(
-            request, ip,
-            source="spa", exception_type="ClientNavigation",
+            request,
+            ip,
+            source="spa",
+            exception_type="ClientNavigation",
             message="Client-side 404 (no matching route)",
-            method="GET", path=path, status_code=404, code="NOT_FOUND",
+            method="GET",
+            path=path,
+            status_code=404,
+            code="NOT_FOUND",
         )
         job_queue.enqueue("notify_admin_error", event=event)
     except Exception:
@@ -237,13 +239,19 @@ async def report_csp_violation(request: Request) -> Response:
             doc = "/" + rest.split("/", 1)[1] if "/" in rest else "/"
         doc = _redact_path(doc)
         event = _beacon_event(
-            request, ip,
-            source="csp", exception_type="CspViolation",
+            request,
+            ip,
+            source="csp",
+            exception_type="CspViolation",
             # The blocked URI is browser-supplied and can be a same-origin
             # URL - so it gets the same token collapsing as the document URI.
-            message=f"CSP would block {directive or 'a resource'}: "
-                    f"{_redact_uri(report.blocked_uri) or '(inline)'}"[:_MESSAGE_MAX],
-            method="POST", path=doc[:_PATH_MAX], status_code=0, code="CSP_VIOLATION",
+            message=f"CSP would block {directive or 'a resource'}: {_redact_uri(report.blocked_uri) or '(inline)'}"[
+                :_MESSAGE_MAX
+            ],
+            method="POST",
+            path=doc[:_PATH_MAX],
+            status_code=0,
+            code="CSP_VIOLATION",
         )
         job_queue.enqueue("notify_admin_error", event=event)
     except Exception:

@@ -14,6 +14,7 @@ would scan "clean" and switch antivirus off without a sound; handed to a
 download it would serve the user noise. `tests/test_ciphertext_never_reaches_
 plaintext_readers.py` pins the call sites.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -71,7 +72,11 @@ def _unreadable(kind: str, row_id: str, why: str) -> AppError:
 
 
 def _cipher(
-    kind: str, row_id: str, version: int | None, wrapped: str | None, size: int,
+    kind: str,
+    row_id: str,
+    version: int | None,
+    wrapped: str | None,
+    size: int,
     last_modified: datetime | None,
 ) -> StoredCipher | None:
     if version is None:
@@ -99,9 +104,7 @@ def cipher_for_file(f: File) -> StoredCipher | None:
 
 
 def cipher_for_attachment(a: InboundAttachment) -> StoredCipher | None:
-    return _cipher(
-        KIND_ATTACHMENT, str(a.id), a.enc_version, a.key_encrypted, a.size_bytes, None
-    )
+    return _cipher(KIND_ATTACHMENT, str(a.id), a.enc_version, a.key_encrypted, a.size_bytes, None)
 
 
 def opener(backend: StorageBackend, locator: str) -> file_crypto.Opener:
@@ -170,15 +173,33 @@ def target_for_file(f: File) -> Target:
 
     if not f.storage_path:
         raise ValueError(f"file {f.id} has no stored bytes")
-    return Target(KIND_FILE, f.id, FileModel, f.id, FileModel.storage_path, f.storage_path,
-                  f.size_bytes, f.enc_version, f.key_encrypted)
+    return Target(
+        KIND_FILE,
+        f.id,
+        FileModel,
+        f.id,
+        FileModel.storage_path,
+        f.storage_path,
+        f.size_bytes,
+        f.enc_version,
+        f.key_encrypted,
+    )
 
 
 def target_for_attachment(a: InboundAttachment) -> Target:
     from ..models.inbound_attachment import InboundAttachment as AttModel
 
-    return Target(KIND_ATTACHMENT, str(a.id), AttModel, a.id, AttModel.storage_key, a.storage_key,
-                  a.size_bytes, a.enc_version, a.key_encrypted)
+    return Target(
+        KIND_ATTACHMENT,
+        str(a.id),
+        AttModel,
+        a.id,
+        AttModel.storage_key,
+        a.storage_key,
+        a.size_bytes,
+        a.enc_version,
+        a.key_encrypted,
+    )
 
 
 @dataclass(frozen=True)
@@ -257,9 +278,7 @@ class _Counting:
         return data
 
 
-def prepare_rewrite(
-    db: Session, target: Target, *, encrypt: bool, cancel: threading.Event | None = None
-) -> Prepared:
+def prepare_rewrite(db: Session, target: Target, *, encrypt: bool, cancel: threading.Event | None = None) -> Prepared:
     """Write the row's bytes in their OTHER form to a fresh locator beside
     them. Commits the lease first; on any failure makes it due and re-raises."""
     from .storage_backend import get_storage_backend
@@ -273,11 +292,10 @@ def prepare_rewrite(
     check_space(db, backend, out_size)
 
     suffix = "fhe" if encrypt else "bin"
-    new_locator = backend.sibling_locator(
-        target.locator, f"{target.row_id}.{_secrets.token_hex(4)}.{suffix}"
+    new_locator = backend.sibling_locator(target.locator, f"{target.row_id}.{_secrets.token_hex(4)}.{suffix}")
+    lease = StoragePurge(
+        locator=new_locator, reason=PURGE_ENC_TARGET, ref=target.row_id, not_before=utc_now() + LEASE_TTL
     )
-    lease = StoragePurge(locator=new_locator, reason=PURGE_ENC_TARGET, ref=target.row_id,
-                         not_before=utc_now() + LEASE_TTL)
     db.add(lease)
     db.commit()
     lease_id = lease.id
@@ -295,14 +313,13 @@ def prepare_rewrite(
                     "key_encrypted": crypto.wrap_file_key(dek, kind=target.kind, row_id=target.row_id),
                 }
             else:
-                cipher = _cipher(target.kind, target.row_id, target.enc_version,
-                                 target.key_encrypted, target.size, None)
+                cipher = _cipher(
+                    target.kind, target.row_id, target.enc_version, target.key_encrypted, target.size, None
+                )
                 counting = _Counting(open_plaintext(backend, target.locator, cipher))
                 backend.write_stream(new_locator, counting)
                 if counting.count != target.size:
-                    raise file_crypto.FileIntegrityError(
-                        f"decrypted {counting.count} bytes, expected {target.size}"
-                    )
+                    raise file_crypto.FileIntegrityError(f"decrypted {counting.count} bytes, expected {target.size}")
                 values = {target.locator_col.key: new_locator, "enc_version": None, "key_encrypted": None}
         written = backend.size(new_locator)
         if written != out_size:
@@ -329,12 +346,16 @@ def finish_rewrite(db: Session, prepared: Prepared, *, swapped: bool, purge_afte
     moved the row first - our copy is debris, due now."""
     if swapped:
         db.execute(sa_delete(StoragePurge).where(StoragePurge.id == prepared.lease_id))
-        db.add(StoragePurge(locator=prepared.target.locator, reason=PURGE_ENC_PLAINTEXT,
-                            ref=prepared.target.row_id, not_before=utc_now() + purge_after))
-    else:
-        db.execute(
-            sa_update(StoragePurge).where(StoragePurge.id == prepared.lease_id).values(not_before=utc_now())
+        db.add(
+            StoragePurge(
+                locator=prepared.target.locator,
+                reason=PURGE_ENC_PLAINTEXT,
+                ref=prepared.target.row_id,
+                not_before=utc_now() + purge_after,
+            )
         )
+    else:
+        db.execute(sa_update(StoragePurge).where(StoragePurge.id == prepared.lease_id).values(not_before=utc_now()))
 
 
 def rewrite_stored(
@@ -426,8 +447,9 @@ def purge_copies_now(db: Session, ref: str) -> int:
 # ---------------------------------------------------------------------------
 
 
-def write_new_encrypted(backend: StorageBackend, locator: str, data: bytes, *, kind: str,
-                        row_id: str) -> dict[str, Any]:
+def write_new_encrypted(
+    backend: StorageBackend, locator: str, data: bytes, *, kind: str, row_id: str
+) -> dict[str, Any]:
     """Store bytes that are encrypted from the first write (an inbound mail
     attachment, which is scanned in memory and never needs a plaintext copy).
     Returns the row's `enc_version` / `key_encrypted`."""
@@ -449,12 +471,18 @@ def count_encrypted(db: Session) -> int:
     from ..models.file import File as FileModel
     from ..models.inbound_attachment import InboundAttachment as AttModel
 
-    files = db.query(func.count(FileModel.id)).filter(
-        FileModel.enc_version.isnot(None), FileModel.storage_path.isnot(None)
-    ).scalar() or 0
-    atts = db.query(func.count(AttModel.id)).filter(
-        AttModel.enc_version.isnot(None), AttModel.storage_key.isnot(None)
-    ).scalar() or 0
+    files = (
+        db.query(func.count(FileModel.id))
+        .filter(FileModel.enc_version.isnot(None), FileModel.storage_path.isnot(None))
+        .scalar()
+        or 0
+    )
+    atts = (
+        db.query(func.count(AttModel.id))
+        .filter(AttModel.enc_version.isnot(None), AttModel.storage_key.isnot(None))
+        .scalar()
+        or 0
+    )
     return int(files) + int(atts)
 
 
@@ -478,15 +506,23 @@ def status(db: Session) -> dict[str, Any]:
     from .storage_backend import get_storage_backend
 
     stored = (FileState.clean, FileState.infected)
-    enc_files = db.query(func.count(FileModel.id)).filter(
-        FileModel.enc_version.isnot(None), FileModel.state.in_(stored)
-    ).scalar() or 0
-    plain = db.query(func.count(FileModel.id), func.coalesce(func.sum(FileModel.size_bytes), 0)).filter(
-        FileModel.enc_version.is_(None), FileModel.state.in_(stored), FileModel.storage_path.isnot(None)
-    ).one()
-    awaiting = db.query(func.count(FileModel.id)).filter(
-        FileModel.state == FileState.ready_unscanned, FileModel.release_verdict.isnot(None)
-    ).scalar() or 0
+    enc_files = (
+        db.query(func.count(FileModel.id))
+        .filter(FileModel.enc_version.isnot(None), FileModel.state.in_(stored))
+        .scalar()
+        or 0
+    )
+    plain = (
+        db.query(func.count(FileModel.id), func.coalesce(func.sum(FileModel.size_bytes), 0))
+        .filter(FileModel.enc_version.is_(None), FileModel.state.in_(stored), FileModel.storage_path.isnot(None))
+        .one()
+    )
+    awaiting = (
+        db.query(func.count(FileModel.id))
+        .filter(FileModel.state == FileState.ready_unscanned, FileModel.release_verdict.isnot(None))
+        .scalar()
+        or 0
+    )
     att = dict(
         db.query(AttModel.enc_version.isnot(None), func.count(AttModel.id))
         .filter(AttModel.storage_key.isnot(None))
@@ -504,8 +540,10 @@ def status(db: Session) -> dict[str, Any]:
     # written by another release must not 500 the page.
     last_run = None
     if isinstance(parsed, dict) and isinstance(parsed.get("finished_at"), str):
-        last_run = {"finished_at": parsed["finished_at"], "stopped": parsed.get("stopped")
-                    if isinstance(parsed.get("stopped"), str) else None}
+        last_run = {
+            "finished_at": parsed["finished_at"],
+            "stopped": parsed.get("stopped") if isinstance(parsed.get("stopped"), str) else None,
+        }
         for k in ("encrypted", "failed", "deferred", "skipped", "remaining"):
             v = parsed.get(k)
             last_run[k] = v if isinstance(v, int) else 0

@@ -1,4 +1,5 @@
 """/api/admin/users + /api/admin/erasure-receipts."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -76,8 +77,7 @@ def _hydrate_user_items(db: Session, rows: list[User]) -> list[AdminUserItem]:
         return []
     ids = [u.id for u in rows]
     totp_enabled: dict[int, bool] = {
-        t.user_id: t.enabled_at is not None
-        for t in db.query(UserTOTP).filter(UserTOTP.user_id.in_(ids)).all()
+        t.user_id: t.enabled_at is not None for t in db.query(UserTOTP).filter(UserTOTP.user_id.in_(ids)).all()
     }
     requires_2fa = twofa_policy_svc.is_2fa_required_bulk(db, rows)
     passkey_2fa = twofa_policy_svc.passkey_holders(db, ids)
@@ -162,9 +162,7 @@ def update_user(
 ) -> AdminUserItem:
     target = um_svc.get_or_404(db, user_id)
     if target.id == admin.id and payload.is_disabled is True:
-        raise AppError(
-            400, "CANNOT_DISABLE_SELF", "An admin cannot disable themselves."
-        )
+        raise AppError(400, "CANNOT_DISABLE_SELF", "An admin cannot disable themselves.")
     um_svc.update_user(
         db,
         actor=admin,
@@ -190,9 +188,7 @@ def force_password_reset(
     admin: User = Depends(get_current_admin),
 ) -> ForcePasswordResetResponse:
     target = um_svc.get_or_404(db, user_id)
-    forced = um_svc.force_password_reset(
-        db, actor=admin, target=target, request=request
-    )
+    forced = um_svc.force_password_reset(db, actor=admin, target=target, request=request)
     db.commit()
     from ...services import email as email_svc
     from ...services import site as site_svc
@@ -312,16 +308,12 @@ def erasure_receipt_pdf(
         .one_or_none()
     )
     if row is None:
-        raise AppError(
-            404, "ERASURE_AUDIT_NOT_FOUND", "No erasure audit event with that id."
-        )
+        raise AppError(404, "ERASURE_AUDIT_NOT_FOUND", "No erasure audit event with that id.")
     pdf_bytes = erasure_svc.generate_receipt_pdf(row)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={
-            "Content-Disposition": f'attachment; filename="erasure-receipt-{audit_id}.pdf"'
-        },
+        headers={"Content-Disposition": f'attachment; filename="erasure-receipt-{audit_id}.pdf"'},
     )
 
 
@@ -339,8 +331,6 @@ def erase_user(
 ) -> EraseUserResponse:
     step_up.verify_password_or_403(db, admin, payload.password, request=request)
     target = um_svc.get_or_404(db, user_id)
-    summary = erasure_svc.erase_user(
-        db, actor=admin, target=target, request=request
-    )
+    summary = erasure_svc.erase_user(db, actor=admin, target=target, request=request)
     db.commit()
     return EraseUserResponse(**summary)

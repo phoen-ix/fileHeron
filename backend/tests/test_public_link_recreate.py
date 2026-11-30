@@ -8,6 +8,7 @@ IntegrityError, i.e. a 500. "Revoke and re-create" is exactly what docs/engineer
 the SPA tell users to do for legacy links, so that path was permanently broken
 (audit 2026-07-30).
 """
+
 from __future__ import annotations
 
 import pytest
@@ -22,9 +23,7 @@ from app.services import public_link as public_link_svc
 @pytest.fixture
 def share_and_owner(db, make_user):
     owner = make_user(email="owner@test.local", role=UserRole.employee)
-    share = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active
-    )
+    share = Share(created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active)
     db.add(share)
     db.commit()
     return share, owner

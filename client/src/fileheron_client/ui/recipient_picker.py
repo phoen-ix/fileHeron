@@ -9,6 +9,7 @@ no popup.
 - ``_InlineUserSearch`` - type-to-search against /api/users/search (debounced).
 - ``_InlineGroupSearch`` - one-shot /api/groups/recipient-targets + local filter.
 """
+
 from __future__ import annotations
 
 from typing import Callable
@@ -54,7 +55,8 @@ class _InlineMultiSelectPanel(ctk.CTkFrame):
 
         self.search_var = ctk.StringVar()
         self._search = ctk.CTkEntry(
-            outer, textvariable=self.search_var,
+            outer,
+            textvariable=self.search_var,
             placeholder_text=t("common.search_placeholder_filter"),
         )
         self._search.pack(fill="x", pady=(0, 8))
@@ -67,18 +69,17 @@ class _InlineMultiSelectPanel(ctk.CTkFrame):
         self._scroll.pack(fill="x")
 
         self.empty_var = ctk.StringVar(value="")
-        ctk.CTkLabel(
-            outer, textvariable=self.empty_var, text_color="gray", anchor="w"
-        ).pack(fill="x", pady=(4, 4))
+        ctk.CTkLabel(outer, textvariable=self.empty_var, text_color="gray", anchor="w").pack(fill="x", pady=(4, 4))
 
         btn_row = ctk.CTkFrame(outer, fg_color="transparent")
         btn_row.pack(fill="x", pady=(4, 0))
+        ctk.CTkButton(btn_row, text=t("common.ok"), command=self._on_add, width=90).pack(side="right")
         ctk.CTkButton(
-            btn_row, text=t("common.ok"), command=self._on_add, width=90
-        ).pack(side="right")
-        ctk.CTkButton(
-            btn_row, text=t("common.cancel"), command=self._on_cancel,
-            width=90, fg_color="gray",
+            btn_row,
+            text=t("common.cancel"),
+            command=self._on_cancel,
+            width=90,
+            fg_color="gray",
         ).pack(side="right", padx=(0, 8))
 
         # A pending debounce after() firing into a destroyed panel would raise.
@@ -142,22 +143,17 @@ class _InlineUserSearch(_InlineMultiSelectPanel):
         def _done(resp):
             if not alive(self):
                 return
-            rows = [
-                (u.user_id, f"{u.display_name}  ·  {u.email}  ·  {u.role}")
-                for u in resp.items
-            ]
+            rows = [(u.user_id, f"{u.display_name}  ·  {u.email}  ·  {u.role}") for u in resp.items]
             self._populate(rows)
             if not rows:
-                self.empty_var.set(
-                    t("common.no_matches") if q else t("recipient_picker.no_users")
-                )
+                self.empty_var.set(t("common.no_matches") if q else t("recipient_picker.no_users"))
 
         def _failed(exc):
             if not alive(self):
                 return
             self.empty_var.set(
-                f'{t("recipient_picker.search_failed_title")}: '
-                f'{(exc.localized() if hasattr(exc, "localized") else str(exc))}'
+                f"{t('recipient_picker.search_failed_title')}: "
+                f"{(exc.localized() if hasattr(exc, 'localized') else str(exc))}"
             )
 
         run_in_background(self._app_root, _fetch, on_done=_done, on_failed=_failed)
@@ -183,8 +179,8 @@ class _InlineGroupSearch(_InlineMultiSelectPanel):
             if not alive(self):
                 return
             self.empty_var.set(
-                f'{t("recipient_picker.load_groups_failed_title")}: '
-                f'{(exc.localized() if hasattr(exc, "localized") else str(exc))}'
+                f"{t('recipient_picker.load_groups_failed_title')}: "
+                f"{(exc.localized() if hasattr(exc, 'localized') else str(exc))}"
             )
 
         run_in_background(self._app_root, _fetch, on_done=_done, on_failed=_failed)
@@ -196,9 +192,7 @@ class _InlineGroupSearch(_InlineMultiSelectPanel):
         matched = [
             g
             for g in self._all_groups
-            if not needle
-            or needle in g.name.lower()
-            or (g.description and needle in g.description.lower())
+            if not needle or needle in g.name.lower() or (g.description and needle in g.description.lower())
         ]
         rows = []
         for g in matched:
@@ -209,9 +203,7 @@ class _InlineGroupSearch(_InlineMultiSelectPanel):
             rows.append((g.id, f"{g.name}  ·  {', '.join(badges)}"))
         self._populate(rows)
         if not rows:
-            self.empty_var.set(
-                t("common.no_matches") if needle else t("recipient_picker.no_groups")
-            )
+            self.empty_var.set(t("common.no_matches") if needle else t("recipient_picker.no_groups"))
 
 
 class RecipientPickerWidget(ctk.CTkFrame):
@@ -241,38 +233,40 @@ class RecipientPickerWidget(ctk.CTkFrame):
         # Users row
         users_row = ctk.CTkFrame(self, fg_color="transparent")
         users_row.pack(fill="x", pady=(0, 4))
-        ctk.CTkLabel(
-            users_row, text=t("recipient_picker.users_label"), width=60, anchor="w"
-        ).pack(side="left")
+        ctk.CTkLabel(users_row, text=t("recipient_picker.users_label"), width=60, anchor="w").pack(side="left")
         self.users_summary_var = ctk.StringVar(value=t("recipient_picker.none"))
-        ctk.CTkLabel(
-            users_row, textvariable=self.users_summary_var, anchor="w", wraplength=300
-        ).pack(side="left", fill="x", expand=True)
+        ctk.CTkLabel(users_row, textvariable=self.users_summary_var, anchor="w", wraplength=300).pack(
+            side="left", fill="x", expand=True
+        )
+        ctk.CTkButton(users_row, text=t("recipient_picker.add_user"), width=90, command=self._add_users).pack(
+            side="left"
+        )
         ctk.CTkButton(
-            users_row, text=t("recipient_picker.add_user"), width=90, command=self._add_users
-        ).pack(side="left")
-        ctk.CTkButton(
-            users_row, text=t("recipient_picker.clear"), width=60,
-            command=self._clear_users, fg_color="gray",
+            users_row,
+            text=t("recipient_picker.clear"),
+            width=60,
+            command=self._clear_users,
+            fg_color="gray",
         ).pack(side="left", padx=(8, 0))
 
         # Groups row
         groups_row = ctk.CTkFrame(self, fg_color="transparent")
         if allow_groups:
             groups_row.pack(fill="x")
-        ctk.CTkLabel(
-            groups_row, text=t("recipient_picker.groups_label"), width=60, anchor="w"
-        ).pack(side="left")
+        ctk.CTkLabel(groups_row, text=t("recipient_picker.groups_label"), width=60, anchor="w").pack(side="left")
         self.groups_summary_var = ctk.StringVar(value=t("recipient_picker.none"))
-        ctk.CTkLabel(
-            groups_row, textvariable=self.groups_summary_var, anchor="w", wraplength=300
-        ).pack(side="left", fill="x", expand=True)
+        ctk.CTkLabel(groups_row, textvariable=self.groups_summary_var, anchor="w", wraplength=300).pack(
+            side="left", fill="x", expand=True
+        )
+        ctk.CTkButton(groups_row, text=t("recipient_picker.add_group"), width=90, command=self._add_groups).pack(
+            side="left"
+        )
         ctk.CTkButton(
-            groups_row, text=t("recipient_picker.add_group"), width=90, command=self._add_groups
-        ).pack(side="left")
-        ctk.CTkButton(
-            groups_row, text=t("recipient_picker.clear"), width=60,
-            command=self._clear_groups, fg_color="gray",
+            groups_row,
+            text=t("recipient_picker.clear"),
+            width=60,
+            command=self._clear_groups,
+            fg_color="gray",
         ).pack(side="left", padx=(8, 0))
 
         # Slot the inline search panel packs into (below the two rows).
@@ -311,7 +305,9 @@ class RecipientPickerWidget(ctk.CTkFrame):
         self._collapse_inline()
         cls = _InlineUserSearch if kind == "users" else _InlineGroupSearch
         self._inline_panel = cls(
-            self._inline_host, self._app_root, self._api,
+            self._inline_host,
+            self._app_root,
+            self._api,
             on_done=self._on_inline_done_users if kind == "users" else self._on_inline_done_groups,
             on_cancel=self._collapse_inline,
         )
@@ -361,11 +357,7 @@ class RecipientPickerWidget(ctk.CTkFrame):
         self._render()
 
     def _render(self) -> None:
-        self.users_summary_var.set(
-            ", ".join(self._user_labels) if self._user_labels else t("recipient_picker.none")
-        )
-        self.groups_summary_var.set(
-            ", ".join(self._group_labels) if self._group_labels else t("recipient_picker.none")
-        )
+        self.users_summary_var.set(", ".join(self._user_labels) if self._user_labels else t("recipient_picker.none"))
+        self.groups_summary_var.set(", ".join(self._group_labels) if self._group_labels else t("recipient_picker.none"))
         if self._on_change is not None:
             self._on_change()

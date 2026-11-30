@@ -3,6 +3,7 @@
 They shared `change_password`, so a mistyped password on the email form spent
 the password form's 3-per-15-minutes budget and the other way round
 (audit 2026-11-08)."""
+
 from __future__ import annotations
 
 import pytest

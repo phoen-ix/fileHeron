@@ -4,6 +4,7 @@ These use the `fk_db` fixture (SQLite with PRAGMA foreign_keys=ON) as the restor
 target so the FK/cascade bugs MariaDB would raise are actually exercised - the
 default in-memory engine has FK enforcement off and hid all of these.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -27,8 +28,10 @@ from app.utils.timeutil import utc_now
 
 def _admin(db, *, email="admin@test.local", role=UserRole.admin) -> User:
     u = User(
-        email=normalize_email(email), password_hash=argon2_hash("x"),
-        display_name="Admin", role=role,
+        email=normalize_email(email),
+        password_hash=argon2_hash("x"),
+        display_name="Admin",
+        role=role,
     )
     db.add(u)
     db.commit()
@@ -37,8 +40,11 @@ def _admin(db, *, email="admin@test.local", role=UserRole.admin) -> User:
 
 def _apply(src_db, fk_db, *, categories):
     raw = cb.build_backup(
-        src_db, categories=categories, secret_mode="exclude",
-        passphrase=None, include_env=False,
+        src_db,
+        categories=categories,
+        secret_mode="exclude",
+        passphrase=None,
+        include_env=False,
     )
     actor = _admin(fk_db)
     parsed = cb.parse_backup(raw, passphrase=None)
@@ -57,9 +63,14 @@ def test_logs_restore_skips_absent_file_share_fks(db, fk_db):
     db.add(share)
     db.flush()
     f = File(
-        id="src-file-uuid", share_id=share.id, original_filename="x.bin",
-        mime_type="application/octet-stream", size_bytes=1, state=FileState.clean,
-        storage_path="/nope", uploaded_by_id=u.id,
+        id="src-file-uuid",
+        share_id=share.id,
+        original_filename="x.bin",
+        mime_type="application/octet-stream",
+        size_bytes=1,
+        state=FileState.clean,
+        storage_path="/nope",
+        uploaded_by_id=u.id,
     )
     db.add(f)
     db.flush()  # the FK-enforcing test engine checks the parent at insert time
@@ -82,10 +93,15 @@ def test_logs_restore_skips_absent_file_share_fks(db, fk_db):
 def test_email_template_overrides_survive_roundtrip(db, fk_db):
     """settings_branding wipes overrides on import; they must also be exported and
     reloaded, not silently lost."""
-    db.add(EmailTemplateOverride(
-        slug="share_created", locale="de", subject="Neu", body_markdown="",
-        body_html="<p>hallo</p>",
-    ))
+    db.add(
+        EmailTemplateOverride(
+            slug="share_created",
+            locale="de",
+            subject="Neu",
+            body_markdown="",
+            body_html="<p>hallo</p>",
+        )
+    )
     db.commit()
 
     _apply(db, fk_db, categories=["settings_branding"])
@@ -109,14 +125,20 @@ def test_connections_restored_and_recomputed(db, fk_db):
     g = Group(name="Sales", name_normalized="sales", created_by_id=emp.id)
     db.add(g)
     db.flush()
-    db.add_all([
-        GroupMember(group_id=g.id, user_id=emp.id),
-        GroupMember(group_id=g.id, user_id=cli.id),
-    ])
+    db.add_all(
+        [
+            GroupMember(group_id=g.id, user_id=emp.id),
+            GroupMember(group_id=g.id, user_id=cli.id),
+        ]
+    )
     # emp2 invited cli2 -> sticky invite connection must survive.
-    db.add(ClientEmployeeConnection(
-        client_user_id=cli2.id, employee_user_id=emp2.id, source=ConnectionSource.invite,
-    ))
+    db.add(
+        ClientEmployeeConnection(
+            client_user_id=cli2.id,
+            employee_user_id=emp2.id,
+            source=ConnectionSource.invite,
+        )
+    )
     db.commit()
 
     _apply(db, fk_db, categories=["users", "groups"])
@@ -138,17 +160,28 @@ def test_purge_user_unlinks_file_bytes(fk_db, tmp_path):
     victim = User(email="victim@x", password_hash="h", display_name="V", role=UserRole.client)
     fk_db.add(victim)
     fk_db.flush()
-    share = Share(created_by_id=victim.id, kind=ShareKind.outbound, state=ShareState.active,
-                  expires_at=utc_now() + timedelta(days=1))
+    share = Share(
+        created_by_id=victim.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
+        expires_at=utc_now() + timedelta(days=1),
+    )
     fk_db.add(share)
     fk_db.flush()
     on_disk = tmp_path / "victim.bin"
     on_disk.write_bytes(b"secret" * 100)
-    fk_db.add(File(
-        id="victim-file", share_id=share.id, original_filename="v.bin",
-        mime_type="application/octet-stream", size_bytes=600, state=FileState.clean,
-        storage_path=str(on_disk), uploaded_by_id=victim.id,
-    ))
+    fk_db.add(
+        File(
+            id="victim-file",
+            share_id=share.id,
+            original_filename="v.bin",
+            mime_type="application/octet-stream",
+            size_bytes=600,
+            state=FileState.clean,
+            storage_path=str(on_disk),
+            uploaded_by_id=victim.id,
+        )
+    )
     fk_db.commit()
 
     outcome = cb._purge_user(fk_db, victim, actor=admin)

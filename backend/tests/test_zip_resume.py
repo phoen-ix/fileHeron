@@ -20,6 +20,7 @@ hold. These tests hold them:
 Plus the CRC economics: a member behind the resume point still needs its CRC for
 the central directory, so it comes from the cache or is re-read - never guessed.
 """
+
 from __future__ import annotations
 
 import io
@@ -68,9 +69,7 @@ class _DictCache:
 def _build(members=MEMBERS, *, mtime=1_700_000_000.0, cache=None) -> SizedZipStream:
     zs = SizedZipStream(mtime=mtime, crc_cache=cache)
     for name, data in members:
-        zs.add_stream(
-            (lambda d=data: io.BytesIO(d)), name, len(data), cache_key=f"key-{name}"
-        )
+        zs.add_stream((lambda d=data: io.BytesIO(d)), name, len(data), cache_key=f"key-{name}")
     return zs
 
 
@@ -143,9 +142,7 @@ def test_an_arbitrary_split_reassembles_exactly():
     from where the last one stopped."""
     full = _full()
     cuts = [0, 37, 512, 900, 1500, 4096, len(full) - 3, len(full)]
-    out = b"".join(
-        b"".join(_build().iter_from(a, b - a)) for a, b in zip(cuts, cuts[1:], strict=False)
-    )
+    out = b"".join(b"".join(_build().iter_from(a, b - a)) for a, b in zip(cuts, cuts[1:], strict=False))
     assert out == full
 
 
@@ -173,9 +170,7 @@ def test_an_empty_member_list_still_produces_a_readable_archive():
 def test_the_reassembled_archive_opens_and_its_members_match():
     full = _full()
     for cut in (1, 300, len(full) // 2, len(full) - 40):
-        blob = b"".join(_build().iter_from(0, cut)) + b"".join(
-            _build().iter_from(cut)
-        )
+        blob = b"".join(_build().iter_from(0, cut)) + b"".join(_build().iter_from(cut))
         assert blob == full
         with zipfile.ZipFile(io.BytesIO(blob)) as zf:
             assert zf.testzip() is None
@@ -190,9 +185,7 @@ def test_a_resumed_tail_carries_the_real_crcs():
     then fails `testzip()` - which is why this asserts on testzip and not just
     on namelist."""
     full = _full()
-    cut = len(full) - (
-        _EOCD + _EOCD64 + _EOCD64_LOCATOR + 30
-    )  # inside the central directory
+    cut = len(full) - (_EOCD + _EOCD64 + _EOCD64_LOCATOR + 30)  # inside the central directory
     blob = full[:cut] + b"".join(_build().iter_from(cut))
     with zipfile.ZipFile(io.BytesIO(blob)) as zf:
         assert zf.testzip() is None
@@ -402,13 +395,9 @@ def _parse_stream(zs, blob: bytes) -> list[tuple[str, int, bytes]]:
     layout rather than from the header fields.
     """
     out: list[tuple[str, int, bytes]] = []
-    for e, (_h, d_start, desc_start) in zip(
-        zs._entries, zs._positions(), strict=True
-    ):
+    for e, (_h, d_start, desc_start) in zip(zs._entries, zs._positions(), strict=True):
         data = blob[d_start : d_start + e.size]
-        sig, dcrc, dc, du = struct.unpack(
-            "<IIQQ", blob[desc_start : desc_start + _DATA_DESCRIPTOR]
-        )
+        sig, dcrc, dc, du = struct.unpack("<IIQQ", blob[desc_start : desc_start + _DATA_DESCRIPTOR])
         assert sig == 0x08074B50, f"{e.arcname}: not a data descriptor"
         assert dc == du == e.size
         out.append((e.arcname, dcrc, data))

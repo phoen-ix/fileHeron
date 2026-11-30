@@ -1,4 +1,5 @@
 """/api/shares/* - Phase 4 (multi-recipient + group recipients)."""
+
 from __future__ import annotations
 
 import logging
@@ -79,18 +80,13 @@ def _to_share_response(db: Session, share, *, viewer: User) -> ShareResponse:
     """Build a fully-hydrated ShareResponse: file list + user recipients +
     group recipients (resolved to id/name/is_company_inbox). `viewer` (the
     requesting user) populates `viewer_can_approve` for the Approve/Reject UI."""
-    recipients = (
-        db.query(ShareRecipient).filter(ShareRecipient.share_id == share.id).all()
-    )
+    recipients = db.query(ShareRecipient).filter(ShareRecipient.share_id == share.id).all()
     rec_user_ids = [r.recipient_user_id for r in recipients if r.recipient_user_id is not None]
     group_ids = [r.recipient_group_id for r in recipients if r.recipient_group_id is not None]
     rec_groups: list[GroupRecipientRef] = []
     if group_ids:
         groups = db.query(Group).filter(Group.id.in_(group_ids)).all()
-        rec_groups = [
-            GroupRecipientRef(id=g.id, name=g.name, is_company_inbox=g.is_company_inbox)
-            for g in groups
-        ]
+        rec_groups = [GroupRecipientRef(id=g.id, name=g.name, is_company_inbox=g.is_company_inbox) for g in groups]
     # Co-recipient privacy (audit M4). ONE definition, shared with both list
     # routes - services/share.py::RosterVisibility. Identity maps when the
     # viewer is privileged; do not "optimise" that away with an `if`, which
@@ -105,17 +101,12 @@ def _to_share_response(db: Session, share, *, viewer: User) -> ShareResponse:
     if rec_user_ids and roster.may_see_full(share.id):
         people = db.query(User).filter(User.id.in_(rec_user_ids)).all()
         rec_users = sorted(
-            (
-                ShareRecipientRef(kind="user", id=u.id, label=u.display_name, role=u.role.value)
-                for u in people
-            ),
+            (ShareRecipientRef(kind="user", id=u.id, label=u.display_name, role=u.role.value) for u in people),
             key=lambda ref: (ref.label.casefold(), ref.id),
         )
     all_files = list(share.files)
     files = [f for f in all_files if f.state != FileState.deleted]
-    files_pending = [
-        f.id for f in files if f.approval_state == FileApprovalState.pending_review
-    ]
+    files_pending = [f.id for f in files if f.approval_state == FileApprovalState.pending_review]
     # A recipient must not even see the NAME of a file that is still awaiting
     # review - the gate exists so unreviewed content does not reach them, and a
     # filename is content. The owner keeps sight of their own upload, and
@@ -140,15 +131,9 @@ def _to_share_response(db: Session, share, *, viewer: User) -> ShareResponse:
             or share_approval_svc.can_review_added_files(db, viewer)
             or viewer.role == UserRole.admin
         )
-        knows_of_pending = may_see_pending or share_approval_svc.can_decide_added_files(
-            db, viewer, share
-        )
+        knows_of_pending = may_see_pending or share_approval_svc.can_decide_added_files(db, viewer, share)
         if not may_see_pending:
-            files = [
-                f
-                for f in files
-                if f.approval_state != FileApprovalState.pending_review
-            ]
+            files = [f for f in files if f.approval_state != FileApprovalState.pending_review]
     return ShareResponse(
         id=share.id,
         kind=share.kind,
@@ -183,11 +168,7 @@ def _to_share_response(db: Session, share, *, viewer: User) -> ShareResponse:
         downloads_remaining=share.downloads_remaining,
         rejection_reason=share.rejection_reason,
         approval_decided_at=share.approval_decided_at,
-        viewer_can_approve=(
-            share_approval_svc.can_decide(db, viewer, share)
-            if viewer is not None
-            else False
-        ),
+        viewer_can_approve=(share_approval_svc.can_decide(db, viewer, share) if viewer is not None else False),
         public_link_summary=_public_link_summary(db, share, viewer, roster),
         # Also populated for an ACTIVE share carrying appended files that are
         # still awaiting review - that decision echoes the digest back too, so
@@ -198,14 +179,8 @@ def _to_share_response(db: Session, share, *, viewer: User) -> ShareResponse:
             else None
         ),
         files_awaiting_review=files_pending if knows_of_pending else [],
-        external_recipients=(
-            external_svc.addresses(db, share.id)
-            if roster.may_see_full(share.id)
-            else []
-        ),
-        external_recipients_emailed=(
-            roster.may_see_full(share.id) and external_svc.any_emailed(db, share.id)
-        ),
+        external_recipients=(external_svc.addresses(db, share.id) if roster.may_see_full(share.id) else []),
+        external_recipients_emailed=(roster.may_see_full(share.id) and external_svc.any_emailed(db, share.id)),
     )
 
 
@@ -252,16 +227,12 @@ def create_share(
     if not rate_limit_svc.check_ip_allowed(
         "share_create", f"u{user.id}", _SHARE_CREATE_LIMIT, _SHARE_CREATE_WINDOW_SEC
     ):
-        raise AppError(
-            429, "RATE_LIMITED", "You're creating shares too quickly; try again shortly."
-        )
+        raise AppError(429, "RATE_LIMITED", "You're creating shares too quickly; try again shortly.")
 
     # A restricted API token with shares:create but WITHOUT public_links:write
     # must not expose files publicly via the inline-link shortcut. Checked
     # before the org policy gate and before any DB write.
-    if payload.public_link is not None and not request_has_scope(
-        request, "public_links:write"
-    ):
+    if payload.public_link is not None and not request_has_scope(request, "public_links:write"):
         raise AppError(
             403,
             "INSUFFICIENT_SCOPE",
@@ -271,9 +242,7 @@ def create_share(
 
     # Pre-flight the public-link policy gate before any DB writes - no
     # half-created share if the user can't add the link they asked for.
-    if payload.public_link is not None and not public_link_svc.is_allowed_to_create(
-        db, user
-    ):
+    if payload.public_link is not None and not public_link_svc.is_allowed_to_create(db, user):
         raise AppError(
             403,
             "PUBLIC_LINK_NOT_ALLOWED",
@@ -334,6 +303,7 @@ def create_share(
         )
         inline_url = public_link_svc.public_url(db, created.plaintext_token)
         from ..utils.qr import render_qr_svg
+
         public_link_inline = InlinePublicLinkResult(
             id=created.record.id,
             url=inline_url,
@@ -387,13 +357,7 @@ def list_shares(
 
     # Bulk-load recipients + senders to avoid N+1 across the page.
     share_ids = [s.id for s in rows]
-    recipient_rows = (
-        db.query(ShareRecipient)
-        .filter(ShareRecipient.share_id.in_(share_ids))
-        .all()
-        if share_ids
-        else []
-    )
+    recipient_rows = db.query(ShareRecipient).filter(ShareRecipient.share_id.in_(share_ids)).all() if share_ids else []
     recipient_user_ids: set[int] = set()
     recipient_group_ids: set[int] = set()
     for r in recipient_rows:
@@ -404,15 +368,11 @@ def list_shares(
 
     # For inbox views the sender is interesting; for outbox it's always
     # the requester so we skip the lookup.
-    sender_user_ids: set[int] = (
-        {s.created_by_id for s in rows} if box == "inbox" else set()
-    )
+    sender_user_ids: set[int] = {s.created_by_id for s in rows} if box == "inbox" else set()
 
     user_ids_to_fetch = recipient_user_ids | sender_user_ids
     users_by_id: dict[int, User] = (
-        {u.id: u for u in db.query(User).filter(User.id.in_(user_ids_to_fetch)).all()}
-        if user_ids_to_fetch
-        else {}
+        {u.id: u for u in db.query(User).filter(User.id.in_(user_ids_to_fetch)).all()} if user_ids_to_fetch else {}
     )
     groups_by_id: dict[int, Group] = (
         {g.id: g for g in db.query(Group).filter(Group.id.in_(recipient_group_ids)).all()}
@@ -454,9 +414,7 @@ def list_shares(
                 continue
             g = groups_by_id.get(r.recipient_group_id)
             if g is not None:
-                recips_by_share[r.share_id].append(
-                    ShareRecipientRef(kind="group", id=g.id, label=g.name)
-                )
+                recips_by_share[r.share_id].append(ShareRecipientRef(kind="group", id=g.id, label=g.name))
 
     items: list[ShareListItem] = []
     for s in rows:
@@ -472,9 +430,7 @@ def list_shares(
         if box == "inbox":
             su = users_by_id.get(s.created_by_id)
             if su is not None:
-                sender = ShareSenderRef(
-                    id=su.id, display_name=su.display_name, email=su.email
-                )
+                sender = ShareSenderRef(id=su.id, display_name=su.display_name, email=su.email)
         # Inbound (client → company) shares carry no recipient rows - the
         # audience is "the company". Surface a single synthetic recipient so the
         # UI renders "→ Company" (the SPA translates on kind="company").
@@ -501,9 +457,7 @@ def list_shares(
                 sender=sender,
             )
         )
-    return ShareListResponse(
-        items=items, total=total, page=page, page_size=page_size
-    )
+    return ShareListResponse(items=items, total=total, page=page, page_size=page_size)
 
 
 @router.get("/pending-approval", response_model=ShareListResponse)
@@ -516,15 +470,9 @@ def list_pending_approval(
     """Shares awaiting the current user's approval (approver, not their own),
     oldest first. Empty when the user isn't an approver. Defined BEFORE
     `/{share_id}` so the literal path wins over the wildcard."""
-    rows, total = share_svc.list_pending_approvals(
-        db, user=user, page=page, page_size=page_size
-    )
+    rows, total = share_svc.list_pending_approvals(db, user=user, page=page, page_size=page_size)
     share_ids = [s.id for s in rows]
-    recipient_rows = (
-        db.query(ShareRecipient).filter(ShareRecipient.share_id.in_(share_ids)).all()
-        if share_ids
-        else []
-    )
+    recipient_rows = db.query(ShareRecipient).filter(ShareRecipient.share_id.in_(share_ids)).all() if share_ids else []
     rec_user_ids = {r.recipient_user_id for r in recipient_rows if r.recipient_user_id}
     rec_group_ids = {r.recipient_group_id for r in recipient_rows if r.recipient_group_id}
     sender_ids = {s.created_by_id for s in rows}
@@ -533,11 +481,7 @@ def list_pending_approval(
         if (rec_user_ids | sender_ids)
         else {}
     )
-    groups_by_id = (
-        {g.id: g for g in db.query(Group).filter(Group.id.in_(rec_group_ids)).all()}
-        if rec_group_ids
-        else {}
-    )
+    groups_by_id = {g.id: g for g in db.query(Group).filter(Group.id.in_(rec_group_ids)).all()} if rec_group_ids else {}
     # Co-recipient privacy, same rule and same object as the other two routes.
     # This was the one recipient loop written without it: harmless while every
     # queue row was a share the viewer could decide (and so see in full), and a
@@ -564,19 +508,13 @@ def list_pending_approval(
                 continue
             g = groups_by_id.get(r.recipient_group_id)
             if g is not None:
-                recips_by_share[r.share_id].append(
-                    ShareRecipientRef(kind="group", id=g.id, label=g.name)
-                )
+                recips_by_share[r.share_id].append(ShareRecipientRef(kind="group", id=g.id, label=g.name))
     items: list[ShareListItem] = []
     for s in rows:
         all_files = list(s.files)
         files = [f for f in all_files if f.state != FileState.deleted]
         su = users_by_id.get(s.created_by_id)
-        sender = (
-            ShareSenderRef(id=su.id, display_name=su.display_name, email=su.email)
-            if su is not None
-            else None
-        )
+        sender = ShareSenderRef(id=su.id, display_name=su.display_name, email=su.email) if su is not None else None
         recips = (
             [ShareRecipientRef(kind="company", id=0, label="Company")]
             if s.kind == ShareKind.inbound
@@ -673,9 +611,7 @@ def reject_share_route(
 ) -> ShareResponse:
     """Approver rejects a pending share → rejected (files kept); sender notified."""
     share = share_svc.get_share_or_404(db, share_id)
-    share_svc.reject_share(
-        db, user=user, share=share, reason=payload.reason, request=request
-    )
+    share_svc.reject_share(db, user=user, share=share, reason=payload.reason, request=request)
     db.commit()
     db.refresh(share)
     return _to_share_response(db, share, viewer=user)
@@ -797,9 +733,7 @@ def expire_share_now_route(
     every file hard-deleted from disk. Re-uses the same helper the
     hourly cron uses."""
     share = share_svc.get_share_or_404(db, share_id)
-    _, to_purge = share_svc.expire_share_now(
-        db, user=user, share=share, request=request
-    )
+    _, to_purge = share_svc.expire_share_now(db, user=user, share=share, request=request)
     db.commit()
     # Bytes go only after the state flip is durable - see expire_share_now.
     file_svc.purge_expired_bytes(db, to_purge, reason="expire_now")
@@ -864,17 +798,13 @@ def bulk_expire(
     for sid in payload.share_ids:
         try:
             share = share_svc.get_share_or_404(db, sid)
-            _, to_purge = share_svc.expire_share_now(
-                db, user=user, share=share, request=request
-            )
+            _, to_purge = share_svc.expire_share_now(db, user=user, share=share, request=request)
             db.commit()
             file_svc.purge_expired_bytes(db, to_purge, reason="bulk_expire")
             expired.append(sid)
         except AppError as e:
             db.rollback()
-            failed.append(
-                BulkExpireFailure(id=sid, code=e.code, message=e.message)
-            )
+            failed.append(BulkExpireFailure(id=sid, code=e.code, message=e.message))
         except Exception:
             db.rollback()
             # The exception text is for the log, not the client: a DB/OS error

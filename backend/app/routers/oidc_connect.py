@@ -34,6 +34,7 @@ What actually protects the flow: the cookie is HMAC-signed, single-use, and
 scoped to the callback path, so an attacker cannot forge the actor id, and the
 IdP-asserted email must still match the target user's before a bind is written.
 """
+
 from __future__ import annotations
 
 import logging
@@ -133,9 +134,7 @@ def _set_state_cookie(response: Response, packed: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-@router.post(
-    "/connect/start/{provider_id}", response_model=ConnectStartResponse
-)
+@router.post("/connect/start/{provider_id}", response_model=ConnectStartResponse)
 async def connect_start(
     provider_id: str,
     response: Response,
@@ -149,9 +148,7 @@ async def connect_start(
             "You're already linked to another OIDC provider - disconnect that first.",
         )
     provider = oidc_admin_svc.get_enabled_provider(db, provider_id)
-    url, state, nonce = await oidc_svc.build_authorize_url(
-        provider, kind="connect"
-    )
+    url, state, nonce = await oidc_svc.build_authorize_url(provider, kind="connect")
     _set_state_cookie(response, _pack(state, provider.id, user.id, nonce))
     return ConnectStartResponse(redirect_url=url)
 
@@ -174,14 +171,11 @@ async def connect_callback(
     back in the SPA rather than on a raw JSON body at an /api/ URL with no way
     back (audit 2026-07-30). The account view already renders `oidc_error`."""
     try:
-        return await _connect_callback_inner(
-            provider_id, request, code, state, fh_oidc_connect_state, db
-        )
+        return await _connect_callback_inner(provider_id, request, code, state, fh_oidc_connect_state, db)
     except AppError as e:
-        logger.info(
-            "oidc connect callback failed provider=%s code=%s", provider_id, e.code
-        )
+        logger.info("oidc connect callback failed provider=%s code=%s", provider_id, e.code)
         from ..services import site as site_svc
+
         return RedirectResponse(
             url=f"{site_svc.get_site_url(db)}/account?oidc_error={e.code}",
             status_code=302,
@@ -198,15 +192,8 @@ async def _connect_callback_inner(
 ) -> RedirectResponse:
     # No Bearer here (IdP browser redirect carries only cookies). The actor is the
     # user_id inside the HMAC-signed state cookie - _unpack rejects a forged one.
-    cookie_state, cookie_provider_id, cookie_user_id, cookie_nonce = _unpack(
-        fh_oidc_connect_state
-    )
-    if (
-        cookie_provider_id != provider_id
-        or cookie_user_id is None
-        or not cookie_state
-        or not cookie_nonce
-    ):
+    cookie_state, cookie_provider_id, cookie_user_id, cookie_nonce = _unpack(fh_oidc_connect_state)
+    if cookie_provider_id != provider_id or cookie_user_id is None or not cookie_state or not cookie_nonce:
         raise AppError(
             401,
             "OIDC_STATE_MISMATCH",
@@ -233,9 +220,8 @@ async def _connect_callback_inner(
     # Land back in the SPA's account view with a flag so it can
     # surface a success toast and refresh the panel.
     from ..services import site as site_svc
-    response = RedirectResponse(
-        url=f"{site_svc.get_site_url(db)}/account?oidc_connected=1", status_code=302
-    )
+
+    response = RedirectResponse(url=f"{site_svc.get_site_url(db)}/account?oidc_connected=1", status_code=302)
     response.delete_cookie(_CONNECT_COOKIE, path=_COOKIE_PATH)
     return response
 

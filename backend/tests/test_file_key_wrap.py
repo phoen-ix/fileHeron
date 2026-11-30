@@ -1,5 +1,6 @@
 """utils/crypto.wrap_file_key / unwrap_file_key - a file's data key, wrapped by
 the instance key with its row bound inside."""
+
 from __future__ import annotations
 
 import pytest

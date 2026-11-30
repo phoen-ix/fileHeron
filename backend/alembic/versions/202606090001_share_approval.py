@@ -8,6 +8,7 @@ The `state` column was VARCHAR(10) (longest value "failed"). The new
 "pending_approval" value is 16 chars, so widen to VARCHAR(20). Re-runnable:
 the widen is idempotent and each add_column is `_has_column`-guarded.
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -53,15 +54,11 @@ def upgrade() -> None:
     except Exception:
         pass  # FK already present from a prior (possibly partial) run
     if not _has_column(bind, "shares", "approval_decided_at"):
-        op.add_column(
-            "shares", sa.Column("approval_decided_at", sa.DateTime(), nullable=True)
-        )
+        op.add_column("shares", sa.Column("approval_decided_at", sa.DateTime(), nullable=True))
     if not _has_column(bind, "shares", "rejection_reason"):
         op.add_column("shares", sa.Column("rejection_reason", sa.Text(), nullable=True))
     if not _has_column(bind, "shares", "notify_on_activation"):
-        op.add_column(
-            "shares", sa.Column("notify_on_activation", sa.Boolean(), nullable=True)
-        )
+        op.add_column("shares", sa.Column("notify_on_activation", sa.Boolean(), nullable=True))
 
 
 def downgrade() -> None:

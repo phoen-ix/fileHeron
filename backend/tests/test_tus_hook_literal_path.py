@@ -6,6 +6,7 @@ through wherever encoded slashes are allowed - measured on the reference host,
 where TUS_HOOK_ALLOWED_IPS was then the only thing in the way. tusd always
 sends the literal path; any other spelling is refused like an unknown route.
 """
+
 from __future__ import annotations
 
 import pytest

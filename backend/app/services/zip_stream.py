@@ -32,6 +32,7 @@ Three things make a resume safe rather than merely possible:
   that member; when that would cost more than `MAX_RESUME_REREAD_BYTES` we serve
   the whole archive with a 200 instead. Never a guessed CRC.
 """
+
 from __future__ import annotations
 
 import logging
@@ -79,7 +80,7 @@ class RedisCrcCache:
             return None
         try:
             return int(raw)
-        except (TypeError, ValueError):  # pragma: no cover - corrupt value
+        except TypeError, ValueError:  # pragma: no cover - corrupt value
             return None
 
     def put(self, key: str, crc: int) -> None:
@@ -170,9 +171,7 @@ def safe_arcname(name: str, taken: ArcNames, *, folder: str | None = None) -> st
     return taken.place(name, folder)
 
 
-def build_zip_stream(
-    files: list[File], *, mtime: float | None = None, crc_cache=None
-) -> SizedZipStream:
+def build_zip_stream(files: list[File], *, mtime: float | None = None, crc_cache=None) -> SizedZipStream:
     """Build a sized `SizedZipStream` over `files` (each must have bytes in
     storage). `len(zs)` gives the exact Content-Length; iterating it streams the
     archive. The caller filters to downloadable (`clean`, bytes-present) files
@@ -284,9 +283,7 @@ def zip_streaming_response(
         req_start, req_end = byte_range
         cost = zs.resume_cost(req_start)
         if cost > MAX_RESUME_REREAD_BYTES:
-            logger.info(
-                "zip resume at %d declined: would re-read %d bytes", req_start, cost
-            )
+            logger.info("zip resume at %d declined: would re-read %d bytes", req_start, cost)
         else:
             status = 206
             start = req_start
@@ -310,6 +307,4 @@ def zip_streaming_response(
 
         body = _counted()
 
-    return StreamingResponse(
-        body, status_code=status, media_type="application/zip", headers=headers
-    )
+    return StreamingResponse(body, status_code=status, media_type="application/zip", headers=headers)

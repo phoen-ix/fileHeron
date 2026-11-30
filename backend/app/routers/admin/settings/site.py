@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
@@ -61,7 +62,7 @@ def update_site_settings(
             key=settings_svc.Keys.SITE_URL,
             value=payload.site_url,  # None clears the kv override
             actor=admin,
-            )
+        )
         db.flush()
         new_url = site_svc.get_site_url(db)
         if new_url != previous_url:
@@ -84,7 +85,7 @@ def update_site_settings(
             key=settings_svc.Keys.SITE_TIMEZONE,
             value=write_value,
             actor=admin,
-            )
+        )
         db.flush()
         new_tz = site_svc.get_site_timezone(db)
         if new_tz != previous_tz:

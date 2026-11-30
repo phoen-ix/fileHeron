@@ -11,6 +11,7 @@ each run, capped at last 200 per job_name. Operator dashboards only
 need recency + failure-rate-this-week; the audit log is the durable
 forensic record.
 """
+
 from __future__ import annotations
 
 import enum
@@ -39,9 +40,7 @@ class CronRun(Base):
 
     id: Mapped[int] = mapped_column(_BigIntPK, primary_key=True, autoincrement=True)
     job_name: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    started_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now, index=True
-    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now, index=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
     status: Mapped[CronRunStatus] = mapped_column(
         SAEnum(CronRunStatus, native_enum=False, length=20),

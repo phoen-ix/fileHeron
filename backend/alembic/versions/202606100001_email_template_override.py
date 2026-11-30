@@ -4,6 +4,7 @@ Stores per-(slug, locale) Markdown overrides for outbound email templates. The
 renderer consults this table first and falls back to the built-in filesystem
 templates when no row exists. Re-runnable: guarded by `_has_table`.
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -37,7 +38,9 @@ def upgrade() -> None:
         sa.Column("updated_by_id", sa.Integer(), nullable=True),
         sa.UniqueConstraint("slug", "locale", name="uq_email_tpl_slug_locale"),
         sa.ForeignKeyConstraint(
-            ["updated_by_id"], ["users.id"], ondelete="SET NULL",
+            ["updated_by_id"],
+            ["users.id"],
+            ondelete="SET NULL",
             name="fk_email_tpl_updated_by",
         ),
     )

@@ -4,6 +4,7 @@ A share without recipients used to be flat-out refused. Now it's
 allowed iff an inline public_link is attached - the public link IS
 the access mechanism for an anonymous-link share.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -14,19 +15,12 @@ from app.models.user import UserRole
 
 
 def _expires_in(hours: int) -> str:
-    return (
-        datetime.now(tz=timezone.utc).replace(tzinfo=None)
-        + timedelta(hours=hours)
-    ).isoformat()
+    return (datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(hours=hours)).isoformat()
 
 
 @pytest.mark.asyncio
-async def test_create_refuses_when_no_recipient_and_no_public_link(
-    make_user, db, client, login_as
-):
-    make_user(
-        email="s@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_create_refuses_when_no_recipient_and_no_public_link(make_user, db, client, login_as):
+    make_user(email="s@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("s@test.local", "Pass12345678!")
     resp = await client.post(
         "/api/shares",
@@ -42,12 +36,8 @@ async def test_create_refuses_when_no_recipient_and_no_public_link(
 
 
 @pytest.mark.asyncio
-async def test_create_allows_no_recipient_when_public_link_set(
-    make_user, db, client, login_as
-):
-    make_user(
-        email="s@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_create_allows_no_recipient_when_public_link_set(make_user, db, client, login_as):
+    make_user(email="s@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("s@test.local", "Pass12345678!")
     resp = await client.post(
         "/api/shares",
@@ -93,14 +83,10 @@ async def test_create_share_rate_limited(make_user, client, login_as, monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_create_allows_recipients_only_unchanged(
-    make_user, db, client, login_as
-):
+async def test_create_allows_recipients_only_unchanged(make_user, db, client, login_as):
     """Sanity: the existing happy path (recipients, no public link)
     still works after the validator change."""
-    make_user(
-        email="s@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    make_user(email="s@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     token, _ = await login_as("s@test.local", "Pass12345678!")
     resp = await client.post(

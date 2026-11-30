@@ -1,4 +1,5 @@
 """/api/admin/error-log - list + filter + detail + CSV (admin-gated)."""
+
 from __future__ import annotations
 
 import pytest
@@ -14,18 +15,28 @@ def _seed(db):
     error_log.record(
         db,
         {
-            "source": "http", "status_code": 500, "code": "INTERNAL_ERROR",
-            "method": "GET", "path": "/api/x", "message": "boom",
-            "ip": "198.51.100.5", "at": utc_now(),
+            "source": "http",
+            "status_code": 500,
+            "code": "INTERNAL_ERROR",
+            "method": "GET",
+            "path": "/api/x",
+            "message": "boom",
+            "ip": "198.51.100.5",
+            "at": utc_now(),
         },
         signature="s500",
     )
     error_log.record(
         db,
         {
-            "source": "http", "status_code": 429, "code": "RATE_LIMITED",
-            "method": "POST", "path": "/api/y", "message": "slow down",
-            "ip": "203.0.113.9", "at": utc_now(),
+            "source": "http",
+            "status_code": 429,
+            "code": "RATE_LIMITED",
+            "method": "POST",
+            "path": "/api/y",
+            "message": "slow down",
+            "ip": "203.0.113.9",
+            "at": utc_now(),
         },
         signature="s429",
     )

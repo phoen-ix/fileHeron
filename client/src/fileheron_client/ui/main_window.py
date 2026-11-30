@@ -7,6 +7,7 @@ startup with a ``LoginOverlay`` placed on top; after sign-in the
 ``AppController`` constructs this window into the root and removes the
 overlay, and ``teardown()`` reverses it on sign-out / session-expiry (the
 app no longer quits on logout)."""
+
 from __future__ import annotations
 
 import tkinter as tk
@@ -51,6 +52,7 @@ class MainWindow:
         on_signed_out: Optional[Callable[[], None]] = None,
     ) -> None:
         from .. import __version__
+
         self._version = __version__
         self._app_root = root
         self._api = api
@@ -62,10 +64,7 @@ class MainWindow:
         # _load_branding_logo; refs held to survive Tk image GC.
         self._logo_label: Optional[ctk.CTkLabel] = None
         self._logo_image: Optional[tk.PhotoImage] = None
-        root.title(
-            t("app.title_template",
-              name=me.display_name, role=me.role, version=self._version)
-        )
+        root.title(t("app.title_template", name=me.display_name, role=me.role, version=self._version))
         # v0.4.27: removed the tk.Menu menu bar. On Windows the menu
         # bar strip is a Win32 control that ignores DWM dark-mode and
         # stayed light below the (now dark) title bar - broke the
@@ -80,10 +79,14 @@ class MainWindow:
         self._top_bar = ctk.CTkFrame(self._app_root, fg_color="transparent")
         self._top_bar.pack(fill="x", padx=8, pady=(8, 0))
         ctk.CTkButton(
-            self._top_bar, text=t("main_window.settings_button"),
+            self._top_bar,
+            text=t("main_window.settings_button"),
             command=self._open_settings,
-            width=110, height=28, fg_color="transparent",
-            border_width=1, hover_color=("gray85", "gray25"),
+            width=110,
+            height=28,
+            fg_color="transparent",
+            border_width=1,
+            hover_color=("gray85", "gray25"),
             text_color=("gray10", "gray90"),
         ).pack(side="right")
 
@@ -100,20 +103,32 @@ class MainWindow:
         upload_tab = self.tabs.add(TAB_NEW_SHARE)
 
         self.inbox = ShareListPanel(
-            inbox_tab, self._app_root, self._api, self._me, box="inbox",
+            inbox_tab,
+            self._app_root,
+            self._api,
+            self._me,
+            box="inbox",
             flash=self.flash,
         )
         self.inbox.pack(fill="both", expand=True)
 
         self.outbox = ShareListPanel(
-            outbox_tab, self._app_root, self._api, self._me, box="outbox",
+            outbox_tab,
+            self._app_root,
+            self._api,
+            self._me,
+            box="outbox",
             flash=self.flash,
         )
         self.outbox.pack(fill="both", expand=True)
 
         self.upload = UploadPanel(
-            upload_tab, self._app_root, self._api, self._me,
-            flash=self.flash, on_view_outbox=self._go_to_outbox,
+            upload_tab,
+            self._app_root,
+            self._api,
+            self._me,
+            flash=self.flash,
+            on_view_outbox=self._go_to_outbox,
         )
         self.upload.pack(fill="both", expand=True)
 
@@ -124,7 +139,11 @@ class MainWindow:
         if self._me.secrets_enabled:
             secrets_tab = self.tabs.add(TAB_SECRETS)
             self.secrets = SecretsPanel(
-                secrets_tab, self._app_root, self._api, self._me, flash=self.flash,
+                secrets_tab,
+                self._app_root,
+                self._api,
+                self._me,
+                flash=self.flash,
             )
             self.secrets.pack(fill="both", expand=True)
 
@@ -175,7 +194,9 @@ class MainWindow:
         if self._settings_overlay is not None:
             return  # already open
         self._settings_overlay = SettingsOverlay(
-            self._app_root, self._api, self._me,
+            self._app_root,
+            self._api,
+            self._me,
             on_signed_out=self._on_signed_out,
             on_closed=self._on_settings_closed,
         )
@@ -221,6 +242,7 @@ class MainWindow:
         if not png_bytes:
             return
         import base64
+
         try:
             img = tk.PhotoImage(data=base64.b64encode(png_bytes).decode("ascii"))
         except Exception:

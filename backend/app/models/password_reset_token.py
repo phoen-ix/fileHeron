@@ -1,6 +1,7 @@
 """Password reset token: single-use, 1h expiry. Consumption invalidates ALL
 refresh tokens of the affected user (handled in services/auth.py).
 """
+
 from __future__ import annotations
 
 from datetime import datetime

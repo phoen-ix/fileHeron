@@ -19,6 +19,7 @@ counter.
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import boto3
@@ -59,8 +60,11 @@ def s3_file(db, make_user, s3_routes, tmp_path):
 
     owner = make_user(email="owner@test.local", role=UserRole.employee, password=PW)
     sh = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active,
-        download_limit=3, downloads_remaining=3,
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
+        download_limit=3,
+        downloads_remaining=3,
     )
     db.add(sh)
     db.flush()
@@ -72,9 +76,14 @@ def s3_file(db, make_user, s3_routes, tmp_path):
     backend.finalize(str(src), locator)
 
     f = File(
-        id="00000000-0000-0000-0000-0000000000s3", share_id=sh.id,
-        original_filename="up.txt", mime_type="text/plain", size_bytes=10,
-        storage_path=locator, state=FileState.clean, uploaded_by_id=owner.id,
+        id="00000000-0000-0000-0000-0000000000s3",
+        share_id=sh.id,
+        original_filename="up.txt",
+        mime_type="text/plain",
+        size_bytes=10,
+        storage_path=locator,
+        state=FileState.clean,
+        uploaded_by_id=owner.id,
     )
     db.add(f)
     db.commit()
@@ -82,9 +91,7 @@ def s3_file(db, make_user, s3_routes, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_a_download_redirects_to_a_presigned_url(
-    client, login_as, s3_file
-):
+async def test_a_download_redirects_to_a_presigned_url(client, login_as, s3_file):
     token, _ = await login_as("owner@test.local", PW)
     resp = await client.get(
         f"/api/files/{s3_file.id}/download",
@@ -99,15 +106,11 @@ async def test_a_download_redirects_to_a_presigned_url(
     # or the object key would be publicly fetchable for as long as it exists.
     assert "Signature=" in location or "X-Amz-Signature=" in location, location
     assert "Expires=" in location or "X-Amz-Expires=" in location, location
-    assert "response-content-disposition" in location, (
-        "the download would render inline instead of saving"
-    )
+    assert "response-content-disposition" in location, "the download would render inline instead of saving"
 
 
 @pytest.mark.asyncio
-async def test_the_redirect_still_spends_the_download_budget(
-    client, login_as, s3_file, db
-):
+async def test_the_redirect_still_spends_the_download_budget(client, login_as, s3_file, db):
     """The counter is the whole of the share's download limit. On the S3 path
     the response is a redirect, so it would be easy to ship one that never
     decrements."""
@@ -123,9 +126,7 @@ async def test_the_redirect_still_spends_the_download_budget(
 
 
 @pytest.mark.asyncio
-async def test_the_redirect_still_writes_a_download_log_row(
-    client, login_as, s3_file, db
-):
+async def test_the_redirect_still_writes_a_download_log_row(client, login_as, s3_file, db):
     token, _ = await login_as("owner@test.local", PW)
     await client.get(
         f"/api/files/{s3_file.id}/download",
@@ -136,9 +137,7 @@ async def test_the_redirect_still_writes_a_download_log_row(
 
 
 @pytest.mark.asyncio
-async def test_an_exhausted_budget_refuses_before_presigning(
-    client, login_as, s3_file, db
-):
+async def test_an_exhausted_budget_refuses_before_presigning(client, login_as, s3_file, db):
     """A presigned URL outlives the request that minted it, so it must never be
     handed out for a share that has already run out."""
     sh = db.query(Share).filter(Share.id == s3_file.share_id).one()
@@ -183,9 +182,7 @@ async def test_a_zip_streams_rather_than_redirecting(client, login_as, s3_file):
 
 
 @pytest.mark.asyncio
-async def test_maintenance_still_refuses_on_the_s3_path(
-    client, login_as, s3_file, db
-):
+async def test_maintenance_still_refuses_on_the_s3_path(client, login_as, s3_file, db):
     """The drain cannot count an S3 download (the bytes never reach us), so the
     gate refusing NEW ones is the only control there is."""
     from app.services import maintenance as maintenance_svc
@@ -223,9 +220,7 @@ def test_the_s3_redirect_still_writes_the_recency_mark(monkeypatch, tmp_path):
     from app.services import transfer_activity
 
     marked: list = []
-    monkeypatch.setattr(
-        transfer_activity, "mark_download_recent", lambda fid: marked.append(fid)
-    )
+    monkeypatch.setattr(transfer_activity, "mark_download_recent", lambda fid: marked.append(fid))
 
     class _S3ish:
         def download_url(self, **_kw):
@@ -260,9 +255,7 @@ def test_the_s3_redirect_does_not_register_a_drain_entry(monkeypatch):
 
     started: list = []
     monkeypatch.setattr(transfer_activity, "mark_download_recent", lambda fid: None)
-    monkeypatch.setattr(
-        transfer_activity, "download_started", lambda fid=None: started.append(fid)
-    )
+    monkeypatch.setattr(transfer_activity, "download_started", lambda fid=None: started.append(fid))
 
     class _S3ish:
         def download_url(self, **_kw):

@@ -12,6 +12,7 @@ resource-exhaustion primitive, created by a fix.
 The property under test: a probe's ceiling stays small and independent of the
 scan ceiling, whatever anyone later does to the latter.
 """
+
 from __future__ import annotations
 
 import pytest

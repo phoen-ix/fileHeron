@@ -14,6 +14,7 @@ interpolate the SENDER's display name, `.strip()` only removes surrounding
 whitespace, so a user with an embedded newline in their display name silently
 killed the notification emails sent to OTHER people.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -25,7 +26,7 @@ HOSTILE_TYPES = [
     "text/plain\r\nX-Injected: yes",
     "text/plain\nSet-Cookie: a=b",
     "text/plain\x00",
-    "text/plain; charset=\"</script>\"",
+    'text/plain; charset="</script>"',
     "not a media type",
     "",
     None,
@@ -50,9 +51,7 @@ def test_safe_media_type_drops_parameters():
     assert safe_media_type("text/plain; charset=utf-8") == "text/plain"
 
 
-@pytest.mark.parametrize(
-    "value", ["Bob\nEvil", "Bob\r\nBcc: x@y.z", "Bob\x7fX", "Bob\x00X"]
-)
+@pytest.mark.parametrize("value", ["Bob\nEvil", "Bob\r\nBcc: x@y.z", "Bob\x7fX", "Bob\x00X"])
 def test_header_safe_strips_control_characters(value):
     out = _header_safe(value)
     assert not any(ch < " " or ch == "\x7f" for ch in out)

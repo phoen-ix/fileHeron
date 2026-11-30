@@ -9,6 +9,7 @@ before the passphrase is even checked (audit 2026-07-30).
 Importing a third-party backup is a documented DR/migration flow, so "an admin
 supplied the file" is not a reason to trust its contents.
 """
+
 from __future__ import annotations
 
 import pytest

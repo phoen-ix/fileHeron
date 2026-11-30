@@ -1,4 +1,5 @@
 """Email verification token: single-use, 24h expiry, scoped to one user."""
+
 from __future__ import annotations
 
 from datetime import datetime

@@ -1,4 +1,5 @@
 """Admin email-template editor schemas (v1.25.0)."""
+
 from __future__ import annotations
 
 from pydantic import Field

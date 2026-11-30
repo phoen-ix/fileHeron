@@ -13,6 +13,7 @@ than through the shared gate: ``policy_gate.DEFAULT_POLICY_MODE`` is
 `employees_admins`, which for an approval gate would make every employee an
 approver on an unconfigured deploy, so this module defaults to `admins_only`.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -37,14 +38,12 @@ SCOPES = ("outbound", "all", "outbound_to_clients")
 def _parse_id_list(raw: str | None) -> list[int]:
     try:
         return [int(x) for x in json.loads(raw or "[]")]
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return []
 
 
 def is_enabled(db: Session) -> bool:
-    return settings_svc.get_bool(
-        db, settings_svc.Keys.SHARE_APPROVAL_ENABLED, default=False
-    )
+    return settings_svc.get_bool(db, settings_svc.Keys.SHARE_APPROVAL_ENABLED, default=False)
 
 
 def effective_mode(db: Session) -> str:
@@ -58,15 +57,11 @@ def effective_scope(db: Session) -> str:
 
 
 def allow_content_review(db: Session) -> bool:
-    return settings_svc.get_bool(
-        db, settings_svc.Keys.SHARE_APPROVAL_ALLOW_CONTENT_REVIEW, default=True
-    )
+    return settings_svc.get_bool(db, settings_svc.Keys.SHARE_APPROVAL_ALLOW_CONTENT_REVIEW, default=True)
 
 
 def exempt_approvers(db: Session) -> bool:
-    return settings_svc.get_bool(
-        db, settings_svc.Keys.SHARE_APPROVAL_EXEMPT_APPROVERS, default=True
-    )
+    return settings_svc.get_bool(db, settings_svc.Keys.SHARE_APPROVAL_EXEMPT_APPROVERS, default=True)
 
 
 def resolve_approver_policy(db: Session) -> tuple[str, list[int], list[int]]:
@@ -117,17 +112,11 @@ def approver_user_ids(db: Session) -> set[int]:
     if mode == "employees_admins":
         roles.append(UserRole.employee)
     ids: set[int] = {
-        uid
-        for (uid,) in db.query(User.id)
-        .filter(User.role.in_(roles), User.is_disabled.is_(False))
-        .all()
+        uid for (uid,) in db.query(User.id).filter(User.role.in_(roles), User.is_disabled.is_(False)).all()
     }
     if allowed_users:
         ids.update(
-            uid
-            for (uid,) in db.query(User.id)
-            .filter(User.id.in_(allowed_users), User.is_disabled.is_(False))
-            .all()
+            uid for (uid,) in db.query(User.id).filter(User.id.in_(allowed_users), User.is_disabled.is_(False)).all()
         )
     if allowed_groups:
         ids.update(
@@ -198,9 +187,7 @@ def _has_client_recipient(db: Session, share: Share) -> bool:
     return via_group is not None
 
 
-def is_approval_required(
-    db: Session, share: Share, *, with_public_link: bool = False
-) -> bool:
+def is_approval_required(db: Session, share: Share, *, with_public_link: bool = False) -> bool:
     """Whether this share must be approved before it goes live. Call AFTER the
     share's recipient rows are flushed (scope `outbound_to_clients` reads them).
 
@@ -216,9 +203,7 @@ def is_approval_required(
     scope = effective_scope(db)
     if share.kind == ShareKind.inbound and scope != "all":
         return False
-    if scope == "outbound_to_clients" and not (
-        with_public_link or _has_client_recipient(db, share)
-    ):
+    if scope == "outbound_to_clients" and not (with_public_link or _has_client_recipient(db, share)):
         return False
     if exempt_approvers(db):
         creator = share.created_by or db.get(User, share.created_by_id)
@@ -270,15 +255,9 @@ def content_fingerprint(db: Session, share: Share) -> str:
     when the upload completes, so now it moves too."""
     parts = [
         f"{f.id}:{f.size_bytes}:{f.sha256_hex or ''}:{f.state.value}:{f.approval_state.value}"
-        for f in sorted(
-            (f for f in share.files if f.state != FileState.deleted), key=lambda f: f.id
-        )
+        for f in sorted((f for f in share.files if f.state != FileState.deleted), key=lambda f: f.id)
     ]
-    link_id = (
-        db.query(PublicLink.id)
-        .filter(PublicLink.share_id == share.id, PublicLink.revoked_at.is_(None))
-        .scalar()
-    )
+    link_id = db.query(PublicLink.id).filter(PublicLink.share_id == share.id, PublicLink.revoked_at.is_(None)).scalar()
     raw = "|".join([*parts, f"link={link_id or ''}"])
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 

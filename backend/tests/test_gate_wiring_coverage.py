@@ -22,6 +22,7 @@ tests-19 eight ARQ workers had no test references at all, including
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -42,26 +43,22 @@ PW = "Pass12345678!"
 # look gated while it is not.
 _ANON_GATED = [
     ("/api/auth/login", {"email": "a@test.local", "password": "x"}, "login"),
-    ("/api/auth/login/recovery", {"email": "a@test.local", "password": "x",
-                                  "recovery_code": "ABCD-EFGH"}, "login"),
+    ("/api/auth/login/recovery", {"email": "a@test.local", "password": "x", "recovery_code": "ABCD-EFGH"}, "login"),
     ("/api/auth/webauthn/begin", {"email": "a@test.local", "password": "x"}, "login"),
     ("/api/auth/forgot-password", {"email": "a@test.local"}, "ip"),
-    ("/api/auth/register-from-invite", {"token": "t" * 12,
-                                        "password": "LongCorrectHorse123!",
-                                        "display_name": "A"}, "ip"),
-    ("/api/auth/reset-password", {"token": "abcdefghij0123",
-                                  "new_password": "LongCorrectHorse123!"}, "ip"),
+    (
+        "/api/auth/register-from-invite",
+        {"token": "t" * 12, "password": "LongCorrectHorse123!", "display_name": "A"},
+        "ip",
+    ),
+    ("/api/auth/reset-password", {"token": "abcdefghij0123", "new_password": "LongCorrectHorse123!"}, "ip"),
     ("/api/auth/verify-email", {"token": "abcdefghij0123"}, "ip"),
 ]
 
 
-@pytest.mark.parametrize(
-    "path,body,limiter", _ANON_GATED, ids=[p for p, _, _ in _ANON_GATED]
-)
+@pytest.mark.parametrize("path,body,limiter", _ANON_GATED, ids=[p for p, _, _ in _ANON_GATED])
 @pytest.mark.asyncio
-async def test_an_anonymous_gate_refuses_when_the_limiter_denies(
-    client, monkeypatch, path, body, limiter
-):
+async def test_an_anonymous_gate_refuses_when_the_limiter_denies(client, monkeypatch, path, body, limiter):
     name = "check_login_ip_allowed" if limiter == "login" else "check_ip_allowed"
     monkeypatch.setattr(rate_limit_svc, name, lambda *a, **k: False)
     resp = await client.post(path, json=body)
@@ -70,9 +67,7 @@ async def test_an_anonymous_gate_refuses_when_the_limiter_denies(
 
 
 @pytest.mark.asyncio
-async def test_the_authed_email_change_gate_refuses_too(
-    client, make_user, login_as, monkeypatch
-):
+async def test_the_authed_email_change_gate_refuses_too(client, make_user, login_as, monkeypatch):
     make_user(email="alice@test.local", role=UserRole.client, password=PW)
     token, _ = await login_as("alice@test.local", PW)
     from app.services import email_change_policy
@@ -107,9 +102,7 @@ async def test_share_creation_is_gated(client, make_user, login_as, monkeypatch)
 
 
 @pytest.mark.asyncio
-async def test_a_failed_login_is_still_recorded_when_rate_limited(
-    client, db, make_user, monkeypatch
-):
+async def test_a_failed_login_is_still_recorded_when_rate_limited(client, db, make_user, monkeypatch):
     """The 429 must not swallow the forensic row - a stuffing run that trips the
     limiter is exactly the one an investigator needs to see."""
     from app.models.login_attempt import LoginAttempt
@@ -117,12 +110,8 @@ async def test_a_failed_login_is_still_recorded_when_rate_limited(
     make_user(email="alice@test.local", role=UserRole.client, password=PW)
     monkeypatch.setattr(rate_limit_svc, "check_ip_allowed", lambda *a, **k: False)
     before = db.query(LoginAttempt).count()
-    await client.post(
-        "/api/auth/login", json={"email": "alice@test.local", "password": "wrong"}
-    )
-    assert db.query(LoginAttempt).count() > before, (
-        "a rate-limited attempt left no trace in login_attempts"
-    )
+    await client.post("/api/auth/login", json={"email": "alice@test.local", "password": "wrong"})
+    assert db.query(LoginAttempt).count() > before, "a rate-limited attempt left no trace in login_attempts"
 
 
 # --- tests-3: the maintenance gate, at the routes ----------------------------
@@ -151,9 +140,14 @@ def clean_file(db, make_user, tmp_path):
     path = tmp_path / "m.bin"
     path.write_bytes(b"payload")
     f = File(
-        id="00000000-0000-0000-0000-00000000main", share_id=sh.id,
-        original_filename="m.bin", mime_type="text/plain", size_bytes=7,
-        storage_path=str(path), state=FileState.clean, uploaded_by_id=owner.id,
+        id="00000000-0000-0000-0000-00000000main",
+        share_id=sh.id,
+        original_filename="m.bin",
+        mime_type="text/plain",
+        size_bytes=7,
+        storage_path=str(path),
+        state=FileState.clean,
+        uploaded_by_id=owner.id,
     )
     db.add(f)
     db.commit()
@@ -166,9 +160,7 @@ def clean_file(db, make_user, tmp_path):
     ["/download-url", "/preview-url", "/download", "/preview"],
     ids=["download-url", "preview-url", "download", "preview"],
 )
-async def test_a_file_route_refuses_during_maintenance(
-    client, login_as, clean_file, in_maintenance, suffix
-):
+async def test_a_file_route_refuses_during_maintenance(client, login_as, clean_file, in_maintenance, suffix):
     token, _ = await login_as("owner@test.local", PW)
     resp = await client.get(
         f"/api/files/{clean_file.id}{suffix}",
@@ -179,9 +171,7 @@ async def test_a_file_route_refuses_during_maintenance(
 
 
 @pytest.mark.asyncio
-async def test_the_zip_url_minter_refuses_during_maintenance(
-    client, login_as, clean_file, in_maintenance, db
-):
+async def test_the_zip_url_minter_refuses_during_maintenance(client, login_as, clean_file, in_maintenance, db):
     token, _ = await login_as("owner@test.local", PW)
     resp = await client.get(
         f"/api/files/{clean_file.share_id}/download-zip-url",
@@ -192,9 +182,7 @@ async def test_the_zip_url_minter_refuses_during_maintenance(
 
 
 @pytest.mark.asyncio
-async def test_upload_init_refuses_during_maintenance(
-    client, login_as, clean_file, in_maintenance
-):
+async def test_upload_init_refuses_during_maintenance(client, login_as, clean_file, in_maintenance):
     token, _ = await login_as("owner@test.local", PW)
     resp = await client.post(
         "/api/uploads/init",
@@ -211,9 +199,7 @@ async def test_upload_init_refuses_during_maintenance(
 
 
 @pytest.mark.asyncio
-async def test_a_resumed_download_still_completes_during_maintenance(
-    client, login_as, clean_file, in_maintenance
-):
+async def test_a_resumed_download_still_completes_during_maintenance(client, login_as, clean_file, in_maintenance):
     """The whole point of the exemption: a transfer already in flight when
     maintenance is switched on must be allowed to finish, or the drain is
     self-defeating.
@@ -236,9 +222,7 @@ async def test_a_resumed_download_still_completes_during_maintenance(
 
 
 @pytest.mark.asyncio
-async def test_a_fresh_ranged_request_is_not_a_continuation(
-    client, login_as, clean_file, in_maintenance
-):
+async def test_a_fresh_ranged_request_is_not_a_continuation(client, login_as, clean_file, in_maintenance):
     """`bytes=0-` is a whole-file fetch wearing a Range header; treating it as a
     continuation would make the gate trivially bypassable."""
     token, _ = await login_as("owner@test.local", PW)
@@ -316,15 +300,10 @@ def test_every_string_column_the_ingest_writes_is_clipped():
     from app.models.inbound_message import InboundMessage
     from app.services import inbound_mail
 
-    widths = {
-        c.name: c.type.length
-        for c in InboundMessage.__table__.columns
-        if getattr(c.type, "length", None)
-    }
+    widths = {c.name: c.type.length for c in InboundMessage.__table__.columns if getattr(c.type, "length", None)}
     src = inspect.getsource(inbound_mail)
-    body = src[src.index("InboundMessage("):]
-    for col in ("sender_email", "sender_name", "to_addr", "subject",
-                "message_id", "in_reply_to"):
+    body = src[src.index("InboundMessage(") :]
+    for col in ("sender_email", "sender_name", "to_addr", "subject", "message_id", "in_reply_to"):
         width = widths[col]
         # The clip is a module constant DERIVED from the column (declared_width),
         # never a literal - and it must equal the column's width.
@@ -340,20 +319,14 @@ def test_the_clips_match_the_declared_column_widths():
     from app.models.inbound_message import InboundMessage
     from app.services import inbound_mail
 
-    widths = {
-        c.name: c.type.length
-        for c in InboundMessage.__table__.columns
-        if getattr(c.type, "length", None)
-    }
+    widths = {c.name: c.type.length for c in InboundMessage.__table__.columns if getattr(c.type, "length", None)}
     src = inspect.getsource(inbound_mail)
     found = re.findall(r"(\w+)=\(?[^\n]*?\[:(_[A-Z_]+_MAX)\]", src)
     assert found, "the ingest mapping no longer clips anything"
     for col, name in found:
         if col in widths:
             clip = getattr(inbound_mail, name)
-            assert clip <= widths[col], (
-                f"{col} is clipped to {clip} but the column holds {widths[col]}"
-            )
+            assert clip <= widths[col], f"{col} is clipped to {clip} but the column holds {widths[col]}"
 
 
 def test_an_overlong_subject_lands_at_the_column_width():
@@ -451,20 +424,15 @@ async def test_a_csp_report_lands_in_the_error_log(client, db, monkeypatch):
     from app.services import error_log
     from app.services import settings as settings_svc
 
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.ERROR_LOG_CAPTURE_4XX, value="true", actor=None
-    )
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.ERROR_LOG_4XX_CODES, value="404", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.ERROR_LOG_CAPTURE_4XX, value="true", actor=None)
+    settings_svc.set_value(db, key=settings_svc.Keys.ERROR_LOG_4XX_CODES, value="404", actor=None)
     db.commit()
     monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
 
     enqueued = []
     from app.services import job_queue
-    monkeypatch.setattr(
-        job_queue, "enqueue", lambda name, **kw: enqueued.append((name, kw))
-    )
+
+    monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: enqueued.append((name, kw)))
 
     resp = await client.post(
         "/api/telemetry/csp-report",
@@ -499,9 +467,7 @@ async def test_the_sink_is_silent_while_the_error_log_is_off(client, monkeypatch
 
     monkeypatch.setattr(error_log, "log_enabled_cached", lambda: False)
     enqueued = []
-    monkeypatch.setattr(
-        job_queue, "enqueue", lambda name, **kw: enqueued.append(name)
-    )
+    monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: enqueued.append(name))
     resp = await client.post(
         "/api/telemetry/csp-report",
         content='{"csp-report":{"blocked-uri":"x"}}',
@@ -539,18 +505,11 @@ def test_a_csp_event_is_captured_on_a_default_instance(db):
     from app.services import settings as settings_svc
 
     event = {"source": "csp", "status_code": 0}
-    assert (
-        settings_svc.get_bool(
-            db, settings_svc.Keys.ERROR_LOG_CAPTURE_4XX, default=False
-        )
-        is False
-    )
+    assert settings_svc.get_bool(db, settings_svc.Keys.ERROR_LOG_CAPTURE_4XX, default=False) is False
     assert error_log.should_log(db, event) is True
 
     # The one switch that does still silence them.
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.ERROR_LOG_ENABLED, value="false", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.ERROR_LOG_ENABLED, value="false", actor=None)
     db.commit()
     assert error_log.should_log(db, event) is False
 
@@ -663,9 +622,7 @@ def test_a_fabricated_range_no_longer_walks_past_maintenance(db, monkeypatch):
         headers = {"range": "bytes=1-"}
 
     with pytest.raises(AppError) as exc:
-        maintenance_svc.refuse_if_maintenance(
-            db, request=_Req(), kind="download", file_id="never-served"
-        )
+        maintenance_svc.refuse_if_maintenance(db, request=_Req(), kind="download", file_id="never-served")
     assert exc.value.code == "MAINTENANCE_MODE"
 
     maintenance_svc.set_enabled(db, False, actor=None)
@@ -687,9 +644,7 @@ def test_a_genuine_resume_still_completes_during_maintenance(db, monkeypatch):
     class _Req:
         headers = {"range": "bytes=500-"}
 
-    maintenance_svc.refuse_if_maintenance(
-        db, request=_Req(), kind="download", file_id="served-file"
-    )  # must not raise
+    maintenance_svc.refuse_if_maintenance(db, request=_Req(), kind="download", file_id="served-file")  # must not raise
 
     maintenance_svc.set_enabled(db, False, actor=None)
     db.commit()
@@ -712,9 +667,7 @@ def test_redis_being_down_lets_the_resume_through(db, monkeypatch):
     class _Req:
         headers = {"range": "bytes=1-"}
 
-    maintenance_svc.refuse_if_maintenance(
-        db, request=_Req(), kind="download", file_id="whatever"
-    )  # must not raise
+    maintenance_svc.refuse_if_maintenance(db, request=_Req(), kind="download", file_id="whatever")  # must not raise
 
     maintenance_svc.set_enabled(db, False, actor=None)
     db.commit()
@@ -729,9 +682,7 @@ def test_serving_a_file_records_the_mark():
     assert "file_id" in inspect.signature(storage_backend.serve_response).parameters
     src = inspect.getsource(storage_backend.serve_response)
     assert "download_started(file_id)" in src
-    assert "mark_download_recent" in inspect.getsource(
-        transfer_activity.download_started
-    )
+    assert "mark_download_recent" in inspect.getsource(transfer_activity.download_started)
 
 
 def test_every_counted_download_route_identifies_what_it_is_serving():
@@ -757,9 +708,7 @@ def test_every_counted_download_route_identifies_what_it_is_serving():
             call_tail = src[m.start() : m.start() + 400]
             if "zip_streaming_response" in src[max(0, m.start() - 400) : m.start()]:
                 continue  # an archive has no single file to name
-            assert "file_id=" in call_tail, (
-                f"{mod.__name__}: a counted response does not identify what it serves"
-            )
+            assert "file_id=" in call_tail, f"{mod.__name__}: a counted response does not identify what it serves"
 
 
 def test_a_csp_report_is_not_gated_on_the_4xx_capture_switch(db):
@@ -813,14 +762,10 @@ def test_the_csp_sink_gate_matches_the_worker_gate():
     # containing "csp-report" would move the anchor and shrink the window
     # further (audit #2, F1 - my own test, written the day before).
     fn = next(
-        n for n in ast.walk(ast.parse(src))
-        if isinstance(n, ast.AsyncFunctionDef | ast.FunctionDef)
-        and "csp" in n.name
+        n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.AsyncFunctionDef | ast.FunctionDef) and "csp" in n.name
     )
     body = ast.get_source_segment(src, fn) or ""
-    assert "error_log.log_enabled_cached()" in body, (
-        "the CSP sink is not gated on the error-log switch"
-    )
+    assert "error_log.log_enabled_cached()" in body, "the CSP sink is not gated on the error-log switch"
     assert "capture_4xx_enabled_cached" not in body, (
         "the CSP sink is gated on the 4xx capture switch again; that switch is "
         "off by default, so a default instance discards every report"
@@ -877,9 +822,7 @@ def test_scan_guard_clips_last_path_to_the_column_width():
     from app.services import scan_guard
 
     declared = IpBlock.__table__.c.last_path.type.length
-    assert declared == scan_guard._LAST_PATH_MAX, (
-        "the clip width drifted from the column width"
-    )
+    assert declared == scan_guard._LAST_PATH_MAX, "the clip width drifted from the column width"
 
 
 def test_the_orphan_locator_clip_matches_its_column():
@@ -903,8 +846,11 @@ def test_a_long_path_is_stored_clipped(db, make_user):
 
     long_path = "/" + ("A" * 900) + ".php"
     scan_guard.apply_block(
-        db, subject="203.0.113.9", reason="probe_path",
-        last_path=long_path, snap=scan_guard.snapshot(),
+        db,
+        subject="203.0.113.9",
+        reason="probe_path",
+        last_path=long_path,
+        snap=scan_guard.snapshot(),
     )
     db.commit()
 

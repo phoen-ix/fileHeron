@@ -9,6 +9,7 @@ fallback for CI / scripting. The wizard runs in addition; whichever
 fires first wins (idempotent due to email-uniqueness and the
 is_setup_complete check inside the transaction).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -54,12 +55,7 @@ def is_setup_complete(db: Session) -> bool:
     """
     if settings_svc.get(db, settings_svc.Keys.SETUP_COMPLETED_AT):
         return True
-    return (
-        db.query(User)
-        .filter(User.role == UserRole.admin, User.is_disabled.is_(False))
-        .first()
-        is not None
-    )
+    return db.query(User).filter(User.role == UserRole.admin, User.is_disabled.is_(False)).first() is not None
 
 
 def setup_token_required() -> bool:

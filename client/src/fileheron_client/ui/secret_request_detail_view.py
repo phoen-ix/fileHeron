@@ -7,6 +7,7 @@ for, by whom, how the answer may be read, and the answer form; the first
 answer closes the request. The typed answer is cleared as soon as the server
 has it.
 """
+
 from __future__ import annotations
 
 from typing import Optional
@@ -123,8 +124,9 @@ class SecretRequestDetailView(DetailViewBase):
     def _render_head(self, r: SecretRequestResponse) -> None:
         box = self._head_box
         self._clear(box)
-        ctk.CTkLabel(box, text=r.label, anchor="w", justify="left", wraplength=760,
-                     font=ctk.CTkFont(size=16, weight="bold")).pack(fill="x")
+        ctk.CTkLabel(
+            box, text=r.label, anchor="w", justify="left", wraplength=760, font=ctk.CTkFont(size=16, weight="bold")
+        ).pack(fill="x")
         state_text, tone = request_state(r.state)
         PillLabel(box, text=state_text, state=tone, width=110).pack(anchor="w", pady=(4, 6))
         bits = []
@@ -132,15 +134,20 @@ class SecretRequestDetailView(DetailViewBase):
             bits.append(t("secrets.request.asked_by_line", who=r.requester.display_name))
         bits.append(t("secrets.request.asked_line", d=format_datetime(r.created_at)))
         bits.append(t("secrets.request.open_until_line", d=format_datetime(r.expires_at)))
-        bits.append(t("secrets.request.terms_line",
-                      terms=answer_terms_text(r.answer_max_views, r.answer_expires_in_sec)))
+        bits.append(
+            t("secrets.request.terms_line", terms=answer_terms_text(r.answer_max_views, r.answer_expires_in_sec))
+        )
         if r.has_passphrase:
-            bits.append(t("secrets.request.passphrase_requester") if r.viewer_role != "requester"
-                        else t("secrets.request.passphrase_yours"))
+            bits.append(
+                t("secrets.request.passphrase_requester")
+                if r.viewer_role != "requester"
+                else t("secrets.request.passphrase_yours")
+            )
         help_label(box, "  ·  ".join(bits), wrap=860).pack(fill="x")
         if r.note:
-            ctk.CTkLabel(box, text=t("secrets.request.note_heading"), anchor="w",
-                         font=ctk.CTkFont(weight="bold")).pack(fill="x", pady=(8, 0))
+            ctk.CTkLabel(box, text=t("secrets.request.note_heading"), anchor="w", font=ctk.CTkFont(weight="bold")).pack(
+                fill="x", pady=(8, 0)
+            )
             ctk.CTkLabel(box, text=r.note, anchor="w", justify="left", wraplength=760).pack(fill="x")
         self._show(box, True)
 
@@ -154,16 +161,20 @@ class SecretRequestDetailView(DetailViewBase):
             key = _CLOSED_KEYS.get(r.closed_reason or r.state, "secrets.request.closed_expired")
             lines.append(t(key))
         if r.fulfilled_at is not None and self._is_owner():
-            lines.append(t("secrets.request.answered_line", d=format_datetime(r.fulfilled_at),
-                           who=self._answered_by(r)))
+            lines.append(
+                t("secrets.request.answered_line", d=format_datetime(r.fulfilled_at), who=self._answered_by(r))
+            )
         for line in lines:
             help_label(box, line, text_color=("gray10", "gray90")).pack(fill="x")
         if self._is_owner() and r.answer_secret_id and r.viewer_role == "requester":
             sid, rid = r.answer_secret_id, r.id
             ctk.CTkButton(
-                box, text=t("secrets.request.open_answer"), width=180,
+                box,
+                text=t("secrets.request.open_answer"),
+                width=180,
                 command=lambda: self._nav.open_secret(
-                    sid, back=lambda: self._nav.open_request(rid),
+                    sid,
+                    back=lambda: self._nav.open_request(rid),
                     back_text=t("secrets.request.back_to_request"),
                 ),
             ).pack(anchor="w", pady=(6, 0))
@@ -187,23 +198,30 @@ class SecretRequestDetailView(DetailViewBase):
         table.pack(fill="x")
         for col, weight in enumerate((4, 2, 3)):
             table.grid_columnconfigure(col, weight=weight, uniform="tgt")
-        for col, key in enumerate(("secrets.request.col_target", "secrets.request.col_kind",
-                                   "secrets.request.col_mailed")):
-            ctk.CTkLabel(table, text=t(key), anchor="w", text_color=MUTED,
-                         font=ctk.CTkFont(size=11, weight="bold")).grid(row=0, column=col, sticky="ew", padx=4)
+        for col, key in enumerate(
+            ("secrets.request.col_target", "secrets.request.col_kind", "secrets.request.col_mailed")
+        ):
+            ctk.CTkLabel(
+                table, text=t(key), anchor="w", text_color=MUTED, font=ctk.CTkFont(size=11, weight="bold")
+            ).grid(row=0, column=col, sticky="ew", padx=4)
         for i, target in enumerate(r.targets, start=1):
-            for col, text in enumerate((self._target_name(target), t(_KIND_KEYS.get(target.kind, "secrets.kind.user")),
-                                        format_datetime(target.notified_at) if target.notified_at else "-")):
+            for col, text in enumerate(
+                (
+                    self._target_name(target),
+                    t(_KIND_KEYS.get(target.kind, "secrets.kind.user")),
+                    format_datetime(target.notified_at) if target.notified_at else "-",
+                )
+            ):
                 ctk.CTkLabel(table, text=text, anchor="w").grid(row=i, column=col, sticky="ew", padx=4)
 
-        if (r.viewer_role == "requester" and r.state == "open"
-                and any(x.kind in ("email", "link") for x in r.targets)):
+        if r.viewer_role == "requester" and r.state == "open" and any(x.kind in ("email", "link") for x in r.targets):
             heading(box, t("secrets.request.links_title")).pack(fill="x", pady=(12, 4))
             help_label(box, t("secrets.request.links_help")).pack(fill="x")
             self._links_host = ctk.CTkFrame(box, fg_color="transparent")
             self._links_host.pack(fill="x", pady=(4, 0))
-            ctk.CTkButton(self._links_host, text=t("secrets.detail.show_links"), width=150,
-                          command=self._show_links).pack(anchor="w")
+            ctk.CTkButton(
+                self._links_host, text=t("secrets.detail.show_links"), width=150, command=self._show_links
+            ).pack(anchor="w")
         self._show(box, True)
 
     @staticmethod
@@ -217,9 +235,7 @@ class SecretRequestDetailView(DetailViewBase):
         return t("secrets.detail.the_link")
 
     def _show_links(self) -> None:
-        self._render_links(
-            self._links_host, lambda: api_pkg.get_secret_request_links(self._api, self._request_id)
-        )
+        self._render_links(self._links_host, lambda: api_pkg.get_secret_request_links(self._api, self._request_id))
 
     # ---- the answer form (someone asked) -------------------------------------------
 
@@ -230,33 +246,44 @@ class SecretRequestDetailView(DetailViewBase):
             self._show(box, False)
             return
         name = r.requester.display_name
-        help_label(box, t("secrets.request.only_requester_passphrase", name=name) if r.has_passphrase
-                   else t("secrets.request.only_requester", name=name)).pack(fill="x", pady=(0, 6))
+        help_label(
+            box,
+            t("secrets.request.only_requester_passphrase", name=name)
+            if r.has_passphrase
+            else t("secrets.request.only_requester", name=name),
+        ).pack(fill="x", pady=(0, 6))
         heading(box, t("secrets.request.content_label")).pack(fill="x")
         self.answer_text = ctk.CTkTextbox(box, height=90, wrap="word")
         self.answer_text.pack(fill="x")
         self.answer_text.bind("<KeyRelease>", lambda _e: self._recheck(), add="+")
-        ctk.CTkButton(box, text=t("secrets.create.generate"), width=200,
-                      command=self._generate).pack(anchor="w", pady=(6, 0))
-        self._pp_toggle = ctk.CTkCheckBox(box, text=t("secrets.request.passphrase_toggle"),
-                                          variable=self.own_passphrase_var,
-                                          command=self._toggle_passphrase)
+        ctk.CTkButton(box, text=t("secrets.create.generate"), width=200, command=self._generate).pack(
+            anchor="w", pady=(6, 0)
+        )
+        self._pp_toggle = ctk.CTkCheckBox(
+            box,
+            text=t("secrets.request.passphrase_toggle"),
+            variable=self.own_passphrase_var,
+            command=self._toggle_passphrase,
+        )
         self._pp_toggle.pack(anchor="w", pady=(10, 0))
         self._pp_host = ctk.CTkFrame(box, fg_color="transparent")
-        self.answer_passphrase = PassphrasePair(self._pp_host, label=t("secrets.create.passphrase_label"),
-                                                on_change=self._recheck)
+        self.answer_passphrase = PassphrasePair(
+            self._pp_host, label=t("secrets.create.passphrase_label"), on_change=self._recheck
+        )
         self.answer_passphrase.pack(fill="x")
         help_label(self._pp_host, t("secrets.request.answer_passphrase_help")).pack(fill="x")
         if self.own_passphrase_var.get():
             self._pp_host.pack(fill="x", padx=(28, 0), after=self._pp_toggle)
-        ctk.CTkLabel(box, textvariable=self.answer_error_var, anchor="w", text_color=ERROR,
-                     justify="left", wraplength=640).pack(fill="x", pady=(6, 0))
+        ctk.CTkLabel(
+            box, textvariable=self.answer_error_var, anchor="w", text_color=ERROR, justify="left", wraplength=640
+        ).pack(fill="x", pady=(6, 0))
         footer = ctk.CTkFrame(box, fg_color="transparent")
         footer.pack(fill="x", pady=(4, 0))
         self._answer_blockers = BlockerBox(footer)
         self._answer_blockers.pack(side="left", fill="x", expand=True)
-        self._answer_btn = ctk.CTkButton(footer, text=t("secrets.request.answer_send"), width=160,
-                                         command=self._send_answer)
+        self._answer_btn = ctk.CTkButton(
+            footer, text=t("secrets.request.answer_send"), width=160, command=self._send_answer
+        )
         self._answer_btn.pack(side="right", anchor="s")
         self._show(box, True)
         self._recheck()
@@ -304,7 +331,10 @@ class SecretRequestDetailView(DetailViewBase):
 
         def _fetch():
             return api_pkg.answer_secret_request(
-                self._api, self._request_id, content=content, passphrase=passphrase,
+                self._api,
+                self._request_id,
+                content=content,
+                passphrase=passphrase,
             )
 
         def _done(resp):
@@ -349,7 +379,9 @@ class SecretRequestDetailView(DetailViewBase):
 
     def _cancel(self) -> None:
         if not mb.confirm(
-            self, t("secrets.request.cancel_title"), t("secrets.request.cancel_confirm"),
+            self,
+            t("secrets.request.cancel_title"),
+            t("secrets.request.cancel_confirm"),
             ok_text=t("secrets.request.cancel"),
         ):
             return

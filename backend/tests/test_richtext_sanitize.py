@@ -1,4 +1,5 @@
 """Shared HTML sanitiser (services/richtext) + email alignment inlining (v1.50)."""
+
 from __future__ import annotations
 
 import pytest
@@ -29,8 +30,7 @@ def test_dangerous_markup_stripped():
 
 def test_tables_images_marks_kept():
     out = richtext.sanitize_html(
-        '<table><tr><td>a</td></tr></table><u>u</u><s>s</s>'
-        '<img src="https://x/y.png" alt="ok">'
+        '<table><tr><td>a</td></tr></table><u>u</u><s>s</s><img src="https://x/y.png" alt="ok">'
     )
     assert "<table>" in out and "<td>a</td>" in out
     assert "<u>u</u>" in out and "<s>s</s>" in out
@@ -64,16 +64,20 @@ def test_email_inline_alignment_helper():
 async def test_email_render_inlines_alignment_and_sanitizes(db):
     db.add(
         EmailTemplateOverride(
-            slug="share_created", locale="en", subject=None,
-            body_html='<p class="text-center">Hi [RECIPIENT]</p>'
-                      '<script>alert(1)</script>',
-            body_markdown="", updated_at=utc_now(),
+            slug="share_created",
+            locale="en",
+            subject=None,
+            body_html='<p class="text-center">Hi [RECIPIENT]</p><script>alert(1)</script>',
+            body_markdown="",
+            updated_at=utc_now(),
         )
     )
     db.commit()
     _, text, html = email_svc.render_email(
-        "en", "share_created",
-        {"recipient_name": "Grace", "share_url": "https://x"}, db=db,
+        "en",
+        "share_created",
+        {"recipient_name": "Grace", "share_url": "https://x"},
+        db=db,
     )
     assert 'style="text-align:center"' in html  # alignment survives for mail clients
     assert "<script>" not in html

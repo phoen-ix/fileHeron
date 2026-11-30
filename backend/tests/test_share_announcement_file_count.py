@@ -16,6 +16,7 @@ It survived because every test that asserted on the payload hand-built one, and
 every test that drove the real `create_share` asserted only WHICH users were
 notified - never what they were told.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -67,8 +68,7 @@ def test_the_announcement_counts_the_files_that_were_actually_shared(db, make_us
     rows = _announcements(db, rec.id)
     assert len(rows) == 1, "exactly one announcement per share"
     assert rows[0].payload_json["file_count"] == 3, (
-        "the recipient was told how many files a share had before any of them "
-        "had been uploaded"
+        "the recipient was told how many files a share had before any of them had been uploaded"
     )
 
 
@@ -155,9 +155,7 @@ def test_the_batch_complete_signal_does_not_double_announce(db, make_user):
         expires_at=_future(),
     )
     f = land_file(db, share, sender)
-    share_svc.register_files_added(
-        db, user=sender, share=share, file_ids=[f.id], notify=True
-    )
+    share_svc.register_files_added(db, user=sender, share=share, file_ids=[f.id], notify=True)
     db.commit()
 
     assert len(_announcements(db, rec.id)) == 1
@@ -187,9 +185,7 @@ def test_a_later_batch_is_still_a_files_added_notification(db, make_user):
     db.commit()
 
     second = land_file(db, share, sender, name="second.pdf")
-    share_svc.register_files_added(
-        db, user=sender, share=share, file_ids=[second.id], notify=True
-    )
+    share_svc.register_files_added(db, user=sender, share=share, file_ids=[second.id], notify=True)
     db.commit()
 
     assert len(_announcements(db, rec.id)) == 1
@@ -239,7 +235,9 @@ def test_an_approved_share_announces_with_its_real_count(db, make_user, monkeypa
     from app.services import share_approval as approval_svc
 
     share_svc.approve_share(
-        db, user=admin, share=share,
+        db,
+        user=admin,
+        share=share,
         expect_fingerprint=approval_svc.content_fingerprint(db, share),
     )
     db.commit()
@@ -256,9 +254,7 @@ def test_inbound_staff_fan_out_also_waits_for_the_files(db, make_user, kind):
     client = make_user(email="c@test.local", role=UserRole.employee)
     emp = make_user(email="e@test.local", role=UserRole.employee)
 
-    share = share_svc.create_share(
-        db, created_by=client, kind=kind, expires_at=None
-    )
+    share = share_svc.create_share(db, created_by=client, kind=kind, expires_at=None)
     db.commit()
     assert _announcements(db, emp.id) == []
 
@@ -331,9 +327,7 @@ def test_the_batch_signal_still_announces_immediately(db, make_user):
         expires_at=_future(),
     )
     f = land_file(db, share, sender)
-    share_svc.register_files_added(
-        db, user=sender, share=share, file_ids=[f.id], notify=True
-    )
+    share_svc.register_files_added(db, user=sender, share=share, file_ids=[f.id], notify=True)
     db.commit()
     assert len(_announcements(db, rec.id)) == 1
 
@@ -392,7 +386,9 @@ def test_an_approval_is_refused_while_a_file_is_still_uploading(db, make_user):
 
     with pytest.raises(AppError) as exc:
         share_svc.approve_share(
-            db, user=admin, share=share,
+            db,
+            user=admin,
+            share=share,
             expect_fingerprint=approval_svc.content_fingerprint(db, share),
         )
     assert exc.value.code == "FILES_NOT_READY"

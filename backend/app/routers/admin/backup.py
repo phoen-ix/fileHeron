@@ -3,6 +3,7 @@
 Export streams a versioned ``*.fhbackup.json``; import previews then replaces the
 in-scope configuration and invalidates ALL active shares. Admin-only.
 """
+
 from __future__ import annotations
 
 import io
@@ -92,7 +93,8 @@ async def _read_upload(file: UploadFile) -> bytes:
         received += len(chunk)
         if received > _MAX_IMPORT_BYTES:
             raise AppError(
-                413, "BACKUP_TOO_LARGE",
+                413,
+                "BACKUP_TOO_LARGE",
                 f"Backup exceeds the {_MAX_IMPORT_BYTES // (1024 * 1024)} MB import limit.",
             )
         chunks.append(chunk)
@@ -161,7 +163,8 @@ async def import_backup(
     await run_in_threadpool(step_up.verify_password_or_403, db, admin, password, request=request)
     if not confirm:
         raise AppError(
-            400, "BACKUP_CONFIRM_REQUIRED",
+            400,
+            "BACKUP_CONFIRM_REQUIRED",
             "Import replaces configuration and invalidates all shares; confirm=true is required.",
         )
     # apply_backup unlinks the bytes of every active share, purges identities,
@@ -172,7 +175,5 @@ async def import_backup(
     # the configuration half-applied.
     raw = await _read_upload(file)
     parsed = await run_in_threadpool(cb.parse_backup, raw, passphrase=passphrase)
-    summary = await run_in_threadpool(
-        cb.apply_backup, db, parsed=parsed, actor=admin, request=request
-    )
+    summary = await run_in_threadpool(cb.apply_backup, db, parsed=parsed, actor=admin, request=request)
     return _to_response(summary)

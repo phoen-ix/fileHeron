@@ -8,6 +8,7 @@ tkinter that customtkinter requires). Pins the contract:
   applies it via a ``_logo_label`` / PhotoImage, gated behind post_show.
 - It never shadows ``tkinter.Misc`` attrs (no ``self._root = ...``).
 """
+
 from __future__ import annotations
 
 import ast

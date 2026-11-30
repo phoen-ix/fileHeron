@@ -8,6 +8,7 @@ TUS_UPLOAD_DIR are on the same filesystem (atomic rename) or not
 (fall back to copy + unlink). Docker bind mounts often appear as
 distinct filesystems inside the container, hence the fallback.
 """
+
 from __future__ import annotations
 
 import logging
@@ -103,9 +104,7 @@ def assert_state_servable(file: File) -> None:
     if file.state == FileState.infected:
         raise AppError(410, "FILE_INFECTED", "File was quarantined.")
     if file.state == FileState.ready_unscanned:
-        raise AppError(
-            425, "SCAN_IN_PROGRESS", "Antivirus scan still in progress; try again shortly."
-        )
+        raise AppError(425, "SCAN_IN_PROGRESS", "Antivirus scan still in progress; try again shortly.")
 
 
 def assert_state_previewable(file: File) -> None:
@@ -168,9 +167,7 @@ def create_pending(
     the share is still `pending_approval` the pending decision covers it, so it
     arrives `approved` and the share-level gate does the work.
     """
-    needs_review = (
-        share.approval_was_required and share.state == ShareState.active
-    )
+    needs_review = share.approval_was_required and share.state == ShareState.active
     record = File(
         share_id=share.id,
         original_filename=safe_original_filename(original_filename),
@@ -178,11 +175,7 @@ def create_pending(
         mime_type=(mime_type or "application/octet-stream")[:_MIME_MAX],
         size_bytes=size_bytes,
         state=FileState.uploading,
-        approval_state=(
-            FileApprovalState.pending_review
-            if needs_review
-            else FileApprovalState.approved
-        ),
+        approval_state=(FileApprovalState.pending_review if needs_review else FileApprovalState.approved),
         uploaded_by_id=uploader.id,
     )
     db.add(record)
@@ -190,9 +183,7 @@ def create_pending(
     return record
 
 
-def finalize_to_disk(
-    db: Session, *, file: File, tus_upload_id: str, request=None
-) -> Path:
+def finalize_to_disk(db: Session, *, file: File, tus_upload_id: str, request=None) -> Path:
     """Move the tusd working file into permanent storage. Update the row's
     state, storage_path, finalized_at, and clear tus_upload_id.
 
@@ -372,8 +363,7 @@ def hard_delete(
         raise AppError(
             409,
             "FILE_QUARANTINED",
-            "This file is in quarantine. Release or purge it from the "
-            "Quarantine page instead of deleting it here.",
+            "This file is in quarantine. Release or purge it from the Quarantine page instead of deleting it here.",
         )
 
     # Only release what was actually reserved. Quota is reserved at the tus
@@ -415,9 +405,7 @@ def hard_delete(
     return deferred
 
 
-def purge_locators(
-    db: Session, locators: Sequence[str | None], *, reason: str
-) -> list[str]:
+def purge_locators(db: Session, locators: Sequence[str | None], *, reason: str) -> list[str]:
     """Unlink bytes AFTER the caller's commit. Returns the locators that could
     NOT be unlinked.
 
@@ -495,9 +483,7 @@ def revoke_share_if_empty(
 PurgeEntry = tuple[str | None, int, int]
 
 
-def has_recent_counted_download(
-    db: Session, *, file_id: str, user_id: int, within_hours: int
-) -> bool:
+def has_recent_counted_download(db: Session, *, file_id: str, user_id: int, within_hours: int) -> bool:
     """Whether this user already paid for a download of this file recently.
 
     The evidence a ranged continuation needs on the AUTHENTICATED path. The
@@ -594,9 +580,7 @@ def record_orphan_locator(db: Session, *, locator: str, reason: str) -> None:
         logger.exception("could not record orphan locator %s", locator)
 
 
-def purge_expired_bytes(
-    db: Session, entries: list[PurgeEntry], *, reason: str
-) -> int:
+def purge_expired_bytes(db: Session, entries: list[PurgeEntry], *, reason: str) -> int:
     """Phase 2: unlink bytes and release quota. MUST run only after the
     caller's commit succeeded - both effects are irreversible and neither is
     transactional. Returns how many entries were processed; a failed unlink is
@@ -610,8 +594,8 @@ def purge_expired_bytes(
             backend.delete(locator)
         except Exception:
             logger.exception(
-                "post-commit byte purge failed locator=%s - recording for "
-                "reclaim", locator,
+                "post-commit byte purge failed locator=%s - recording for reclaim",
+                locator,
             )
             record_orphan_locator(db, locator=locator, reason=reason)
         # Released either way: the row is already `deleted`, so the quota must

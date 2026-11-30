@@ -4,6 +4,7 @@ NULL expires_at = never expires. A set expiry in the past makes verify_token
 reject the token with API_TOKEN_EXPIRED, surfaces as the "expired" status, and
 is filterable in the admin inventory. Creation refuses a past expiry.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -23,9 +24,7 @@ def _utcnow() -> datetime:
 @pytest.mark.asyncio
 async def test_verify_rejects_expired_token(make_user, db):
     user = make_user(email="u@test.local")
-    _rec, plaintext = api_token_svc.create_token(
-        db, owner=user, name="t", expires_at=_utcnow() - timedelta(hours=1)
-    )
+    _rec, plaintext = api_token_svc.create_token(db, owner=user, name="t", expires_at=_utcnow() - timedelta(hours=1))
     db.commit()
     with pytest.raises(AppError) as exc:
         api_token_svc.verify_token(db, token_str=plaintext)
@@ -36,9 +35,7 @@ async def test_verify_rejects_expired_token(make_user, db):
 @pytest.mark.asyncio
 async def test_verify_allows_future_and_null_expiry(make_user, db):
     user = make_user(email="u@test.local")
-    _r1, p_future = api_token_svc.create_token(
-        db, owner=user, name="future", expires_at=_utcnow() + timedelta(days=7)
-    )
+    _r1, p_future = api_token_svc.create_token(db, owner=user, name="future", expires_at=_utcnow() + timedelta(days=7))
     _r2, p_never = api_token_svc.create_token(db, owner=user, name="never")
     db.commit()
     assert api_token_svc.verify_token(db, token_str=p_future).name == "future"
@@ -92,9 +89,7 @@ async def test_create_via_api_no_expiry_is_unlimited(make_user, db, client, logi
 @pytest.mark.asyncio
 async def test_admin_list_filters_by_expired_status(make_user, db):
     owner = make_user(email="u@test.local")
-    expired, _ = api_token_svc.create_token(
-        db, owner=owner, name="old", expires_at=_utcnow() - timedelta(hours=1)
-    )
+    expired, _ = api_token_svc.create_token(db, owner=owner, name="old", expires_at=_utcnow() - timedelta(hours=1))
     api_token_svc.create_token(db, owner=owner, name="live")  # never expires
     db.commit()
 

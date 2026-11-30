@@ -12,6 +12,7 @@ leaves them pending (to retry next run) when ClamAV is still unavailable or the
 result is inconclusive, and bails out early once clamd is unreachable so it
 doesn't hammer a dead daemon. Idempotent: a clean/infected row is never revisited.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -92,9 +93,7 @@ async def rescan_inbound_attachments(_ctx) -> dict:
         # Random ordering gives every pending row a turn; `_deferred` then stops
         # a persistently failing one from consuming a slot at all.
         deferred = _deferred_ids()
-        q = db.query(InboundAttachment).filter(
-            InboundAttachment.av_state == AttachmentAVState.pending
-        )
+        q = db.query(InboundAttachment).filter(InboundAttachment.av_state == AttachmentAVState.pending)
         if deferred:
             q = q.filter(InboundAttachment.id.notin_(list(deferred)[:1000]))
         pending = q.order_by(func.random()).limit(_BATCH).all()
@@ -125,16 +124,14 @@ async def rescan_inbound_attachments(_ctx) -> dict:
                 result = await asyncio.to_thread(_scan)
             except av_scan.AVUnavailableError:
                 logger.warning(
-                    "rescan_inbound_attachments: clamd unavailable; deferring "
-                    "remaining %d attachment(s) to next run", len(pending),
+                    "rescan_inbound_attachments: clamd unavailable; deferring remaining %d attachment(s) to next run",
+                    len(pending),
                 )
                 break
             except Exception as e:
                 errors += 1
                 first_error = first_error or f"attachment {att.id}: {exc_summary(e)}"
-                logger.exception(
-                    "rescan_inbound_attachments: read/scan failed att=%s", att.id
-                )
+                logger.exception("rescan_inbound_attachments: read/scan failed att=%s", att.id)
                 _record_failure(att.id)
                 still_pending += 1
                 continue
@@ -158,7 +155,9 @@ async def rescan_inbound_attachments(_ctx) -> dict:
         if clean or infected or still_pending:
             logger.info(
                 "rescan_inbound_attachments: clean=%d infected=%d still_pending=%d",
-                clean, infected, still_pending,
+                clean,
+                infected,
+                still_pending,
             )
         out = {
             "rescanned": clean + infected,

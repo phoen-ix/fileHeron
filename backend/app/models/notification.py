@@ -8,6 +8,7 @@ the email goes out - the UI bell reads from this table.
 own keys. The renderer in services/notification.py knows how to turn
 each category + payload into a UI line.
 """
+
 from __future__ import annotations
 
 import enum
@@ -136,15 +137,9 @@ class Notification(Base):
         nullable=False,
         index=True,
     )
-    payload_json: Mapped[dict[str, Any]] = mapped_column(
-        JSON, nullable=False, default=dict
-    )
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     link_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now, index=True
-    )
-    read_at: Mapped[datetime | None] = mapped_column(
-        DateTime(), nullable=True
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
 
     user: Mapped[User] = relationship("User", foreign_keys=[user_id])

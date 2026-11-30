@@ -8,6 +8,7 @@ the validator stops the security risk regardless, but data hygiene at
 the cause site keeps `/api/users/search`, the recipient picker, and
 `_connected_*_ids_of` from returning ghost connections.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -22,9 +23,7 @@ from app.services import group as group_svc
 from app.services import user_management as um_svc
 
 
-def test_demote_employee_drops_their_employee_slot_connections(
-    make_user, db
-):
+def test_demote_employee_drops_their_employee_slot_connections(make_user, db):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     alice = make_user(email="alice@test.local", role=UserRole.employee)
     bob = make_user(email="bob@test.local", role=UserRole.client)
@@ -45,17 +44,8 @@ def test_demote_employee_drops_their_employee_slot_connections(
     um_svc.update_user(db, actor=admin, target=alice, role=UserRole.client)
     db.commit()
 
-    assert (
-        db.query(ClientEmployeeConnection)
-        .filter(ClientEmployeeConnection.employee_user_id == alice.id)
-        .count()
-        == 0
-    )
-    audit = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.role_changed.value)
-        .one()
-    )
+    assert db.query(ClientEmployeeConnection).filter(ClientEmployeeConnection.employee_user_id == alice.id).count() == 0
+    audit = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.role_changed.value).one()
     assert audit.extra["changes"]["role"] == {
         "from": "employee",
         "to": "client",
@@ -73,12 +63,7 @@ def test_promote_client_drops_their_client_slot_connections(make_user, db):
     um_svc.update_user(db, actor=admin, target=bob, role=UserRole.employee)
     db.commit()
 
-    assert (
-        db.query(ClientEmployeeConnection)
-        .filter(ClientEmployeeConnection.client_user_id == bob.id)
-        .count()
-        == 0
-    )
+    assert db.query(ClientEmployeeConnection).filter(ClientEmployeeConnection.client_user_id == bob.id).count() == 0
 
 
 def test_employee_to_admin_preserves_connections(make_user, db):
@@ -102,17 +87,11 @@ def test_employee_to_admin_preserves_connections(make_user, db):
         .count()
         == 1
     )
-    audit = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.role_changed.value)
-        .one()
-    )
+    audit = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.role_changed.value).one()
     assert "connections_pruned" not in audit.extra["changes"]
 
 
-def test_demote_employee_repopulates_new_slot_shared_group_rows(
-    make_user, db
-):
+def test_demote_employee_repopulates_new_slot_shared_group_rows(make_user, db):
     """Alice (employee) and Bob (employee) and Charlie (client) all share
     a group. Pre-demotion shared_group rows: Charlie↔Alice, Charlie↔Bob.
     After Alice is demoted to client, we expect:
@@ -139,14 +118,11 @@ def test_demote_employee_repopulates_new_slot_shared_group_rows(
     # Recompute creates the initial shared_group rows.
     connection_svc.recompute_shared_group_connections_for_user(db, user=alice)
     connection_svc.recompute_shared_group_connections_for_user(db, user=bob)
-    connection_svc.recompute_shared_group_connections_for_user(
-        db, user=charlie
-    )
+    connection_svc.recompute_shared_group_connections_for_user(db, user=charlie)
     db.commit()
 
     rows_before = {
-        (r.client_user_id, r.employee_user_id, r.source.value)
-        for r in db.query(ClientEmployeeConnection).all()
+        (r.client_user_id, r.employee_user_id, r.source.value) for r in db.query(ClientEmployeeConnection).all()
     }
     assert (charlie.id, alice.id, "shared_group") in rows_before
     assert (charlie.id, bob.id, "shared_group") in rows_before
@@ -155,8 +131,7 @@ def test_demote_employee_repopulates_new_slot_shared_group_rows(
     db.commit()
 
     rows_after = {
-        (r.client_user_id, r.employee_user_id, r.source.value)
-        for r in db.query(ClientEmployeeConnection).all()
+        (r.client_user_id, r.employee_user_id, r.source.value) for r in db.query(ClientEmployeeConnection).all()
     }
     # Charlie↔Alice gone (Alice no longer on employee slot)
     assert (charlie.id, alice.id, "shared_group") not in rows_after
@@ -173,9 +148,7 @@ def test_update_user_without_role_change_leaves_connections(make_user, db):
     connection_svc.record_invite_connection(db, inviter=alice, invitee=bob)
     db.commit()
 
-    um_svc.update_user(
-        db, actor=admin, target=alice, display_name="Alice the Renamed"
-    )
+    um_svc.update_user(db, actor=admin, target=alice, display_name="Alice the Renamed")
     db.commit()
 
     assert (
@@ -190,9 +163,7 @@ def test_update_user_without_role_change_leaves_connections(make_user, db):
 
 
 @pytest.mark.asyncio
-async def test_admin_patch_user_role_triggers_cleanup_end_to_end(
-    make_user, db, client, login_as
-):
+async def test_admin_patch_user_role_triggers_cleanup_end_to_end(make_user, db, client, login_as):
     """End-to-end via the admin API: PATCH /api/admin/users/{id} with a
     role change runs the cleanup."""
     make_user(
@@ -214,9 +185,4 @@ async def test_admin_patch_user_role_triggers_cleanup_end_to_end(
     assert resp.status_code == 200, resp.text
 
     db.expire_all()
-    assert (
-        db.query(ClientEmployeeConnection)
-        .filter(ClientEmployeeConnection.employee_user_id == alice.id)
-        .count()
-        == 0
-    )
+    assert db.query(ClientEmployeeConnection).filter(ClientEmployeeConnection.employee_user_id == alice.id).count() == 0

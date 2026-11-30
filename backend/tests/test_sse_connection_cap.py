@@ -1,4 +1,5 @@
 """Regression: per-user SSE connection cap (finding M4)."""
+
 from __future__ import annotations
 
 from app.services import sse as sse_svc

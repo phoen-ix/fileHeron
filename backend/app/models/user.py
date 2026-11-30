@@ -8,6 +8,7 @@
 - `quota_bytes` NULL means unlimited; admins set it in user-management UI.
 - `created_by` records the inviter (NULL for the bootstrapped admin).
 """
+
 from __future__ import annotations
 
 import enum
@@ -46,6 +47,7 @@ if TYPE_CHECKING:
 # binary too. Migration 202609240001 applies it to existing databases.
 EMAIL_COLUMN_TYPE = String(254).with_variant(String(254, collation="utf8mb4_bin"), "mysql")
 
+
 class UserRole(str, enum.Enum):
     admin = "admin"
     employee = "employee"
@@ -60,6 +62,7 @@ class Locale(str, enum.Enum):
 class AdminNavCollapseMode(str, enum.Enum):
     """How the admin sidebar's collapsible categories behave. NULL on the
     column means "system default" (accordion)."""
+
     expanded = "expanded"
     accordion = "accordion"
     manual = "manual"
@@ -73,11 +76,7 @@ class User(Base):
     # duplicate (provider, subject) passed every test and became a 1062 on the
     # live callback, locking that user out of SSO until someone resolved it by
     # hand (audit 2026-07-30).
-    __table_args__ = (
-        UniqueConstraint(
-            "oidc_provider_id", "oidc_subject", name="uq_users_provider_subject"
-        ),
-    )
+    __table_args__ = (UniqueConstraint("oidc_provider_id", "oidc_subject", name="uq_users_provider_subject"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
@@ -119,9 +118,7 @@ class User(Base):
     # admin-raisable to 24 h) through every one of those actions. The check costs
     # nothing - it reads a column on the User row that is already being SELECTed
     # to test `is_disabled`.
-    sessions_invalidated_at: Mapped[datetime | None] = mapped_column(
-        DateTime(), nullable=True
-    )
+    sessions_invalidated_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
 
     # Phase 7: populated when a user logs in via OIDC. Phase 10 makes
     # uniqueness composite with `oidc_provider_id` so two providers can
@@ -146,9 +143,7 @@ class User(Base):
     # name (e.g. "outbox") or NULL to use the system default.
     # Validated against `services/account_prefs.ALLOWED_LANDING_ROUTES`
     # in the PATCH endpoint.
-    default_landing_page: Mapped[str | None] = mapped_column(
-        String(40), nullable=True
-    )
+    default_landing_page: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
     # Per-admin collapsible-sidebar preference. NULL = system default
     # (accordion). Validated against `services/account_prefs.ADMIN_NAV_MODES`
@@ -162,9 +157,7 @@ class User(Base):
     # collapsed" (distinct from NULL). Mirrors the JSON precedent on
     # `invite_tokens.initial_group_ids`. Validated against
     # `services/account_prefs.ADMIN_NAV_CATEGORIES` in the PATCH endpoint.
-    admin_nav_open_categories: Mapped[list[str] | None] = mapped_column(
-        JSON, nullable=True
-    )
+    admin_nav_open_categories: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
 
     # The inviter. NULL for the bootstrapped admin.
     created_by_id: Mapped[int | None] = mapped_column(
@@ -174,18 +167,26 @@ class User(Base):
 
     # Backrefs
     refresh_tokens: Mapped[list[RefreshToken]] = relationship(
-        "RefreshToken", back_populates="user", cascade="all, delete-orphan",
+        "RefreshToken",
+        back_populates="user",
+        cascade="all, delete-orphan",
         foreign_keys="RefreshToken.user_id",
     )
     invites_created: Mapped[list[InviteToken]] = relationship(
-        "InviteToken", back_populates="created_by",
+        "InviteToken",
+        back_populates="created_by",
         foreign_keys="InviteToken.created_by_id",
     )
     totp: Mapped[UserTOTP | None] = relationship(
-        "UserTOTP", back_populates="user", uselist=False, cascade="all, delete-orphan",
+        "UserTOTP",
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
     )
     recovery_codes: Mapped[list[UserRecoveryCode]] = relationship(
-        "UserRecoveryCode", back_populates="user", cascade="all, delete-orphan",
+        "UserRecoveryCode",
+        back_populates="user",
+        cascade="all, delete-orphan",
     )
 
     def __repr__(self) -> str:

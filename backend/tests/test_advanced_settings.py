@@ -1,5 +1,6 @@
 """Generic registry-driven 'Advanced settings': effective() resolution +
 the GET/PUT admin endpoints."""
+
 from __future__ import annotations
 
 import pytest
@@ -41,7 +42,7 @@ def test_coerce_for_store_bounds_and_types():
     spec = settings_registry.BY_KEY[K.ACCESS_TOKEN_EXPIRE_MINUTES]
     assert settings_registry.coerce_for_store(spec, 30) == "30"
     with pytest.raises(ValueError):
-        settings_registry.coerce_for_store(spec, 1)      # below min (5)
+        settings_registry.coerce_for_store(spec, 1)  # below min (5)
     with pytest.raises(ValueError):
         settings_registry.coerce_for_store(spec, 99999)  # above max (1440)
     with pytest.raises(ValueError):
@@ -70,7 +71,8 @@ async def test_advanced_endpoints_get_put_reset(client, login_as, make_user, db)
     # Set within bounds.
     r2 = await client.put(
         "/api/admin/settings/advanced",
-        json={"updates": {"rate_limit.login": 7}}, headers=h,
+        json={"updates": {"rate_limit.login": 7}},
+        headers=h,
     )
     assert r2.status_code == 200, r2.text
     it2 = {i["key"]: i for i in r2.json()["items"]}
@@ -78,21 +80,15 @@ async def test_advanced_endpoints_get_put_reset(client, login_as, make_user, db)
     assert it2["rate_limit.login"]["is_overridden"] is True
 
     # Out-of-bounds rejected (login limit min 1).
-    rbad = await client.put(
-        "/api/admin/settings/advanced", json={"updates": {"rate_limit.login": 0}}, headers=h
-    )
+    rbad = await client.put("/api/admin/settings/advanced", json={"updates": {"rate_limit.login": 0}}, headers=h)
     assert rbad.status_code == 400
 
     # Unknown key rejected.
-    runk = await client.put(
-        "/api/admin/settings/advanced", json={"updates": {"not.a.real.key": 5}}, headers=h
-    )
+    runk = await client.put("/api/admin/settings/advanced", json={"updates": {"not.a.real.key": 5}}, headers=h)
     assert runk.status_code == 400
 
     # Reset to default (null).
-    r3 = await client.put(
-        "/api/admin/settings/advanced", json={"updates": {"rate_limit.login": None}}, headers=h
-    )
+    r3 = await client.put("/api/admin/settings/advanced", json={"updates": {"rate_limit.login": None}}, headers=h)
     assert r3.status_code == 200
     it3 = {i["key"]: i for i in r3.json()["items"]}
     assert it3["rate_limit.login"]["is_overridden"] is False
@@ -103,9 +99,7 @@ async def test_advanced_endpoints_get_put_reset(client, login_as, make_user, db)
 async def test_advanced_requires_admin(client, login_as, make_user):
     make_user(email="cli@test.local", role=UserRole.client, password="Pass12345678!")
     token, _ = await login_as("cli@test.local", "Pass12345678!")
-    r = await client.get(
-        "/api/admin/settings/advanced", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/admin/settings/advanced", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
 
 

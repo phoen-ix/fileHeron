@@ -1,6 +1,7 @@
 """Every 4xx/5xx response must use the same envelope shape:
-    { "error": str, "code": str, "details": optional, "request_id": optional }
+{ "error": str, "code": str, "details": optional, "request_id": optional }
 """
+
 from __future__ import annotations
 
 import pytest
@@ -12,9 +13,7 @@ def _is_envelope(body: dict) -> bool:
 
 @pytest.mark.asyncio
 async def test_invalid_credentials(client):
-    r = await client.post(
-        "/api/auth/login", json={"email": "ghost@test.local", "password": "GhostPassword123!"}
-    )
+    r = await client.post("/api/auth/login", json={"email": "ghost@test.local", "password": "GhostPassword123!"})
     assert r.status_code == 401
     assert _is_envelope(r.json())
     assert r.json()["code"] == "INVALID_CREDENTIALS"
@@ -99,9 +98,7 @@ async def test_route_404_captured_when_allowlisted(client, db, monkeypatch):
     r = await client.get("/api/definitely-not-a-real-endpoint")
     assert r.status_code == 404
     assert any(
-        name == "notify_admin_error"
-        and kw["event"]["status_code"] == 404
-        and kw["event"]["code"] == "NOT_FOUND"
+        name == "notify_admin_error" and kw["event"]["status_code"] == 404 and kw["event"]["code"] == "NOT_FOUND"
         for name, kw in calls
     )
     error_log.reset_cache()

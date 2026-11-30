@@ -11,6 +11,7 @@ Pair `escape_like(q)` with `escape="\\"` on the `like`/`ilike` call, always:
 the escape character only means something to the database when it is declared
 on the operator.
 """
+
 from __future__ import annotations
 
 LIKE_ESCAPE = "\\"

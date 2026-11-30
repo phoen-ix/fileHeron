@@ -14,6 +14,7 @@ hashed with SHA-256 (high entropy → no Argon2 needed). Rotation:
   soft-failed or, if the loser reads after the winner commits, taken for that
   replay. Both SPA and desktop client serialise their refreshes for this reason.
 """
+
 from __future__ import annotations
 
 from datetime import datetime

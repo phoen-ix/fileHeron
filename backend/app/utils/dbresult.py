@@ -16,6 +16,7 @@ Returns the raw driver value deliberately - callers keep their own semantics
 (`== 0`, `== 1`, `!= 1`, `or len(ids)`), and DBAPI may report -1 for "unknown",
 which no caller should have silently turned into 0.
 """
+
 from __future__ import annotations
 
 from typing import Any, cast

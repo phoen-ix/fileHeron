@@ -5,6 +5,7 @@ If TEST_ACCOUNT_EMAIL == ADMIN_BOOTSTRAP_EMAIL, the seeded account is admin
 (after `create_admin.py` runs at boot, which it does). Otherwise the seeded
 account is a verified `client`.
 """
+
 from __future__ import annotations
 
 # Run either way. The docs (README, CLAUDE.md) invoke these as

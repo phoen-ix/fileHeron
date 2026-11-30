@@ -12,6 +12,7 @@ flash a non-modal toast (via the ``flash`` callback) instead of an ``mb.info``
 popup. Destructive confirms (``mb.confirm`` for End-share), error warnings
 (``mb.warn``), the edit dialogs (``ExpiryDialog``/``LimitDialog``), and the
 native ``filedialog`` calls stay as pop-ups."""
+
 from __future__ import annotations
 
 import threading
@@ -108,9 +109,7 @@ class ShareDetailView(ctk.CTkFrame):
         # unbind when this view is destroyed so we don't leak the
         # binding into whatever replaces us.
         self._top = self.winfo_toplevel()
-        self._esc_funcid = self._top.bind(
-            "<Escape>", lambda _e: self._on_back(), add="+"
-        )
+        self._esc_funcid = self._top.bind("<Escape>", lambda _e: self._on_back(), add="+")
         self.bind("<Destroy>", self._on_destroy_unbind, add="+")
 
     def _toast(self, text: str, kind: str = "info") -> None:
@@ -127,10 +126,7 @@ class ShareDetailView(ctk.CTkFrame):
     def _can_manage(self) -> bool:
         if self._share is None:
             return False
-        return (
-            self._me.role == "admin"
-            or self._share.created_by_id == self._me.id
-        )
+        return self._me.role == "admin" or self._share.created_by_id == self._me.id
 
     def _build(self) -> None:
         # Top header with "← Back" + a textual breadcrumb. Sits above
@@ -155,14 +151,19 @@ class ShareDetailView(ctk.CTkFrame):
 
         self.title_var = ctk.StringVar(value=t("share_detail.title_placeholder"))
         ctk.CTkLabel(
-            outer, textvariable=self.title_var, anchor="w",
+            outer,
+            textvariable=self.title_var,
+            anchor="w",
             font=ctk.CTkFont(size=16, weight="bold"),
         ).pack(fill="x")
 
         self.meta_var = ctk.StringVar(value="")
         ctk.CTkLabel(
-            outer, textvariable=self.meta_var, anchor="w",
-            justify="left", wraplength=620,
+            outer,
+            textvariable=self.meta_var,
+            anchor="w",
+            justify="left",
+            wraplength=620,
         ).pack(fill="x", pady=(2, 6))
 
         self.state_pill = PillLabel(outer, text=t("share_detail.title_placeholder"), state="active")
@@ -192,17 +193,23 @@ class ShareDetailView(ctk.CTkFrame):
         # share (the upload endpoints are owner-only; admins can't, so this is
         # gated separately from the _can_manage() buttons below).
         self.add_files_btn = ctk.CTkButton(
-            btns, text=t("share_detail.add_files_btn"),
-            command=self._add_files, width=140,
+            btns,
+            text=t("share_detail.add_files_btn"),
+            command=self._add_files,
+            width=140,
         )
         self.edit_expiry_btn = ctk.CTkButton(
-            btns, text=t("share_detail.edit_expiry_btn"),
-            command=self._edit_expiry, width=140,
+            btns,
+            text=t("share_detail.edit_expiry_btn"),
+            command=self._edit_expiry,
+            width=140,
         )
         # v0.7.1: per-share download-budget editor (matches SPA).
         self.edit_limit_btn = ctk.CTkButton(
-            btns, text=t("share_detail.edit_limit_btn"),
-            command=self._edit_limit, width=140,
+            btns,
+            text=t("share_detail.edit_limit_btn"),
+            command=self._edit_limit,
+            width=140,
         )
         # v0.6.1: single destructive "End share" replaces the old
         # Revoke + Expire-now pair. Same backend call as before
@@ -210,9 +217,12 @@ class ShareDetailView(ctk.CTkFrame):
         # hard-deleted. Red styling because this is now the only
         # destructive manager action.
         self.end_share_btn = ctk.CTkButton(
-            btns, text=t("share_detail.end_share_btn"),
-            command=self._end_share, width=140,
-            fg_color="#991b1b", hover_color="#7f1d1d",
+            btns,
+            text=t("share_detail.end_share_btn"),
+            command=self._end_share,
+            width=140,
+            fg_color="#991b1b",
+            hover_color="#7f1d1d",
         )
         # Initially hidden; _refresh_action_visibility shows them.
         self.add_files_btn.pack(side="left", padx=(0, 4))
@@ -226,8 +236,10 @@ class ShareDetailView(ctk.CTkFrame):
 
         # Right-aligned button. "Close" gone - Back at the top replaces it.
         ctk.CTkButton(
-            btns, text=t("share_detail.save_all_btn"),
-            command=self._save_all, width=180,
+            btns,
+            text=t("share_detail.save_all_btn"),
+            command=self._save_all,
+            width=180,
         ).pack(side="right")
 
     def _build_public_link_section(self, parent) -> None:
@@ -244,25 +256,37 @@ class ShareDetailView(ctk.CTkFrame):
         url_row.pack(fill="x")
         self._pl_url_var = ctk.StringVar(value="")
         self._pl_url_entry = ctk.CTkEntry(
-            url_row, textvariable=self._pl_url_var, state="readonly",
+            url_row,
+            textvariable=self._pl_url_var,
+            state="readonly",
         )
         self._pl_url_entry.pack(side="left", fill="x", expand=True)
         ctk.CTkButton(
-            url_row, text=t("share_detail.pl_copy"), width=90, command=self._copy_pl_url,
+            url_row,
+            text=t("share_detail.pl_copy"),
+            width=90,
+            command=self._copy_pl_url,
         ).pack(side="left", padx=(8, 0))
         ctk.CTkButton(
-            url_row, text=t("share_detail.pl_open"), width=90, command=self._open_pl_url,
+            url_row,
+            text=t("share_detail.pl_open"),
+            width=90,
+            command=self._open_pl_url,
         ).pack(side="left", padx=(4, 0))
 
         self._pl_info_var = ctk.StringVar(value="")
         ctk.CTkLabel(
-            inner, textvariable=self._pl_info_var, anchor="w",
+            inner,
+            textvariable=self._pl_info_var,
+            anchor="w",
             text_color="gray",
         ).pack(fill="x", pady=(6, 0))
 
         self._pl_copied_var = ctk.StringVar(value="")
         ctk.CTkLabel(
-            inner, textvariable=self._pl_copied_var, anchor="w",
+            inner,
+            textvariable=self._pl_copied_var,
+            anchor="w",
             text_color=("#166534", "#bbf7d0"),
         ).pack(fill="x", pady=(2, 0))
 
@@ -286,8 +310,7 @@ class ShareDetailView(ctk.CTkFrame):
         dl_limit = pl.get("download_limit")
         if dl_limit is not None:
             remaining = pl.get("downloads_remaining")
-            bits.append(t("share_detail.pl_downloads",
-                          remaining=remaining, limit=dl_limit))
+            bits.append(t("share_detail.pl_downloads", remaining=remaining, limit=dl_limit))
         if pl.get("notify_on_download"):
             bits.append(t("share_detail.pl_notifies"))
         locked = pl.get("locked_until")
@@ -305,7 +328,8 @@ class ShareDetailView(ctk.CTkFrame):
     def _copy_pl_url(self) -> None:
         # Copy + flash "✓ Copied"; warns on the rare clipboard-lock failure.
         copy_to_clipboard_with_feedback(
-            self, self._pl_url_var.get(),
+            self,
+            self._pl_url_var.get(),
             feedback_var=self._pl_copied_var,
             on_fail=lambda: self._toast(t("share_detail.copy_failed_body"), kind="error"),
         )
@@ -326,8 +350,8 @@ class ShareDetailView(ctk.CTkFrame):
         def _failed(exc):
             if not alive(self):
                 return  # view gone; nothing to warn about (C6)
-            msg = (exc.localized() if hasattr(exc, "localized") else str(exc))
-            self._toast(f'{t("share_detail.could_not_load_title")}: {msg}', kind="error")
+            msg = exc.localized() if hasattr(exc, "localized") else str(exc)
+            self._toast(f"{t('share_detail.could_not_load_title')}: {msg}", kind="error")
             self._on_back()
 
         run_in_background(self._app_root, _fetch, on_done=_done, on_failed=_failed)
@@ -337,6 +361,7 @@ class ShareDetailView(ctk.CTkFrame):
         """Fetch public-link metadata in the background. The endpoint
         is owner+admin only and returns None when there's no link, so
         recipients / unprivileged users see no section."""
+
         def _fetch():
             return api_pkg.get_public_link(self._api, self._share_id)
 
@@ -356,8 +381,7 @@ class ShareDetailView(ctk.CTkFrame):
         doesn't require touching `_render_after_load`, `_end_share._done`,
         and `_edit_expiry._done` in lockstep."""
         bits = [
-            t("share_detail.meta_created",
-              date=format_datetime(s.created_at)),
+            t("share_detail.meta_created", date=format_datetime(s.created_at)),
             t("share_detail.meta_expires", when=format_expiry(s.expires_at)),
         ]
         if s.download_limit is not None:
@@ -365,8 +389,7 @@ class ShareDetailView(ctk.CTkFrame):
             if remaining is None:
                 bits.append(t("share_detail.meta_limit", limit=s.download_limit))
             else:
-                bits.append(t("share_detail.meta_downloads",
-                              remaining=remaining, limit=s.download_limit))
+                bits.append(t("share_detail.meta_downloads", remaining=remaining, limit=s.download_limit))
         if s.message:
             bits.append(s.message)
         return bits
@@ -431,8 +454,7 @@ class ShareDetailView(ctk.CTkFrame):
         if not mb.confirm(
             top,
             t("share_detail.end_share_confirm_title"),
-            t("share_detail.end_share_confirm_body",
-              subject=s.effective_subject or t("share_list.no_subject")),
+            t("share_detail.end_share_confirm_body", subject=s.effective_subject or t("share_list.no_subject")),
             ok_text=t("share_detail.end_share_ok"),
         ):
             return
@@ -453,8 +475,8 @@ class ShareDetailView(ctk.CTkFrame):
             self._toast(t("share_detail.ended_body"), kind="success")
 
         def _failed(exc):
-            msg = (exc.localized() if hasattr(exc, "localized") else str(exc))
-            self._toast(f'{t("share_detail.end_share_failed_title")}: {msg}', kind="error")
+            msg = exc.localized() if hasattr(exc, "localized") else str(exc)
+            self._toast(f"{t('share_detail.end_share_failed_title')}: {msg}", kind="error")
 
         run_in_background(self._app_root, _do, on_done=_done, on_failed=_failed)
 
@@ -484,8 +506,8 @@ class ShareDetailView(ctk.CTkFrame):
             self._toast(t("share_detail.expiry_updated_body"), kind="success")
 
         def _failed(exc):
-            msg = (exc.localized() if hasattr(exc, "localized") else str(exc))
-            self._toast(f'{t("share_detail.edit_failed_title")}: {msg}', kind="error")
+            msg = exc.localized() if hasattr(exc, "localized") else str(exc)
+            self._toast(f"{t('share_detail.edit_failed_title')}: {msg}", kind="error")
 
         run_in_background(self._app_root, _do, on_done=_done, on_failed=_failed)
 
@@ -504,10 +526,14 @@ class ShareDetailView(ctk.CTkFrame):
         def _do():
             if mode == "clear":
                 return api_pkg.patch_share_download_limit(
-                    self._api, s.id, clear=True,
+                    self._api,
+                    s.id,
+                    clear=True,
                 )
             return api_pkg.patch_share_download_limit(
-                self._api, s.id, limit=value,
+                self._api,
+                s.id,
+                limit=value,
             )
 
         def _done(updated):
@@ -520,8 +546,8 @@ class ShareDetailView(ctk.CTkFrame):
             self._toast(t("share_detail.limit_updated_body"), kind="success")
 
         def _failed(exc):
-            msg = (exc.localized() if hasattr(exc, "localized") else str(exc))
-            self._toast(f'{t("share_detail.edit_failed_title")}: {msg}', kind="error")
+            msg = exc.localized() if hasattr(exc, "localized") else str(exc)
+            self._toast(f"{t('share_detail.edit_failed_title')}: {msg}", kind="error")
 
         run_in_background(self._app_root, _do, on_done=_done, on_failed=_failed)
 
@@ -537,12 +563,8 @@ class ShareDetailView(ctk.CTkFrame):
             row.grid(row=r, column=0, sticky="ew", pady=2)
             row.grid_columnconfigure(0, weight=1)
 
-            ctk.CTkLabel(row, text=f.original_filename, anchor="w").grid(
-                row=0, column=0, sticky="ew", padx=(0, 8)
-            )
-            ctk.CTkLabel(row, text=human_size(f.size_bytes), anchor="e").grid(
-                row=0, column=1, padx=8
-            )
+            ctk.CTkLabel(row, text=f.original_filename, anchor="w").grid(row=0, column=0, sticky="ew", padx=(0, 8))
+            ctk.CTkLabel(row, text=human_size(f.size_bytes), anchor="e").grid(row=0, column=1, padx=8)
             # `clean` on an oversize file means "no verdict", not "a clean
             # verdict" - clamd never read it. The web UI has warned about this
             # since v2.4.0; showing a bare `clean` pill here told desktop users
@@ -566,14 +588,19 @@ class ShareDetailView(ctk.CTkFrame):
             bar.set(0)
             info_var = ctk.StringVar(value="")
             info_lbl = ctk.CTkLabel(
-                row, textvariable=info_var, anchor="e", text_color="gray",
+                row,
+                textvariable=info_var,
+                anchor="e",
+                text_color="gray",
             )
             bar.grid(row=1, column=0, columnspan=3, sticky="ew", padx=(0, 8), pady=(4, 0))
             info_lbl.grid(row=1, column=3, sticky="e", pady=(4, 0))
             bar.grid_remove()
             info_lbl.grid_remove()
             self._file_rows[f.id] = {
-                "bar": bar, "info_var": info_var, "info_lbl": info_lbl,
+                "bar": bar,
+                "info_var": info_var,
+                "info_lbl": info_lbl,
                 "action_cell": action_cell,
                 "filename": f.original_filename,
                 # `clean` only: every byte route answers 425 SCAN_IN_PROGRESS for
@@ -599,22 +626,16 @@ class ShareDetailView(ctk.CTkFrame):
         entry = dlreg.get(file_id) if row["downloadable"] else None
         if entry:
             dest = Path(entry.get("dest", ""))
-            partial_present = bool(
-                dest.name and dlckpt.part_path(dest).exists() and dlckpt.read(dest)
-            )
+            partial_present = bool(dest.name and dlckpt.part_path(dest).exists() and dlckpt.read(dest))
             with _IN_FLIGHT_LOCK:
                 in_flight = file_id in _IN_FLIGHT
-            status = dlreg.effective_status(
-                entry, in_flight=in_flight, partial_present=partial_present
-            )
+            status = dlreg.effective_status(entry, in_flight=in_flight, partial_present=partial_present)
             if status is not None:
                 row["dest"] = dest
                 done = int(entry.get("bytes_done", 0))
                 total = int(entry.get("total", 0))
                 row["last"] = (done, total)
-                self._set_actions_resumable(
-                    file_id, interrupted=status == dlreg.INTERRUPTED
-                )
+                self._set_actions_resumable(file_id, interrupted=status == dlreg.INTERRUPTED)
                 return
             if not in_flight:
                 # Stale registry entry (partial deleted externally, or a
@@ -645,7 +666,8 @@ class ShareDetailView(ctk.CTkFrame):
             self._toast(t("share_detail.nothing_to_save_body"), kind="info")
             return
         dir_str = filedialog.askdirectory(
-            parent=top, title=t("share_detail.save_all_dir_title"),
+            parent=top,
+            title=t("share_detail.save_all_dir_title"),
         )
         if not dir_str:
             return
@@ -664,14 +686,13 @@ class ShareDetailView(ctk.CTkFrame):
             # user saw some files arrive and no error at all.
             try:
                 dest = safe_join(base, f.original_filename, used)
-            except (ValueError, OSError):
+            except ValueError, OSError:
                 rejected.append(f.original_filename)
                 continue
             self._spawn_download(f.id, dest)
         if rejected:
             self._toast(
-                t("share_detail.save_all_skipped_body", count=len(rejected),
-                  names=", ".join(rejected[:3])),
+                t("share_detail.save_all_skipped_body", count=len(rejected), names=", ".join(rejected[:3])),
                 kind="error",
             )
 
@@ -688,13 +709,19 @@ class ShareDetailView(ctk.CTkFrame):
         # Pack Folder first so it sits to the right of Open (side="right" stacks
         # right-to-left): visual order is [Open] [Folder].
         ctk.CTkButton(
-            cell, text=t("share_detail.open_folder_btn"), width=72,
-            fg_color="transparent", border_width=1,
-            hover_color=("gray85", "gray25"), text_color=("gray10", "gray90"),
+            cell,
+            text=t("share_detail.open_folder_btn"),
+            width=72,
+            fg_color="transparent",
+            border_width=1,
+            hover_color=("gray85", "gray25"),
+            text_color=("gray10", "gray90"),
             command=lambda p=dest: self._reveal_path(p),
         ).pack(side="right")
         ctk.CTkButton(
-            cell, text=t("share_detail.open_file_btn"), width=72,
+            cell,
+            text=t("share_detail.open_file_btn"),
+            width=72,
             command=lambda p=dest: self._open_path(p),
         ).pack(side="right", padx=(0, 4))
 
@@ -763,7 +790,9 @@ class ShareDetailView(ctk.CTkFrame):
         if cell is None:
             return
         btn = ctk.CTkButton(
-            cell, text=t("share_detail.download_btn"), width=110,
+            cell,
+            text=t("share_detail.download_btn"),
+            width=110,
             command=lambda fid=file_id: self._download_one(fid, row["filename"]),
         )
         if not row.get("downloadable"):
@@ -785,13 +814,19 @@ class ShareDetailView(ctk.CTkFrame):
         if cell is None:
             return
         ctk.CTkButton(
-            cell, text=t("share_detail.cancel_btn"), width=72,
-            fg_color="transparent", border_width=1, hover_color=("gray85", "gray25"),
+            cell,
+            text=t("share_detail.cancel_btn"),
+            width=72,
+            fg_color="transparent",
+            border_width=1,
+            hover_color=("gray85", "gray25"),
             text_color=("gray10", "gray90"),
             command=lambda fid=file_id: self._cancel_download(fid),
         ).pack(side="right")
         pause_btn = ctk.CTkButton(
-            cell, text=t("share_detail.pause_btn"), width=72,
+            cell,
+            text=t("share_detail.pause_btn"),
+            width=72,
             command=lambda fid=file_id: self._pause_download(fid),
         )
         pause_btn.pack(side="right", padx=(0, 4))
@@ -805,13 +840,19 @@ class ShareDetailView(ctk.CTkFrame):
         if cell is None:
             return
         ctk.CTkButton(
-            cell, text=t("share_detail.discard_btn"), width=72,
-            fg_color="transparent", border_width=1, hover_color=("gray85", "gray25"),
+            cell,
+            text=t("share_detail.discard_btn"),
+            width=72,
+            fg_color="transparent",
+            border_width=1,
+            hover_color=("gray85", "gray25"),
             text_color=("gray10", "gray90"),
             command=lambda fid=file_id: self._discard_download(fid),
         ).pack(side="right")
         ctk.CTkButton(
-            cell, text=t("share_detail.resume_btn"), width=84,
+            cell,
+            text=t("share_detail.resume_btn"),
+            width=84,
             command=lambda fid=file_id: self._resume_download(fid),
         ).pack(side="right", padx=(0, 4))
         done, total = row.get("last", (0, 0))
@@ -884,6 +925,7 @@ class ShareDetailView(ctk.CTkFrame):
         # value through every open view. One small local file, not a network
         # call.
         from ..config import load_config
+
         conns = load_config().download_connections
 
         row = self._file_rows.get(file_id)
@@ -901,9 +943,7 @@ class ShareDetailView(ctk.CTkFrame):
             row["bar"].set(min(1.0, done0 / total0) if (resume and total0) else 0)
             row["bar"].grid()
             row["info_lbl"].grid()
-            row["info_var"].set(
-                t("share_detail.dl_resuming") if resume else t("share_detail.dl_starting")
-            )
+            row["info_var"].set(t("share_detail.dl_resuming") if resume else t("share_detail.dl_starting"))
             self._set_actions_active(file_id)
 
         dlreg.upsert(
@@ -925,8 +965,13 @@ class ShareDetailView(ctk.CTkFrame):
                     # A pause/cancel that arrived while queued is honoured at
                     # entry (`_raise_if_stopped`), before any byte moves.
                     api_pkg.download_file_resumable(
-                        self._api, file_id, dest=dest, connections=conns,
-                        on_progress=tick, cancel=cancel, pause=pause,
+                        self._api,
+                        file_id,
+                        dest=dest,
+                        connections=conns,
+                        on_progress=tick,
+                        cancel=cancel,
+                        pause=pause,
                     )
             finally:
                 with _IN_FLIGHT_LOCK:
@@ -989,9 +1034,7 @@ class ShareDetailView(ctk.CTkFrame):
             # later Resume if a checkpoint survived; otherwise reset to Download.
             dest_now = row.get("dest") if row else None
             resumable = (
-                dest_now is not None
-                and dlckpt.part_path(dest_now).exists()
-                and dlckpt.read(dest_now) is not None
+                dest_now is not None and dlckpt.part_path(dest_now).exists() and dlckpt.read(dest_now) is not None
             )
             if resumable:
                 dlreg.set_status(file_id, dlreg.INTERRUPTED, bytes_done=done)
@@ -1003,13 +1046,12 @@ class ShareDetailView(ctk.CTkFrame):
                 self._set_actions_resumable(file_id, interrupted=True)
             else:
                 self._set_actions_idle(file_id)
-            msg = (exc.localized() if hasattr(exc, "localized") else str(exc))
-            self._toast(
-                f'{t("share_detail.download_failed_title")}: {msg}', kind="error"
-            )
+            msg = exc.localized() if hasattr(exc, "localized") else str(exc)
+            self._toast(f"{t('share_detail.download_failed_title')}: {msg}", kind="error")
 
         run_with_progress(
-            self._app_root, _do,
+            self._app_root,
+            _do,
             on_progress=_on_progress,
             on_done=_done,
             on_failed=_failed,

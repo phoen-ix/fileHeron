@@ -11,6 +11,7 @@ Three defects, one moment:
   download answers 425 SCAN_IN_PROGRESS - and "files added" went out the moment
   the owner's client reported the upload done, before the scan.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -38,11 +39,7 @@ def _people(make_user):
 
 
 def _notes(db, user_id, category):
-    return (
-        db.query(Notification)
-        .filter(Notification.user_id == user_id, Notification.category == category)
-        .all()
-    )
+    return db.query(Notification).filter(Notification.user_id == user_id, Notification.category == category).all()
 
 
 def _share(db, sender, rec, **kw) -> Share:
@@ -272,7 +269,9 @@ def test_a_held_share_with_a_preset_can_still_be_approved(db, make_user):
     db.commit()
 
     share_svc.approve_share(
-        db, user=admin, share=share,
+        db,
+        user=admin,
+        share=share,
         expect_fingerprint=approval_svc.content_fingerprint(db, share),
     )
     db.commit()
@@ -302,9 +301,7 @@ async def test_the_api_takes_a_preset_or_an_exact_time_not_both(make_user, db, c
     assert ok.status_code == 201, ok.text
     assert ok.json()["expires_at"] is None and ok.json()["expires_in_sec"] == 3600
 
-    both = await client.post(
-        "/api/shares", json={**body, "expires_at": _future_iso()}, headers=hdr
-    )
+    both = await client.post("/api/shares", json={**body, "expires_at": _future_iso()}, headers=hdr)
     assert both.status_code == 422, both.text
 
     listed = await client.get("/api/shares", params={"box": "outbox"}, headers=hdr)

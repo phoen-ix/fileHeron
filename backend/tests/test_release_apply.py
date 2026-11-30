@@ -8,6 +8,7 @@ Tests cover:
 - get_version() reports current_tag + rollback_target + in-flight flag
 - POST /admin/system/update enforces password re-prompt + audit + admin notify
 """
+
 from __future__ import annotations
 
 import json
@@ -26,9 +27,7 @@ def _isolated_state_dir(monkeypatch, tmp_path):
     state_dir.mkdir()
     monkeypatch.setattr(release_apply, "STATE_DIR", state_dir)
     monkeypatch.setattr(release_apply, "STATE_FILE", state_dir / "current_job.json")
-    monkeypatch.setattr(
-        release_apply, "ROLLBACK_FILE", state_dir / "rollback_target.json"
-    )
+    monkeypatch.setattr(release_apply, "ROLLBACK_FILE", state_dir / "rollback_target.json")
     yield
 
 
@@ -50,6 +49,7 @@ def test_apply_writes_state_file():
 def test_apply_refuses_when_in_flight():
     """A second apply during a pending/running job → 409 UPDATE_IN_PROGRESS."""
     from app.middleware.errors import AppError
+
     release_apply.apply(action="update", target_tag="v1.0.1")
 
     with pytest.raises(AppError) as exc:
@@ -82,6 +82,7 @@ def test_rollback_reads_target_file():
 def test_rollback_without_target_raises():
     """Rolling back when no previous version was recorded → 409."""
     from app.middleware.errors import AppError
+
     with pytest.raises(AppError) as exc:
         release_apply.apply(action="rollback", target_tag=None)
     assert exc.value.status_code == 409
@@ -115,6 +116,7 @@ def test_get_job_normalizes_pending_to_queued():
 
 def test_get_job_unknown_raises_404():
     from app.middleware.errors import AppError
+
     with pytest.raises(AppError) as exc:
         release_apply.get_job("nope")
     assert exc.value.status_code == 404
@@ -124,14 +126,19 @@ def test_get_job_bounds_what_it_reads_back_from_the_state_file():
     """The executor caps the log tail at 200 lines, but the file is written by
     root AND by this very container, so the bound is re-applied on the way out -
     per line and for the free-text fields - like `warnings` already was."""
-    release_apply.STATE_FILE.write_text(json.dumps({
-        "id": "j", "status": "pulling",
-        "log_tail": ["x" * 5000] * 500 + [7, None],
-        "error": "e" * 10_000,
-        "rollback_reason": "r" * 10_000,
-        "previous_tag": "p" * 10_000,
-        "finished_at": "f" * 10_000,
-    }))
+    release_apply.STATE_FILE.write_text(
+        json.dumps(
+            {
+                "id": "j",
+                "status": "pulling",
+                "log_tail": ["x" * 5000] * 500 + [7, None],
+                "error": "e" * 10_000,
+                "rollback_reason": "r" * 10_000,
+                "previous_tag": "p" * 10_000,
+                "finished_at": "f" * 10_000,
+            }
+        )
+    )
     job = release_apply.get_job("j")
     assert len(job["log_tail"]) == 200
     assert all(len(line) == 2000 for line in job["log_tail"])
@@ -164,9 +171,7 @@ async def test_update_endpoint_requires_password(client, db, make_user, login_as
 
 
 @pytest.mark.asyncio
-async def test_update_endpoint_writes_audit_and_dispatches(
-    client, db, make_user, login_as
-):
+async def test_update_endpoint_writes_audit_and_dispatches(client, db, make_user, login_as):
     admin = make_user(email="adm2@test.local", role=UserRole.admin)
     other_admin = make_user(email="adm3@test.local", role=UserRole.admin)
     token, cookies = await login_as("adm2@test.local", "TestPassword123!")
@@ -195,6 +200,7 @@ async def test_update_endpoint_writes_audit_and_dispatches(
 
     # ops_alert fan-out wrote a notification row for the OTHER admin.
     from app.models.notification import Notification, NotificationCategory
+
     notifs = (
         db.query(Notification)
         .filter(
@@ -207,9 +213,7 @@ async def test_update_endpoint_writes_audit_and_dispatches(
 
 
 @pytest.mark.asyncio
-async def test_rollback_endpoint_uses_target_file(
-    client, db, make_user, login_as
-):
+async def test_rollback_endpoint_uses_target_file(client, db, make_user, login_as):
     admin = make_user(email="adm4@test.local", role=UserRole.admin)
     token, cookies = await login_as("adm4@test.local", "TestPassword123!")
     headers = {"Authorization": f"Bearer {token}"}

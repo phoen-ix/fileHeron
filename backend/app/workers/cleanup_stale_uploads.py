@@ -22,6 +22,7 @@ is the single source of truth for drift.
 Idempotent: a second run finds nothing (rows are `deleted`, shares out of
 `active`). Per-file failures don't abort the batch.
 """
+
 from __future__ import annotations
 
 import logging
@@ -68,13 +69,12 @@ def _unlink_partial_bytes(file: File) -> list[str]:
     # Finalized bytes (if any) live in the storage backend.
     if file.storage_path:
         from ..services.storage_backend import get_storage_backend
+
         try:
             get_storage_backend().delete(file.storage_path)
         except Exception as e:
             failures.append(f"{file.storage_path}: {exc_summary(e)}")
-            logger.warning(
-                "cleanup_stale_uploads: storage delete failed file=%s: %s", file.id, e
-            )
+            logger.warning("cleanup_stale_uploads: storage delete failed file=%s: %s", file.id, e)
     # The tusd working files always stage on the local disk regardless of backend.
     if file.tus_upload_id:
         base = Path(settings.TUS_UPLOAD_DIR)
@@ -86,7 +86,9 @@ def _unlink_partial_bytes(file: File) -> list[str]:
                 failures.append(f"{p}: {exc_summary(e)}")
                 logger.warning(
                     "cleanup_stale_uploads: unlink failed file=%s path=%s: %s",
-                    file.id, p, e,
+                    file.id,
+                    p,
+                    e,
                 )
     return failures
 
@@ -165,14 +167,12 @@ async def cleanup_stale_uploads(_ctx) -> dict:
 
                     if share_svc.announce_if_ready(db, share.id, require_quiet=True):
                         logger.info(
-                            "cleanup_stale_uploads: announced share %s after reaping "
-                            "its stuck upload(s)", share.id,
+                            "cleanup_stale_uploads: announced share %s after reaping its stuck upload(s)",
+                            share.id,
                         )
                 except Exception as exc:
                     announce_failures.append(f"{share.id}: {exc_summary(exc)}")
-                    logger.exception(
-                        "cleanup_stale_uploads: deferred announce failed for %s", share.id
-                    )
+                    logger.exception("cleanup_stale_uploads: deferred announce failed for %s", share.id)
                 continue
             share.state = ShareState.failed
             share.terminated_at = now
@@ -243,20 +243,18 @@ async def cleanup_stale_uploads(_ctx) -> dict:
         # closes a connection pool per call, and this loop can be 500 long
         # (job_queue's own docstring says to use the batch form wherever the
         # count scales with anything but a constant).
-        await job_queue.aenqueue_many(
-            [("av_scan_file", (f.id,), {}) for f in stuck]
-        )
+        await job_queue.aenqueue_many([("av_scan_file", (f.id,), {}) for f in stuck])
         rescans_requeued = len(stuck)
         given_up_cutoff = utc_now() - timedelta(hours=_SCAN_GIVEN_UP_AFTER_H)
-        persistently_failing = [
-            f.id for f in stuck if f.finalized_at is not None and f.finalized_at < given_up_cutoff
-        ]
+        persistently_failing = [f.id for f in stuck if f.finalized_at is not None and f.finalized_at < given_up_cutoff]
 
         if files_reaped or shares_failed or rescans_requeued:
             logger.info(
-                "cleanup_stale_uploads: scanned=%d files_reaped=%d shares_failed=%d "
-                "rescans_requeued=%d",
-                scanned, files_reaped, shares_failed, rescans_requeued,
+                "cleanup_stale_uploads: scanned=%d files_reaped=%d shares_failed=%d rescans_requeued=%d",
+                scanned,
+                files_reaped,
+                shares_failed,
+                rescans_requeued,
             )
         out = {
             "scanned": scanned,

@@ -10,6 +10,7 @@ hosts it.
 
 Metadata only: no list row and no navigation ever carries a secret's text.
 """
+
 from __future__ import annotations
 
 from typing import Callable, Optional
@@ -42,23 +43,19 @@ REQUESTS = "requests"
 # Per mode: the column header keys and their grid weights.
 _COLUMNS: dict[str, tuple[tuple[str, ...], tuple[int, ...]]] = {
     RECEIVED: (
-        ("secrets.col.label", "secrets.col.from", "secrets.col.views",
-         "secrets.col.expires", "secrets.col.state"),
+        ("secrets.col.label", "secrets.col.from", "secrets.col.views", "secrets.col.expires", "secrets.col.state"),
         (4, 4, 1, 2, 2),
     ),
     SENT: (
-        ("secrets.col.label", "secrets.col.to", "secrets.col.views",
-         "secrets.col.expires", "secrets.col.state"),
+        ("secrets.col.label", "secrets.col.to", "secrets.col.views", "secrets.col.expires", "secrets.col.state"),
         (4, 4, 1, 2, 2),
     ),
     "requests:mine": (
-        ("secrets.col.asked_for", "secrets.col.asked", "secrets.col.open_until",
-         "secrets.col.state"),
+        ("secrets.col.asked_for", "secrets.col.asked", "secrets.col.open_until", "secrets.col.state"),
         (5, 4, 2, 2),
     ),
     "requests:asked": (
-        ("secrets.col.asked_for", "secrets.col.from", "secrets.col.open_until",
-         "secrets.col.state"),
+        ("secrets.col.asked_for", "secrets.col.from", "secrets.col.open_until", "secrets.col.state"),
         (5, 4, 2, 2),
     ),
 }
@@ -102,7 +99,9 @@ class SecretsPanel(ctk.CTkFrame):
             t("secrets.box.requests"): REQUESTS,
         }
         self._mode_switch = ctk.CTkSegmentedButton(
-            top, values=list(self._mode_by_label), command=self._on_mode,
+            top,
+            values=list(self._mode_by_label),
+            command=self._on_mode,
         )
         self._mode_switch.set(t("secrets.box.received"))
         self._mode_switch.pack(side="left")
@@ -112,18 +111,28 @@ class SecretsPanel(ctk.CTkFrame):
             t("secrets.request_box.asked"): "asked",
         }
         self._box_switch = ctk.CTkSegmentedButton(
-            top, values=list(self._box_by_label), command=self._on_request_box,
+            top,
+            values=list(self._box_by_label),
+            command=self._on_request_box,
         )
         self._box_switch.set(t("secrets.request_box.mine"))
         # packed only in Requests mode
 
         if self._me.can_send_secrets:
             ctk.CTkButton(
-                top, text=t("secrets.new"), width=130, command=self.new_secret,
+                top,
+                text=t("secrets.new"),
+                width=130,
+                command=self.new_secret,
             ).pack(side="right")
             ctk.CTkButton(
-                top, text=t("secrets.request.new"), width=150, command=self.new_request,
-                fg_color="transparent", border_width=1, hover_color=("gray85", "gray25"),
+                top,
+                text=t("secrets.request.new"),
+                width=150,
+                command=self.new_request,
+                fg_color="transparent",
+                border_width=1,
+                hover_color=("gray85", "gray25"),
                 text_color=("gray10", "gray90"),
             ).pack(side="right", padx=(0, 8))
 
@@ -131,14 +140,18 @@ class SecretsPanel(ctk.CTkFrame):
         row.pack(fill="x", padx=8, pady=(0, 4))
         self.search_var = ctk.StringVar()
         self._search = ctk.CTkEntry(
-            row, textvariable=self.search_var,
+            row,
+            textvariable=self.search_var,
             placeholder_text=t("secrets.search_placeholder"),
         )
         self._search.pack(side="left", fill="x", expand=True)
         self._search.bind("<Return>", lambda _e: self.refresh())
         self.filter_var = ctk.StringVar()
         self._filter_menu = ctk.CTkOptionMenu(
-            row, variable=self.filter_var, values=["-"], width=130,
+            row,
+            variable=self.filter_var,
+            values=["-"],
+            width=130,
             command=lambda _v: self.refresh(),
         )
         self._filter_menu.pack(side="left", padx=8)
@@ -151,7 +164,9 @@ class SecretsPanel(ctk.CTkFrame):
 
         self.status_var = ctk.StringVar(value="")
         ctk.CTkLabel(self._list_frame, textvariable=self.status_var, anchor="w").pack(
-            fill="x", padx=8, pady=(0, 8),
+            fill="x",
+            padx=8,
+            pady=(0, 8),
         )
         self._apply_mode()
 
@@ -162,12 +177,18 @@ class SecretsPanel(ctk.CTkFrame):
         """Rebuild the filter choices and the header for the current mode."""
         if self._mode == REQUESTS:
             self._box_switch.pack(side="left", padx=(12, 0))
-            filters = (("secrets.filter.open", "open"), ("secrets.filter.closed", "closed"),
-                       ("secrets.filter.all", "all"))
+            filters = (
+                ("secrets.filter.open", "open"),
+                ("secrets.filter.closed", "closed"),
+                ("secrets.filter.all", "all"),
+            )
         else:
             self._box_switch.pack_forget()
-            filters = (("secrets.filter.active", "active"), ("secrets.filter.ended", "ended"),
-                       ("secrets.filter.all", "all"))
+            filters = (
+                ("secrets.filter.active", "active"),
+                ("secrets.filter.ended", "ended"),
+                ("secrets.filter.all", "all"),
+            )
         self._filter_by_label = {t(k): v for k, v in filters}
         labels = list(self._filter_by_label)
         self._filter_menu.configure(values=labels)
@@ -183,7 +204,9 @@ class SecretsPanel(ctk.CTkFrame):
             self._header.grid_columnconfigure(col, weight=weight, uniform="cols")
             self._scroll.grid_columnconfigure(col, weight=weight, uniform="cols")
             ctk.CTkLabel(
-                self._header, text=t(key), anchor="w",
+                self._header,
+                text=t(key),
+                anchor="w",
                 font=ctk.CTkFont(weight="bold", size=11),
             ).grid(row=0, column=col, sticky="ew", padx=6, pady=4)
 
@@ -210,10 +233,16 @@ class SecretsPanel(ctk.CTkFrame):
         def _fetch():
             if mode == REQUESTS:
                 return api_pkg.list_secret_requests(
-                    self._api, box=box, q=q, states=REQUEST_STATE_FILTERS[filter_value],
+                    self._api,
+                    box=box,
+                    q=q,
+                    states=REQUEST_STATE_FILTERS[filter_value],
                 )
             return api_pkg.list_secrets(
-                self._api, box=mode, q=q, states=SECRET_STATE_FILTERS[filter_value],
+                self._api,
+                box=mode,
+                q=q,
+                states=SECRET_STATE_FILTERS[filter_value],
             )
 
         def _done(resp):
@@ -270,11 +299,18 @@ class SecretsPanel(ctk.CTkFrame):
 
                 def opener(_e=None, sid=item.id):
                     self.open_secret(sid)
+
             for col, text in enumerate(cells):
                 # The first two columns carry free text (a label, a list of
                 # whom it went to): wrap rather than run into the next cell.
-                lbl = ctk.CTkLabel(self._scroll, text=text, anchor="w", justify="left", cursor="hand2",
-                                   wraplength=260 if col < 2 else 0)
+                lbl = ctk.CTkLabel(
+                    self._scroll,
+                    text=text,
+                    anchor="w",
+                    justify="left",
+                    cursor="hand2",
+                    wraplength=260 if col < 2 else 0,
+                )
                 lbl.grid(row=r, column=col, sticky="ew", padx=6, pady=2)
                 lbl.bind("<Button-1>", opener)
             pill = PillLabel(self._scroll, text=pill_text, state=tone, cursor="hand2", width=110)
@@ -293,35 +329,63 @@ class SecretsPanel(ctk.CTkFrame):
         self._open_view = view
         view.pack(fill="both", expand=True)
 
-    def open_secret(self, secret_id: str, *, back: Optional[Callable[[], None]] = None,
-                    back_text: Optional[str] = None) -> None:
+    def open_secret(
+        self, secret_id: str, *, back: Optional[Callable[[], None]] = None, back_text: Optional[str] = None
+    ) -> None:
         from .secret_detail_view import SecretDetailView
 
-        self._swap_in(lambda host: SecretDetailView(
-            host, self._app_root, self._api, self._me, secret_id,
-            nav=self, on_back=back or self.back_to_list, back_text=back_text,
-        ))
+        self._swap_in(
+            lambda host: SecretDetailView(
+                host,
+                self._app_root,
+                self._api,
+                self._me,
+                secret_id,
+                nav=self,
+                on_back=back or self.back_to_list,
+                back_text=back_text,
+            )
+        )
 
     def open_request(self, request_id: str) -> None:
         from .secret_request_detail_view import SecretRequestDetailView
 
-        self._swap_in(lambda host: SecretRequestDetailView(
-            host, self._app_root, self._api, self._me, request_id, nav=self,
-        ))
+        self._swap_in(
+            lambda host: SecretRequestDetailView(
+                host,
+                self._app_root,
+                self._api,
+                self._me,
+                request_id,
+                nav=self,
+            )
+        )
 
     def new_secret(self) -> None:
         from .secret_compose_view import SecretComposeView
 
-        self._swap_in(lambda host: SecretComposeView(
-            host, self._app_root, self._api, self._me, nav=self,
-        ))
+        self._swap_in(
+            lambda host: SecretComposeView(
+                host,
+                self._app_root,
+                self._api,
+                self._me,
+                nav=self,
+            )
+        )
 
     def new_request(self) -> None:
         from .secret_request_compose_view import SecretRequestComposeView
 
-        self._swap_in(lambda host: SecretRequestComposeView(
-            host, self._app_root, self._api, self._me, nav=self,
-        ))
+        self._swap_in(
+            lambda host: SecretRequestComposeView(
+                host,
+                self._app_root,
+                self._api,
+                self._me,
+                nav=self,
+            )
+        )
 
     def back_to_list(self) -> None:
         if self._open_view is not None:

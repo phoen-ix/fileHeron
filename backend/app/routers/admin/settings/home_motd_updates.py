@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 from typing import cast
@@ -47,9 +48,7 @@ def get_home_page_settings(
     db: Session = Depends(get_db),
     _admin: User = Depends(get_current_admin),
 ) -> HomePageSettingsResponse:
-    enabled = settings_svc.get_bool(
-        db, settings_svc.Keys.HOME_PAGE_ENABLED, default=True
-    )
+    enabled = settings_svc.get_bool(db, settings_svc.Keys.HOME_PAGE_ENABLED, default=True)
     return HomePageSettingsResponse(enabled=enabled)
 
 
@@ -79,8 +78,7 @@ def get_updates_settings(
     from. Never reintroduce a local default here.
     """
     return UpdatesSettingsResponse(
-        api_url=settings_svc.get(db, settings_svc.Keys.UPDATES_API_URL)
-        or release_check_svc.DEFAULT_UPDATES_API_URL,
+        api_url=settings_svc.get(db, settings_svc.Keys.UPDATES_API_URL) or release_check_svc.DEFAULT_UPDATES_API_URL,
     )
 
 
@@ -92,13 +90,8 @@ def update_updates_settings(
     admin: User = Depends(get_current_admin),
 ) -> UpdatesSettingsResponse:
     """Admin-only PUT. URL must be http(s)://; mode is validated by the schema."""
-    if not (
-        payload.api_url.startswith("http://")
-        or payload.api_url.startswith("https://")
-    ):
-        raise AppError(
-            400, "INVALID_URL", "api_url must start with http:// or https://"
-        )
+    if not (payload.api_url.startswith("http://") or payload.api_url.startswith("https://")):
+        raise AppError(400, "INVALID_URL", "api_url must start with http:// or https://")
     # The same address policy the release check applies on every fetch, at
     # SAVE time too: a loopback or cloud-metadata URL used to be accepted here
     # and only refused on the next check, so the admin saw "Saved" and then a
@@ -117,7 +110,7 @@ def update_updates_settings(
         key=settings_svc.Keys.UPDATES_API_URL,
         value=payload.api_url,
         actor=admin,
-        )
+    )
     record_audit_event(
         db,
         event_type=AuditEventType.updates_settings_changed,
@@ -202,13 +195,13 @@ def update_motd_settings(
         key=settings_svc.Keys.MOTD_ENABLED,
         value="true" if payload.enabled else "false",
         actor=admin,
-        )
+    )
     settings_svc.set_value(
         db,
         key=settings_svc.Keys.MOTD_TEXT,
         value=payload.text or None,
         actor=admin,
-        )
+    )
     record_audit_event(
         db,
         event_type=AuditEventType.motd_changed,
@@ -234,7 +227,7 @@ def update_home_page_settings(
         key=settings_svc.Keys.HOME_PAGE_ENABLED,
         value="true" if payload.enabled else "false",
         actor=admin,
-        )
+    )
     record_audit_event(
         db,
         event_type=AuditEventType.home_page_toggled,

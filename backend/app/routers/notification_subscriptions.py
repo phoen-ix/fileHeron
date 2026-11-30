@@ -11,6 +11,7 @@ The `one-click` endpoint implements RFC 8058 (List-Unsubscribe-Post): mail
 clients POST `List-Unsubscribe=One-Click` to it to opt the recipient out with
 a single tap, no page visit.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -30,16 +31,11 @@ from ..services import jwt_session, notification_prefs, rate_limit
 from ..services import unsubscribe_token as token_svc
 from ..utils.client_ip import get_client_ip
 
-router = APIRouter(
-    prefix="/api/notification-subscriptions", tags=["notification-subscriptions"]
-)
+router = APIRouter(prefix="/api/notification-subscriptions", tags=["notification-subscriptions"])
 
 
 def _items(db: Session, user: User) -> list[PreferenceItem]:
-    return [
-        PreferenceItem.from_row(r)
-        for r in notification_prefs.list_preferences(db, user)
-    ]
+    return [PreferenceItem.from_row(r) for r in notification_prefs.list_preferences(db, user)]
 
 
 def _resolve(db: Session, request: Request, token: str) -> User:
@@ -48,11 +44,7 @@ def _resolve(db: Session, request: Request, token: str) -> User:
     if not rate_limit.check_ip_allowed("notif_subs", ip, limit=60, window_sec=60):
         raise AppError(429, "RATE_LIMITED", "Too many requests; slow down.")
     user_id, issued_at = token_svc.verify_full(token)
-    user = (
-        db.query(User)
-        .filter(User.id == user_id, User.is_disabled.is_(False))
-        .one_or_none()
-    )
+    user = db.query(User).filter(User.id == user_id, User.is_disabled.is_(False)).one_or_none()
     if user is None:
         raise AppError(401, "INVALID_MANAGE_TOKEN", "Bad manage link.")
     # This token is a second bearer credential for the user - it discloses their
@@ -65,21 +57,15 @@ def _resolve(db: Session, request: Request, token: str) -> User:
     # issue time and therefore cannot be checked. Those are accepted on purpose
     # (they are in mail already delivered) and drain within one TTL; treating
     # them as issued at the epoch would instead revoke the entire population.
-    if issued_at is not None and jwt_session.was_issued_before_revocation(
-        user, issued_at
-    ):
+    if issued_at is not None and jwt_session.was_issued_before_revocation(user, issued_at):
         raise AppError(401, "INVALID_MANAGE_TOKEN", "Bad manage link.")
     return user
 
 
 @router.get("/{token}", response_model=SubscriptionContextResponse)
-def get_subscriptions(
-    token: str, request: Request, db: Session = Depends(get_db)
-) -> SubscriptionContextResponse:
+def get_subscriptions(token: str, request: Request, db: Session = Depends(get_db)) -> SubscriptionContextResponse:
     user = _resolve(db, request, token)
-    return SubscriptionContextResponse(
-        display_name=user.display_name or "", items=_items(db, user)
-    )
+    return SubscriptionContextResponse(display_name=user.display_name or "", items=_items(db, user))
 
 
 @router.put("/{token}", response_model=SubscriptionContextResponse)
@@ -94,9 +80,7 @@ def update_subscriptions(
         db, user, payload.preferences, via=notification_prefs.VIA_MAIL_LINK, request=request
     )
     db.commit()
-    return SubscriptionContextResponse(
-        display_name=user.display_name or "", items=_items(db, user)
-    )
+    return SubscriptionContextResponse(display_name=user.display_name or "", items=_items(db, user))
 
 
 @router.post("/{token}/unsubscribe", response_model=UnsubscribeResponse)

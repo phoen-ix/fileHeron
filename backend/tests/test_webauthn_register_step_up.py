@@ -8,6 +8,7 @@ now - the same gate as /2fa/disable and API-token minting - and it is checked
 BEFORE the browser prompt, so a typo never costs the user an authenticator
 dialog.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -49,9 +50,7 @@ async def test_register_begin_refuses_a_wrong_password(make_user, client, login_
 
 
 @pytest.mark.asyncio
-async def test_register_begin_with_the_right_password_starts_the_ceremony(
-    make_user, client, login_as, monkeypatch
-):
+async def test_register_begin_with_the_right_password_starts_the_ceremony(make_user, client, login_as, monkeypatch):
     from app.services import webauthn as webauthn_svc
 
     u = make_user(email="a@test.local", role=UserRole.client, password=PW)
@@ -77,9 +76,7 @@ async def test_register_begin_with_the_right_password_starts_the_ceremony(
 
 
 @pytest.mark.asyncio
-async def test_register_begin_without_a_body_is_a_422_not_a_ceremony(
-    make_user, client, login_as, monkeypatch
-):
+async def test_register_begin_without_a_body_is_a_422_not_a_ceremony(make_user, client, login_as, monkeypatch):
     """An older SPA bundle that still posts an empty body must be refused at
     the schema boundary, not waved through."""
     from app.services import webauthn as webauthn_svc

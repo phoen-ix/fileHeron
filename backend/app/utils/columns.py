@@ -12,6 +12,7 @@ that somehow lost its width yields ``None`` - where ``s[:None]`` does not clip
 at all, silently reinstating the defect the clip exists to prevent. That was
 already written out twice; this is the same thing said once.
 """
+
 from __future__ import annotations
 
 from typing import Any, cast
@@ -29,7 +30,5 @@ def declared_width(column: Any) -> int:
     col_type = cast(String, column.type)
     length = col_type.length
     if length is None:  # pragma: no cover - defends the invariant
-        raise RuntimeError(
-            f"{column.table.name}.{column.name} must declare a length to clip against"
-        )
+        raise RuntimeError(f"{column.table.name}.{column.name} must declare a length to clip against")
     return int(length)

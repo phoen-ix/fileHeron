@@ -2,6 +2,7 @@
 minimum: ts, level, msg, logger. Where a request_id / user_id is in scope,
 include those.
 """
+
 from __future__ import annotations
 
 import logging
@@ -74,4 +75,3 @@ def configure_logging(level: str = "INFO") -> None:
 
     for noisy in _QUIET_LOGGERS:
         logging.getLogger(noisy).setLevel("WARNING")
-

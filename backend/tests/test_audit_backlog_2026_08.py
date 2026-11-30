@@ -5,6 +5,7 @@ Each test names the item it pins and is written so that reverting the fix turns
 it red — several of these exist precisely because the original evidence was a
 test that passed against absent code.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -62,9 +63,7 @@ def test_the_self_cancel_is_a_single_conditional_update():
 
     src = inspect.getsource(ec.cancel_email_change)
     assert ".all()" not in src, "read-then-assign is back"
-    assert src.count("update(EmailChangeToken)") == 2, (
-        "both branches must write through a conditional UPDATE"
-    )
+    assert src.count("update(EmailChangeToken)") == 2, "both branches must write through a conditional UPDATE"
     assert "EmailChangeToken.used_at.is_(None)" in src
 
 
@@ -82,7 +81,8 @@ def test_the_self_cancel_leaves_other_users_alone(db, make_user):
     for owner, tag in ((mine, "a"), (other, "b")):
         db.add(
             EmailChangeToken(
-                user_id=owner.id, new_email=f"new-{tag}@test.local",
+                user_id=owner.id,
+                new_email=f"new-{tag}@test.local",
                 new_token_hash=sha256_hex(tag),
                 cancel_token_hash=sha256_hex(tag + "c"),
                 expires_at=utc_now() + ec.EMAIL_CHANGE_TTL,
@@ -142,12 +142,12 @@ async def test_a_disabled_legal_page_serves_no_content(db, client):
     from app.services import settings as settings_svc
 
     settings_svc.set_value(
-        db, key=settings_svc.Keys.LEGAL_IMPRINT_EN,
-        value="<p>draft address</p>", actor=None,
+        db,
+        key=settings_svc.Keys.LEGAL_IMPRINT_EN,
+        value="<p>draft address</p>",
+        actor=None,
     )
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.LEGAL_IMPRINT_ENABLED, value="false", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.LEGAL_IMPRINT_ENABLED, value="false", actor=None)
     db.commit()
 
     body = (await client.get("/api/legal/imprint")).json()
@@ -156,9 +156,7 @@ async def test_a_disabled_legal_page_serves_no_content(db, client):
 
     # Positive control: enabling it publishes, so this cannot pass by the route
     # simply being broken.
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.LEGAL_IMPRINT_ENABLED, value="true", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.LEGAL_IMPRINT_ENABLED, value="true", actor=None)
     db.commit()
     body = (await client.get("/api/legal/imprint")).json()
     assert body["enabled"] is True
@@ -217,9 +215,7 @@ def test_a_small_html_mail_cannot_blow_the_packet_limit():
 
     parsed = parse(msg.as_bytes())
     total = len((parsed.body_html or "").encode()) + len((parsed.body_text or "").encode())
-    assert total <= _MAX_BODY_TOTAL, (
-        f"stored body is {total} bytes against a {_MAX_BODY_TOTAL}-byte budget"
-    )
+    assert total <= _MAX_BODY_TOTAL, f"stored body is {total} bytes against a {_MAX_BODY_TOTAL}-byte budget"
 
 
 def test_multibyte_text_is_measured_in_bytes():
@@ -265,14 +261,20 @@ def _share_with_pending_file(db, owner):
     from app.utils.timeutil import utc_now
 
     share = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active,
-        subject="appendix", expires_at=utc_now() + timedelta(days=1),
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
+        subject="appendix",
+        expires_at=utc_now() + timedelta(days=1),
     )
     db.add(share)
     db.flush()
     f = File(
-        share_id=share.id, uploaded_by_id=owner.id, original_filename="late.pdf",
-        size_bytes=10, state=FileState.clean,
+        share_id=share.id,
+        uploaded_by_id=owner.id,
+        original_filename="late.pdf",
+        size_bytes=10,
+        state=FileState.clean,
         approval_state=FileApprovalState.pending_review,
     )
     db.add(f)
@@ -316,8 +318,11 @@ def test_that_access_is_scoped_to_shares_actually_awaiting_review(db, make_user)
     approver = make_user(email="appr@test.local", role=UserRole.employee, password=PW)
 
     ordinary = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active,
-        subject="nothing to review", expires_at=utc_now() + timedelta(days=1),
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
+        subject="nothing to review",
+        expires_at=utc_now() + timedelta(days=1),
     )
     db.add(ordinary)
     db.commit()
@@ -359,9 +364,7 @@ def _resolves_to(monkeypatch, addr: str) -> None:
 
     monkeypatch.setattr(
         "app.utils.net.socket.getaddrinfo",
-        lambda host, port, *a, **kw: [
-            (_socket.AF_INET, _socket.SOCK_STREAM, 6, "", (addr, port or 25))
-        ],
+        lambda host, port, *a, **kw: [(_socket.AF_INET, _socket.SOCK_STREAM, 6, "", (addr, port or 25))],
         raising=True,
     )
 
@@ -435,19 +438,26 @@ def _approval_share(db, make_user, *, awaiting: bool):
 
     owner = make_user(email="own@t.local", role=UserRole.employee)
     share = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active,
-        expires_at=utc_now() + timedelta(days=1), download_limit=1, downloads_remaining=1,
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
+        expires_at=utc_now() + timedelta(days=1),
+        download_limit=1,
+        downloads_remaining=1,
     )
     db.add(share)
     db.flush()
-    db.add(File(
-        share_id=share.id, original_filename="appendix.bin",
-        mime_type="application/octet-stream", size_bytes=10,
-        state=FileState.clean, uploaded_by_id=owner.id,
-        approval_state=(
-            FileApprovalState.pending_review if awaiting else FileApprovalState.approved
-        ),
-    ))
+    db.add(
+        File(
+            share_id=share.id,
+            original_filename="appendix.bin",
+            mime_type="application/octet-stream",
+            size_bytes=10,
+            state=FileState.clean,
+            uploaded_by_id=owner.id,
+            approval_state=(FileApprovalState.pending_review if awaiting else FileApprovalState.approved),
+        )
+    )
     db.commit()
     return owner, share
 
@@ -461,9 +471,7 @@ def test_a_reviewing_approver_does_not_spend_the_recipients_budget(db, make_user
 
     settings_svc.set_value(db, key="share_approval.allow_content_review", value="true", actor=None)
     settings_svc.set_value(db, key="share_approval.enabled", value="true", actor=None)
-    settings_svc.set_value(
-        db, key="share_approval.approver_mode", value="employees_admins", actor=None
-    )
+    settings_svc.set_value(db, key="share_approval.approver_mode", value="employees_admins", actor=None)
     db.commit()
 
     _owner, share = _approval_share(db, make_user, awaiting=True)
@@ -485,9 +493,7 @@ def test_an_approver_on_a_share_with_nothing_to_review_is_not_free(db, make_user
 
     settings_svc.set_value(db, key="share_approval.allow_content_review", value="true", actor=None)
     settings_svc.set_value(db, key="share_approval.enabled", value="true", actor=None)
-    settings_svc.set_value(
-        db, key="share_approval.approver_mode", value="employees_admins", actor=None
-    )
+    settings_svc.set_value(db, key="share_approval.approver_mode", value="employees_admins", actor=None)
     db.commit()
 
     _owner, share = _approval_share(db, make_user, awaiting=False)
@@ -507,7 +513,8 @@ def test_the_budget_branches_consult_the_review_flag():
     tree = ast.parse(src.read_text(encoding="utf-8"))
 
     decrements = [
-        n for n in ast.walk(tree)
+        n
+        for n in ast.walk(tree)
         if isinstance(n, ast.Call)
         and isinstance(n.func, ast.Attribute)
         and n.func.attr == "try_decrement_share_counter"
@@ -580,12 +587,10 @@ def test_the_view_grant_and_the_decision_right_are_one_rule(db, make_user):
     from app.services import share_approval as approval_svc
 
     for i, cr in enumerate((True, False)):
-        _o, approver, share, _f = _review_case(
-            db, make_user, content_review=cr, suffix=f"v3{i}"
+        _o, approver, share, _f = _review_case(db, make_user, content_review=cr, suffix=f"v3{i}")
+        assert share_svc.is_authorized_to_view(db, user=approver, share=share) is approval_svc.can_decide_added_files(
+            db, approver, share
         )
-        assert share_svc.is_authorized_to_view(
-            db, user=approver, share=share
-        ) is approval_svc.can_decide_added_files(db, approver, share)
 
 
 def test_the_two_predicates_split_exactly_on_content_review(db, make_user):
@@ -612,9 +617,7 @@ def test_the_decide_predicate_refuses_the_shares_own_creator(db, make_user):
 
     assert approval_svc.can_decide_added_files(db, owner, share) is False
     with pytest.raises(AppError) as exc:
-        share_svc.decide_added_files(
-            db, user=owner, share=share, approve=True, expect_fingerprint="x"
-        )
+        share_svc.decide_added_files(db, user=owner, share=share, approve=True, expect_fingerprint="x")
     assert exc.value.code == "SELF_APPROVAL"
 
 
@@ -633,8 +636,11 @@ def test_the_decide_predicate_is_scoped_to_shares_awaiting_a_decision(db, make_u
     owner = make_user(email="own-v6@t.local", role=UserRole.employee)
     approver = make_user(email="appr-v6@t.local", role=UserRole.employee)
     share = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active,
-        subject="nothing pending", expires_at=utc_now() + timedelta(days=1),
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
+        subject="nothing pending",
+        expires_at=utc_now() + timedelta(days=1),
     )
     db.add(share)
     db.commit()
@@ -673,15 +679,12 @@ def test_the_nav_finds_a_queue_stranded_by_the_off_switch(db, make_user):
     share, _f = _share_with_pending_file(db, owner)
 
     # The operator switches four-eyes off; the appended file stays gated.
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SHARE_APPROVAL_ENABLED, value="false", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.SHARE_APPROVAL_ENABLED, value="false", actor=None)
     db.commit()
 
     assert approval_svc.approver_user_ids(db) == set(), "premise: nobody is notified"
     rows, total = share_svc.list_pending_approvals(db, user=admin)
     assert total == 1, "premise: the queue is not empty"
     assert approval_svc.has_pending_shares(db) is True, (
-        "the nav stayed dark over a non-empty queue, so the admin escape hatch "
-        "had no door"
+        "the nav stayed dark over a non-empty queue, so the admin escape hatch had no door"
     )

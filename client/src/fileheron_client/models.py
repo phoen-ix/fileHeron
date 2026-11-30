@@ -4,6 +4,7 @@ We don't try to reproduce the whole backend type system - only the
 fields the client actually reads. ``model_config`` allows extra
 fields so future server additions don't break the client.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -28,6 +29,7 @@ class RefreshResponse(_Base):
 
 class SecretLimitsResponse(_Base):
     """The admin's ceilings, for the compose forms."""
+
     max_views: int
     max_expiry_days: int
     max_lifetime_days: int
@@ -127,6 +129,7 @@ class InlinePublicLinkResult(_Base):
     GET /api/shares/{id}/public-link (owner and admins). Mirrors the backend
     schema; ``_Base`` ignores any extra fields so server-side
     additions don't break us."""
+
     id: str
     url: str
     download_limit: Optional[int] = None

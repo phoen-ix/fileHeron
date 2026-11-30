@@ -6,6 +6,7 @@ re-sent every alert on every run, `redis_unhealthy` included. These pin the
 atomic SET NX EX, the in-process record that answers during an outage, and the
 outage behaviour through the real callers.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -107,10 +108,16 @@ async def test_anomaly_check_does_not_repeat_during_an_outage(db, make_user, mon
     ssvc.set_value(db, key=ssvc.Keys.ANOMALY_MASS_DOWNLOAD_THRESHOLD, value="3", actor=None)
     file_id, share_id = _real_file(db)
     for _ in range(5):
-        db.add(DownloadLog(
-            file_id=file_id, share_id=share_id, accessed_by_user_id=user.id, ip="1.1.1.1",
-            via=DownloadVia.auth, accessed_at=utc_now(),
-        ))
+        db.add(
+            DownloadLog(
+                file_id=file_id,
+                share_id=share_id,
+                accessed_by_user_id=user.id,
+                ip="1.1.1.1",
+                via=DownloadVia.auth,
+                accessed_at=utc_now(),
+            )
+        )
     db.commit()
 
     first = await ac.anomaly_check(None)
@@ -118,9 +125,10 @@ async def test_anomaly_check_does_not_repeat_during_an_outage(db, make_user, mon
     assert first["alerted"] >= 1
     assert second["alerted"] == 0
     db.expire_all()
-    assert db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.anomaly_detected.value
-    ).count() == first["alerted"]
+    assert (
+        db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.anomaly_detected.value).count()
+        == first["alerted"]
+    )
 
 
 @pytest.mark.asyncio
@@ -129,9 +137,7 @@ async def test_a_failing_cron_alerts_once_during_an_outage(db, make_user, monkey
 
     _redis_down(monkeypatch)
     sent: list[str] = []
-    monkeypatch.setattr(
-        "app.services.notification.dispatch", lambda *_a, **kw: sent.append(kw["category"])
-    )
+    monkeypatch.setattr("app.services.notification.dispatch", lambda *_a, **kw: sent.append(kw["category"]))
     make_user(email="admin@test.local", role=UserRole.admin)
 
     @cron_tracker.track_cron("test_job_outage")

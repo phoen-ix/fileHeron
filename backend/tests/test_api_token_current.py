@@ -3,6 +3,7 @@ authenticating the request, so a client can show which token it's running on.
 
 JWT/session auth has no token → 400 NOT_API_TOKEN.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -14,9 +15,7 @@ from app.services import api_token as api_token_svc
 @pytest.mark.asyncio
 async def test_current_returns_token_metadata(make_user, db, client):
     user = make_user(email="u@test.local", role=UserRole.employee)
-    record, plaintext = api_token_svc.create_token(
-        db, owner=user, name="desktop-client"
-    )
+    record, plaintext = api_token_svc.create_token(db, owner=user, name="desktop-client")
     db.commit()
 
     resp = await client.get(
@@ -35,9 +34,7 @@ async def test_current_returns_token_metadata(make_user, db, client):
 
 @pytest.mark.asyncio
 async def test_current_rejects_jwt_session(make_user, db, client, login_as):
-    make_user(
-        email="u@test.local", role=UserRole.client, password="Pass12345678!"
-    )
+    make_user(email="u@test.local", role=UserRole.client, password="Pass12345678!")
     token, _cookies = await login_as("u@test.local", "Pass12345678!")
     resp = await client.get(
         "/api/account/api-tokens/current",

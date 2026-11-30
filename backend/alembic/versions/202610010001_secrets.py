@@ -14,6 +14,7 @@ Revision ID: 202610010001
 Revises: 202609280003
 Create Date: 2026-10-01
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -104,9 +105,7 @@ def upgrade() -> None:
             sa.Column("created_at", sa.DateTime(), nullable=False),
         )
     _index(bind, "secret_recipients", "ix_secret_recipients_secret_id", ["secret_id"])
-    _index(
-        bind, "secret_recipients", "ix_secret_recipients_recipient_user_id", ["recipient_user_id"]
-    )
+    _index(bind, "secret_recipients", "ix_secret_recipients_recipient_user_id", ["recipient_user_id"])
     _index(
         bind,
         "secret_recipients",
@@ -211,13 +210,9 @@ def upgrade() -> None:
             sa.Column("created_at", sa.DateTime(), nullable=False),
         )
     _index(bind, "secret_access_events", "ix_secret_access_events_secret_id", ["secret_id"])
-    _index(
-        bind, "secret_access_events", "ix_secret_access_events_recipient_id", ["recipient_id"]
-    )
+    _index(bind, "secret_access_events", "ix_secret_access_events_recipient_id", ["recipient_id"])
     _index(bind, "secret_access_events", "ix_secret_access_events_user_id", ["user_id"])
-    _index(
-        bind, "secret_access_events", "ix_secret_access_events_created_at", ["created_at"]
-    )
+    _index(bind, "secret_access_events", "ix_secret_access_events_created_at", ["created_at"])
 
 
 def downgrade() -> None:

@@ -6,6 +6,7 @@ so one non-ASCII byte turned "invalid token" into an unhandled 500 -
 unauthenticated, across several endpoints (audit 2026-07-30). v2.1.0 fixed this
 shape for the public-link password only; the rest were missed.
 """
+
 from __future__ import annotations
 
 import pytest

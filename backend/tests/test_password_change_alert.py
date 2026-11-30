@@ -1,6 +1,7 @@
 """L34: a self-service password change must send a security alert to the
 account owner, and the new ``password_changed`` template must render in both
 locales."""
+
 from __future__ import annotations
 
 import pytest

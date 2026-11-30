@@ -17,6 +17,7 @@ v0.4.4 switches to the canonical Tk-threading pattern:
 
 ``init_async(root)`` must be called once on the main thread after the
 root is built; it kicks off the polling loop."""
+
 from __future__ import annotations
 
 import logging
@@ -48,9 +49,7 @@ def set_session_expired_handler(fn: Optional[Callable[[], Optional[bool]]]) -> N
     _session_expired_handler = fn
 
 
-def _handle_session_expired(
-    exc: Exception, on_failed: Optional[Callable[[Exception], None]]
-) -> None:
+def _handle_session_expired(exc: Exception, on_failed: Optional[Callable[[Exception], None]]) -> None:
     """Main-thread half of _route_failure for a dead session."""
     handler = _session_expired_handler
     handled = handler() if handler is not None else False
@@ -58,9 +57,7 @@ def _handle_session_expired(
         on_failed(exc)
 
 
-def _route_failure(
-    exc: Exception, on_failed: Optional[Callable[[Exception], None]]
-) -> None:
+def _route_failure(exc: Exception, on_failed: Optional[Callable[[Exception], None]]) -> None:
     """Marshal a worker-thread failure onto the main-thread queue. A dead
     session is intercepted and sent to the global handler; everything else
     goes to the call's own ``on_failed``."""
@@ -69,6 +66,7 @@ def _route_failure(
         return
     if on_failed is not None:
         _enqueue(on_failed, (exc,))
+
 
 # Module-global queue. Workers push (callback, args) tuples; the main-
 # thread poller in init_async drains them. Simpler than wiring a queue
@@ -134,6 +132,7 @@ def run_in_background(
 
     ``root`` is accepted but unused in v0.4.4 (the queue is module-
     scoped) - kept in the signature so call sites don't need to change."""
+
     def _runner() -> None:
         try:
             result = fn()

@@ -7,6 +7,7 @@ The i18n keys (``context_menu.cut`` etc.) are covered by ``test_i18n.py``'s
 lockstep gate, which collects every ``t('...')`` call and asserts en + de both
 define it.
 """
+
 from __future__ import annotations
 
 import ast
@@ -42,6 +43,4 @@ def test_context_menu_binds_right_click_and_uses_virtual_events() -> None:
 
 def test_build_root_installs_context_menus() -> None:
     src = _source(UI / "app.py")
-    assert "install_context_menus" in src, (
-        "app.py build_root must call install_context_menus on the root"
-    )
+    assert "install_context_menus" in src, "app.py build_root must call install_context_menus on the root"

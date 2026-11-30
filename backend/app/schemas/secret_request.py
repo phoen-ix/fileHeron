@@ -5,6 +5,7 @@ No model here carries a secret: the answer's text goes IN through
 out only through the ordinary secret reveal (schemas/secret.py). The label and
 note are what the requester chose to show whoever may answer.
 """
+
 from __future__ import annotations
 
 from datetime import datetime

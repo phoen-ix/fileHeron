@@ -2,6 +2,7 @@
 
 Mirrors test_api_token_policy.py - same policy shape, different verb.
 """
+
 from __future__ import annotations
 
 import json
@@ -132,12 +133,8 @@ def test_group_allowlist_via_membership(make_user, db):
 
 
 @pytest.mark.asyncio
-async def test_route_returns_403_when_policy_blocks(
-    make_user, db, client, login_as
-):
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_route_returns_403_when_policy_blocks(make_user, db, client, login_as):
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share_svc.create_share(
         db,
@@ -155,9 +152,7 @@ async def test_route_returns_403_when_policy_blocks(
     db.commit()
 
     # Switch to a client-owned share for the negative test.
-    client_user = make_user(
-        email="cc@test.local", role=UserRole.client, password="Pass12345678!"
-    )
+    client_user = make_user(email="cc@test.local", role=UserRole.client, password="Pass12345678!")
     employee = make_user(email="ee@test.local", role=UserRole.employee)
     # Connection so client can target employee in inbound share.
     from app.services.connection import record_invite_connection
@@ -188,9 +183,7 @@ async def test_route_returns_403_when_policy_blocks(
 
 
 @pytest.mark.asyncio
-async def test_admin_only_endpoints_refuse_non_admins(
-    make_user, client, login_as
-):
+async def test_admin_only_endpoints_refuse_non_admins(make_user, client, login_as):
     make_user(email="c@test.local", role=UserRole.client, password="Pass12345678!")
     token, _ = await login_as("c@test.local", "Pass12345678!")
     for method, path in (
@@ -198,9 +191,7 @@ async def test_admin_only_endpoints_refuse_non_admins(
         ("put", "/api/admin/settings/public-links/policy"),
     ):
         if method == "get":
-            r = await client.get(
-                path, headers={"Authorization": f"Bearer {token}"}
-            )
+            r = await client.get(path, headers={"Authorization": f"Bearer {token}"})
         else:
             r = await client.put(
                 path,
@@ -216,9 +207,7 @@ async def test_admin_only_endpoints_refuse_non_admins(
 
 @pytest.mark.asyncio
 async def test_policy_get_put_round_trip(make_user, db, client, login_as):
-    make_user(
-        email="a@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     bob = make_user(email="b@test.local", role=UserRole.client)
     token, _ = await login_as("a@test.local", "Pass12345678!")
 
@@ -243,11 +232,7 @@ async def test_policy_get_put_round_trip(make_user, db, client, login_as):
 
     from app.models.audit_log import AuditEventType, AuditLog
 
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.public_link_policy_changed.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.public_link_policy_changed.value).all()
     assert len(rows) == 1
     assert rows[0].extra["mode"] == "admins_only"
     assert rows[0].extra["user_count"] == 1

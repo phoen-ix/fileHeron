@@ -10,6 +10,7 @@ The two tests that matter pull in opposite directions, which is why both are
 here: a revoke must kill an OLD token, and must NOT kill the token minted by the
 same request that did the revoking.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -20,9 +21,7 @@ PW = "Pass12345678!"
 
 
 @pytest.mark.asyncio
-async def test_revoking_sessions_kills_an_existing_access_token(
-    make_user, db, client, login_as
-):
+async def test_revoking_sessions_kills_an_existing_access_token(make_user, db, client, login_as):
     user = make_user(email="u@test.local", role=UserRole.employee, password=PW)
     token, _ = await login_as("u@test.local", PW)
     headers = {"Authorization": f"Bearer {token}"}
@@ -51,9 +50,7 @@ async def test_revoking_sessions_kills_an_existing_access_token(
 
 
 @pytest.mark.asyncio
-async def test_the_same_second_window_is_a_known_property(
-    make_user, db, client, login_as
-):
+async def test_the_same_second_window_is_a_known_property(make_user, db, client, login_as):
     """Pins the one gap the second-granularity comparison leaves: a token minted
     in the same wall-clock second as the revoke still works. It exists so that
     `change_password`, which revokes and re-mints in one request, does not sign
@@ -72,17 +69,11 @@ async def test_the_same_second_window_is_a_known_property(
     # revoke_all_user_refresh_tokens and hoping the two land in the same one -
     # that raced, and a test for a one-second window must not itself depend on
     # winning a one-second race.
-    iat = pyjwt.decode(
-        token, app_settings.JWT_SECRET, algorithms=[app_settings.JWT_ALGORITHM]
-    )["iat"]
-    user.sessions_invalidated_at = datetime.datetime.fromtimestamp(
-        iat, tz=datetime.timezone.utc
-    ).replace(tzinfo=None)
+    iat = pyjwt.decode(token, app_settings.JWT_SECRET, algorithms=[app_settings.JWT_ALGORITHM])["iat"]
+    user.sessions_invalidated_at = datetime.datetime.fromtimestamp(iat, tz=datetime.timezone.utc).replace(tzinfo=None)
     db.commit()
 
-    resp = await client.get(
-        "/api/account/me", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/account/me", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200, (
         "if this now 401s, the same-second window was closed - check that "
         "change_password still leaves the user signed in"
@@ -90,9 +81,7 @@ async def test_the_same_second_window_is_a_known_property(
 
 
 @pytest.mark.asyncio
-async def test_changing_your_password_does_not_lock_you_out(
-    make_user, client, login_as
-):
+async def test_changing_your_password_does_not_lock_you_out(make_user, client, login_as):
     """`change_password` revokes and re-mints inside ONE request. A mark
     compared at sub-second precision would reject the token it just issued, so
     the user would change their password and be signed straight out - which is
@@ -111,16 +100,12 @@ async def test_changing_your_password_does_not_lock_you_out(
     # Whatever token the response hands back must actually work.
     new_token = (resp.json() or {}).get("access_token") if resp.status_code == 200 else None
     if new_token:
-        me = await client.get(
-            "/api/account/me", headers={"Authorization": f"Bearer {new_token}"}
-        )
+        me = await client.get("/api/account/me", headers={"Authorization": f"Bearer {new_token}"})
         assert me.status_code == 200, me.text
 
 
 @pytest.mark.asyncio
-async def test_a_token_minted_after_the_revoke_is_accepted(
-    make_user, db, client, login_as
-):
+async def test_a_token_minted_after_the_revoke_is_accepted(make_user, db, client, login_as):
     """The mark is a high-water line, not a ban: signing in again must work."""
     user = make_user(email="u@test.local", role=UserRole.employee, password=PW)
     from app.services import jwt_session
@@ -129,7 +114,5 @@ async def test_a_token_minted_after_the_revoke_is_accepted(
     db.commit()
 
     token, _ = await login_as("u@test.local", PW)
-    resp = await client.get(
-        "/api/account/me", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/account/me", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200, resp.text

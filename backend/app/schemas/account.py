@@ -1,4 +1,5 @@
 """Account self-service schemas."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -12,6 +13,7 @@ from .types import EmailLike
 
 class SecretLimitsResponse(APIBaseModel):
     """The admin's secret ceilings, for the compose form (v2.24.0)."""
+
     max_views: int
     max_expiry_days: int
     max_lifetime_days: int
@@ -98,17 +100,20 @@ class ChangePasswordRequest(APIBaseModel):
 class RequestEmailChangeRequest(APIBaseModel):
     """Body for POST /api/account/email - self-service email change.
     Re-authenticates with the current password before staging the change."""
+
     new_email: EmailLike
     current_password: str = Field(..., min_length=1, max_length=256)
 
 
 class UpdateLocaleRequest(APIBaseModel):
     """Body for PATCH /api/account/locale."""
+
     locale: Locale
 
 
 class UpdateDisplayNameRequest(APIBaseModel):
     """Body for PATCH /api/account/display-name."""
+
     display_name: str = Field(..., min_length=1, max_length=120)
 
 
@@ -120,6 +125,7 @@ class UpdateDefaultLandingPageRequest(APIBaseModel):
     The route handler additionally refuses `"home"` when the admin
     has disabled the home page.
     """
+
     default_landing_page: str | None = None
 
 
@@ -131,6 +137,7 @@ class UpdateAdminNavModeRequest(APIBaseModel):
     validates and returns 400 INVALID_ADMIN_NAV_MODE on a bad value (rather
     than a Pydantic 422, mirroring how `default-landing-page` validates).
     """
+
     mode: str | None = None
 
 
@@ -142,6 +149,7 @@ class UpdateAdminNavOpenRequest(APIBaseModel):
     `services/account_prefs.ADMIN_NAV_CATEGORIES`; the route returns 400
     INVALID_ADMIN_NAV_CATEGORY otherwise.
     """
+
     open: list[str] = Field(default_factory=list)
 
 
@@ -152,6 +160,7 @@ class InviteRequest(APIBaseModel):
     inviter pre-assign group memberships that get applied when the invite is
     consumed.
     """
+
     email: EmailLike
     display_name_hint: str = Field(..., min_length=1, max_length=120)
     target_role: UserRole = UserRole.client
@@ -161,6 +170,7 @@ class InviteRequest(APIBaseModel):
 class ChangePasswordResponse(APIBaseModel):
     """The session is re-minted in the same request (see jwt_session's
     revoke-then-remint note), so the new access token comes back here."""
+
     ok: bool = True
     access_token: str
     expires_in_seconds: int
@@ -186,6 +196,7 @@ class PendingEmailChangeResponse(APIBaseModel):
     """GET /api/account/email - the caller's own live pending change, if any.
     Its own route rather than a `/me` field: only the account page needs it,
     and `/me` is fetched on every navigation."""
+
     pending: PendingEmailChange | None = None
 
 
@@ -198,4 +209,5 @@ class CreateInviteResponse(APIBaseModel):
 class StreamTokenResponse(APIBaseModel):
     """Signed `?token=` for EventSource, which cannot send an Authorization
     header. See services/sse_token."""
+
     token: str

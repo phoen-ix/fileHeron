@@ -1,4 +1,5 @@
 """2FA enforcement policy schemas (post-Phase 10)."""
+
 from __future__ import annotations
 
 from pydantic import Field
@@ -13,9 +14,9 @@ class RequiredGroupRef(APIBaseModel):
 
 
 class TwofaPolicyResponse(APIBaseModel):
-    required_roles: list[str]                         # subset of admin/employee/client
+    required_roles: list[str]  # subset of admin/employee/client
     required_group_ids: list[int]
-    required_groups: list[RequiredGroupRef]           # labels for SPA display
+    required_groups: list[RequiredGroupRef]  # labels for SPA display
     # True when the kv keys are set (admin saved a policy at least
     # once). False means we're inheriting from the REQUIRE_2FA env
     # knob - surface this to the SPA so the editor can show

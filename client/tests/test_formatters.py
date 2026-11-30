@@ -3,6 +3,7 @@
 Kept here (not under ``tests/ui/``) deliberately - these helpers are
 pure-Python and the conftest excludes the ``ui`` package from the test
 process."""
+
 from __future__ import annotations
 
 import time
@@ -81,6 +82,7 @@ def tz(monkeypatch):
     def _set(name: str):
         monkeypatch.setenv("TZ", name)
         time.tzset()
+
     yield _set
     time.tzset()  # restore the real zone after monkeypatch resets TZ
 

@@ -8,6 +8,7 @@ hashed requirements.lock for a long time - and it did so in the one job, which
 also held `contents: write` while running that third-party install code, the
 test suite and PyInstaller.
 """
+
 from __future__ import annotations
 
 import re
@@ -28,14 +29,9 @@ def _workflow() -> dict:
 def test_only_the_publish_job_can_write():
     wf = _workflow()
     assert wf["permissions"] == {"contents": "read"}
-    writers = {
-        name for name, job in wf["jobs"].items()
-        if (job.get("permissions") or {}).get("contents") == "write"
-    }
+    writers = {name for name, job in wf["jobs"].items() if (job.get("permissions") or {}).get("contents") == "write"}
     assert writers == {"publish"}
-    publish_steps = " ".join(
-        str(s.get("uses", "")) + str(s.get("run", "")) for s in wf["jobs"]["publish"]["steps"]
-    )
+    publish_steps = " ".join(str(s.get("uses", "")) + str(s.get("run", "")) for s in wf["jobs"]["publish"]["steps"])
     # Nothing that installs or executes third-party code runs with the token.
     assert "pip" not in publish_steps and "pyinstaller" not in publish_steps.lower()
 

@@ -26,6 +26,7 @@ marks answer different questions and fail in opposite directions:
   straight into live downloads. The deadline still bounds the wait, so an update
   always eventually happens.
 """
+
 from __future__ import annotations
 
 import logging
@@ -67,9 +68,7 @@ RECENT_DOWNLOAD_TTL_SEC = 30 * 60
 def mark_download_recent(file_id: str) -> None:
     """Record that this instance just started serving `file_id`."""
     try:
-        get_redis().set(
-            f"{_RECENT_KEY_PREFIX}{file_id}", "1", ex=RECENT_DOWNLOAD_TTL_SEC
-        )
+        get_redis().set(f"{_RECENT_KEY_PREFIX}{file_id}", "1", ex=RECENT_DOWNLOAD_TTL_SEC)
     except Exception:
         logger.warning("transfer_activity: recent-mark failed (redis)")
 
@@ -151,9 +150,7 @@ def active_downloads() -> int | None:
         r.zremrangebyscore(_DOWNLOADS_KEY, 0, _now() - MAX_DOWNLOAD_AGE_SEC)
         return int(sync(r.zcard(_DOWNLOADS_KEY)))
     except Exception:
-        logger.warning(
-            "transfer_activity: active_downloads failed (redis); reporting unknown"
-        )
+        logger.warning("transfer_activity: active_downloads failed (redis); reporting unknown")
         return None
 
 

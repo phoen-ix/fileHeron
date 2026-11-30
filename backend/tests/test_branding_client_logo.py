@@ -1,4 +1,5 @@
 """Desktop-client logo: /api/branding/logo.png gating + show_client toggle."""
+
 from __future__ import annotations
 
 import io
@@ -77,17 +78,13 @@ async def test_delete_clears_client_png(make_user, client, login_as):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert (await client.get("/api/branding/logo.png")).status_code == 200
-    await client.delete(
-        "/api/admin/settings/branding/logo", headers={"Authorization": f"Bearer {token}"}
-    )
+    await client.delete("/api/admin/settings/branding/logo", headers={"Authorization": f"Bearer {token}"})
     assert (await client.get("/api/branding/logo.png")).status_code == 404
 
 
 @pytest.mark.asyncio
 async def test_show_client_in_branding_response(make_user, client, login_as):
     token = await _admin_token(make_user, login_as)
-    r = await client.get(
-        "/api/admin/settings/branding", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/admin/settings/branding", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200
     assert r.json()["show_client"] is False

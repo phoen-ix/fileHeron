@@ -11,6 +11,7 @@ It runs every minute and requires QUIET: nothing uploading, and nothing new for
 is uploading right now" is momentarily true between two files - announcing there
 would have said "1 file" for a three-file share.
 """
+
 from __future__ import annotations
 
 import logging

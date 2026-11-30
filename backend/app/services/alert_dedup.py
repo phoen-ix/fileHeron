@@ -14,6 +14,7 @@ same fallback shape `rate_limit._local_allow` uses for the login limiter. It is
 per worker process, which is where these checks run, so an outage costs at most
 one alert per key per process per window instead of one per run.
 """
+
 from __future__ import annotations
 
 import logging

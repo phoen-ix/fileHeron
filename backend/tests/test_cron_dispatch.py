@@ -1,4 +1,5 @@
 """Cron minute-dispatcher (v1.28.0)."""
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -23,15 +24,12 @@ async def test_dispatch_enqueues_due_seeds_unseen_skips_disabled(db, monkeypatch
 
     now = utc_now()
     # expire_files: seeded in the past + due (interval 60).
-    s.set_value(db, key="cron.expire_files.last_run_at",
-                value=(now - timedelta(hours=2)).isoformat(), actor=None)
+    s.set_value(db, key="cron.expire_files.last_run_at", value=(now - timedelta(hours=2)).isoformat(), actor=None)
     # quota_reconcile: disabled -> never enqueued (even though it'd be due).
     s.set_value(db, key="cron.quota_reconcile.enabled", value="false", actor=None)
-    s.set_value(db, key="cron.quota_reconcile.last_run_at",
-                value=(now - timedelta(hours=2)).isoformat(), actor=None)
+    s.set_value(db, key="cron.quota_reconcile.last_run_at", value=(now - timedelta(hours=2)).isoformat(), actor=None)
     # ops_check: seeded recently -> not due yet.
-    s.set_value(db, key="cron.ops_check.last_run_at",
-                value=(now - timedelta(minutes=5)).isoformat(), actor=None)
+    s.set_value(db, key="cron.ops_check.last_run_at", value=(now - timedelta(minutes=5)).isoformat(), actor=None)
     db.commit()
 
     result = await cd.cron_dispatch(None)
@@ -92,9 +90,7 @@ async def test_a_tick_reads_the_schedules_in_a_constant_number_of_queries(db, mo
 
 
 @pytest.mark.asyncio
-async def test_a_task_that_cannot_be_dispatched_alarms_instead_of_only_logging(
-    db, make_user, monkeypatch
-):
+async def test_a_task_that_cannot_be_dispatched_alarms_instead_of_only_logging(db, make_user, monkeypatch):
     """The dispatcher is not a tracked cron, so its own failure was a log line:
     a task whose dispatch raised tick after tick silently stopped running
     (found by tests/test_worker_errors_are_reported.py, 2026-11-21)."""

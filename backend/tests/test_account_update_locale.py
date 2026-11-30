@@ -1,4 +1,5 @@
 """PATCH /api/account/locale: persists the user's preferred language."""
+
 from __future__ import annotations
 
 import pytest

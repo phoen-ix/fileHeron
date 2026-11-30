@@ -33,6 +33,7 @@ JWT_SECRET on import), ``{"__cipher__": "..."}`` / ``{"__cipher_b64__": "..."}``
 (raw blob, only decrypts if the target reuses the same JWT_SECRET), or absent
 (excluded).
 """
+
 from __future__ import annotations
 
 import base64
@@ -146,19 +147,37 @@ _JSON_GROUP_ID_KEYS = {
 # os.environ keys captured into the optional env snapshot. Hardcoded whitelist -
 # we NEVER dump **os.environ.
 _ENV_WHITELIST = (
-    "JWT_SECRET", "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME",
-    "TUS_HOOK_SECRET", "APP_URL", "REDIS_HOST", "REDIS_PORT",
-    "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD",
-    "SMTP_FROM_EMAIL", "SMTP_FROM_NAME",
-    "STORAGE_BACKEND", "STORAGE_ROOT",
-    "S3_ENDPOINT_URL", "S3_BUCKET", "S3_REGION",
-    "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "S3_KEY_PREFIX",
+    "JWT_SECRET",
+    "DB_HOST",
+    "DB_PORT",
+    "DB_USER",
+    "DB_PASSWORD",
+    "DB_NAME",
+    "TUS_HOOK_SECRET",
+    "APP_URL",
+    "REDIS_HOST",
+    "REDIS_PORT",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_USER",
+    "SMTP_PASSWORD",
+    "SMTP_FROM_EMAIL",
+    "SMTP_FROM_NAME",
+    "STORAGE_BACKEND",
+    "STORAGE_ROOT",
+    "S3_ENDPOINT_URL",
+    "S3_BUCKET",
+    "S3_REGION",
+    "S3_ACCESS_KEY_ID",
+    "S3_SECRET_ACCESS_KEY",
+    "S3_KEY_PREFIX",
 )
 
 
 # ---------------------------------------------------------------------------
 # Generic column (de)serialisation
 # ---------------------------------------------------------------------------
+
 
 def _columns(model):
     """The mapped columns, keyed by ORM ATTRIBUTE name.
@@ -244,6 +263,7 @@ def _build(model, data: dict, *, overrides: dict | None = None, skip: frozenset[
 # Secret transforms
 # ---------------------------------------------------------------------------
 
+
 def _emit_secret_str(stored: str | None, *, mode: str, warnings: list[str], label: str):
     """app_settings encrypted value / oidc client_secret / webhook secret -
     all stored as a Fernet ASCII string (or ``""`` when unset)."""
@@ -300,6 +320,7 @@ def _ingest_secret_totp(val: Any) -> bytes | None:
 # Export
 # ---------------------------------------------------------------------------
 
+
 def capture_env_snapshot() -> dict[str, str]:
     return {k: os.environ[k] for k in _ENV_WHITELIST if k in os.environ}
 
@@ -348,18 +369,17 @@ def export_settings_branding(db: Session, *, mode: str, warnings: list[str]) -> 
         if s.key in _TRANSIENT_SETTING_KEYS or s.key in _LOGO_LOCATOR_KEYS:
             continue
         if s.is_encrypted:
-            rows.append({
-                "key": s.key,
-                "is_encrypted": True,
-                "secret": _emit_secret_str(
-                    s.value, mode=mode, warnings=warnings, label=f"setting {s.key}"
-                ),
-            })
+            rows.append(
+                {
+                    "key": s.key,
+                    "is_encrypted": True,
+                    "secret": _emit_secret_str(s.value, mode=mode, warnings=warnings, label=f"setting {s.key}"),
+                }
+            )
         else:
             rows.append({"key": s.key, "is_encrypted": False, "value": s.value})
     overrides = [
-        _row_to_dict(o, drop=frozenset({"id", "updated_by_id"}))
-        for o in db.query(EmailTemplateOverride).all()
+        _row_to_dict(o, drop=frozenset({"id", "updated_by_id"})) for o in db.query(EmailTemplateOverride).all()
     ]
     return {
         "app_settings": rows,
@@ -371,21 +391,23 @@ def export_settings_branding(db: Session, *, mode: str, warnings: list[str]) -> 
 def export_oidc_webhooks(db: Session, *, mode: str, warnings: list[str]) -> dict:
     providers = []
     for p in db.query(OIDCProvider).all():
-        d = _row_to_dict(p, drop=frozenset(
-            {"client_secret_encrypted", "created_by_id", "updated_by_id", "created_at", "updated_at"}
-        ))
+        d = _row_to_dict(
+            p, drop=frozenset({"client_secret_encrypted", "created_by_id", "updated_by_id", "created_at", "updated_at"})
+        )
         d["client_secret_encrypted"] = _emit_secret_str(
-            p.client_secret_encrypted, mode=mode, warnings=warnings,
+            p.client_secret_encrypted,
+            mode=mode,
+            warnings=warnings,
             label=f"OIDC provider {p.name} secret",
         )
         providers.append(d)
     hooks = []
     for w in db.query(Webhook).all():
-        d = _row_to_dict(w, drop=frozenset(
-            {"id", "secret_encrypted", "created_by_id", "created_at", "updated_at"}
-        ))
+        d = _row_to_dict(w, drop=frozenset({"id", "secret_encrypted", "created_by_id", "created_at", "updated_at"}))
         d["secret_encrypted"] = _emit_secret_str(
-            w.secret_encrypted, mode=mode, warnings=warnings,
+            w.secret_encrypted,
+            mode=mode,
+            warnings=warnings,
             label=f"webhook {w.name} secret",
         )
         hooks.append(d)
@@ -395,8 +417,11 @@ def export_oidc_webhooks(db: Session, *, mode: str, warnings: list[str]) -> dict
 def export_groups(db: Session) -> dict:
     groups = [
         {
-            "id": g.id, "name": g.name, "name_normalized": g.name_normalized,
-            "description": g.description, "is_company_inbox": g.is_company_inbox,
+            "id": g.id,
+            "name": g.name,
+            "name_normalized": g.name_normalized,
+            "description": g.description,
+            "is_company_inbox": g.is_company_inbox,
             "created_by_id": g.created_by_id,
         }
         for g in db.query(Group).all()
@@ -410,16 +435,16 @@ def export_groups(db: Session) -> dict:
 
 def export_users(db: Session, *, mode: str, warnings: list[str]) -> dict:
     users = [
-        _row_to_dict(u, drop=frozenset(
-            {"failed_login_count", "locked_until", "lockout_email_sent_at"}
-        ))
+        _row_to_dict(u, drop=frozenset({"failed_login_count", "locked_until", "lockout_email_sent_at"}))
         for u in db.query(User).all()
     ]
     totp = [
         {
             "user_id": t.user_id,
             "secret": _emit_secret_totp(
-                t.secret_encrypted, mode=mode, warnings=warnings,
+                t.secret_encrypted,
+                mode=mode,
+                warnings=warnings,
                 label=f"TOTP secret for user {t.user_id}",
             ),
             "enabled_at": _enc(t.enabled_at),
@@ -429,23 +454,24 @@ def export_users(db: Session, *, mode: str, warnings: list[str]) -> dict:
     ]
     recovery = [
         {
-            "user_id": r.user_id, "code_hash": r.code_hash,
-            "created_at": _enc(r.created_at), "used_at": _enc(r.used_at),
+            "user_id": r.user_id,
+            "code_hash": r.code_hash,
+            "created_at": _enc(r.created_at),
+            "used_at": _enc(r.used_at),
         }
         for r in db.query(UserRecoveryCode).all()
     ]
-    webauthn = [
-        _row_to_dict(c, drop=frozenset({"id"}))
-        for c in db.query(UserWebAuthnCredential).all()
-    ]
+    webauthn = [_row_to_dict(c, drop=frozenset({"id"})) for c in db.query(UserWebAuthnCredential).all()]
     prefs = [
         {"user_id": p.user_id, "category": p.category.value, "channel": p.channel.value}
         for p in db.query(UserNotificationPreference).all()
     ]
     topic_prefs = [
         {
-            "user_id": p.user_id, "category": p.category.value,
-            "topic": p.topic, "channel": p.channel.value,
+            "user_id": p.user_id,
+            "category": p.category.value,
+            "topic": p.topic,
+            "channel": p.channel.value,
         }
         for p in db.query(UserNotificationTopicPreference).all()
     ]
@@ -458,13 +484,16 @@ def export_users(db: Session, *, mode: str, warnings: list[str]) -> dict:
             "employee_user_id": c.employee_user_id,
             "created_at": _enc(c.created_at),
         }
-        for c in db.query(ClientEmployeeConnection).filter(
-            ClientEmployeeConnection.source == ConnectionSource.invite
-        ).all()
+        for c in db.query(ClientEmployeeConnection)
+        .filter(ClientEmployeeConnection.source == ConnectionSource.invite)
+        .all()
     ]
     return {
-        "users": users, "user_totp": totp, "user_recovery_codes": recovery,
-        "user_webauthn_credentials": webauthn, "user_notification_preferences": prefs,
+        "users": users,
+        "user_totp": totp,
+        "user_recovery_codes": recovery,
+        "user_webauthn_credentials": webauthn,
+        "user_notification_preferences": prefs,
         "user_notification_topic_preferences": topic_prefs,
         "client_employee_connections": connections,
     }
@@ -484,19 +513,10 @@ def export_logs(db: Session, *, warnings: list[str]) -> dict:
     from sqlalchemy.orm import undefer
 
     def _dump(model, *, options=()):
-        rows = (
-            db.query(model)
-            .options(*options)
-            .order_by(model.id.desc())
-            .limit(_MAX_EXPORT_LOG_ROWS + 1)
-            .all()
-        )
+        rows = db.query(model).options(*options).order_by(model.id.desc()).limit(_MAX_EXPORT_LOG_ROWS + 1).all()
         if len(rows) > _MAX_EXPORT_LOG_ROWS:
             rows = rows[:_MAX_EXPORT_LOG_ROWS]
-            warnings.append(
-                f"{model.__tablename__}: exported only the newest "
-                f"{_MAX_EXPORT_LOG_ROWS} rows"
-            )
+            warnings.append(f"{model.__tablename__}: exported only the newest {_MAX_EXPORT_LOG_ROWS} rows")
         return [_row_to_dict(r, drop=frozenset({"id"})) for r in reversed(rows)]
 
     return {
@@ -553,8 +573,11 @@ def build_backup(
         assert passphrase
         salt = crypto.new_backup_salt()
         envelope["encryption"] = {
-            "kdf": "scrypt", "n": crypto.SCRYPT_N, "r": crypto.SCRYPT_R,
-            "p": crypto.SCRYPT_P, "salt": base64.b64encode(salt).decode("ascii"),
+            "kdf": "scrypt",
+            "n": crypto.SCRYPT_N,
+            "r": crypto.SCRYPT_R,
+            "p": crypto.SCRYPT_P,
+            "salt": base64.b64encode(salt).decode("ascii"),
             "version": 1,
         }
         envelope["payload_encrypted"] = crypto.encrypt_with_passphrase(
@@ -568,6 +591,7 @@ def build_backup(
 # ---------------------------------------------------------------------------
 # Parse
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class ParsedBackup:
@@ -592,7 +616,8 @@ def parse_backup(raw: bytes, *, passphrase: str | None) -> ParsedBackup:
     fmt = env.get("format_version")
     if not isinstance(fmt, int) or fmt > FORMAT_VERSION:
         raise AppError(
-            409, "BACKUP_VERSION_INCOMPATIBLE",
+            409,
+            "BACKUP_VERSION_INCOMPATIBLE",
             f"Backup format v{fmt} is newer than this system supports (v{FORMAT_VERSION}). "
             "Update fileHeron before importing.",
         )
@@ -603,7 +628,8 @@ def parse_backup(raw: bytes, *, passphrase: str | None) -> ParsedBackup:
     if secret_mode == "passphrase":
         if not passphrase:
             raise AppError(
-                400, "BACKUP_PASSPHRASE_REQUIRED",
+                400,
+                "BACKUP_PASSPHRASE_REQUIRED",
                 "This backup is passphrase-encrypted; a passphrase is required.",
             )
         enc = env.get("encryption") or {}
@@ -622,24 +648,29 @@ def parse_backup(raw: bytes, *, passphrase: str | None) -> ParsedBackup:
             # integer belongs. That is a corrupt backup and has to read as one,
             # not as an unhandled 500 out of int().
             raise AppError(
-                400, "BACKUP_CORRUPT",
+                400,
+                "BACKUP_CORRUPT",
                 "Backup declares unsupported key-derivation parameters.",
             ) from e
         try:
             raw_payload = crypto.decrypt_with_passphrase(
-                token, passphrase, salt, n=kdf_n, r=kdf_r, p=kdf_p,
+                token,
+                passphrase,
+                salt,
+                n=kdf_n,
+                r=kdf_r,
+                p=kdf_p,
             )
         except crypto.ScryptParamsRejectedError as e:
             # A crafted envelope can ask for terabytes of scrypt memory; refuse
             # before the KDF runs rather than OOM the container.
             raise AppError(
-                400, "BACKUP_CORRUPT",
+                400,
+                "BACKUP_CORRUPT",
                 "Backup declares unsupported key-derivation parameters.",
             ) from e
         except InvalidToken as e:
-            raise AppError(
-                400, "BACKUP_BAD_PASSPHRASE", "Wrong passphrase, or the backup is corrupted."
-            ) from e
+            raise AppError(400, "BACKUP_BAD_PASSPHRASE", "Wrong passphrase, or the backup is corrupted.") from e
         try:
             payload = json.loads(raw_payload)
         except Exception as e:
@@ -665,6 +696,7 @@ def parse_backup(raw: bytes, *, passphrase: str | None) -> ParsedBackup:
 # ---------------------------------------------------------------------------
 # Import summary
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class ImportSummary:
@@ -712,6 +744,7 @@ def _render_dotenv(snapshot: dict[str, str]) -> str:
 # Preview (dry run - no writes)
 # ---------------------------------------------------------------------------
 
+
 def preview_backup(db: Session, parsed: ParsedBackup, *, actor: User) -> ImportSummary:
     p = parsed.payload
     # The same up-front check the import runs: a hand-edited backup answered
@@ -719,15 +752,14 @@ def preview_backup(db: Session, parsed: ParsedBackup, *, actor: User) -> ImportS
     # rows without the guard (audit 2026-11-08).
     _validate_backup_payload(p, actor)
     summary = ImportSummary(
-        dry_run=True, secret_mode=parsed.secret_mode, categories=parsed.categories,
-        version_warning=_version_warning(db, parsed), warnings=list(parsed.warnings),
+        dry_run=True,
+        secret_mode=parsed.secret_mode,
+        categories=parsed.categories,
+        version_warning=_version_warning(db, parsed),
+        warnings=list(parsed.warnings),
     )
-    summary.shares_to_invalidate = (
-        db.query(Share).filter(Share.state == ShareState.active).count()
-    )
-    summary.secrets_to_burn = (
-        db.query(Secret).filter(Secret.state == SecretState.active).count()
-    )
+    summary.shares_to_invalidate = db.query(Share).filter(Share.state == ShareState.active).count()
+    summary.secrets_to_burn = db.query(Secret).filter(Secret.state == SecretState.active).count()
     from ..models.secret_request import SecretRequest, SecretRequestState
 
     summary.secret_requests_to_cancel = (
@@ -745,9 +777,7 @@ def preview_backup(db: Session, parsed: ParsedBackup, *, actor: User) -> ImportS
         backup_nn = {g["name_normalized"] for g in p["groups"].get("groups", [])}
         summary.counts["groups"] = len(backup_nn)
         summary.counts["group_members"] = len(p["groups"].get("group_members", []))
-        summary.purged_groups = sorted(
-            g.name for g in db.query(Group).all() if g.name_normalized not in backup_nn
-        )
+        summary.purged_groups = sorted(g.name for g in db.query(Group).all() if g.name_normalized not in backup_nn)
     if "users" in p:
         backup_emails = {normalize_email(u["email"]) for u in p["users"].get("users", [])}
         existing_emails = {row[0] for row in db.query(User.email).all()}
@@ -760,21 +790,15 @@ def preview_backup(db: Session, parsed: ParsedBackup, *, actor: User) -> ImportS
         # old server" can carry an admin row with a known password hash, and the
         # preview had no way to show it (audit #2).
         summary.admins_installed = sorted(
-            normalize_email(u["email"])
-            for u in p["users"].get("users", [])
-            if str(u.get("role", "")).endswith("admin")
+            normalize_email(u["email"]) for u in p["users"].get("users", []) if str(u.get("role", "")).endswith("admin")
         )
     ow = p.get("oidc_webhooks", {})
     if ow:
         # Same reasoning: an OIDC provider pointing at an attacker's IdP, or a
         # webhook shipping every share event to an external host, is a durable
         # grant that survives the admin rotating their own password.
-        summary.oidc_issuers = sorted(
-            str(d.get("issuer_url") or "") for d in ow.get("oidc_providers", [])
-        )
-        summary.webhook_urls = sorted(
-            str(d.get("url") or "") for d in ow.get("webhooks", [])
-        )
+        summary.oidc_issuers = sorted(str(d.get("issuer_url") or "") for d in ow.get("oidc_providers", []))
+        summary.webhook_urls = sorted(str(d.get("url") or "") for d in ow.get("webhooks", []))
     if "logs" in p:
         summary.counts["logs"] = {k: len(v) for k, v in p["logs"].items()}
     if "env_snapshot" in p:
@@ -786,6 +810,7 @@ def preview_backup(db: Session, parsed: ParsedBackup, *, actor: User) -> ImportS
 # ---------------------------------------------------------------------------
 # Apply (REPLACE import)
 # ---------------------------------------------------------------------------
+
 
 def _remap_json_ids(val: str | None, idmap: dict[int, int]) -> str:
     if not val:
@@ -820,7 +845,7 @@ def _keep_existing_ids(val, existing: set[int], key: str, warnings: list[str]):
     """
     try:
         ids = json.loads(val) if isinstance(val, str) else val
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return val
     if not isinstance(ids, list):
         return val
@@ -844,8 +869,16 @@ def _resolve_log_user(bid, user_id_map, has_users, *, existing_ids):
 
 
 def _restore_log(
-    db, model, rows, *, user_fk, user_id_map, has_users, required_user=False,
-    fk_present_checks=(), null_fields=(),
+    db,
+    model,
+    rows,
+    *,
+    user_fk,
+    user_id_map,
+    has_users,
+    required_user=False,
+    fk_present_checks=(),
+    null_fields=(),
 ):
     """Reload a log table. `fk_present_checks` = [(field, ref_model)] - a row whose
     non-null value isn't present in ref_model is SKIPPED (config backup excludes
@@ -854,24 +887,18 @@ def _restore_log(
     self-refs like email_log.source_log_id that won't survive the id reassignment)."""
     existing_ids = {r[0] for r in db.query(User.id).all()}
     present: dict[str, set] = {
-        field: {r[0] for r in db.query(ref_model.id).all()}
-        for field, ref_model in fk_present_checks
+        field: {r[0] for r in db.query(ref_model.id).all()} for field, ref_model in fk_present_checks
     }
     db.query(model).delete(synchronize_session=False)
     db.flush()
     for row in rows:
         d = dict(row)
         if user_fk and user_fk in d:
-            resolved = _resolve_log_user(
-                d.get(user_fk), user_id_map, has_users, existing_ids=existing_ids
-            )
+            resolved = _resolve_log_user(d.get(user_fk), user_id_map, has_users, existing_ids=existing_ids)
             if required_user and resolved is None:
                 continue
             d[user_fk] = resolved
-        if any(
-            d.get(field) is not None and d.get(field) not in present[field]
-            for field, _ref in fk_present_checks
-        ):
+        if any(d.get(field) is not None and d.get(field) not in present[field] for field, _ref in fk_present_checks):
             continue
         for nf in null_fields:
             if nf in d:
@@ -920,9 +947,7 @@ def _reinsert_preserved_audit(db, rows: list[dict]) -> None:
     # comparable across the wipe.
     present = {
         (e, t, c.isoformat() if hasattr(c, "isoformat") else str(c))
-        for (e, t, c) in db.query(
-            AuditLog.event_type, AuditLog.target_id, AuditLog.created_at
-        ).all()
+        for (e, t, c) in db.query(AuditLog.event_type, AuditLog.target_id, AuditLog.created_at).all()
     }
     for row in rows:
         d = dict(row)
@@ -966,13 +991,17 @@ def _import_logo(db, logo, *, actor, warnings):
     try:
         if logo.get("original_b64"):
             settings_svc.set_value(
-                db, key=settings_svc.Keys.BRANDING_LOGO_LOCATOR,
-                value=_write(logo["original_b64"]), actor=actor,
+                db,
+                key=settings_svc.Keys.BRANDING_LOGO_LOCATOR,
+                value=_write(logo["original_b64"]),
+                actor=actor,
             )
         if logo.get("png_b64"):
             settings_svc.set_value(
-                db, key=settings_svc.Keys.BRANDING_LOGO_PNG_LOCATOR,
-                value=_write(logo["png_b64"]), actor=actor,
+                db,
+                key=settings_svc.Keys.BRANDING_LOGO_PNG_LOCATOR,
+                value=_write(logo["png_b64"]),
+                actor=actor,
             )
     except Exception:
         logger.exception("config import: branding logo restore failed")
@@ -999,7 +1028,10 @@ def _purge_user(db, user, *, actor) -> str:
     for f in doomed:
         try:
             file_svc.hard_delete(
-                db, file=f, reason="user_purged", actor_user_id=actor.id,
+                db,
+                file=f,
+                reason="user_purged",
+                actor_user_id=actor.id,
                 allow_quarantined=True,
             )
         except Exception:
@@ -1088,8 +1120,7 @@ def _validate_backup_payload(p: dict, actor: User) -> None:
                 # route maps it to one 400, a TypeError would be a 500.
                 raise ValueError("a user row's 'email' is not a string")  # noqa: TRY004
         for c in users.get("user_webauthn_credentials", []):
-            _build(UserWebAuthnCredential, c, overrides={"user_id": 0},
-                   skip=frozenset({"id", "user_id"}))
+            _build(UserWebAuthnCredential, c, overrides={"user_id": 0}, skip=frozenset({"id", "user_id"}))
         groups = p.get("groups", {})
         for d in groups.get("groups", []):
             _ = (d["id"], d["name"], d["name_normalized"])
@@ -1099,15 +1130,19 @@ def _validate_backup_payload(p: dict, actor: User) -> None:
         for d in ow.get("oidc_providers", []):
             d2 = dict(d)
             _ingest_secret_str(d2.pop("client_secret_encrypted", None))
-            _build(OIDCProvider, d2, overrides={
-                "client_secret_encrypted": "", "created_by_id": actor.id,
-                "updated_by_id": actor.id,
-            })
+            _build(
+                OIDCProvider,
+                d2,
+                overrides={
+                    "client_secret_encrypted": "",
+                    "created_by_id": actor.id,
+                    "updated_by_id": actor.id,
+                },
+            )
         for d in ow.get("webhooks", []):
             d2 = dict(d)
             _ingest_secret_str(d2.pop("secret_encrypted", None))
-            _build(Webhook, d2, overrides={"secret_encrypted": "", "created_by_id": actor.id},
-                   skip=frozenset({"id"}))
+            _build(Webhook, d2, overrides={"secret_encrypted": "", "created_by_id": actor.id}, skip=frozenset({"id"}))
         # settings_branding and logs are consumed at steps 6-7, i.e. AFTER the
         # irreversible share invalidation has committed. Leaving them unchecked
         # meant a missing `key` raised a bare KeyError there and produced exactly
@@ -1118,8 +1153,9 @@ def _validate_backup_payload(p: dict, actor: User) -> None:
             if row.get("is_encrypted"):
                 _ingest_secret_str(row.get("secret"))
         for o in sb.get("email_template_overrides", []):
-            _build(EmailTemplateOverride, o, overrides={"updated_by_id": actor.id},
-                   skip=frozenset({"id", "updated_by_id"}))
+            _build(
+                EmailTemplateOverride, o, overrides={"updated_by_id": actor.id}, skip=frozenset({"id", "updated_by_id"})
+            )
         logo = sb.get("branding_logo")
         if logo and logo.get("present"):
             for b64_key in ("original_b64", "png_b64"):
@@ -1141,7 +1177,8 @@ def _validate_backup_payload(p: dict, actor: User) -> None:
         raise
     except (KeyError, ValueError, TypeError) as e:
         raise AppError(
-            400, "BACKUP_CORRUPT",
+            400,
+            "BACKUP_CORRUPT",
             f"Backup payload is malformed and was not applied (nothing changed): {e}",
         ) from e
 
@@ -1185,9 +1222,7 @@ def _reconcile_after_import(
     #    hand-stamped `released_at` made a prefix change silently swallow every
     #    live network block.
     try:
-        prefix_now = settings_svc.get(
-            db, settings_svc.Keys.SCAN_GUARD_NETWORK_PREFIX_V6
-        )
+        prefix_now = settings_svc.get(db, settings_svc.Keys.SCAN_GUARD_NETWORK_PREFIX_V6)
         if prefix_before_import is not None and prefix_now != prefix_before_import:
             released = 0
             for row in (
@@ -1199,10 +1234,16 @@ def _reconcile_after_import(
                 )
                 .all()
             ):
-                if scan_guard_svc.release(
-                    db, block_id=row.id, actor_id=getattr(actor, "id", None),
-                    via="config_import_v6_prefix_changed", request=request,
-                ) is not None:
+                if (
+                    scan_guard_svc.release(
+                        db,
+                        block_id=row.id,
+                        actor_id=getattr(actor, "id", None),
+                        via="config_import_v6_prefix_changed",
+                        request=request,
+                    )
+                    is not None
+                ):
                     released += 1
             if released:
                 db.commit()
@@ -1241,7 +1282,7 @@ def _reconcile_after_import(
                 key=settings_svc.Keys.SCAN_GUARD_ENABLED,
                 value="false",
                 actor=actor,
-                )
+            )
             db.commit()
             scan_guard_svc.reset_cache()
             summary.warnings.append(
@@ -1260,6 +1301,7 @@ def _reconcile_after_import(
     if imported_oidc:
         try:
             from . import oidc as oidc_svc
+
             oidc_svc.reset_discovery_cache()
         except Exception:
             logger.exception("config import: OIDC cache reset failed")
@@ -1278,7 +1320,9 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
     has_groups = "groups" in p
     warnings = list(parsed.warnings)
     summary = ImportSummary(
-        dry_run=False, secret_mode=parsed.secret_mode, categories=parsed.categories,
+        dry_run=False,
+        secret_mode=parsed.secret_mode,
+        categories=parsed.categories,
         version_warning=_version_warning(db, parsed),
         env_snapshot_present="env_snapshot" in p,
     )
@@ -1298,6 +1342,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
     # Only now, with the rows durable, are the bytes unlinked: a failed commit
     # must not leave shares still marked active over files that are gone.
     from . import file as file_svc
+
     file_svc.purge_expired_bytes(db, inv["to_purge"], reason="config_restore")
     summary.shares_to_invalidate = inv["expired_shares"]
     summary.files_deleted = inv["deleted_files"]
@@ -1307,9 +1352,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
     # Burning destroys the content - nothing to unlink afterwards.
     from . import secret as secret_svc
 
-    summary.secrets_to_burn = secret_svc.revoke_all_active(
-        db, actor=actor, reason="config_import", request=request
-    )
+    summary.secrets_to_burn = secret_svc.revoke_all_active(db, actor=actor, reason="config_import", request=request)
     # Open secret requests too: their targets point at ids rewritten below, and
     # their link tokens are under the instance key the import may replace.
     from . import secret_request as request_svc
@@ -1342,19 +1385,34 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             # Preserving it is what makes `jwks._cache` (keyed by provider id
             # alone, 1h TTL) a hazard, so the post-import reconciliation clears
             # it - see _reconcile_after_import step 4.
-            db.add(_build(OIDCProvider, d, overrides={
-                "client_secret_encrypted": secret or "",
-                "created_by_id": actor.id, "updated_by_id": actor.id,
-            }))
+            db.add(
+                _build(
+                    OIDCProvider,
+                    d,
+                    overrides={
+                        "client_secret_encrypted": secret or "",
+                        "created_by_id": actor.id,
+                        "updated_by_id": actor.id,
+                    },
+                )
+            )
         db.flush()
         db.query(Webhook).delete(synchronize_session=False)
         db.flush()
         for row in ow.get("webhooks", []):
             d = dict(row)
             secret = _ingest_secret_str(d.pop("secret_encrypted", None))
-            db.add(_build(Webhook, d, overrides={
-                "secret_encrypted": secret or "", "created_by_id": actor.id,
-            }, skip=frozenset({"id"})))
+            db.add(
+                _build(
+                    Webhook,
+                    d,
+                    overrides={
+                        "secret_encrypted": secret or "",
+                        "created_by_id": actor.id,
+                    },
+                    skip=frozenset({"id"}),
+                )
+            )
         db.flush()
         summary.counts["oidc_providers"] = len(ow.get("oidc_providers", []))
         summary.counts["webhooks"] = len(ow.get("webhooks", []))
@@ -1411,9 +1469,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             local = user_id_map.get(d.get("id"))
             cby = user_id_map.get(d.get("created_by_id"))
             if local is not None:
-                db.query(User).filter(User.id == local).update(
-                    {"created_by_id": cby}, synchronize_session=False
-                )
+                db.query(User).filter(User.id == local).update({"created_by_id": cby}, synchronize_session=False)
         # Never let a restore downgrade or disable the admin performing it - the
         # upsert above may have overwritten their row with the backup's role /
         # is_disabled. Re-assert so they can finish (and repeat) the import and
@@ -1455,8 +1511,11 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             g = db.query(Group).filter(Group.name_normalized == nn).one_or_none()
             if g is None:
                 g = Group(
-                    name=d["name"], name_normalized=nn, description=d.get("description"),
-                    is_company_inbox=bool(d.get("is_company_inbox")), created_by_id=cby,
+                    name=d["name"],
+                    name_normalized=nn,
+                    description=d.get("description"),
+                    is_company_inbox=bool(d.get("is_company_inbox")),
+                    created_by_id=cby,
                 )
                 db.add(g)
                 db.flush()
@@ -1468,15 +1527,15 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         db.flush()
         affected = set(group_id_map.values())
         if affected:
-            db.query(GroupMember).filter(
-                GroupMember.group_id.in_(affected)
-            ).delete(synchronize_session=False)
+            db.query(GroupMember).filter(GroupMember.group_id.in_(affected)).delete(synchronize_session=False)
             db.flush()
         existing_user_ids = {r[0] for r in db.query(User.id).all()}
         for m in p["groups"].get("group_members", []):
             gid = group_id_map.get(m["group_id"])
-            uid = user_id_map.get(m["user_id"]) if has_users else (
-                m["user_id"] if m["user_id"] in existing_user_ids else None
+            uid = (
+                user_id_map.get(m["user_id"])
+                if has_users
+                else (m["user_id"] if m["user_id"] in existing_user_ids else None)
             )
             if gid is None or uid is None:
                 continue
@@ -1495,11 +1554,14 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             eid = user_id_map.get(c["employee_user_id"])
             if cid is None or eid is None:
                 continue
-            db.add(ClientEmployeeConnection(
-                client_user_id=cid, employee_user_id=eid,
-                source=ConnectionSource.invite,
-                created_at=_dt(c.get("created_at")) or utc_now(),
-            ))
+            db.add(
+                ClientEmployeeConnection(
+                    client_user_id=cid,
+                    employee_user_id=eid,
+                    source=ConnectionSource.invite,
+                    created_at=_dt(c.get("created_at")) or utc_now(),
+                )
+            )
         db.flush()
         for local_uid in set(user_id_map.values()):
             u = db.query(User).filter(User.id == local_uid).one_or_none()
@@ -1523,7 +1585,9 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         if local_ids:
             db.query(UserTOTP).filter(UserTOTP.user_id.in_(local_ids)).delete(synchronize_session=False)
             db.query(UserRecoveryCode).filter(UserRecoveryCode.user_id.in_(local_ids)).delete(synchronize_session=False)
-            db.query(UserWebAuthnCredential).filter(UserWebAuthnCredential.user_id.in_(local_ids)).delete(synchronize_session=False)
+            db.query(UserWebAuthnCredential).filter(UserWebAuthnCredential.user_id.in_(local_ids)).delete(
+                synchronize_session=False
+            )
             db.flush()
         # Notification preferences are replaced for EVERY mapped user, the
         # importing admin included: they are no way to lock anyone out, and the
@@ -1543,41 +1607,55 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             sec = _ingest_secret_totp(t.get("secret"))
             if uid is None or sec is None:
                 continue
-            db.add(UserTOTP(
-                user_id=uid, secret_encrypted=sec, enabled_at=_dt(t.get("enabled_at")),
-                last_used_counter=t.get("last_used_counter", 0),
-            ))
+            db.add(
+                UserTOTP(
+                    user_id=uid,
+                    secret_encrypted=sec,
+                    enabled_at=_dt(t.get("enabled_at")),
+                    last_used_counter=t.get("last_used_counter", 0),
+                )
+            )
         for r in p["users"].get("user_recovery_codes", []):
             uid = user_id_map.get(r["user_id"])
             if uid is None or uid == actor.id:
                 continue
-            db.add(UserRecoveryCode(
-                user_id=uid, code_hash=r["code_hash"],
-                created_at=_dt(r.get("created_at")) or utc_now(), used_at=_dt(r.get("used_at")),
-            ))
+            db.add(
+                UserRecoveryCode(
+                    user_id=uid,
+                    code_hash=r["code_hash"],
+                    created_at=_dt(r.get("created_at")) or utc_now(),
+                    used_at=_dt(r.get("used_at")),
+                )
+            )
         for c in p["users"].get("user_webauthn_credentials", []):
             uid = user_id_map.get(c["user_id"])
             if uid is None or uid == actor.id:
                 continue
-            db.add(_build(UserWebAuthnCredential, c, overrides={"user_id": uid},
-                          skip=frozenset({"id", "user_id"})))
+            db.add(_build(UserWebAuthnCredential, c, overrides={"user_id": uid}, skip=frozenset({"id", "user_id"})))
         for pref in p["users"].get("user_notification_preferences", []):
             uid = user_id_map.get(pref["user_id"])
             if uid is None:
                 continue
-            db.add(UserNotificationPreference(
-                user_id=uid, category=NotificationCategory(pref["category"]),
-                channel=NotificationChannel(pref["channel"]),
-            ))
+            db.add(
+                UserNotificationPreference(
+                    user_id=uid,
+                    category=NotificationCategory(pref["category"]),
+                    channel=NotificationChannel(pref["channel"]),
+                )
+            )
         # Absent from a backup made before the per-topic choice existed.
         for pref in p["users"].get("user_notification_topic_preferences", []):
             uid = user_id_map.get(pref["user_id"])
             if uid is None:
                 continue
-            db.add(UserNotificationTopicPreference(
-                user_id=uid, category=NotificationCategory(pref["category"]),
-                topic=pref["topic"], channel=NotificationChannel(pref["channel"]),
-            ))
+            db.add(
+                UserNotificationTopicPreference(
+                    user_id=uid,
+                    category=NotificationCategory(pref["category"]),
+                    topic=pref["topic"],
+                    channel=NotificationChannel(pref["channel"]),
+                )
+            )
         db.flush()
 
     # 5. Purge identities absent from the backup (literal replace).
@@ -1592,10 +1670,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
                 # local evidence that the subject was erased at all.
                 continue
             if u.id == actor.id:
-                warnings.append(
-                    "the importing admin was not in the backup; account kept to "
-                    "preserve the audit trail"
-                )
+                warnings.append("the importing admin was not in the backup; account kept to preserve the audit trail")
                 continue
             # `groups.created_by_id` is ON DELETE CASCADE, so hard-deleting a
             # user takes every group they created with them - including groups
@@ -1613,9 +1688,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             outcome = _purge_user(db, u, actor=actor)
             if outcome == "deferred":
                 deferred_erasures.append(u.id)
-            summary.purged_users.append(
-                u.email if outcome == "deleted" else f"{u.email} ({outcome})"
-            )
+            summary.purged_users.append(u.email if outcome == "deleted" else f"{u.email} ({outcome})")
         # Commit the purge on its own, for the same reason step 1 commits the
         # share invalidation: _purge_user unlinks file bytes and decrements the
         # Redis quota counter, and a rollback brings back neither. A failure
@@ -1654,16 +1727,12 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         # comment below describes.
         preserved_transient = {
             row.key: (row.value, row.is_encrypted)
-            for row in db.query(AppSetting).filter(
-                AppSetting.key.in_(_TRANSIENT_SETTING_KEYS)
-            )
+            for row in db.query(AppSetting).filter(AppSetting.key.in_(_TRANSIENT_SETTING_KEYS))
         }
         # Read BEFORE the wipe: the post-import reconciliation compares it
         # against what the backup restored, and after this line the old value is
         # gone.
-        prefix_before_import = settings_svc.get(
-            db, settings_svc.Keys.SCAN_GUARD_NETWORK_PREFIX_V6
-        )
+        prefix_before_import = settings_svc.get(db, settings_svc.Keys.SCAN_GUARD_NETWORK_PREFIX_V6)
         db.query(AppSetting).delete(synchronize_session=False)
         db.flush()
         # `_TRANSIENT_SETTING_KEYS` was applied on EXPORT only, so a backup
@@ -1684,10 +1753,15 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
                 stored = _ingest_secret_str(row.get("secret"))
                 if stored is None:
                     continue
-                db.add(AppSetting(
-                    key=key, value=stored, is_encrypted=True,
-                    updated_at=utc_now(), updated_by_id=actor.id,
-                ))
+                db.add(
+                    AppSetting(
+                        key=key,
+                        value=stored,
+                        is_encrypted=True,
+                        updated_at=utc_now(),
+                        updated_by_id=actor.id,
+                    )
+                )
             else:
                 val = row.get("value")
                 # These keys are privilege ALLOWLISTS - share_approval
@@ -1718,25 +1792,38 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
                         if has_groups
                         else _keep_existing_ids(val, _existing_group_ids(db), key, warnings)
                     )
-                db.add(AppSetting(
-                    key=key, value=val, is_encrypted=False,
-                    updated_at=utc_now(), updated_by_id=actor.id,
-                ))
+                db.add(
+                    AppSetting(
+                        key=key,
+                        value=val,
+                        is_encrypted=False,
+                        updated_at=utc_now(),
+                        updated_by_id=actor.id,
+                    )
+                )
         # Put this instance's own runtime state back. Nothing in the backup can
         # reach these - they were filtered above - so this restores exactly what
         # was live before the import, or nothing if it was never set.
         for key, (value, is_encrypted) in preserved_transient.items():
-            db.add(AppSetting(
-                key=key, value=value, is_encrypted=is_encrypted,
-                updated_at=utc_now(), updated_by_id=actor.id,
-            ))
+            db.add(
+                AppSetting(
+                    key=key,
+                    value=value,
+                    is_encrypted=is_encrypted,
+                    updated_at=utc_now(),
+                    updated_by_id=actor.id,
+                )
+            )
         db.flush()
         for o in sb.get("email_template_overrides", []):
-            db.add(_build(
-                EmailTemplateOverride, o,
-                overrides={"updated_by_id": actor.id},
-                skip=frozenset({"id", "updated_by_id"}),
-            ))
+            db.add(
+                _build(
+                    EmailTemplateOverride,
+                    o,
+                    overrides={"updated_by_id": actor.id},
+                    skip=frozenset({"id", "updated_by_id"}),
+                )
+            )
         db.flush()
         _import_logo(db, sb.get("branding_logo"), actor=actor, warnings=warnings)
         summary.counts["app_settings"] = len(sb.get("app_settings", []))
@@ -1753,19 +1840,40 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         # Snapshot BEFORE the wipe: this import's own destruction record plus
         # every erasure receipt (see _preserved_audit_rows).
         preserved_audit = _preserved_audit_rows(db, since_id=audit_watermark)
-        _restore_log(db, AuditLog, lg.get("audit_log", []), user_fk="actor_user_id",
-                     user_id_map=user_id_map, has_users=has_users)
+        _restore_log(
+            db, AuditLog, lg.get("audit_log", []), user_fk="actor_user_id", user_id_map=user_id_map, has_users=has_users
+        )
         _reinsert_preserved_audit(db, preserved_audit)
-        _restore_log(db, EmailLog, lg.get("email_log", []), user_fk="recipient_user_id",
-                     user_id_map=user_id_map, has_users=has_users,
-                     null_fields=("source_log_id",))
-        _restore_log(db, DownloadLog, lg.get("download_log", []), user_fk="accessed_by_user_id",
-                     user_id_map=user_id_map, has_users=has_users,
-                     fk_present_checks=(("file_id", File), ("share_id", Share)))
-        _restore_log(db, LoginAttempt, lg.get("login_attempts", []), user_fk=None,
-                     user_id_map=user_id_map, has_users=has_users)
-        _restore_log(db, Notification, lg.get("notifications", []), user_fk="user_id",
-                     user_id_map=user_id_map, has_users=has_users, required_user=True)
+        _restore_log(
+            db,
+            EmailLog,
+            lg.get("email_log", []),
+            user_fk="recipient_user_id",
+            user_id_map=user_id_map,
+            has_users=has_users,
+            null_fields=("source_log_id",),
+        )
+        _restore_log(
+            db,
+            DownloadLog,
+            lg.get("download_log", []),
+            user_fk="accessed_by_user_id",
+            user_id_map=user_id_map,
+            has_users=has_users,
+            fk_present_checks=(("file_id", File), ("share_id", Share)),
+        )
+        _restore_log(
+            db, LoginAttempt, lg.get("login_attempts", []), user_fk=None, user_id_map=user_id_map, has_users=has_users
+        )
+        _restore_log(
+            db,
+            Notification,
+            lg.get("notifications", []),
+            user_fk="user_id",
+            user_id_map=user_id_map,
+            has_users=has_users,
+            required_user=True,
+        )
         summary.counts["logs"] = {k: len(v) for k, v in lg.items()}
 
     # 8. Revoke all sessions (identity replaced wholesale).
@@ -1830,7 +1938,6 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             db.rollback()
             logger.exception("config import: deferred erasure failed for user=%s", user_id)
             summary.warnings.append(
-                f"user {user_id} could not be erased after the import; "
-                "their account is still present and disabled"
+                f"user {user_id} could not be erased after the import; their account is still present and disabled"
             )
     return summary

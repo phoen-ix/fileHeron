@@ -7,6 +7,7 @@ turning a temporary lockout into a permanent one for anyone who mistypes, and
 letting a third party hold an account locked forever at one attempt per window
 (audit 2026-07-30).
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -25,6 +26,7 @@ def user(make_user):
 
 def _threshold(db) -> int:
     from app.services import settings_registry
+
     return settings_registry.effective(db, settings_registry.K.LOCKOUT_THRESHOLD)
 
 
@@ -43,9 +45,7 @@ def test_expired_lockout_resets_the_counter(db, user):
     rl.record_failure(db, user=user)
     db.commit()
     assert user.failed_login_count == 1
-    assert not rl.is_account_locked(user), (
-        "a single failure after an expired lockout re-locked the account"
-    )
+    assert not rl.is_account_locked(user), "a single failure after an expired lockout re-locked the account"
 
 
 def test_threshold_still_locks(db, user):

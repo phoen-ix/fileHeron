@@ -12,6 +12,7 @@ Two layers:
 
 Successful login resets failed_login_count to 0 and clears locked_until.
 """
+
 from __future__ import annotations
 
 import logging
@@ -70,9 +71,7 @@ def _local_allow(key: str, limit: int, window_sec: int) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def check_login_ip_allowed(
-    ip: str, limit: int | None = None, window_sec: int | None = None
-) -> bool:
+def check_login_ip_allowed(ip: str, limit: int | None = None, window_sec: int | None = None) -> bool:
     """The per-IP login window: `check_ip_allowed` on the ``login`` bucket, with
     the env defaults filled in. Also INCR-s the counter atomically.
 
@@ -210,10 +209,9 @@ def record_failure(db: Session, *, user: User) -> tuple[bool, bool]:
     works in both.
     """
     from . import settings_registry
+
     threshold = settings_registry.effective(db, settings_registry.K.LOCKOUT_THRESHOLD)
-    duration = timedelta(
-        minutes=settings_registry.effective(db, settings_registry.K.LOCKOUT_DURATION_MIN)
-    )
+    duration = timedelta(minutes=settings_registry.effective(db, settings_registry.K.LOCKOUT_DURATION_MIN))
     now = utc_now()
     # Re-read user with a row-level write lock so concurrent record_failure
     # calls on the same row serialize.

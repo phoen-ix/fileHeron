@@ -1,4 +1,5 @@
 """Small shared widgets - CustomTkinter port (v0.4.0)."""
+
 from __future__ import annotations
 
 import logging
@@ -155,8 +156,11 @@ class Toast(ctk.CTkLabel):
 
     def __init__(self, master, **kwargs) -> None:
         super().__init__(
-            master, text="", corner_radius=8,
-            font=ctk.CTkFont(size=12), wraplength=560,
+            master,
+            text="",
+            corner_radius=8,
+            font=ctk.CTkFont(size=12),
+            wraplength=560,
             **kwargs,
         )
         self._after_id = None
@@ -218,7 +222,11 @@ def ok_cancel_row(win: ctk.CTkToplevel, outer: ctk.CTkFrame, on_ok: Callable[[],
     btn_row.pack(fill="x")
     ctk.CTkButton(btn_row, text=t("common.ok"), command=on_ok, width=90).pack(side="right")
     ctk.CTkButton(
-        btn_row, text=t("common.cancel"), command=win.destroy, width=90, fg_color="gray",
+        btn_row,
+        text=t("common.cancel"),
+        command=win.destroy,
+        width=90,
+        fg_color="gray",
     ).pack(side="right", padx=(0, 8))
     win.bind("<Return>", lambda _e: on_ok())
     win.bind("<Escape>", lambda _e: win.destroy())

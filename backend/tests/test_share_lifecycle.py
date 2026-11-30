@@ -1,4 +1,5 @@
 """Share creation, listing, authorization."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -177,8 +178,11 @@ async def test_a_share_that_already_ended_cannot_be_revoked(make_user, db, ended
     sender = make_user(email="hr@test.local", role=UserRole.admin)
     recipient = make_user(email="customer@test.local")
     share = share_svc.create_share(
-        db, created_by=sender, kind=ShareKind.outbound,
-        recipient_user_ids=[recipient.id], expires_at=_future(),
+        db,
+        created_by=sender,
+        kind=ShareKind.outbound,
+        recipient_user_ids=[recipient.id],
+        expires_at=_future(),
     )
     share.state = ended
     stamped = datetime(2026, 1, 1)
@@ -198,8 +202,11 @@ async def test_a_rejected_share_can_still_be_discarded(make_user, db):
     sender = make_user(email="hr@test.local", role=UserRole.admin)
     recipient = make_user(email="customer@test.local")
     share = share_svc.create_share(
-        db, created_by=sender, kind=ShareKind.outbound,
-        recipient_user_ids=[recipient.id], expires_at=_future(),
+        db,
+        created_by=sender,
+        kind=ShareKind.outbound,
+        recipient_user_ids=[recipient.id],
+        expires_at=_future(),
     )
     share.state = ShareState.rejected
     db.commit()

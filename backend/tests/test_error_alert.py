@@ -1,6 +1,7 @@
 """services/error_alert.py - saferails + send for the email-on-server-error
 feature. Covers signature dedup, cooldown, hourly cap, source/master gates,
 recipient modes, the 4xx filter in the handler helper, and Redis fail-open."""
+
 from __future__ import annotations
 
 import types
@@ -118,10 +119,18 @@ def test_worker_source_defaults_on_with_a_per_task_override(db, make_user, fake_
     make_user(email="a@test.local", role=UserRole.admin)
     _enable(db)
     ev = {
-        "source": "worker", "exception_type": "RuntimeError", "message": "fail",
-        "job_name": "expire_files", "path": "expire_files", "method": "CRON",
-        "status_code": 500, "code": "CRON_FAILED", "request_id": None,
-        "user_id": None, "auth_via": None, "at": utc_now().isoformat(),
+        "source": "worker",
+        "exception_type": "RuntimeError",
+        "message": "fail",
+        "job_name": "expire_files",
+        "path": "expire_files",
+        "method": "CRON",
+        "status_code": 500,
+        "code": "CRON_FAILED",
+        "request_id": None,
+        "user_id": None,
+        "auth_via": None,
+        "at": utc_now().isoformat(),
     }
     # Nobody has opted this task in -> it alerts anyway.
     assert error_alert.handle_error_event(db, ev)["status"] == "sent"
@@ -148,24 +157,21 @@ def test_first_sends_then_deduped(db, make_user, fake_redis):
     _enable(db)
     ev = _http_event()
     assert error_alert.handle_error_event(db, ev)["status"] == "sent"
-    assert db.query(Notification).filter(
-        Notification.category == NotificationCategory.server_error
-    ).count() == 1
+    assert db.query(Notification).filter(Notification.category == NotificationCategory.server_error).count() == 1
 
     r2 = error_alert.handle_error_event(db, ev)
     assert r2["status"] == "deduped"
     assert r2["occurrences"] == 2
     # No second in-app row (the repeat was suppressed, only counted).
-    assert db.query(Notification).filter(
-        Notification.category == NotificationCategory.server_error
-    ).count() == 1
+    assert db.query(Notification).filter(Notification.category == NotificationCategory.server_error).count() == 1
 
 
 def test_post_cooldown_resend_reports_suppressed(db, fake_redis, monkeypatch):
     _enable(db)
     captured: dict = {}
     monkeypatch.setattr(
-        error_alert, "_send_to_admins",
+        error_alert,
+        "_send_to_admins",
         lambda _db, payload: captured.update(payload) or 1,
     )
     ev = _http_event()
@@ -209,8 +215,8 @@ def test_suppressed_events_do_not_burn_cap(db, fake_redis, monkeypatch):
 
     monkeypatch.setattr(error_alert.rate_limit, "check_ip_allowed", fake_cap)
     ev = _http_event()
-    error_alert.handle_error_event(db, ev)   # sent -> 1 cap check
-    error_alert.handle_error_event(db, ev)   # deduped -> no cap check
+    error_alert.handle_error_event(db, ev)  # sent -> 1 cap check
+    error_alert.handle_error_event(db, ev)  # deduped -> no cap check
     assert calls["n"] == 1
 
 
@@ -226,9 +232,7 @@ def test_admins_mode_writes_inapp_row_per_admin(db, make_user, fake_redis):
     res = error_alert.handle_error_event(db, _http_event())
     assert res["status"] == "sent"
     assert res["recipients"] == 2  # only the two enabled admins
-    assert db.query(Notification).filter(
-        Notification.category == NotificationCategory.server_error
-    ).count() == 2
+    assert db.query(Notification).filter(Notification.category == NotificationCategory.server_error).count() == 2
 
 
 def test_custom_mode_enqueues_send_per_address_no_inapp(db, fake_redis, monkeypatch):
@@ -241,6 +245,7 @@ def test_custom_mode_enqueues_send_per_address_no_inapp(db, fake_redis, monkeypa
     )
     sent = []
     from app.services import job_queue
+
     monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: sent.append((name, kw)))
     res = error_alert.handle_error_event(db, _http_event())
     assert res["status"] == "sent"
@@ -248,9 +253,7 @@ def test_custom_mode_enqueues_send_per_address_no_inapp(db, fake_redis, monkeypa
     tos = sorted(kw["to"] for name, kw in sent if name == "send_email_job")
     assert tos == ["ops@corp.local", "sre@corp.local"]
     # Custom addresses aren't users -> no in-app bell rows.
-    assert db.query(Notification).filter(
-        Notification.category == NotificationCategory.server_error
-    ).count() == 0
+    assert db.query(Notification).filter(Notification.category == NotificationCategory.server_error).count() == 0
 
 
 # --- fail-open -------------------------------------------------------------
@@ -290,14 +293,10 @@ def test_middleware_skips_4xx_by_default_enqueues_5xx(monkeypatch):
     # 4xx capture off (default) -> the cheap cached gate says skip.
     monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: False)
 
-    errors._maybe_enqueue_error_event(
-        _fake_request(), status_code=404, code="NOT_FOUND", exc=Exception("nope")
-    )
+    errors._maybe_enqueue_error_event(_fake_request(), status_code=404, code="NOT_FOUND", exc=Exception("nope"))
     assert calls == []  # 4xx not captured by default
 
-    errors._maybe_enqueue_error_event(
-        _fake_request(), status_code=500, code="INTERNAL_ERROR", exc=Exception("boom")
-    )
+    errors._maybe_enqueue_error_event(_fake_request(), status_code=500, code="INTERNAL_ERROR", exc=Exception("boom"))
     assert len(calls) == 1
     name, kw = calls[0]
     assert name == "notify_admin_error"
@@ -316,14 +315,10 @@ def test_middleware_skips_never_capture_codes(monkeypatch):
     monkeypatch.setattr(error_log, "capture_rate_per_min_cached", lambda: 100)
 
     # JOB_NOT_FOUND = the self-update UI polling its own vanished job; never logged.
-    errors._maybe_enqueue_error_event(
-        _fake_request(), status_code=404, code="JOB_NOT_FOUND", exc=Exception("gone")
-    )
+    errors._maybe_enqueue_error_event(_fake_request(), status_code=404, code="JOB_NOT_FOUND", exc=Exception("gone"))
     assert calls == []
     # A normal 404 still captures.
-    errors._maybe_enqueue_error_event(
-        _fake_request(), status_code=404, code="NOT_FOUND", exc=Exception("nope")
-    )
+    errors._maybe_enqueue_error_event(_fake_request(), status_code=404, code="NOT_FOUND", exc=Exception("nope"))
     assert len(calls) == 1
 
 
@@ -345,16 +340,12 @@ def test_expired_access_token_is_not_captured_but_its_siblings_are(monkeypatch):
     monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
     monkeypatch.setattr(error_log, "capture_rate_per_min_cached", lambda: 100)
 
-    errors._maybe_enqueue_error_event(
-        _fake_request(), status_code=401, code="TOKEN_EXPIRED", exc=Exception("expired")
-    )
+    errors._maybe_enqueue_error_event(_fake_request(), status_code=401, code="TOKEN_EXPIRED", exc=Exception("expired"))
     assert calls == [], "the reactive-refresh 401 must not reach the error log"
 
     # Every other 401 still captures - same status, different code.
     for code in ("AUTH_REQUIRED", "INVALID_CREDENTIALS", "TOTP_REQUIRED", "SESSION_REVOKED"):
-        errors._maybe_enqueue_error_event(
-            _fake_request(), status_code=401, code=code, exc=Exception(code)
-        )
+        errors._maybe_enqueue_error_event(_fake_request(), status_code=401, code=code, exc=Exception(code))
     assert [kw["event"]["code"] for _, kw in calls] == [
         "AUTH_REQUIRED",
         "INVALID_CREDENTIALS",
@@ -364,9 +355,7 @@ def test_expired_access_token_is_not_captured_but_its_siblings_are(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_a_refresh_with_no_cookie_is_not_captured_but_other_auth_required_is(
-    client, monkeypatch
-):
+async def test_a_refresh_with_no_cookie_is_not_captured_but_other_auth_required_is(client, monkeypatch):
     """The SPA asks for a refresh on every page load, so a refresh with no
     cookie is every signed-out visitor: 44 of 241 error-log rows on the
     reference host. `AUTH_REQUIRED` cannot go on the never-capture list whole -
@@ -386,9 +375,7 @@ async def test_a_refresh_with_no_cookie_is_not_captured_but_other_auth_required_
 
     me = await client.get("/api/account/me")
     assert (me.status_code, me.json()["code"]) == (401, "AUTH_REQUIRED")
-    assert [(kw["event"]["code"], kw["event"]["path"]) for _, kw in calls] == [
-        ("AUTH_REQUIRED", "/api/account/me")
-    ]
+    assert [(kw["event"]["code"], kw["event"]["path"]) for _, kw in calls] == [("AUTH_REQUIRED", "/api/account/me")]
 
 
 def test_expired_access_token_really_raises_the_suppressed_code():
@@ -433,9 +420,7 @@ def test_middleware_enqueues_4xx_when_capture_on(monkeypatch):
     monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
     monkeypatch.setattr(error_log, "capture_rate_per_min_cached", lambda: 100)
 
-    errors._maybe_enqueue_error_event(
-        _fake_request(), status_code=429, code="RATE_LIMITED", exc=Exception("slow down")
-    )
+    errors._maybe_enqueue_error_event(_fake_request(), status_code=429, code="RATE_LIMITED", exc=Exception("slow down"))
     assert len(calls) == 1
     assert calls[0][1]["event"]["status_code"] == 429
     assert calls[0][1]["event"]["code"] == "RATE_LIMITED"
@@ -499,16 +484,12 @@ def test_ops_alert_reaches_admins_even_when_error_alerting_is_off(db, make_user)
     sent = error_alert.send_to_configured_recipients(db, _ops_payload())
 
     assert sent == 2  # enabled admins only
-    assert db.query(Notification).filter(
-        Notification.category == NotificationCategory.server_error
-    ).count() == 2
+    assert db.query(Notification).filter(Notification.category == NotificationCategory.server_error).count() == 2
 
 
 def test_ops_alert_honours_custom_recipients(db, monkeypatch):
     settings_svc.set_value(db, key=K.ERROR_ALERT_RECIPIENTS_MODE, value="custom", actor=None)
-    settings_svc.set_value(
-        db, key=K.ERROR_ALERT_CUSTOM_RECIPIENTS, value="ops@corp.local", actor=None
-    )
+    settings_svc.set_value(db, key=K.ERROR_ALERT_CUSTOM_RECIPIENTS, value="ops@corp.local", actor=None)
     db.commit()
     queued = []
     from app.services import job_queue

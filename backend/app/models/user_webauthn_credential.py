@@ -9,6 +9,7 @@ Credential IDs are opaque blobs from the authenticator. Public keys
 are CBOR-encoded COSE keys per the WebAuthn spec; we store them as
 bytes and let `webauthn` decode on verify.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -46,9 +47,7 @@ class UserWebAuthnCredential(Base):
     # models would fail on a table alembic creates without complaint. The unique
     # constraint already indexes the column; the separate index=True described one
     # production has never had.
-    credential_id: Mapped[bytes] = mapped_column(
-        LargeBinary(512), nullable=False, unique=True
-    )
+    credential_id: Mapped[bytes] = mapped_column(LargeBinary(512), nullable=False, unique=True)
     public_key: Mapped[bytes] = mapped_column(LargeBinary(2048), nullable=False)
     sign_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     # Comma-separated transports list (`usb`, `ble`, `nfc`, `internal`,
@@ -65,11 +64,7 @@ class UserWebAuthnCredential(Base):
     # passkeys registered before v2.27.0, which may still be discoverable.
     discoverable: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now
-    )
-    last_used_at: Mapped[datetime | None] = mapped_column(
-        DateTime(), nullable=True
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
 
     user: Mapped[User] = relationship("User", foreign_keys=[user_id])

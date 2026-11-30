@@ -17,6 +17,7 @@ flow-approval-10  rejected shares' bytes were reclaimed by nothing: rejection
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -38,14 +39,13 @@ def owner(db, make_user):
 # --- files-2: the double release -------------------------------------------
 
 
-def test_expire_does_not_release_quota_twice_for_an_infected_file(
-    db, owner, monkeypatch, tmp_path
-):
+def test_expire_does_not_release_quota_twice_for_an_infected_file(db, owner, monkeypatch, tmp_path):
     """quarantine.py already released these bytes when it moved the file. The
     inlined loop released them again, crediting the uploader for storage they
     never freed."""
     from app.services import file as file_svc
     from app.workers import expire_files as ef
+
     released = []
     monkeypatch.setattr(file_svc, "release_bytes", lambda **kw: released.append(kw))
 
@@ -54,7 +54,9 @@ def test_expire_does_not_release_quota_twice_for_an_infected_file(
     from app.utils.timeutil import utc_now
 
     sh = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active,
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
         expires_at=utc_now() - timedelta(hours=1),
     )
     db.add(sh)
@@ -63,15 +65,20 @@ def test_expire_does_not_release_quota_twice_for_an_infected_file(
     q.write_bytes(b"infected")
     db.add(
         File(
-            share_id=sh.id, original_filename="bad.exe", size_bytes=999,
-            storage_path=str(q), state=FileState.infected, uploaded_by_id=owner.id,
+            share_id=sh.id,
+            original_filename="bad.exe",
+            size_bytes=999,
+            storage_path=str(q),
+            state=FileState.infected,
+            uploaded_by_id=owner.id,
         )
     )
     db.commit()
 
     deleted = []
     monkeypatch.setattr(
-        file_svc, "get_storage_backend",
+        file_svc,
+        "get_storage_backend",
         lambda: type("B", (), {"delete": staticmethod(lambda loc: deleted.append(loc))})(),
     )
 
@@ -88,15 +95,19 @@ def test_a_clean_file_still_releases_its_quota(db, owner, monkeypatch, tmp_path)
     from app.services import file as file_svc
     from app.utils.timeutil import utc_now
     from app.workers import expire_files as ef
+
     released = []
     monkeypatch.setattr(file_svc, "release_bytes", lambda **kw: released.append(kw))
     monkeypatch.setattr(
-        file_svc, "get_storage_backend",
+        file_svc,
+        "get_storage_backend",
         lambda: type("B", (), {"delete": staticmethod(lambda loc: None)})(),
     )
 
     sh = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active,
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
         expires_at=utc_now() - timedelta(hours=1),
     )
     db.add(sh)
@@ -105,8 +116,12 @@ def test_a_clean_file_still_releases_its_quota(db, owner, monkeypatch, tmp_path)
     p.write_bytes(b"fine")
     db.add(
         File(
-            share_id=sh.id, original_filename="ok.bin", size_bytes=4,
-            storage_path=str(p), state=FileState.clean, uploaded_by_id=owner.id,
+            share_id=sh.id,
+            original_filename="ok.bin",
+            size_bytes=4,
+            storage_path=str(p),
+            state=FileState.clean,
+            uploaded_by_id=owner.id,
         )
     )
     db.commit()
@@ -133,12 +148,15 @@ def test_a_failed_purge_leaves_a_durable_record(db, owner, monkeypatch, tmp_path
         raise OSError("disk gone")
 
     monkeypatch.setattr(
-        file_svc, "get_storage_backend",
+        file_svc,
+        "get_storage_backend",
         lambda: type("B", (), {"delete": staticmethod(_boom)})(),
     )
 
     sh = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active,
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
         expires_at=utc_now() - timedelta(hours=1),
     )
     db.add(sh)
@@ -147,19 +165,19 @@ def test_a_failed_purge_leaves_a_durable_record(db, owner, monkeypatch, tmp_path
     p.write_bytes(b"bytes")
     db.add(
         File(
-            share_id=sh.id, original_filename="leaky.bin", size_bytes=5,
-            storage_path=str(p), state=FileState.clean, uploaded_by_id=owner.id,
+            share_id=sh.id,
+            original_filename="leaky.bin",
+            size_bytes=5,
+            storage_path=str(p),
+            state=FileState.clean,
+            uploaded_by_id=owner.id,
         )
     )
     db.commit()
 
     asyncio.run(ef.expire_files(None))
 
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.file_purge_failed.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_purge_failed.value).all()
     assert len(rows) == 1, "the leaked locator was not recorded anywhere"
     assert str(p) in (rows[0].extra or {}).get("locator", "")
 
@@ -168,9 +186,7 @@ def test_a_failed_purge_leaves_a_durable_record(db, owner, monkeypatch, tmp_path
 
 
 def test_rejected_is_a_terminal_state_for_reclaim():
-    assert ShareState.rejected in reclaim._TERMINAL, (
-        "a rejected share's bytes are reclaimed by nothing"
-    )
+    assert ShareState.rejected in reclaim._TERMINAL, "a rejected share's bytes are reclaimed by nothing"
 
 
 def test_active_is_not_reclaimable():
@@ -200,6 +216,4 @@ def test_quarantine_revokes_a_pending_approval_share():
     src = inspect.getsource(quarantine)
     idx = src.index("share.state in (")
     window = src[idx : idx + 160]
-    assert "pending_approval" in window, (
-        "an approver can still flip a share live whose content failed AV"
-    )
+    assert "pending_approval" in window, "an approver can still flip a share live whose content failed AV"

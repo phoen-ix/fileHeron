@@ -4,6 +4,7 @@ Before this fix, a token could sit in the user's "Active sessions" UI
 for the full TTL even after expires_at had passed (only revoked_at was
 filtered). Now both clauses apply.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -15,9 +16,7 @@ from app.models.user import UserRole
 
 
 @pytest.mark.asyncio
-async def test_list_sessions_excludes_expired(
-    make_user, db, client, login_as
-):
+async def test_list_sessions_excludes_expired(make_user, db, client, login_as):
     user = make_user(
         email="x@test.local",
         role=UserRole.client,

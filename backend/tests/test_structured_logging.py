@@ -15,6 +15,7 @@ bug and must fail here. Reading the configured formatter rather than restating
 the format string is also what stops this test from passing on a re-derivation
 of the thing it is supposed to check.
 """
+
 from __future__ import annotations
 
 import io
@@ -34,11 +35,7 @@ def logging_state():
     handlers, which pytest also installs, and those of every library logger it
     names). Restore everything afterwards."""
     names = {"", *logger_mod._OWN_HANDLER_LOGGERS, *logger_mod._QUIET_LOGGERS}
-    saved = {
-        name: (list(lg.handlers), lg.propagate, lg.level)
-        for name in names
-        for lg in [logging.getLogger(name)]
-    }
+    saved = {name: (list(lg.handlers), lg.propagate, lg.level) for name in names for lg in [logging.getLogger(name)]}
     yield
     for name, (handlers, propagate, level) in saved.items():
         lg = logging.getLogger(name)
@@ -164,7 +161,6 @@ def test_a_newline_in_a_logged_value_cannot_start_a_second_line(logging_state):
         assert warning["target_id"] == hostile
         assert error["message"] == f"handler {hostile} failed"
         assert hostile in error["exc_info"]
-
 
 
 def _emit_library_lines() -> None:

@@ -1,4 +1,5 @@
 """services/error_log.py - the browsable error log + log-vs-alert decoupling."""
+
 from __future__ import annotations
 
 import pytest
@@ -133,12 +134,17 @@ def test_spa_404_logged_but_not_alerted(db, monkeypatch):
     monkeypatch.setattr(error_alert, "_send_to_admins", lambda _db, _p: (sent.append(1), 1)[1])
 
     ev = {
-        "source": "spa", "status_code": 404, "code": "NOT_FOUND", "method": "GET",
-        "path": "/foobar", "ip": "203.0.113.5", "at": utc_now().isoformat(),
+        "source": "spa",
+        "status_code": 404,
+        "code": "NOT_FOUND",
+        "method": "GET",
+        "path": "/foobar",
+        "ip": "203.0.113.5",
+        "at": utc_now().isoformat(),
     }
     res = error_alert.handle_error_event(db, ev)
     assert res["logged"] is True
-    assert res["status"] == "unknown_source"   # spa is not an alert source -> no email
+    assert res["status"] == "unknown_source"  # spa is not an alert source -> no email
     rows, total = error_log.list_errors(db, source="spa")
     assert total == 1 and rows[0].path == "/foobar" and rows[0].ip == "203.0.113.5"
     assert sent == []

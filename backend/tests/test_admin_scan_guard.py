@@ -1,4 +1,5 @@
 """Admin surface for the scan guard."""
+
 from __future__ import annotations
 
 import pytest
@@ -28,6 +29,7 @@ def _isolate_scan_guard_redis(monkeypatch):
         def __getattr__(self, _name):
             def _noop(*_a, **_kw):
                 return None
+
             return _noop
 
         def pipeline(self):
@@ -37,6 +39,7 @@ def _isolate_scan_guard_redis(monkeypatch):
             return [0]
 
     monkeypatch.setattr("app.redis_client.get_redis", lambda: _Inert())
+
 
 def _payload(**over):
     body = {
@@ -87,9 +90,7 @@ async def test_a_virgin_instance_reports_the_guard_off(make_user, client, login_
 @pytest.mark.asyncio
 async def test_settings_round_trip(make_user, client, login_as):
     headers = await _admin_headers(make_user, login_as)
-    resp = await client.put(
-        "/api/admin/scan-guard", json=_payload(threshold=9), headers=headers
-    )
+    resp = await client.put("/api/admin/scan-guard", json=_payload(threshold=9), headers=headers)
     assert resp.status_code == 200, resp.text
     assert resp.json()["threshold"] == 9
     assert resp.json()["enabled"] is True
@@ -105,9 +106,7 @@ async def test_a_stored_digest_reads_as_off(db, make_user, client, login_as):
     from app.services import scan_guard as sg
     from app.services import settings as settings_svc
 
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SCAN_GUARD_NOTIFY_MODE, value="digest", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.SCAN_GUARD_NOTIFY_MODE, value="digest", actor=None)
     db.commit()
 
     assert sg.get_settings(db)["notify_mode"] == "off"
@@ -120,9 +119,7 @@ async def test_a_stored_digest_reads_as_off(db, make_user, client, login_as):
 @pytest.mark.asyncio
 async def test_digest_is_refused_on_write(make_user, client, login_as):
     headers = await _admin_headers(make_user, login_as)
-    resp = await client.put(
-        "/api/admin/scan-guard", json=_payload(notify_mode="digest"), headers=headers
-    )
+    resp = await client.put("/api/admin/scan-guard", json=_payload(notify_mode="digest"), headers=headers)
     assert resp.status_code in (400, 422), resp.text
 
 
@@ -141,17 +138,13 @@ async def test_enabling_with_no_signals_is_refused(make_user, client, login_as):
 @pytest.mark.asyncio
 async def test_a_bad_allowlist_entry_is_refused(make_user, client, login_as):
     headers = await _admin_headers(make_user, login_as)
-    resp = await client.post(
-        "/api/admin/scan-guard/allowlist", json={"entry": "junk"}, headers=headers
-    )
+    resp = await client.post("/api/admin/scan-guard/allowlist", json={"entry": "junk"}, headers=headers)
     assert resp.status_code == 400, resp.text
     assert resp.json()["code"] == "ALLOWLIST_INVALID"
 
 
 @pytest.mark.asyncio
-async def test_the_settings_put_no_longer_writes_the_allowlist(
-    make_user, client, login_as
-):
+async def test_the_settings_put_no_longer_writes_the_allowlist(make_user, client, login_as):
     """The settings form is no longer a writer of the allowlist.
 
     It used to carry the whole CSV, so an admin with the page open who
@@ -161,7 +154,8 @@ async def test_the_settings_put_no_longer_writes_the_allowlist(
     headers = await _admin_headers(make_user, login_as)
     add = await client.post(
         "/api/admin/scan-guard/allowlist",
-        json={"entry": "203.0.113.7"}, headers=headers,
+        json={"entry": "203.0.113.7"},
+        headers=headers,
     )
     assert add.status_code == 200, add.text
     assert add.json()["entries"] == ["203.0.113.7/32"]
@@ -171,7 +165,8 @@ async def test_the_settings_put_no_longer_writes_the_allowlist(
     # snapshot from an open settings tab still overwrote the list.
     saved = await client.put(
         "/api/admin/scan-guard",
-        json=_payload(allowlist="10.0.0.0/8,192.168.0.0/16"), headers=headers,
+        json=_payload(allowlist="10.0.0.0/8,192.168.0.0/16"),
+        headers=headers,
     )
     assert saved.status_code == 200, saved.text
 
@@ -185,7 +180,8 @@ async def test_allowlist_add_is_idempotent_and_removable(make_user, client, logi
     for _ in range(2):
         resp = await client.post(
             "/api/admin/scan-guard/allowlist",
-            json={"entry": "198.51.100.0/24"}, headers=headers,
+            json={"entry": "198.51.100.0/24"},
+            headers=headers,
         )
         assert resp.status_code == 200, resp.text
         assert resp.json()["entries"] == ["198.51.100.0/24"]
@@ -193,14 +189,16 @@ async def test_allowlist_add_is_idempotent_and_removable(make_user, client, logi
     # Removal accepts the canonical form the API reported back.
     gone = await client.delete(
         "/api/admin/scan-guard/allowlist",
-        params={"entry": "198.51.100.0/24"}, headers=headers,
+        params={"entry": "198.51.100.0/24"},
+        headers=headers,
     )
     assert gone.status_code == 200, gone.text
     assert gone.json()["entries"] == []
 
     missing = await client.delete(
         "/api/admin/scan-guard/allowlist",
-        params={"entry": "198.51.100.0/24"}, headers=headers,
+        params={"entry": "198.51.100.0/24"},
+        headers=headers,
     )
     assert missing.status_code == 404
     assert missing.json()["code"] == "ALLOWLIST_ENTRY_NOT_FOUND"
@@ -215,14 +213,13 @@ async def test_unblock_and_allow_is_one_decision(make_user, client, login_as, db
     headers = await _admin_headers(make_user, login_as)
     created = await client.post(
         "/api/admin/scan-guard/blocks",
-        json={"subject": "45.148.10.67", "minutes": 60}, headers=headers,
+        json={"subject": "45.148.10.67", "minutes": 60},
+        headers=headers,
     )
     assert created.status_code == 201, created.text
     block_id = created.json()["id"]
 
-    resp = await client.post(
-        f"/api/admin/scan-guard/blocks/{block_id}/allow", headers=headers
-    )
+    resp = await client.post(f"/api/admin/scan-guard/blocks/{block_id}/allow", headers=headers)
     assert resp.status_code == 200, resp.text
     assert resp.json()["allowlist"] == ["45.148.10.67/32"]
     assert resp.json()["block"]["released_at"] is not None
@@ -234,9 +231,7 @@ async def test_unblock_and_allow_is_one_decision(make_user, client, login_as, db
 
 
 @pytest.mark.asyncio
-async def test_a_manual_block_refuses_a_non_global_subject(
-    make_user, client, login_as
-):
+async def test_a_manual_block_refuses_a_non_global_subject(make_user, client, login_as):
     """The manual endpoint must not be a way around the invariant - blocking the
     compose bridge or loopback would take out the frontend, tusd and the
     healthcheck."""
@@ -266,16 +261,12 @@ async def test_manual_block_then_release(make_user, db, client, login_as):
     listed = await client.get("/api/admin/scan-guard/blocks", headers=headers)
     assert [r["id"] for r in listed.json()["items"]] == [block_id]
 
-    gone = await client.delete(
-        f"/api/admin/scan-guard/blocks/{block_id}", headers=headers
-    )
+    gone = await client.delete(f"/api/admin/scan-guard/blocks/{block_id}", headers=headers)
     assert gone.status_code == 204
     still = await client.get("/api/admin/scan-guard/blocks", headers=headers)
     assert still.json()["items"] == []
     # Released, not deleted: the row remains as history.
-    with_expired = await client.get(
-        "/api/admin/scan-guard/blocks?active=false", headers=headers
-    )
+    with_expired = await client.get("/api/admin/scan-guard/blocks?active=false", headers=headers)
     assert [r["id"] for r in with_expired.json()["items"]] == [block_id]
 
 
@@ -293,27 +284,20 @@ async def test_a_non_admin_cannot_reach_any_of_it(make_user, client, login_as):
     token, _ = await login_as("emp@test.local", PW)
     headers = {"Authorization": f"Bearer {token}"}
     assert (await client.get("/api/admin/scan-guard", headers=headers)).status_code == 403
-    assert (
-        await client.get("/api/admin/scan-guard/blocks", headers=headers)
-    ).status_code == 403
+    assert (await client.get("/api/admin/scan-guard/blocks", headers=headers)).status_code == 403
 
 
 @pytest.mark.asyncio
-async def test_the_settings_audit_records_keys_not_values(
-    make_user, db, client, login_as
-):
+async def test_the_settings_audit_records_keys_not_values(make_user, db, client, login_as):
     from app.models.audit_log import AuditEventType, AuditLog
 
     headers = await _admin_headers(make_user, login_as)
     await client.put(
-        "/api/admin/scan-guard", json=_payload(allowlist=f"{SCANNER}/32"),
+        "/api/admin/scan-guard",
+        json=_payload(allowlist=f"{SCANNER}/32"),
         headers=headers,
     )
-    row = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.scan_guard_settings_changed.value)
-        .one()
-    )
+    row = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.scan_guard_settings_changed.value).one()
     assert "keys" in row.extra
     assert SCANNER not in str(row.extra), "an audit row must not carry the values"
 
@@ -329,12 +313,20 @@ def _seed_blocks(db):
     sg.apply_block(db, subject="45.148.10.67", reason="probe_path", snap=sg._defaults())
     sg.apply_block(db, subject="203.0.113.9", reason="auth_failure", snap=sg._defaults())
     sg.apply_block(
-        db, subject="198.51.100.0/24", reason="network", is_network=True,
+        db,
+        subject="198.51.100.0/24",
+        reason="network",
+        is_network=True,
         snap=sg._defaults(),
     )
     sg.apply_block(
-        db, subject="192.0.2.5", reason="manual", source="manual",
-        minutes=60, note="by hand", snap=sg._defaults(),
+        db,
+        subject="192.0.2.5",
+        reason="manual",
+        source="manual",
+        minutes=60,
+        note="by hand",
+        snap=sg._defaults(),
     )
     db.commit()
 
@@ -345,9 +337,7 @@ async def test_block_filters_narrow_the_list(make_user, client, login_as, db):
     _seed_blocks(db)
 
     async def _subjects(**params):
-        resp = await client.get(
-            "/api/admin/scan-guard/blocks", params=params, headers=headers
-        )
+        resp = await client.get("/api/admin/scan-guard/blocks", params=params, headers=headers)
         assert resp.status_code == 200, resp.text
         return {r["subject"] for r in resp.json()["items"]}
 
@@ -363,23 +353,17 @@ async def test_block_filters_narrow_the_list(make_user, client, login_as, db):
 
 
 @pytest.mark.asyncio
-async def test_a_like_wildcard_in_the_search_is_not_a_wildcard(
-    make_user, client, login_as, db
-):
+async def test_a_like_wildcard_in_the_search_is_not_a_wildcard(make_user, client, login_as, db):
     """`_` is a single-character wildcard in SQL LIKE. An admin typing it must
     get a literal match, not everything."""
     headers = await _admin_headers(make_user, login_as)
     _seed_blocks(db)
-    resp = await client.get(
-        "/api/admin/scan-guard/blocks", params={"q": "_"}, headers=headers
-    )
+    resp = await client.get("/api/admin/scan-guard/blocks", params={"q": "_"}, headers=headers)
     assert resp.json()["items"] == []
 
 
 @pytest.mark.asyncio
-async def test_status_filter_separates_live_released_and_expired(
-    make_user, client, login_as, db
-):
+async def test_status_filter_separates_live_released_and_expired(make_user, client, login_as, db):
     from datetime import timedelta
 
     from app.models.ip_block import IpBlock
@@ -387,17 +371,18 @@ async def test_status_filter_separates_live_released_and_expired(
     from app.utils.timeutil import utc_now
 
     headers = await _admin_headers(make_user, login_as)
-    live = sg.apply_block(
-        db, subject="45.148.10.67", reason="probe_path", snap=sg._defaults()
-    )
-    released = sg.apply_block(
-        db, subject="203.0.113.9", reason="probe_path", snap=sg._defaults()
-    )
+    live = sg.apply_block(db, subject="45.148.10.67", reason="probe_path", snap=sg._defaults())
+    released = sg.apply_block(db, subject="203.0.113.9", reason="probe_path", snap=sg._defaults())
     db.commit()
     sg.release(db, block_id=released.id, actor_id=None)
     expired = IpBlock(
-        subject="192.0.2.5", network="192.0.2.0/24", is_network=False,
-        reason="probe_path", source="auto", hit_count=1, strikes=1,
+        subject="192.0.2.5",
+        network="192.0.2.0/24",
+        is_network=False,
+        reason="probe_path",
+        source="auto",
+        hit_count=1,
+        strikes=1,
         created_at=utc_now() - timedelta(days=2),
         expires_at=utc_now() - timedelta(days=1),
     )
@@ -405,9 +390,7 @@ async def test_status_filter_separates_live_released_and_expired(
     db.commit()
 
     async def _subjects(status):
-        resp = await client.get(
-            "/api/admin/scan-guard/blocks", params={"status": status}, headers=headers
-        )
+        resp = await client.get("/api/admin/scan-guard/blocks", params={"status": status}, headers=headers)
         return {r["subject"] for r in resp.json()["items"]}
 
     assert await _subjects("active") == {live.subject}
@@ -415,9 +398,7 @@ async def test_status_filter_separates_live_released_and_expired(
     assert await _subjects("expired") == {"192.0.2.5"}
     assert len(await _subjects("all")) == 3
 
-    bad = await client.get(
-        "/api/admin/scan-guard/blocks", params={"status": "nonsense"}, headers=headers
-    )
+    bad = await client.get("/api/admin/scan-guard/blocks", params={"status": "nonsense"}, headers=headers)
     assert bad.status_code == 400
     assert bad.json()["code"] == "BLOCK_STATUS_INVALID"
 
@@ -433,20 +414,14 @@ async def test_the_deprecated_active_flag_still_works(make_user, client, login_a
 
     headers = await _admin_headers(make_user, login_as)
     _seed_blocks(db)
-    dead = sg.apply_block(
-        db, subject="45.148.11.9", reason="probe_path", snap=sg._defaults()
-    )
+    dead = sg.apply_block(db, subject="45.148.11.9", reason="probe_path", snap=sg._defaults())
     db.commit()
     sg.release(db, block_id=dead.id, actor_id=None)
     db.commit()
 
-    live = await client.get(
-        "/api/admin/scan-guard/blocks", params={"active": "true"}, headers=headers
-    )
+    live = await client.get("/api/admin/scan-guard/blocks", params={"active": "true"}, headers=headers)
     assert live.json()["total"] == 4
-    every = await client.get(
-        "/api/admin/scan-guard/blocks", params={"active": "false"}, headers=headers
-    )
+    every = await client.get("/api/admin/scan-guard/blocks", params={"active": "false"}, headers=headers)
     assert every.json()["total"] == 5
 
 
@@ -454,24 +429,18 @@ async def test_the_deprecated_active_flag_still_works(make_user, client, login_a
 
 
 @pytest.mark.asyncio
-async def test_release_all_releases_each_row_with_its_own_trail(
-    make_user, client, login_as, db
-):
+async def test_release_all_releases_each_row_with_its_own_trail(make_user, client, login_as, db):
     from app.models.audit_log import AuditLog
 
     headers = await _admin_headers(make_user, login_as)
     _seed_blocks(db)
 
-    resp = await client.post(
-        "/api/admin/scan-guard/blocks/release-all", headers=headers
-    )
+    resp = await client.post("/api/admin/scan-guard/blocks/release-all", headers=headers)
     assert resp.status_code == 200, resp.text
     assert resp.json()["released"] == 4
 
     # A bulk UPDATE would have lifted four blocks and recorded none of them.
-    rows = (
-        db.query(AuditLog).filter(AuditLog.event_type == "ip_block_released").all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == "ip_block_released").all()
     assert len(rows) == 4
     assert all(r.actor_user_id is not None for r in rows)
 
@@ -518,7 +487,7 @@ class _WatchRedis:
     def zrevrange(self, key, start, stop, withscores=False):
         self.calls += 1
         items = sorted(self.z.get(key, {}).items(), key=lambda kv: -kv[1])
-        sliced = items[start:stop + 1]
+        sliced = items[start : stop + 1]
         return sliced if withscores else [m for m, _ in sliced]
 
     def zrangebyscore(self, key, lo, hi):
@@ -548,9 +517,7 @@ class _WatchRedis:
 
 
 @pytest.mark.asyncio
-async def test_the_watchlist_reports_sources_before_they_are_blocked(
-    make_user, client, login_as, db, monkeypatch
-):
+async def test_the_watchlist_reports_sources_before_they_are_blocked(make_user, client, login_as, db, monkeypatch):
     import json
 
     from app.services import scan_guard as sg
@@ -561,9 +528,7 @@ async def test_the_watchlist_reports_sources_before_they_are_blocked(
     monkeypatch.setattr("app.redis_client.get_redis", lambda: fake)
     fake.z["fh:scanguard:watch:count"] = {"45.148.10.67": 7}
     fake.z["fh:scanguard:watch:seen"] = {"45.148.10.67": utc_now().timestamp()}
-    fake.h["fh:scanguard:watch:meta"] = {
-        "45.148.10.67": json.dumps({"sig": "probe_path", "p": "/.env"})
-    }
+    fake.h["fh:scanguard:watch:meta"] = {"45.148.10.67": json.dumps({"sig": "probe_path", "p": "/.env"})}
 
     resp = await client.get("/api/admin/scan-guard/watchlist", headers=headers)
     assert resp.status_code == 200, resp.text
@@ -580,9 +545,7 @@ async def test_the_watchlist_reports_sources_before_they_are_blocked(
 
 
 @pytest.mark.asyncio
-async def test_a_stale_watch_entry_is_pruned_rather_than_shown(
-    make_user, client, login_as, db, monkeypatch
-):
+async def test_a_stale_watch_entry_is_pruned_rather_than_shown(make_user, client, login_as, db, monkeypatch):
     """Per-member pruning is what actually bounds how long a plaintext address
     is retained. EXPIRE is whole-key and any other source's write slides it, so
     on a busy instance the keys effectively never expire on their own."""
@@ -596,9 +559,7 @@ async def test_a_stale_watch_entry_is_pruned_rather_than_shown(
     stale = utc_now().timestamp() - 999_999
     fake.z["fh:scanguard:watch:count"] = {"45.148.10.67": 3}
     fake.z["fh:scanguard:watch:seen"] = {"45.148.10.67": stale}
-    fake.h["fh:scanguard:watch:meta"] = {
-        "45.148.10.67": json.dumps({"sig": "probe_path", "p": "/.env"})
-    }
+    fake.h["fh:scanguard:watch:meta"] = {"45.148.10.67": json.dumps({"sig": "probe_path", "p": "/.env"})}
 
     resp = await client.get("/api/admin/scan-guard/watchlist", headers=headers)
     assert resp.json()["items"] == []
@@ -608,9 +569,7 @@ async def test_a_stale_watch_entry_is_pruned_rather_than_shown(
 
 
 @pytest.mark.asyncio
-async def test_redis_down_degrades_the_watchlist_instead_of_the_page(
-    make_user, client, login_as, monkeypatch
-):
+async def test_redis_down_degrades_the_watchlist_instead_of_the_page(make_user, client, login_as, monkeypatch):
     headers = await _admin_headers(make_user, login_as)
 
     def _boom():
@@ -624,17 +583,13 @@ async def test_redis_down_degrades_the_watchlist_instead_of_the_page(
 
 
 @pytest.mark.asyncio
-async def test_turning_the_watchlist_off_touches_redis_at_all(
-    make_user, client, login_as, db, monkeypatch
-):
+async def test_turning_the_watchlist_off_touches_redis_at_all(make_user, client, login_as, db, monkeypatch):
     """Off means no plaintext addresses reach Redis - not "written and hidden"."""
     from app.services import scan_guard as sg
     from app.services import settings as settings_svc
 
     headers = await _admin_headers(make_user, login_as)
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SCAN_GUARD_WATCHLIST, value="false", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.SCAN_GUARD_WATCHLIST, value="false", actor=None)
     db.commit()
     sg.reset_cache()
 
@@ -647,9 +602,7 @@ async def test_turning_the_watchlist_off_touches_redis_at_all(
 
 
 @pytest.mark.asyncio
-async def test_admin_block_and_release_record_where_they_came_from(
-    make_user, client, login_as, db
-):
+async def test_admin_block_and_release_record_where_they_came_from(make_user, client, login_as, db):
     """An admin denying service to someone is exactly what `audit_log.ip` is for.
 
     Allowlist changes carried the originating address while blocks and releases
@@ -662,19 +615,16 @@ async def test_admin_block_and_release_record_where_they_came_from(
     headers = await _admin_headers(make_user, login_as)
     created = await client.post(
         "/api/admin/scan-guard/blocks",
-        json={"subject": "45.148.10.67", "minutes": 60}, headers=headers,
+        json={"subject": "45.148.10.67", "minutes": 60},
+        headers=headers,
     )
     assert created.status_code == 201, created.text
-    resp = await client.delete(
-        f"/api/admin/scan-guard/blocks/{created.json()['id']}", headers=headers
-    )
+    resp = await client.delete(f"/api/admin/scan-guard/blocks/{created.json()['id']}", headers=headers)
     assert resp.status_code == 204, resp.text
 
     rows = {
         a.event_type: a
-        for a in db.query(AuditLog)
-        .filter(AuditLog.event_type.in_(["ip_blocked", "ip_block_released"]))
-        .all()
+        for a in db.query(AuditLog).filter(AuditLog.event_type.in_(["ip_blocked", "ip_block_released"])).all()
     }
     for event in ("ip_blocked", "ip_block_released"):
         assert rows[event].ip, f"{event} recorded no originating address"

@@ -13,6 +13,7 @@ that touches an `AppSetting`, and every commit or rollback, drop it. These
 tests pin the saving AND each invalidation, because a cache that outlives a
 write is a correctness bug, not a perf feature (audit 2026-11-08).
 """
+
 from __future__ import annotations
 
 import pytest

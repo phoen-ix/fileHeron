@@ -24,12 +24,11 @@ only ever preview AV-``clean`` files, so the residual risk is the browser
 viewer's own sandbox plus up-to-date antivirus signatures. Admins who don't want
 that surface at all can disable preview globally (``file_preview.enabled``).
 """
+
 from __future__ import annotations
 
 # Raster image types rendered inline via <img>. NO image/svg+xml.
-PREVIEWABLE_IMAGE_TYPES: frozenset[str] = frozenset(
-    {"image/png", "image/jpeg", "image/gif", "image/webp"}
-)
+PREVIEWABLE_IMAGE_TYPES: frozenset[str] = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})
 PDF_TYPE = "application/pdf"
 
 # Hardening headers for every inline preview response (local backend). On the
@@ -38,8 +37,7 @@ PDF_TYPE = "application/pdf"
 SECURITY_HEADERS: dict[str, str] = {
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": (
-        "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; "
-        "frame-ancestors 'self'"
+        "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'self'"
     ),
     "X-Frame-Options": "SAMEORIGIN",
     "Referrer-Policy": "no-referrer",

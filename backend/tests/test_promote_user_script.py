@@ -18,6 +18,7 @@ only test here that would have caught the original four-release regression.
 This is the recovery path for an admin who has lost their TOTP and recovery
 codes, so it is only ever run by someone already in trouble.
 """
+
 from __future__ import annotations
 
 import runpy
@@ -71,7 +72,12 @@ def test_an_unknown_email_exits_nonzero(monkeypatch, db):
 
 
 def test_no_argument_exits_with_usage(monkeypatch, db):
-    assert _run(monkeypatch, ) == 2
+    assert (
+        _run(
+            monkeypatch,
+        )
+        == 2
+    )
 
 
 def test_the_email_is_normalised(monkeypatch, db, make_user):
@@ -117,9 +123,7 @@ def test_the_audit_row_records_a_host_cli_promotion(monkeypatch, db, make_user):
     assert (row.extra or {}).get("to") == "admin"
 
 
-def test_promoting_an_existing_admin_is_a_no_op_that_still_succeeds(
-    monkeypatch, db, make_user
-):
+def test_promoting_an_existing_admin_is_a_no_op_that_still_succeeds(monkeypatch, db, make_user):
     """The control: it must be safe to run twice. An operator who is unsure
     whether the first run worked will run it again."""
     make_user(email="already@test.local", role=UserRole.admin)
@@ -148,7 +152,10 @@ def test_the_syspath_shim_survives_a_foreign_cwd():
     # there is no untrusted input, and a shell is never involved.
     r = subprocess.run(  # noqa: S603
         [sys.executable, str(SCRIPT)],
-        capture_output=True, text=True, cwd="/", timeout=60,
+        capture_output=True,
+        text=True,
+        cwd="/",
+        timeout=60,
     )
     combined = r.stdout + r.stderr
     assert "ModuleNotFoundError" not in combined, combined

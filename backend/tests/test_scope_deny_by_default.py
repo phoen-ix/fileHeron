@@ -11,6 +11,7 @@ get_actor, so it aliases get_actor into EVERY gated route's graph (incl.
 JWT-only handlers like notifications). We prune that gate when walking so only
 a handler's OWN use of get_actor counts.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, FastAPI
@@ -60,11 +61,7 @@ def _has_require_scope(route) -> bool:
 
 
 def _keys(route) -> set[str]:
-    return {
-        f"{m} {route.path}"
-        for m in (route.methods or set())
-        if m not in ("HEAD", "OPTIONS")
-    }
+    return {f"{m} {route.path}" for m in (route.methods or set()) if m not in ("HEAD", "OPTIONS")}
 
 
 def test_every_get_actor_route_enforces_scope():
@@ -114,8 +111,7 @@ def test_backstop_actually_fires_on_an_unguarded_route():
 
     routes = {r.path: r for r in iter_api_routes(probe)}
     assert "/_probe_unguarded" in routes, (
-        "the walker cannot see routes mounted via include_router - the backstop "
-        "would pass vacuously"
+        "the walker cannot see routes mounted via include_router - the backstop would pass vacuously"
     )
     unguarded = routes["/_probe_unguarded"]
     guarded = routes["/_probe_guarded"]

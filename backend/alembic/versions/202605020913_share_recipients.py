@@ -4,6 +4,7 @@ Revision ID: 202605020913
 Revises: 202605020912
 Create Date: 2026-05-02 09:13:00.000000
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -28,12 +29,8 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["recipient_user_id"], ["users.id"], ondelete="CASCADE"),
     )
     op.create_index("ix_share_recipients_share_id", "share_recipients", ["share_id"])
-    op.create_index(
-        "ix_share_recipients_recipient_user_id", "share_recipients", ["recipient_user_id"]
-    )
-    op.create_index(
-        "ix_share_recipients_recipient_group_id", "share_recipients", ["recipient_group_id"]
-    )
+    op.create_index("ix_share_recipients_recipient_user_id", "share_recipients", ["recipient_user_id"])
+    op.create_index("ix_share_recipients_recipient_group_id", "share_recipients", ["recipient_group_id"])
 
 
 def downgrade() -> None:

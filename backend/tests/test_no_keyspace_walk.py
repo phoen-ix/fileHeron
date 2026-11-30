@@ -6,6 +6,7 @@ the inbound-attachment rescan used one anyway to find its deferred ids (now a
 fixed ZSET). A reader that needs "every key like X" keeps a fixed index key
 instead. ZSCAN/HSCAN/SSCAN iterate ONE key and are not keyspace walks.
 """
+
 from __future__ import annotations
 
 import ast

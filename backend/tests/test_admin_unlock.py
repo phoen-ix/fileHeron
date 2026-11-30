@@ -3,6 +3,7 @@
 `users.locked_until` was cleared only by a successful login or a password reset
 - and a locked account cannot log in - so an admin could only tell a locked-out
 user to wait out the window. POST /api/admin/users/{id}/unlock clears it."""
+
 from __future__ import annotations
 
 import pytest
@@ -43,9 +44,7 @@ async def test_unlock_clears_the_lock_and_the_user_can_sign_in(db, make_user, lo
     db.refresh(user)
     assert user.locked_until is None and user.failed_login_count == 0
 
-    (row,) = db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.account_unlocked.value
-    ).all()
+    (row,) = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.account_unlocked.value).all()
     assert row.actor_user_id == admin.id and row.target_id == str(user.id)
     assert row.extra == {"failed_login_count": 5}
 
@@ -59,9 +58,7 @@ async def test_an_account_that_is_not_locked_is_left_alone(db, make_user, login_
     user = make_user(email="fine@test.local", role=UserRole.employee)
     r = await client.post(f"/api/admin/users/{user.id}/unlock", headers=h)
     assert r.status_code == 200 and r.json()["locked_until"] is None
-    assert db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.account_unlocked.value
-    ).count() == 0
+    assert db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.account_unlocked.value).count() == 0
 
 
 @pytest.mark.asyncio
@@ -95,9 +92,7 @@ async def test_only_an_admin_can_unlock(db, make_user, login_as, client):
     user = make_user(email="locked@test.local", role=UserRole.employee)
     _lock(db, user)
     token, _ = await login_as("emp@test.local", PW)
-    r = await client.post(
-        f"/api/admin/users/{user.id}/unlock", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.post(f"/api/admin/users/{user.id}/unlock", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
     db.refresh(user)
     assert rl.is_account_locked(user)

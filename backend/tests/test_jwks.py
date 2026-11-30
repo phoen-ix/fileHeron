@@ -4,6 +4,7 @@ Pure unit coverage - we don't talk to a real IdP. `_fetch_jwks` and
 `oidc.discovery` are monkeypatched per test so we exercise the cache
 state machine without httpx round-trips.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -30,6 +31,7 @@ def _make_provider() -> OIDCProvider:
 class _StubKey:
     """Stand-in for jwt.PyJWK - we don't decode anything, just check
     that the right key gets returned for the right kid."""
+
     def __init__(self, marker: str):
         self.key = marker
 

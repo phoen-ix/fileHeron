@@ -4,6 +4,7 @@ No route here returns a secret's text: an answer becomes an ordinary secret for
 the requester, opened through `/api/secrets/{id}/reveal`. See
 services/secret_request.py.
 """
+
 from __future__ import annotations
 
 from typing import Literal
@@ -60,18 +61,14 @@ def _summary(targets: list[SecretRequestTarget]) -> SecretRecipientSummary:
     )
 
 
-def _target_statuses(
-    db: Session, targets: list[SecretRequestTarget]
-) -> list[SecretRequestTargetStatus]:
+def _target_statuses(db: Session, targets: list[SecretRequestTarget]) -> list[SecretRequestTargetStatus]:
     uids = {t.target_user_id for t in targets if t.target_user_id is not None}
     gids = {t.target_group_id for t in targets if t.target_group_id is not None}
     users = {u.id: u for u in db.query(User).filter(User.id.in_(uids))} if uids else {}
     groups = {g.id: g for g in db.query(Group).filter(Group.id.in_(gids))} if gids else {}
     out = []
     for t in targets:
-        row = SecretRequestTargetStatus(
-            id=t.id, kind=t.kind, email=t.email, notified_at=t.notified_at
-        )
+        row = SecretRequestTargetStatus(id=t.id, kind=t.kind, email=t.email, notified_at=t.notified_at)
         if t.target_user_id is not None:
             row.user = _user_ref(users.get(t.target_user_id))
         if t.target_group_id is not None:
@@ -81,9 +78,9 @@ def _target_statuses(
     return out
 
 
-def answered_via(db: Session, req: SecretRequest) -> tuple[
-    Literal["user", "email", "link"] | None, SecretRequestTarget | None
-]:
+def answered_via(
+    db: Session, req: SecretRequest
+) -> tuple[Literal["user", "email", "link"] | None, SecretRequestTarget | None]:
     if req.fulfilled_via_target_id is None:
         return None, None
     target = db.get(SecretRequestTarget, req.fulfilled_via_target_id)
@@ -146,12 +143,8 @@ def create_request(
     user: User = Depends(require_scope("secrets:request")),
     db: Session = Depends(get_db),
 ) -> SecretRequestResponse:
-    if not rate_limit_svc.check_ip_allowed(
-        "secret_request_create", f"u{user.id}", _CREATE_LIMIT, _CREATE_WINDOW_SEC
-    ):
-        raise AppError(
-            429, "RATE_LIMITED", "You're asking for secrets too quickly; try again shortly."
-        )
+    if not rate_limit_svc.check_ip_allowed("secret_request_create", f"u{user.id}", _CREATE_LIMIT, _CREATE_WINDOW_SEC):
+        raise AppError(429, "RATE_LIMITED", "You're asking for secrets too quickly; try again shortly.")
     created = request_svc.create_request(
         db,
         requester=user,

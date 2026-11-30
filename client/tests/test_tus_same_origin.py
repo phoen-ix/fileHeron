@@ -6,6 +6,7 @@ http→https 308 that the client can't follow (and following it strips auth).
 ``_same_origin`` keeps only the Location's path + query and grafts on our own
 scheme + host. (Pure function - no tkinter, safe in CI.)
 """
+
 from __future__ import annotations
 
 import pytest
@@ -18,11 +19,11 @@ SERVER = "https://files.example.com"
 @pytest.mark.parametrize(
     "location",
     [
-        "http://files.example.com/uploads/abc",   # wrong scheme (the actual bug)
+        "http://files.example.com/uploads/abc",  # wrong scheme (the actual bug)
         "https://files.example.com/uploads/abc",  # already correct
-        "/uploads/abc",                            # root-relative
-        "uploads/abc",                             # bare-relative
-        "http://internal-host:8080/uploads/abc",   # wrong host AND scheme
+        "/uploads/abc",  # root-relative
+        "uploads/abc",  # bare-relative
+        "http://internal-host:8080/uploads/abc",  # wrong host AND scheme
     ],
 )
 def test_forces_server_origin(location):

@@ -9,6 +9,7 @@ Covers:
 - After invite consume, the invitee is a member of the pre-assigned groups.
 - has_pending_invite returns False for used/expired invites.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -36,9 +37,7 @@ def _make_group(db, name: str, *, is_inbox: bool = False) -> Group:
 
 
 @pytest.mark.asyncio
-async def test_invite_refuses_when_email_already_registered(
-    make_user, client, login_as
-):
+async def test_invite_refuses_when_email_already_registered(make_user, client, login_as):
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     make_user(email="taken@test.local", role=UserRole.client)
     token, _ = await login_as("admin@test.local", "Pass12345678!")
@@ -58,12 +57,8 @@ async def test_invite_refuses_when_email_already_registered(
 
 
 @pytest.mark.asyncio
-async def test_invite_refuses_when_pending_invite_exists(
-    make_user, client, login_as, db
-):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_invite_refuses_when_pending_invite_exists(make_user, client, login_as, db):
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     invite_svc.create_invite(
         db,
         email="pending@test.local",
@@ -109,12 +104,8 @@ async def test_invite_validates_group_ids(make_user, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_invite_with_groups_applies_memberships_on_consume(
-    make_user, client, login_as, db
-):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_invite_with_groups_applies_memberships_on_consume(make_user, client, login_as, db):
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     g_alpha = _make_group(db, "alpha")
     g_beta = _make_group(db, "beta")
 
@@ -139,22 +130,16 @@ async def test_invite_with_groups_applies_memberships_on_consume(
     )
     db.commit()
 
-    members = (
-        db.query(GroupMember).filter(GroupMember.user_id == user.id).all()
-    )
+    members = db.query(GroupMember).filter(GroupMember.user_id == user.id).all()
     assert {m.group_id for m in members} == {g_alpha.id, g_beta.id}
 
 
 @pytest.mark.asyncio
-async def test_invite_with_deleted_group_silently_skips(
-    make_user, client, login_as, db
-):
+async def test_invite_with_deleted_group_silently_skips(make_user, client, login_as, db):
     """If a group is deleted between invite creation and consume, the
     consume succeeds and just skips the missing group rather than
     failing. Defensive - better UX for the invitee."""
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     g = _make_group(db, "soon-gone")
 
     record, plaintext = invite_svc.create_invite(
@@ -180,41 +165,27 @@ async def test_invite_with_deleted_group_silently_skips(
     )
     db.commit()
 
-    members = (
-        db.query(GroupMember).filter(GroupMember.user_id == user.id).all()
-    )
+    members = db.query(GroupMember).filter(GroupMember.user_id == user.id).all()
     assert members == []
 
 
 def test_has_pending_invite_returns_false_for_used(make_user, db):
     admin = make_user(role=UserRole.admin)
-    record, _ = invite_svc.create_invite(
-        db, email="x@test.local", target_role=UserRole.client, created_by=admin
-    )
+    record, _ = invite_svc.create_invite(db, email="x@test.local", target_role=UserRole.client, created_by=admin)
     record.used_at = datetime.now(tz=timezone.utc).replace(tzinfo=None)
     db.commit()
 
     from app.utils.crypto import normalize_email
 
-    assert (
-        invite_svc.has_pending_invite(db, email_value=normalize_email("x@test.local"))
-        is False
-    )
+    assert invite_svc.has_pending_invite(db, email_value=normalize_email("x@test.local")) is False
 
 
 def test_has_pending_invite_returns_false_for_expired(make_user, db):
     admin = make_user(role=UserRole.admin)
-    record, _ = invite_svc.create_invite(
-        db, email="y@test.local", target_role=UserRole.client, created_by=admin
-    )
-    record.expires_at = datetime.now(tz=timezone.utc).replace(tzinfo=None) - timedelta(
-        hours=1
-    )
+    record, _ = invite_svc.create_invite(db, email="y@test.local", target_role=UserRole.client, created_by=admin)
+    record.expires_at = datetime.now(tz=timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
     db.commit()
 
     from app.utils.crypto import normalize_email
 
-    assert (
-        invite_svc.has_pending_invite(db, email_value=normalize_email("y@test.local"))
-        is False
-    )
+    assert invite_svc.has_pending_invite(db, email_value=normalize_email("y@test.local")) is False

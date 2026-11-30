@@ -1,4 +1,5 @@
 """Admin share-approval policy schemas (v1.24.0)."""
+
 from __future__ import annotations
 
 from typing import Literal

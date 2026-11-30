@@ -1,4 +1,5 @@
 """Inline public-link creation as part of POST /api/shares (post-Phase 10)."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -11,18 +12,12 @@ from app.services import settings as settings_svc
 
 
 def _future_iso(days: int = 7) -> str:
-    return (
-        datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(days=days)
-    ).isoformat()
+    return (datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(days=days)).isoformat()
 
 
 @pytest.mark.asyncio
-async def test_create_share_with_inline_public_link(
-    make_user, db, client, login_as
-):
-    make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_create_share_with_inline_public_link(make_user, db, client, login_as):
+    make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     token, _ = await login_as("hr@test.local", "Pass12345678!")
 
@@ -50,23 +45,15 @@ async def test_create_share_with_inline_public_link(
     assert body["public_link"]["downloads_remaining"] == 5
     assert body["public_link"]["has_password"] is False
     # PublicLink row exists for the new share.
-    pl = (
-        db.query(PublicLink)
-        .filter(PublicLink.share_id == body["id"])
-        .one_or_none()
-    )
+    pl = db.query(PublicLink).filter(PublicLink.share_id == body["id"]).one_or_none()
     assert pl is not None
     assert pl.notify_on_download is True
 
 
 @pytest.mark.asyncio
-async def test_create_share_without_public_link_block(
-    make_user, db, client, login_as
-):
+async def test_create_share_without_public_link_block(make_user, db, client, login_as):
     """The optional block is truly optional - no link created."""
-    make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     token, _ = await login_as("hr@test.local", "Pass12345678!")
 
@@ -84,21 +71,12 @@ async def test_create_share_without_public_link_block(
     assert resp.status_code == 201
     body = resp.json()
     assert body.get("public_link") is None
-    assert (
-        db.query(PublicLink)
-        .filter(PublicLink.share_id == body["id"])
-        .count()
-        == 0
-    )
+    assert db.query(PublicLink).filter(PublicLink.share_id == body["id"]).count() == 0
 
 
 @pytest.mark.asyncio
-async def test_create_share_with_inline_link_password(
-    make_user, db, client, login_as
-):
-    make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_create_share_with_inline_link_password(make_user, db, client, login_as):
+    make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     token, _ = await login_as("hr@test.local", "Pass12345678!")
 
@@ -120,9 +98,7 @@ async def test_create_share_with_inline_link_password(
 
 
 @pytest.mark.asyncio
-async def test_create_share_inline_link_blocked_by_policy(
-    make_user, db, client, login_as
-):
+async def test_create_share_inline_link_blocked_by_policy(make_user, db, client, login_as):
     """A user under a restrictive policy gets 403 - and the share is NOT
     created (atomicity)."""
     employee = make_user(
@@ -164,7 +140,5 @@ async def test_create_share_inline_link_blocked_by_policy(
     # Atomicity: NO share row should have been created.
     from app.models.share import Share
 
-    employee_shares = (
-        db.query(Share).filter(Share.created_by_id == employee.id).count()
-    )
+    employee_shares = db.query(Share).filter(Share.created_by_id == employee.id).count()
     assert employee_shares == 0

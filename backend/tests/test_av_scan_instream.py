@@ -2,6 +2,7 @@
 connection mid-INSTREAM (e.g. bytes exceed StreamMaxLength) - it previously let
 the BrokenPipeError propagate, aborting the whole IMAP poll and every scan caller.
 """
+
 from __future__ import annotations
 
 import io

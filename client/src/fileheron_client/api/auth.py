@@ -4,6 +4,7 @@ The desktop client hits the same ``/api/auth/{login,refresh,logout}``
 + ``/api/account/me`` routes the SPA does. The refresh cookie
 (``fh_refresh``, path-scoped to ``/api/auth``) is held in the
 ``httpx.Client`` cookie jar inside ``ApiClient``."""
+
 from __future__ import annotations
 
 from typing import Optional
@@ -12,9 +13,7 @@ from ..models import LoginResponse, MeResponse, RefreshResponse
 from .client import ApiClient, _envelope_from_response, json_or_raise
 
 
-def login(
-    api: ApiClient, *, email: str, password: str, totp_code: Optional[str] = None
-) -> LoginResponse:
+def login(api: ApiClient, *, email: str, password: str, totp_code: Optional[str] = None) -> LoginResponse:
     body = {"email": email, "password": password}
     if totp_code:
         body["totp_code"] = totp_code
@@ -26,9 +25,7 @@ def login(
     return out
 
 
-def login_with_recovery(
-    api: ApiClient, *, email: str, password: str, recovery_code: str
-) -> LoginResponse:
+def login_with_recovery(api: ApiClient, *, email: str, password: str, recovery_code: str) -> LoginResponse:
     """v0.7.0: sign in using a one-time recovery code instead of TOTP.
 
     Backend route ``POST /api/auth/login/recovery`` consumes one recovery
@@ -47,7 +44,10 @@ def login_with_recovery(
         "recovery_code": recovery_code,
     }
     resp = api.request(
-        "POST", "/api/auth/login/recovery", json=body, retry_on_401=False,
+        "POST",
+        "/api/auth/login/recovery",
+        json=body,
+        retry_on_401=False,
     )
     if resp.status_code != 200:
         raise _envelope_from_response(resp)

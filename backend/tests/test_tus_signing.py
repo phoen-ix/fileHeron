@@ -1,4 +1,5 @@
 """HMAC envelope signing for TUS Upload-Metadata."""
+
 from __future__ import annotations
 
 import base64

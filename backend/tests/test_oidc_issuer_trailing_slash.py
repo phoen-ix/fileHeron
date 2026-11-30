@@ -13,6 +13,7 @@ This was untestable by construction until 2026-08-15: `_oidc_helpers.make_claims
 built `iss` with the same `.rstrip("/")` expression the implementation applied to
 its expectation, so the fixture could never disagree with the code.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -34,9 +35,7 @@ async def test_a_slash_terminated_issuer_can_log_in(make_provider, db, monkeypat
     patch_exchange(monkeypatch, claims)
     oidc_svc.reset_discovery_cache()
 
-    verified = await oidc_svc._verify_token_response(
-        p, {"id_token": _token(monkeypatch, claims)}, expected_nonce=None
-    )
+    verified = await oidc_svc._verify_token_response(p, {"id_token": _token(monkeypatch, claims)}, expected_nonce=None)
     assert verified["sub"] == "sub-1"
 
 
@@ -50,9 +49,7 @@ async def test_the_stored_form_may_carry_the_slash_or_not(make_provider, db, mon
     patch_exchange(monkeypatch, claims)
     oidc_svc.reset_discovery_cache()
 
-    verified = await oidc_svc._verify_token_response(
-        p, {"id_token": _token(monkeypatch, claims)}, expected_nonce=None
-    )
+    verified = await oidc_svc._verify_token_response(p, {"id_token": _token(monkeypatch, claims)}, expected_nonce=None)
     assert verified["sub"] == "sub-2"
 
 
@@ -66,9 +63,7 @@ async def test_a_genuinely_different_issuer_is_still_refused(make_provider, db, 
     oidc_svc.reset_discovery_cache()
 
     with pytest.raises(AppError) as exc:
-        await oidc_svc._verify_token_response(
-        p, {"id_token": _token(monkeypatch, claims)}, expected_nonce=None
-    )
+        await oidc_svc._verify_token_response(p, {"id_token": _token(monkeypatch, claims)}, expected_nonce=None)
     assert exc.value.code == "OIDC_BAD_ISSUER"
 
 
@@ -83,9 +78,7 @@ async def test_a_token_with_no_issuer_at_all_is_refused(make_provider, db, monke
     oidc_svc.reset_discovery_cache()
 
     with pytest.raises(AppError) as exc:
-        await oidc_svc._verify_token_response(
-        p, {"id_token": _token(monkeypatch, claims)}, expected_nonce=None
-    )
+        await oidc_svc._verify_token_response(p, {"id_token": _token(monkeypatch, claims)}, expected_nonce=None)
     assert exc.value.code == "OIDC_BAD_ISSUER"
 
 

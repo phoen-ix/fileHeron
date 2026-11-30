@@ -4,6 +4,7 @@ Rollback refuses to go to a release that cannot read encrypted files while any
 exist; scripts/decrypt_files_at_rest.py turns every stored object back into
 plaintext so it can.
 """
+
 from __future__ import annotations
 
 import json
@@ -53,8 +54,14 @@ def stored(db, make_user):
     db.flush()
 
     def _make(*, encrypted: bool = True, state: FileState = FileState.clean) -> File:
-        f = File(share_id=sh.id, original_filename="o.bin", size_bytes=len(DATA), uploaded_by_id=u.id,
-                 state=state, storage_path=store_plain(DATA, name="ops"))
+        f = File(
+            share_id=sh.id,
+            original_filename="o.bin",
+            size_bytes=len(DATA),
+            uploaded_by_id=u.id,
+            state=state,
+            storage_path=store_plain(DATA, name="ops"),
+        )
         db.add(f)
         db.commit()
         if encrypted:
@@ -115,13 +122,13 @@ async def test_the_rollback_route_refuses_before_writing_a_job(client, db, make_
     token, _ = await login_as("ops-admin@test.local", PASSWORD)
     stored()
     _target("202610020001")
-    r = await client.post("/api/admin/system/rollback", json={"password": PASSWORD},
-                          headers={"Authorization": f"Bearer {token}"})
+    r = await client.post(
+        "/api/admin/system/rollback", json={"password": PASSWORD}, headers={"Authorization": f"Bearer {token}"}
+    )
     assert r.status_code == 409, r.text
     assert r.json()["code"] == "ROLLBACK_BLOCKED_BY_ENCRYPTION"
     assert not release_apply.STATE_FILE.exists()
-    assert not db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.rollback_triggered.value).count()
+    assert not db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.rollback_triggered.value).count()
 
 
 # --- the decrypt script -------------------------------------------------------------
@@ -137,18 +144,31 @@ def _run(monkeypatch, *argv: str) -> int:
 
 
 def _enable(db, on=True):
-    settings_svc.set_value(db, key=settings_svc.Keys.STORAGE_ENCRYPT_AT_REST,
-                           value="true" if on else "false", actor=None)
+    settings_svc.set_value(
+        db, key=settings_svc.Keys.STORAGE_ENCRYPT_AT_REST, value="true" if on else "false", actor=None
+    )
     db.commit()
 
 
 def _attachment(db) -> InboundAttachment:
-    msg = InboundMessage(received_at=utc_now(), sender_email="a@b.c", subject="s", imap_uid=3, uidvalidity=1,
-                         classification=MessageClass.normal, has_attachments=True)
+    msg = InboundMessage(
+        received_at=utc_now(),
+        sender_email="a@b.c",
+        subject="s",
+        imap_uid=3,
+        uidvalidity=1,
+        classification=MessageClass.normal,
+        has_attachments=True,
+    )
     db.add(msg)
     db.flush()
-    a = InboundAttachment(message_id=msg.id, filename="a.pdf", size_bytes=len(DATA),
-                          storage_key=store_plain(DATA, name="opsatt"), av_state=AttachmentAVState.clean)
+    a = InboundAttachment(
+        message_id=msg.id,
+        filename="a.pdf",
+        size_bytes=len(DATA),
+        storage_key=store_plain(DATA, name="opsatt"),
+        av_state=AttachmentAVState.clean,
+    )
     db.add(a)
     db.commit()
     encrypt_row(db, a, kind="inbound_attachment", locator_attr="storage_key")
@@ -185,8 +205,7 @@ def test_turn_off_switches_it_off_with_an_audit_row(monkeypatch, db, stored):
     _enable(db)
     assert _run(monkeypatch, "--turn-off") == 0
     assert fe.is_enabled(db) is False
-    row = db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.encryption_at_rest_changed.value).one()
+    row = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.encryption_at_rest_changed.value).one()
     assert row.extra == {"enabled": False, "via": "decrypt_script"}
     assert fe.count_encrypted(db) == 0
 
@@ -196,8 +215,11 @@ def test_purge_now_leaves_no_replaced_copy_behind(monkeypatch, db, stored):
     f = stored()
     enc = f.storage_path
     leftover = store_plain(b"an earlier backfill's plaintext", name="left")
-    db.add(StoragePurge(locator=leftover, reason=PURGE_ENC_PLAINTEXT, ref="x",
-                        not_before=utc_now() + timedelta(minutes=40)))
+    db.add(
+        StoragePurge(
+            locator=leftover, reason=PURGE_ENC_PLAINTEXT, ref="x", not_before=utc_now() + timedelta(minutes=40)
+        )
+    )
     db.commit()
     assert _run(monkeypatch, "--purge-now") == 0
     backend = sb.get_storage_backend()
@@ -258,7 +280,11 @@ def test_the_syspath_shim_survives_a_foreign_cwd():
 
     # S603: this interpreter and a path literal from this file; no shell.
     r = subprocess.run(  # noqa: S603
-        [sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True, cwd="/", timeout=60,
+        [sys.executable, str(SCRIPT), "--help"],
+        capture_output=True,
+        text=True,
+        cwd="/",
+        timeout=60,
     )
     combined = r.stdout + r.stderr
     assert "Traceback" not in combined, combined
@@ -270,7 +296,7 @@ def test_the_syspath_shim_survives_a_foreign_cwd():
 
 @pytest.mark.asyncio
 async def test_erasure_deletes_a_swapped_files_waiting_copy_at_once(db, make_user):
-    """"Erased" must be true when the receipt says so, not an hour later."""
+    """ "Erased" must be true when the receipt says so, not an hour later."""
     from app.services import erasure
 
     admin = make_user(email="ops-eraser@test.local", role=UserRole.admin)
@@ -278,8 +304,14 @@ async def test_erasure_deletes_a_swapped_files_waiting_copy_at_once(db, make_use
     sh = Share(created_by_id=subject.id, kind=ShareKind.outbound, state=ShareState.active)
     db.add(sh)
     db.flush()
-    f = File(share_id=sh.id, original_filename="cv.pdf", size_bytes=len(DATA), uploaded_by_id=subject.id,
-             state=FileState.clean, storage_path=store_plain(DATA, name="cv"))
+    f = File(
+        share_id=sh.id,
+        original_filename="cv.pdf",
+        size_bytes=len(DATA),
+        uploaded_by_id=subject.id,
+        state=FileState.clean,
+        storage_path=store_plain(DATA, name="cv"),
+    )
     db.add(f)
     db.commit()
     plain = f.storage_path

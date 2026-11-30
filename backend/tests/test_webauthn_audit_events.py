@@ -6,6 +6,7 @@ came), so the audit trail claimed TOTP was toggled whenever a passkey was added
 or removed - on the one screen an admin reads to reconstruct an account's
 second-factor history.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -34,9 +35,7 @@ class _FakeRecord:
 
 
 @pytest.mark.asyncio
-async def test_registering_a_passkey_audits_webauthn_credential_added(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_registering_a_passkey_audits_webauthn_credential_added(make_user, db, client, login_as, monkeypatch):
     from app.services import webauthn as webauthn_svc
 
     u = make_user(email="a@test.local", role=UserRole.client, password=PW)
@@ -55,9 +54,7 @@ async def test_registering_a_passkey_audits_webauthn_credential_added(
     assert r.status_code == 200, r.text
 
     rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.actor_user_id == u.id, AuditLog.target_type == "webauthn_credential")
-        .all()
+        db.query(AuditLog).filter(AuditLog.actor_user_id == u.id, AuditLog.target_type == "webauthn_credential").all()
     )
     assert [row.event_type for row in rows] == [AuditEventType.webauthn_credential_added.value]
     assert rows[0].target_id == "4242"
@@ -65,9 +62,7 @@ async def test_registering_a_passkey_audits_webauthn_credential_added(
 
 
 @pytest.mark.asyncio
-async def test_removing_a_passkey_audits_webauthn_credential_removed(
-    make_user, db, client, login_as
-):
+async def test_removing_a_passkey_audits_webauthn_credential_removed(make_user, db, client, login_as):
     u = make_user(email="a@test.local", role=UserRole.client, password=PW)
     cred = UserWebAuthnCredential(
         user_id=u.id,
@@ -81,15 +76,11 @@ async def test_removing_a_passkey_audits_webauthn_credential_removed(
     db.commit()
     headers = await _headers(login_as, "a@test.local")
 
-    r = await client.request(
-        "DELETE", f"/api/account/webauthn/{cred.id}", json={"password": PW}, headers=headers
-    )
+    r = await client.request("DELETE", f"/api/account/webauthn/{cred.id}", json={"password": PW}, headers=headers)
     assert r.status_code == 204, r.text
 
     rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.actor_user_id == u.id, AuditLog.target_type == "webauthn_credential")
-        .all()
+        db.query(AuditLog).filter(AuditLog.actor_user_id == u.id, AuditLog.target_type == "webauthn_credential").all()
     )
     assert [row.event_type for row in rows] == [AuditEventType.webauthn_credential_removed.value]
     assert rows[0].target_id == str(cred.id)

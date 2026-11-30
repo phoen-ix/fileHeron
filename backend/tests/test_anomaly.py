@@ -1,4 +1,5 @@
 """Heuristic anomaly detectors (GeoIP-free)."""
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -24,9 +25,12 @@ def _real_user(db, user_id):
     if existing is not None:
         return existing.id
     u = User(
-        id=user_id, email=f"anomaly-{user_id}@test.local",
-        display_name=f"User {user_id}", role=UserRole.client,
-        password_hash="x", email_verified=True,
+        id=user_id,
+        email=f"anomaly-{user_id}@test.local",
+        display_name=f"User {user_id}",
+        role=UserRole.client,
+        password_hash="x",
+        email_verified=True,
     )
     db.add(u)
     db.flush()
@@ -47,8 +51,11 @@ def _real_file(db):
     owner = db.query(User).filter(User.role == UserRole.employee).first()
     if owner is None:
         owner = User(
-            email="anomaly-owner@test.local", display_name="Owner",
-            role=UserRole.employee, password_hash="x", email_verified=True,
+            email="anomaly-owner@test.local",
+            display_name="Owner",
+            role=UserRole.employee,
+            password_hash="x",
+            email_verified=True,
         )
         db.add(owner)
         db.flush()
@@ -62,9 +69,13 @@ def _real_file(db):
     db.add(sh)
     db.flush()
     f = File(
-        id="00000000-0000-0000-0000-0000000000an", share_id=sh.id,
-        original_filename="a.bin", mime_type="application/octet-stream",
-        size_bytes=1, storage_path=None, state=FileState.clean,
+        id="00000000-0000-0000-0000-0000000000an",
+        share_id=sh.id,
+        original_filename="a.bin",
+        mime_type="application/octet-stream",
+        size_bytes=1,
+        storage_path=None,
+        state=FileState.clean,
         uploaded_by_id=owner.id,
     )
     db.add(f)
@@ -76,10 +87,16 @@ def _dl(db, *, user_id, ip, n=1):
     file_id, share_id = _real_file(db)
     _real_user(db, user_id)
     for _ in range(n):
-        db.add(DownloadLog(
-            file_id=file_id, share_id=share_id, accessed_by_user_id=user_id, ip=ip,
-            via=DownloadVia.auth, accessed_at=utc_now(),
-        ))
+        db.add(
+            DownloadLog(
+                file_id=file_id,
+                share_id=share_id,
+                accessed_by_user_id=user_id,
+                ip=ip,
+                via=DownloadVia.auth,
+                accessed_at=utc_now(),
+            )
+        )
 
 
 def _fail(db, *, ip, email):
@@ -100,9 +117,16 @@ def test_mass_download_ignores_old_and_anonymous(db):
     # Old download (outside window) + anonymous public download (NULL user).
     old_file, old_share = _real_file(db)
     _real_user(db, 1)
-    db.add(DownloadLog(file_id=old_file, share_id=old_share, accessed_by_user_id=1,
-                       ip="1.1.1.1", via=DownloadVia.auth,
-                       accessed_at=utc_now() - timedelta(hours=2)))
+    db.add(
+        DownloadLog(
+            file_id=old_file,
+            share_id=old_share,
+            accessed_by_user_id=1,
+            ip="1.1.1.1",
+            via=DownloadVia.auth,
+            accessed_at=utc_now() - timedelta(hours=2),
+        )
+    )
     _dl(db, user_id=None, ip="1.1.1.1", n=10)
     db.commit()
     findings = anomaly.mass_download(db, cutoff=utc_now() - timedelta(minutes=15), threshold=3)
@@ -150,20 +174,28 @@ def _fail_n(db, ip: str, n: int, *, start_email: int = 0):
     from app.models.login_attempt import LoginAttempt, LoginOutcome
 
     for i in range(n):
-        db.add(LoginAttempt(
-            email=f"victim{start_email + i}@x", ip=ip,
-            outcome=LoginOutcome.bad_password.value, attempted_at=utc_now(),
-        ))
+        db.add(
+            LoginAttempt(
+                email=f"victim{start_email + i}@x",
+                ip=ip,
+                outcome=LoginOutcome.bad_password.value,
+                attempted_at=utc_now(),
+            )
+        )
 
 
 def _succeed_n(db, ip: str, n: int):
     from app.models.login_attempt import LoginAttempt, LoginOutcome
 
     for i in range(n):
-        db.add(LoginAttempt(
-            email=f"staff{i}@x", ip=ip,
-            outcome=LoginOutcome.success.value, attempted_at=utc_now(),
-        ))
+        db.add(
+            LoginAttempt(
+                email=f"staff{i}@x",
+                ip=ip,
+                outcome=LoginOutcome.success.value,
+                attempted_at=utc_now(),
+            )
+        )
 
 
 def test_one_success_no_longer_hides_a_stuffing_run(db):
@@ -175,9 +207,7 @@ def test_one_success_no_longer_hides_a_stuffing_run(db):
     _succeed_n(db, "9.9.9.9", 1)
     db.commit()
 
-    findings = anomaly.login_stuffing(
-        db, cutoff=utc_now() - timedelta(minutes=15), threshold=2
-    )
+    findings = anomaly.login_stuffing(db, cutoff=utc_now() - timedelta(minutes=15), threshold=2)
     assert {f.subject for f in findings} == {"9.9.9.9"}
 
 
@@ -189,7 +219,5 @@ def test_a_busy_shared_office_is_still_excluded(db):
     _succeed_n(db, "8.8.8.8", 40)
     db.commit()
 
-    findings = anomaly.login_stuffing(
-        db, cutoff=utc_now() - timedelta(minutes=15), threshold=2
-    )
+    findings = anomaly.login_stuffing(db, cutoff=utc_now() - timedelta(minutes=15), threshold=2)
     assert findings == []

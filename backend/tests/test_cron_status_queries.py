@@ -7,6 +7,7 @@ Both now read every task at once (cron_tracker.latest_runs/run_counts_since,
 cron_schedule.snapshot). These pin the budget by TABLE, independent of how many
 tasks exist, and the values the aggregation must still produce.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -122,7 +123,10 @@ async def test_the_crons_page_shows_stored_settings_and_runs(db, make_user, logi
     r = await client.get("/api/admin/crons", headers=headers)
     item = next(i for i in r.json()["items"] if i["name"] == "expire_files")
     assert (item["enabled"], item["kind"], item["daily_time"], item["alert_on_failure"]) == (
-        False, "daily", "04:30", True,
+        False,
+        "daily",
+        "04:30",
+        True,
     )
     assert item["last_status"] == "failure" and item["last_error"] == "boom"
     assert item["last_24h"] == {"success": 0, "failure": 1, "running": 0}

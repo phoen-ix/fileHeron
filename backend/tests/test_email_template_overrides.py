@@ -1,5 +1,6 @@
 """Override-aware email rendering (v1.25.0) - precedence, fallback, escaping,
 sanitization, auth-link masking."""
+
 from __future__ import annotations
 
 from app.models.email_template_override import EmailTemplateOverride
@@ -14,8 +15,12 @@ def _add(db, slug, locale, body, subject=None):
     # body is HTML (the editor authors HTML since v1.50).
     db.add(
         EmailTemplateOverride(
-            slug=slug, locale=locale, subject=subject,
-            body_html=body, body_markdown="", updated_at=utc_now(),
+            slug=slug,
+            locale=locale,
+            subject=subject,
+            body_html=body,
+            body_markdown="",
+            updated_at=utc_now(),
         )
     )
     db.commit()
@@ -24,7 +29,8 @@ def _add(db, slug, locale, body, subject=None):
 def test_override_takes_precedence(db):
     _add(db, "share_created", "en", "<p>CUSTOM body for [RECIPIENT].</p>", subject="Custom [SENDER]")
     subject, text, html = email_svc.render_email(
-        "en", "share_created",
+        "en",
+        "share_created",
         {"recipient_name": "Grace", "sender_name": "Ada", "share_url": "https://x/s/1"},
         db=db,
     )
@@ -56,7 +62,8 @@ def test_locale_falls_back_to_en_override(db):
 def test_dynamic_values_are_escaped_in_html_not_text(db):
     _add(db, "share_created", "en", "<p>Hi [RECIPIENT], note: [MESSAGE]</p>")
     subject, text, html = email_svc.render_email(
-        "en", "share_created",
+        "en",
+        "share_created",
         {"recipient_name": "Grace", "message": "<script>alert(1)</script>", "share_url": "https://x"},
         db=db,
     )
@@ -67,10 +74,7 @@ def test_dynamic_values_are_escaped_in_html_not_text(db):
 
 def test_sanitize_html_strips_script_and_handlers():
     # nh3 is the defense-in-depth gate on generated HTML.
-    out = email_svc.sanitize_html(
-        '<p onclick="x()">hi</p><script>bad()</script>'
-        '<a href="javascript:alert(1)">x</a>'
-    )
+    out = email_svc.sanitize_html('<p onclick="x()">hi</p><script>bad()</script><a href="javascript:alert(1)">x</a>')
     assert "<script>" not in out
     assert "onclick" not in out
     assert "javascript:" not in out
@@ -80,13 +84,12 @@ def test_admin_html_is_sanitized(db):
     # Admin-authored HTML is sanitised on render: event handlers and dangerous
     # link/image schemes are stripped (the img tag may remain, but inert).
     _add(
-        db, "share_created", "en",
-        '<p>Body</p><img src="x" onerror="alert(1)">'
-        '<p><a href="javascript:alert(1)">x</a></p>',
+        db,
+        "share_created",
+        "en",
+        '<p>Body</p><img src="x" onerror="alert(1)"><p><a href="javascript:alert(1)">x</a></p>',
     )
-    _, _, html = email_svc.render_email(
-        "en", "share_created", {"recipient_name": "G", "share_url": "https://x"}, db=db
-    )
+    _, _, html = email_svc.render_email("en", "share_created", {"recipient_name": "G", "share_url": "https://x"}, db=db)
     assert "onerror" not in html
     assert "javascript:" not in html
 
@@ -94,7 +97,8 @@ def test_admin_html_is_sanitized(db):
 def test_auth_link_canonical_path_preserved_and_masked(db):
     _add(db, "reset_password", "en", '<p>Reset here: <a href="[RESET_LINK]">reset</a></p>')
     subject, text, html = email_svc.render_email(
-        "en", "reset_password",
+        "en",
+        "reset_password",
         {"display_name": "Grace", "reset_url": "https://x/reset-password/SECRET123"},
         db=db,
     )

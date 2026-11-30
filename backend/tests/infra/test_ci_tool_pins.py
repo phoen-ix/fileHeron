@@ -6,6 +6,7 @@ months behind until 2026-10-10 with nothing proposing a bump. Their pins live in
 .github/ci-tools/Dockerfile now, a stub that is never built (`fleet images`
 reads it), and ci.yml reads each one from there by stage name.
 """
+
 from __future__ import annotations
 
 import re
@@ -63,4 +64,3 @@ def test_no_workflow_names_a_tool_image_itself():
         text = wf.read_text(encoding="utf-8")
         for image in images:
             assert f"{image}:" not in text, f"{wf.name} pins {image} itself; read it from {_STUB}"
-

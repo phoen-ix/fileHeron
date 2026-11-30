@@ -28,6 +28,7 @@ The ``"sse|"`` domain prefix prevents cross-context confusion if a
 future signed-token feature ever uses the same secret with a
 different payload shape.
 """
+
 from __future__ import annotations
 
 from ..middleware.errors import AppError
@@ -67,7 +68,7 @@ def verify_full(token: str) -> tuple[int, int]:
         user_id = int(user_str)
         iat = int(iat_str)
         exp = int(exp_str)
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         raise AppError(401, "INVALID_SSE_TOKEN", "Bad SSE token.") from None
 
     if exp < _now():

@@ -2,6 +2,7 @@
 auto-reply (vacation / out-of-office / auto-ack) - from headers only. Pure +
 side-effect free so it's exhaustively testable on raw sample emails (v1.27.0).
 """
+
 from __future__ import annotations
 
 from email.header import decode_header, make_header

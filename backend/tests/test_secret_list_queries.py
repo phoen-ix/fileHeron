@@ -10,6 +10,7 @@ per page now (`secret.recipients_many` / `account_reach_many` /
 `user_states_many`, `secret_reveal.standings`, `secret_request.targets_many` /
 `answers_many`) and the joined person is loaded with `contains_eager`.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -30,8 +31,15 @@ async def _cost(client, counting, url, headers) -> dict[str, int]:
     r = await client.get(url, headers=headers)
     assert r.status_code == 200, r.text
     assert r.json()["items"], "the page under measurement is empty"
-    tables = ("secrets", "secret_recipients", "secret_user_states", "secret_group_members",
-              "secret_requests", "secret_request_targets", "users")
+    tables = (
+        "secrets",
+        "secret_recipients",
+        "secret_user_states",
+        "secret_group_members",
+        "secret_requests",
+        "secret_request_targets",
+        "users",
+    )
     return {t: _selects(counting, t) for t in tables}
 
 

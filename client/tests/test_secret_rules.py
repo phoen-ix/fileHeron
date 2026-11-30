@@ -4,6 +4,7 @@ Pure Python (``secret_rules`` imports no Tk), so the Linux leg covers what the
 compose views decide. Each blocker is asserted by its i18n key - the view shows
 exactly that list and disables Send while it is non-empty.
 """
+
 from __future__ import annotations
 
 import random
@@ -13,8 +14,9 @@ import pytest
 from fileheron_client import secret_rules as r
 from fileheron_client.models import MeResponse, SecretLimitsResponse
 
-LIMITS = SecretLimitsResponse(max_views=5, max_expiry_days=30, max_lifetime_days=90,
-                              passphrase_failure_mode="lock", passphrase_max_failures=10)
+LIMITS = SecretLimitsResponse(
+    max_views=5, max_expiry_days=30, max_lifetime_days=90, passphrase_failure_mode="lock", passphrase_max_failures=10
+)
 
 
 def keys(blockers):
@@ -67,8 +69,9 @@ def test_scope_choices_follow_the_picks():
 
 
 def test_limits_fall_back_when_me_has_none():
-    me = MeResponse.model_validate({"id": 1, "email": "a@x.io", "display_name": "A",
-                                    "role": "employee", "locale": "en"})
+    me = MeResponse.model_validate(
+        {"id": 1, "email": "a@x.io", "display_name": "A", "role": "employee", "locale": "en"}
+    )
     assert r.limits_of(me) is r.DEFAULT_LIMITS
 
 
@@ -99,37 +102,38 @@ def test_a_complete_form_has_no_blockers():
     assert r.secret_blockers(ok_secret(), LIMITS) == []
 
 
-@pytest.mark.parametrize(("over", "key"), [
-    ({"content": ""}, "secrets.blockers.no_content"),
-    ({"content": "x" * (r.MAX_CONTENT + 1)}, "secrets.blockers.too_long"),
-    ({"label": "x" * (r.MAX_LABEL + 1)}, "secrets.blockers.label_too_long"),
-    ({"has_picked": False}, "secrets.blockers.no_recipient"),
-    ({"has_picked": False, "can_external": True}, "secrets.blockers.no_recipient_or_link"),
-    ({"addresses": "nope", "can_external": True}, "secrets.blockers.address_invalid"),
-    ({"addresses": ",".join(f"u{i}@example.com" for i in range(21)), "can_external": True},
-     "secrets.blockers.too_many_addresses"),
-    ({"limit_views": False, "expiry_key": "never"}, "secrets.blockers.no_limit"),
-    ({"max_views": "0"}, "secrets.blockers.views_invalid"),
-    ({"max_views": "two"}, "secrets.blockers.views_invalid"),
-    ({"max_views": "6"}, "secrets.blockers.views_too_many"),
-    ({"passphrase": "short", "passphrase_repeat": "short"}, "secrets.blockers.passphrase_short"),
-    ({"passphrase": "long enough", "passphrase_repeat": "different!"},
-     "secrets.blockers.passphrase_mismatch"),
-])
+@pytest.mark.parametrize(
+    ("over", "key"),
+    [
+        ({"content": ""}, "secrets.blockers.no_content"),
+        ({"content": "x" * (r.MAX_CONTENT + 1)}, "secrets.blockers.too_long"),
+        ({"label": "x" * (r.MAX_LABEL + 1)}, "secrets.blockers.label_too_long"),
+        ({"has_picked": False}, "secrets.blockers.no_recipient"),
+        ({"has_picked": False, "can_external": True}, "secrets.blockers.no_recipient_or_link"),
+        ({"addresses": "nope", "can_external": True}, "secrets.blockers.address_invalid"),
+        (
+            {"addresses": ",".join(f"u{i}@example.com" for i in range(21)), "can_external": True},
+            "secrets.blockers.too_many_addresses",
+        ),
+        ({"limit_views": False, "expiry_key": "never"}, "secrets.blockers.no_limit"),
+        ({"max_views": "0"}, "secrets.blockers.views_invalid"),
+        ({"max_views": "two"}, "secrets.blockers.views_invalid"),
+        ({"max_views": "6"}, "secrets.blockers.views_too_many"),
+        ({"passphrase": "short", "passphrase_repeat": "short"}, "secrets.blockers.passphrase_short"),
+        ({"passphrase": "long enough", "passphrase_repeat": "different!"}, "secrets.blockers.passphrase_mismatch"),
+    ],
+)
 def test_each_secret_blocker(over, key):
     assert key in keys(r.secret_blockers(ok_secret(**over), LIMITS))
 
 
 def test_an_address_or_a_link_is_enough_when_allowed():
-    assert r.secret_blockers(ok_secret(has_picked=False, can_external=True,
-                                       addresses="a@example.com"), LIMITS) == []
-    assert r.secret_blockers(ok_secret(has_picked=False, can_external=True,
-                                       create_link=True), LIMITS) == []
+    assert r.secret_blockers(ok_secret(has_picked=False, can_external=True, addresses="a@example.com"), LIMITS) == []
+    assert r.secret_blockers(ok_secret(has_picked=False, can_external=True, create_link=True), LIMITS) == []
 
 
 def test_addresses_and_links_count_for_nothing_without_the_permission():
-    form = ok_secret(has_picked=False, can_external=False, addresses="a@example.com",
-                     create_link=True)
+    form = ok_secret(has_picked=False, can_external=False, addresses="a@example.com", create_link=True)
     assert keys(r.secret_blockers(form, LIMITS)) == ["secrets.blockers.no_recipient"]
 
 
@@ -139,7 +143,7 @@ def test_never_is_fine_with_a_view_limit_and_views_off_is_fine_with_an_expiry():
 
 
 def test_the_blocker_arguments_fill_the_message():
-    (key, kwargs), = r.secret_blockers(ok_secret(max_views="6"), LIMITS)
+    ((key, kwargs),) = r.secret_blockers(ok_secret(max_views="6"), LIMITS)
     assert key == "secrets.blockers.views_too_many" and kwargs == {"max": 5}
 
 
@@ -155,17 +159,19 @@ def test_a_complete_request_has_no_blockers():
     assert r.request_blockers(ok_request(), LIMITS) == []
 
 
-@pytest.mark.parametrize(("over", "key"), [
-    ({"label": "   "}, "secrets.blockers.no_label"),
-    ({"label": "x" * (r.MAX_LABEL + 1)}, "secrets.blockers.label_too_long"),
-    ({"has_picked": False}, "secrets.blockers.no_target"),
-    ({"has_picked": False, "can_external": True}, "secrets.blockers.no_target_or_link"),
-    ({"limit_views": False, "lifetime_key": "never"}, "secrets.blockers.no_answer_limit"),
-    ({"max_views": "99"}, "secrets.blockers.views_too_many"),
-    ({"passphrase": "short", "passphrase_repeat": "short"}, "secrets.blockers.passphrase_short"),
-    ({"passphrase": "long enough", "passphrase_repeat": "nope nope"},
-     "secrets.blockers.passphrase_mismatch"),
-])
+@pytest.mark.parametrize(
+    ("over", "key"),
+    [
+        ({"label": "   "}, "secrets.blockers.no_label"),
+        ({"label": "x" * (r.MAX_LABEL + 1)}, "secrets.blockers.label_too_long"),
+        ({"has_picked": False}, "secrets.blockers.no_target"),
+        ({"has_picked": False, "can_external": True}, "secrets.blockers.no_target_or_link"),
+        ({"limit_views": False, "lifetime_key": "never"}, "secrets.blockers.no_answer_limit"),
+        ({"max_views": "99"}, "secrets.blockers.views_too_many"),
+        ({"passphrase": "short", "passphrase_repeat": "short"}, "secrets.blockers.passphrase_short"),
+        ({"passphrase": "long enough", "passphrase_repeat": "nope nope"}, "secrets.blockers.passphrase_mismatch"),
+    ],
+)
 def test_each_request_blocker(over, key):
     assert key in keys(r.request_blockers(ok_request(**over), LIMITS))
 
@@ -173,8 +179,7 @@ def test_each_request_blocker(over, key):
 def test_answer_blockers():
     assert r.answer_blockers("s3cret", "", "") == []
     assert keys(r.answer_blockers("", "", "")) == ["secrets.blockers.no_content"]
-    assert keys(r.answer_blockers("x", "long enough", "other one")) == [
-        "secrets.blockers.passphrase_mismatch"]
+    assert keys(r.answer_blockers("x", "long enough", "other one")) == ["secrets.blockers.passphrase_mismatch"]
 
 
 # ---- generator --------------------------------------------------------------------------

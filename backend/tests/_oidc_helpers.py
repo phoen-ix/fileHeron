@@ -18,6 +18,7 @@ exposes:
 
 A fresh keypair per test means the JWKS cache reset autouse in
 ``conftest`` keeps tests independent."""
+
 from __future__ import annotations
 
 import time
@@ -50,6 +51,7 @@ def make_claims(provider, *, sub: str, email: str, email_verified: bool = True, 
     claims.update(extra)
     return claims
 
+
 # 2048-bit RSA: ~30ms to generate. Cached across tests in this module
 # so the cost is paid once even when many tests import it.
 _PRIV_KEY: rsa.RSAPrivateKey | None = None
@@ -58,9 +60,7 @@ _PRIV_KEY: rsa.RSAPrivateKey | None = None
 def _key() -> rsa.RSAPrivateKey:
     global _PRIV_KEY
     if _PRIV_KEY is None:
-        _PRIV_KEY = rsa.generate_private_key(
-            public_exponent=65537, key_size=2048
-        )
+        _PRIV_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     return _PRIV_KEY
 
 

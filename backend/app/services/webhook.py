@@ -10,6 +10,7 @@ transaction hasn't committed yet, so a row written here could be invisible (or
 rolled back) when the worker runs. The worker creates + owns the delivery row
 from the enqueued args instead - no cross-transaction dependency, no race.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -107,9 +108,7 @@ def emit(db: Session, event_type: str, payload: dict) -> int:
         # torn down serially inside the originating request (audit 2026-07-30,
         # the same shape as dos-15 on the notification path).
         jobs: list[tuple[str, tuple, dict]] = [
-            ("webhook_deliver", (wh.id, event_type, payload), {})
-            for wh in webhooks
-            if _subscribed(wh, event_type)
+            ("webhook_deliver", (wh.id, event_type, payload), {}) for wh in webhooks if _subscribed(wh, event_type)
         ]
         job_queue.enqueue_many(jobs)
         enqueued = len(jobs)

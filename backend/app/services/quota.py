@@ -18,6 +18,7 @@ from a sum containing the other's in-flight row and only one seed wins the
 SET NX. That window is left to the hourly ``quota_reconcile``, which is
 DB-authoritative.
 """
+
 from __future__ import annotations
 
 import logging
@@ -83,9 +84,7 @@ def _key(user_id: int) -> str:
     return f"fh:quota:user:{user_id}"
 
 
-def _initialize_from_db(
-    db: Session, user_id: int, *, exclude_file_id: str | None = None
-) -> int:
+def _initialize_from_db(db: Session, user_id: int, *, exclude_file_id: str | None = None) -> int:
     """Sum the user's currently-allocated bytes from the DB. Sets the Redis
     counter via SET NX so concurrent initializers don't double-write.
 
@@ -140,9 +139,7 @@ def reserve_bytes(
         if not redis.exists(_key(user.id)):
             _initialize_from_db(db, user.id, exclude_file_id=exclude_file_id)
 
-        status, new_total = eval_script(
-            redis, _RESERVE_LUA, 1, _key(user.id), additional_bytes, quota_limit
-        )
+        status, new_total = eval_script(redis, _RESERVE_LUA, 1, _key(user.id), additional_bytes, quota_limit)
         status, new_total = int(status), int(new_total)
         if status == 1:
             raise AppError(
@@ -175,9 +172,7 @@ def _marker_key(file_id: str) -> str:
     return f"fh:quota:reserved:{file_id}"
 
 
-def reserve_bytes_once(
-    db: Session, *, user: User, additional_bytes: int, file_id: str
-) -> int | None:
+def reserve_bytes_once(db: Session, *, user: User, additional_bytes: int, file_id: str) -> int | None:
     """Reserve for `file_id` at most once. Returns the new total, or None when
     a reservation for this file was already recorded.
 
@@ -185,9 +180,7 @@ def reserve_bytes_once(
     the double-charge this prevents is self-healing within the hour, while
     refusing the upload is not."""
     try:
-        first = get_redis().set(
-            _marker_key(file_id), "1", nx=True, ex=_RESERVE_MARKER_TTL_SEC
-        )
+        first = get_redis().set(_marker_key(file_id), "1", nx=True, ex=_RESERVE_MARKER_TTL_SEC)
     except Exception:
         logger.warning("quota reserve-once marker unavailable for file=%s", file_id)
         first = True

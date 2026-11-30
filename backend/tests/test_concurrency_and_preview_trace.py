@@ -17,6 +17,7 @@ flow-publiclink-2  the public preview route is free of charge by design: it does
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -77,14 +78,13 @@ def test_an_overrunning_run_cannot_release_its_successors_claim(monkeypatch):
     successor = imap_poll._acquire_poll_lock()
 
     imap_poll._release_poll_lock(stale)
-    assert fake.get(imap_poll._POLL_LOCK_KEY) == successor, (
-        "the overrunning run deleted the successor's claim"
-    )
+    assert fake.get(imap_poll._POLL_LOCK_KEY) == successor, "the overrunning run deleted the successor's claim"
 
 
 def test_redis_being_down_does_not_stop_ingestion(monkeypatch):
     """Deliberate: the window this closes is narrow, and no poll at all means
     the mailbox backs up and the highwater never advances."""
+
     def _boom():
         raise RuntimeError("redis down")
 
@@ -119,9 +119,7 @@ def test_the_preview_route_records_the_transfer():
     src = inspect.getsource(public_router)
     idx = src.index("public preview: storage missing")
     window = src[idx : idx + 3000]
-    assert "public_link_previewed" in window, (
-        "an anonymous caller can still take the full bytes with no trace"
-    )
+    assert "public_link_previewed" in window, "an anonymous caller can still take the full bytes with no trace"
 
 
 def test_range_continuations_do_not_write_a_row_each():
@@ -139,9 +137,7 @@ def test_range_continuations_do_not_write_a_row_each():
     idx = src.index("public preview: storage missing")
     window = src[idx : idx + 3000]
     assert "is_partial_continuation(request)" in window
-    assert "was_download_paid" in window, (
-        "the preview trace is gated on a bare Range header again"
-    )
+    assert "was_download_paid" in window, "the preview trace is gated on a bare Range header again"
 
 
 @pytest.mark.parametrize("field", ["file_id", "share_id", "bytes"])

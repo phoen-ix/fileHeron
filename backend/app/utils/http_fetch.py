@@ -10,6 +10,7 @@ probe, the token exchange and the release check did not. This is the one copy.
 The SSRF guard stays at each call site: the flags differ per caller and tests
 patch it there.
 """
+
 from __future__ import annotations
 
 import json

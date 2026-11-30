@@ -10,6 +10,7 @@ network traffic. We capture references to the *real* implementations
 at module-load time, before any fixture runs, so this file can still
 exercise them against mocked Redis.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -263,4 +264,3 @@ async def test_a_client_that_drops_during_the_replay_still_releases_redis(db, ma
     await gen.aclose()  # the client went away with a replay frame still queued
 
     assert released == ["unsubscribe", "pubsub.aclose", "redis.aclose"]
-

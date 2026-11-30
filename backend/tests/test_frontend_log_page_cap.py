@@ -4,6 +4,7 @@
 Query(1, ge=1, le=...)` on the audit, mail and error log routes; the pager
 offered page 1001 against `le=1000` and got 422. One number on each side,
 pinned together rather than kept "in sync" by comment."""
+
 from __future__ import annotations
 
 import re

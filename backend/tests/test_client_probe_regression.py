@@ -25,6 +25,7 @@ BOTH invariants at once: a fabricated `Range: bytes=1-` from a stranger is still
 charged (that is `flow-publiclink-7`, and it must not regress), while a
 size probe that transfers no meaningful payload is not.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -79,9 +80,7 @@ def _dt(file_id: str, user_id: int) -> str:
 
 
 @pytest.mark.asyncio
-async def test_the_client_probe_does_not_spend_the_budget(
-    client, db, budgeted_share
-):
+async def test_the_client_probe_does_not_spend_the_budget(client, db, budgeted_share):
     """The exact request the shipped client-v1.1.0 .exe sends first."""
     owner, sh, f = budgeted_share
     url = f"/api/files/{f.id}/download?dt={_dt(f.id, owner.id)}"
@@ -111,9 +110,9 @@ async def test_probe_then_download_costs_exactly_one(client, db, budgeted_share)
 
     db.refresh(sh)
     assert sh.downloads_remaining == 0
-    assert (
-        db.query(DownloadLog).filter(DownloadLog.file_id == f.id).count() == 1
-    ), "one download was recorded twice in the owner's history"
+    assert db.query(DownloadLog).filter(DownloadLog.file_id == f.id).count() == 1, (
+        "one download was recorded twice in the owner's history"
+    )
 
 
 @pytest.mark.asyncio
@@ -148,9 +147,7 @@ async def test_a_real_ranged_download_is_still_charged(client, db, budgeted_shar
 
 @pytest.mark.parametrize("spec", ["bytes=1-2", "bytes=1-1024", "bytes=0-1"])
 @pytest.mark.asyncio
-async def test_anything_wider_than_one_byte_is_charged(
-    client, db, budgeted_share, spec
-):
+async def test_anything_wider_than_one_byte_is_charged(client, db, budgeted_share, spec):
     """The exemption's WIDTH is its entire safety argument, so it is pinned
     behaviourally rather than left to a constant nobody re-derives.
 
@@ -166,9 +163,7 @@ async def test_anything_wider_than_one_byte_is_charged(
     assert r.status_code in (200, 206), r.text
 
     db.refresh(sh)
-    assert sh.downloads_remaining == 0, (
-        f"{spec} was exempted; the probe allowance is wider than one byte"
-    )
+    assert sh.downloads_remaining == 0, f"{spec} was exempted; the probe allowance is wider than one byte"
 
 
 def test_the_probe_allowance_is_one_byte():
@@ -179,9 +174,7 @@ def test_the_probe_allowance_is_one_byte():
 
 
 @pytest.mark.asyncio
-async def test_a_large_range_is_charged_even_though_it_starts_late(
-    client, db, budgeted_share
-):
+async def test_a_large_range_is_charged_even_though_it_starts_late(client, db, budgeted_share):
     """The exemption must key on how much is being taken, not on how far in it
     starts - otherwise `Range: bytes=3999-` on a 4000-byte file is free and
     `bytes=1-1` is not, which is backwards for anything but the last byte."""
@@ -196,9 +189,7 @@ async def test_a_large_range_is_charged_even_though_it_starts_late(
 
 
 @pytest.mark.asyncio
-async def test_a_genuine_resume_after_a_paid_download_is_still_free(
-    client, db, budgeted_share
-):
+async def test_a_genuine_resume_after_a_paid_download_is_still_free(client, db, budgeted_share):
     """The v2.6.0 behaviour that must survive the fix."""
     owner, sh, f = budgeted_share
     sh.download_limit = 2
@@ -242,8 +233,7 @@ async def test_many_probes_cannot_drain_the_file(client, db, budgeted_share):
     assert moved.status_code in (200, 206)
     db.refresh(sh)
     assert sh.downloads_remaining == 0, (
-        "a range at any offset other than the probe offset is a read of the "
-        "file and pays for one"
+        "a range at any offset other than the probe offset is a read of the file and pays for one"
     )
 
 
@@ -350,9 +340,7 @@ async def test_a_public_probe_does_not_spend_the_link(client, db, public_budgete
     """The rule has to hold on both paths, or a client pointed at a public link
     hits the same wall the authenticated one just stopped hitting."""
     f, link, token = public_budgeted
-    r = await client.get(
-        public_download_url(db, token, f.id), headers={"Range": "bytes=1-1"}
-    )
+    r = await client.get(public_download_url(db, token, f.id), headers={"Range": "bytes=1-1"})
     assert r.status_code in (200, 206), r.text
     db.refresh(link)
     assert link.downloads_remaining == 1
@@ -362,9 +350,7 @@ async def test_a_public_probe_does_not_spend_the_link(client, db, public_budgete
 async def test_a_public_range_download_is_still_charged(client, db, public_budgeted):
     """And the bypass this all started from stays closed on the public path."""
     f, link, token = public_budgeted
-    r = await client.get(
-        public_download_url(db, token, f.id), headers={"Range": "bytes=1-"}
-    )
+    r = await client.get(public_download_url(db, token, f.id), headers={"Range": "bytes=1-"})
     assert r.status_code in (200, 206), r.text
     db.refresh(link)
     assert link.downloads_remaining == 0
@@ -380,10 +366,7 @@ def test_the_client_docstring_matches_the_server():
 
     src = Path("/repo/client/src/fileheron_client/api/download_resumable.py")
     if not src.exists():  # running outside the staged container layout
-        src = (
-            Path(__file__).resolve().parents[2]
-            / "client/src/fileheron_client/api/download_resumable.py"
-        )
+        src = Path(__file__).resolve().parents[2] / "client/src/fileheron_client/api/download_resumable.py"
     text = src.read_text()
     assert "A start > 0 is treated as an uncounted continuation." not in text, (
         "the client still documents the pre-v2.6.0 rule"

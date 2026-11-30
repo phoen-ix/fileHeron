@@ -4,6 +4,7 @@ A session = a `refresh_tokens` row. Admins list every user's sessions, filter
 by user, toggle expired/revoked in/out, sort by last activity, and revoke a
 single session or all of one user's sessions - each audited.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -44,9 +45,7 @@ async def test_list_sessions_cross_user_with_hydration(make_user, db, client, lo
     _seed(db, alice.id, hash_suffix="a")
     _seed(db, admin.id, hash_suffix="b")
 
-    resp = await client.get(
-        "/api/admin/sessions", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/admin/sessions", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200
     data = resp.json()
     by_user = {i["user_id"]: i for i in data["items"]}
@@ -112,25 +111,17 @@ async def test_revoke_one_session_audited(make_user, db, client, login_as):
 
     row = _seed(db, alice.id, hash_suffix="a")
 
-    resp = await client.delete(
-        f"/api/admin/sessions/{row.id}", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.delete(f"/api/admin/sessions/{row.id}", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200
     db.refresh(row)
     assert row.revoked_at is not None
 
-    audit = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.refresh_token_admin_revoked.value)
-        .one()
-    )
+    audit = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.refresh_token_admin_revoked.value).one()
     assert audit.actor_user_id == admin.id
     assert audit.target_type == "refresh_token"
 
     # Unknown session → 404.
-    resp = await client.delete(
-        "/api/admin/sessions/999999", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.delete("/api/admin/sessions/999999", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 404
 
 
@@ -162,7 +153,5 @@ async def test_revoke_all_for_user_scoped(make_user, db, client, login_as):
 async def test_non_admin_forbidden(make_user, client, login_as):
     make_user(email="alice@test.local", role=UserRole.client, password="Pass12345678!")
     token, _ = await login_as("alice@test.local", "Pass12345678!")
-    resp = await client.get(
-        "/api/admin/sessions", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/admin/sessions", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 403

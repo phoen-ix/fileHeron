@@ -14,6 +14,7 @@ This is reversible: the bytes still exist under quarantine. The admin
 release/purge/download flow lives in services/quarantine_admin.py +
 routers/admin.py.
 """
+
 from __future__ import annotations
 
 import logging
@@ -44,9 +45,7 @@ def _safe_filename(name: str) -> str:
     return scrubbed
 
 
-def quarantine_file(
-    db: Session, *, file: File, signature: str | None = None
-) -> str | None:
+def quarantine_file(db: Session, *, file: File, signature: str | None = None) -> str | None:
     """Move the file into quarantine + revoke the share. Returns the
     quarantine locator on success; None if the file was already gone.
 
@@ -56,22 +55,14 @@ def quarantine_file(
         return None
 
     backend = get_storage_backend()
-    src_loc = (
-        file.storage_path
-        if (file.storage_path and backend.exists(file.storage_path))
-        else None
-    )
+    src_loc = file.storage_path if (file.storage_path and backend.exists(file.storage_path)) else None
     dest_loc: str | None = None
     if src_loc is not None:
-        dest_loc = backend.quarantine_locator(
-            file.share_id, _safe_filename(file.original_filename)
-        )
+        dest_loc = backend.quarantine_locator(file.share_id, _safe_filename(file.original_filename))
         # If a stale name collision exists (re-quarantine of same name),
         # append the file id to disambiguate. Not a hot path; readability wins.
         if backend.exists(dest_loc):
-            dest_loc = backend.quarantine_locator(
-                file.share_id, f"{file.id}__{_safe_filename(file.original_filename)}"
-            )
+            dest_loc = backend.quarantine_locator(file.share_id, f"{file.id}__{_safe_filename(file.original_filename)}")
 
     # Phase 1: mark infected + revoke the share + audit, and COMMIT FIRST - with
     # storage_path still at the original location. This is the security-critical
@@ -138,9 +129,7 @@ def quarantine_file(
             moved = True
         except OSError:
             db.rollback()
-            logger.exception(
-                "quarantine move failed for %s (already marked infected)", file.id
-            )
+            logger.exception("quarantine move failed for %s (already marked infected)", file.id)
     release_bytes(user_id=file.uploaded_by_id, bytes_to_free=file.size_bytes)
 
     # Tell the uploader + (optionally) fan out to admins. Wrapped -
@@ -170,9 +159,7 @@ def quarantine_file(
         # email IS stored in users.email (the early hash+hint design was
         # retired), so we pass `email_to=admin.email` and let each admin's
         # per-category preference (default `both`) decide channel.
-        if settings_svc.get_bool(
-            db, settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, default=False
-        ):
+        if settings_svc.get_bool(db, settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, default=False):
             from . import admin_alerts
 
             fanout = admin_alerts.notify_admins(
@@ -189,9 +176,7 @@ def quarantine_file(
                 # keep the dispatch-failed record ops_check reads.
                 raise RuntimeError(fanout.first_error or "admin dispatch failed")
     except Exception as e:
-        logger.exception(
-            "could not enqueue file_quarantined notification for file=%s", file.id
-        )
+        logger.exception("could not enqueue file_quarantined notification for file=%s", file.id)
         # Surface the dispatch failure via the audit log so the next
         # ops_check sees a recent dispatch_failed event and alerts
         # admins. Belt-and-braces: the file is already quarantined; we

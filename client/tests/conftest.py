@@ -16,6 +16,7 @@ Qt; the toolkit decision was CustomTkinter from the first commit, and a wrong
 framework name in the file that explains WHY the tests are shaped this way is
 how someone concludes the constraint no longer applies.)
 """
+
 from __future__ import annotations
 
 import sys

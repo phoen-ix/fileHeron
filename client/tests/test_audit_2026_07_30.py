@@ -21,6 +21,7 @@ client-9  README and config.py both said the refresh token is stored in Windows
           persisted; a password session lives in memory for the life of the
           process.
 """
+
 from __future__ import annotations
 
 import ast
@@ -195,18 +196,15 @@ def test_no_other_blocking_api_call_remains_on_the_tk_thread():
         if not isinstance(node, ast.Call):
             continue
         func = node.func
-        if not (
-            isinstance(func, ast.Attribute)
-            and isinstance(func.value, ast.Name)
-            and func.value.id == "api_pkg"
-        ):
+        if not (isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == "api_pkg"):
             continue
         seen.add(func.attr)
         scopes = _scopes(node)
         # A lambda, or a def nested inside another def (the method).
-        nested = any(isinstance(s, ast.Lambda) for s in scopes) or len(
-            [s for s in scopes if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))]
-        ) >= 2
+        nested = (
+            any(isinstance(s, ast.Lambda) for s in scopes)
+            or len([s for s in scopes if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))]) >= 2
+        )
         if not nested:
             on_thread.append((func.attr, node.lineno))
     assert {"logout", "get_current_api_token", "patch_locale"} <= seen, (
@@ -261,12 +259,10 @@ def test_the_checkpoint_is_written_after_the_size_is_known():
     from fileheron_client.api import download_resumable
 
     src = (SRC / "api" / "download_resumable.py").read_text(encoding="utf-8")
-    run_single = src[src.index("def _run_single"):src.index("def _run_segmented")]
+    run_single = src[src.index("def _run_single") : src.index("def _run_segmented")]
     write_at = run_single.index("ckpt.write(")
     stream_at = run_single.index("api._http.stream(")
-    assert stream_at < write_at, (
-        "the checkpoint is still written before the response tells us the size"
-    )
+    assert stream_at < write_at, "the checkpoint is still written before the response tells us the size"
     assert download_resumable is not None
 
 
@@ -274,9 +270,9 @@ def test_a_failed_download_with_no_bytes_leaves_no_sidecar():
     from fileheron_client.api import download_resumable
 
     src = (SRC / "api" / "download_resumable.py").read_text(encoding="utf-8")
-    run_single = src[src.index("def _run_single"):src.index("def _run_segmented")]
+    run_single = src[src.index("def _run_single") : src.index("def _run_segmented")]
     assert "except Exception:" in run_single
-    tail = run_single[run_single.index("except Exception:"):]
+    tail = run_single[run_single.index("except Exception:") :]
     assert "ckpt.discard(dest)" in tail
     assert "part.stat().st_size == 0" in tail
     assert download_resumable is not None
@@ -285,8 +281,8 @@ def test_a_failed_download_with_no_bytes_leaves_no_sidecar():
 def test_a_pause_still_keeps_the_partial():
     """Control: the whole point of the checkpoint is that Pause is resumable."""
     src = (SRC / "api" / "download_resumable.py").read_text(encoding="utf-8")
-    run_single = src[src.index("def _run_single"):src.index("def _run_segmented")]
-    paused = run_single[run_single.index("except DownloadPaused:"):]
+    run_single = src[src.index("def _run_single") : src.index("def _run_segmented")]
+    paused = run_single[run_single.index("except DownloadPaused:") :]
     first = paused[: paused.index("except DownloadCancelled:")]
     assert "discard" not in first, "a paused download now discards its own partial"
 
@@ -297,20 +293,15 @@ def test_a_pause_still_keeps_the_partial():
 def test_only_an_api_token_is_ever_persisted():
     """The refresh token has never been written to the keyring; both docs said
     it was."""
-    blob = "\n".join(
-        p.read_text(encoding="utf-8")
-        for p in SRC.rglob("*.py")
-    )
+    blob = "\n".join(p.read_text(encoding="utf-8") for p in SRC.rglob("*.py"))
     assert 'set_secret("refresh"' not in blob
     assert 'set_secret("api_token"' in blob
 
 
-@pytest.mark.parametrize(
-    "path", ["config.py", "../../README.md"]
-)
+@pytest.mark.parametrize("path", ["config.py", "../../README.md"])
 def test_the_docs_do_not_claim_the_refresh_token_is_stored(path):
-    target = (SRC / path).resolve() if not path.startswith("..") else (
-        Path(__file__).resolve().parents[1] / "README.md"
+    target = (
+        (SRC / path).resolve() if not path.startswith("..") else (Path(__file__).resolve().parents[1] / "README.md")
     )
     text = target.read_text(encoding="utf-8")
     lowered = text.lower()
@@ -327,12 +318,15 @@ def test_the_docs_do_not_claim_the_refresh_token_is_stored(path):
 def test_the_client_test_count_in_the_readme_is_real():
     """It said "~15 unit tests" for a suite ten times that size, in the file a
     contributor reads to decide whether the suite is worth trusting."""
-    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(
-        encoding="utf-8"
-    )
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
     actual = sum(
-        len([n for n in ast.walk(ast.parse(f.read_text(encoding="utf-8")))
-             if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")])
+        len(
+            [
+                n
+                for n in ast.walk(ast.parse(f.read_text(encoding="utf-8")))
+                if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")
+            ]
+        )
         for f in Path(__file__).resolve().parent.glob("test_*.py")
     )
     assert actual > 100
@@ -341,14 +335,10 @@ def test_the_client_test_count_in_the_readme_is_real():
     # for a 160-test suite is what this exists to catch.
     import re
 
-    claimed = re.search(r"pytest\s+#\s*~?(\d+)", readme) or re.search(
-        r"(\d+)\s+tests", readme
-    )
+    claimed = re.search(r"pytest\s+#\s*~?(\d+)", readme) or re.search(r"(\d+)\s+tests", readme)
     assert claimed, "the README no longer states a test count at all"
     stated = int(claimed.group(1))
-    assert stated >= actual * 0.5, (
-        f"README claims {stated} tests; there are {actual}"
-    )
+    assert stated >= actual * 0.5, f"README claims {stated} tests; there are {actual}"
 
 
 def test_the_conftest_names_the_toolkit_the_client_actually_uses():

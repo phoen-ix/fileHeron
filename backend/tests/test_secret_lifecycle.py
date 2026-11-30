@@ -8,6 +8,7 @@ person from secrets entirely; an import burns every active secret, because its
 recipient rows point at the identities and groups the import rewrites; and the
 rotation script re-wraps every secret's key without knowing any passphrase.
 """
+
 from __future__ import annotations
 
 import ast
@@ -72,9 +73,11 @@ def test_the_sweep_ends_an_unread_expired_secret_and_tells_a_sender_who_asked(db
     for x in (s, quiet):
         fresh = db.get(Secret, x.id)
         assert fresh.state == SecretState.expired and _shredded(fresh)
-    notes = db.query(Notification).filter(
-        Notification.user_id == a.id, Notification.category == NotificationCategory.secret_ended
-    ).all()
+    notes = (
+        db.query(Notification)
+        .filter(Notification.user_id == a.id, Notification.category == NotificationCategory.secret_ended)
+        .all()
+    )
     assert [n.payload_json["reason"] for n in notes] == ["expired_unread"]
     assert secret_svc.expire_due(db) == 0, "the sweep must be idempotent"
 
@@ -212,9 +215,7 @@ def _fresh_session():
     from sqlalchemy.orm import sessionmaker
     from sqlalchemy.pool import StaticPool
 
-    eng = create_engine(
-        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
+    eng = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(eng)
     return sessionmaker(bind=eng, autoflush=False, expire_on_commit=False)()
 
@@ -257,8 +258,11 @@ def test_a_config_import_remaps_the_secret_allowlists(db):
     setting(db, K.SECRETS_SEND_ALLOWED_USERS, json.dumps([alice.id]))
     setting(db, K.SECRETS_EXTERNAL_ALLOWED_GROUPS, json.dumps([g.id]))
     raw = cb.build_backup(
-        db, categories=["users", "groups", "settings_branding"], secret_mode="exclude",
-        passphrase=None, include_env=False,
+        db,
+        categories=["users", "groups", "settings_branding"],
+        secret_mode="exclude",
+        passphrase=None,
+        include_env=False,
     )
     tgt = _fresh_session()
     actor = _user(tgt, "admin@x", UserRole.admin)
@@ -299,10 +303,13 @@ def test_rotation_rewraps_secrets_and_their_links(db, people, monkeypatch):
         ("secret_recipients.token_encrypted", SecretRecipient, "token_encrypted"),
     ):
         stats = script.rotate_table(
-            label, db.query(model).all(),
+            label,
+            db.query(model).all(),
             lambda r, f=field: getattr(r, f),
             lambda r, v, f=field: setattr(r, f, v),
-            is_bytes=False, old=old_f, new=new_f,
+            is_bytes=False,
+            old=old_f,
+            new=new_f,
         )
         assert stats.errors == 0 and stats.rotated >= 1
     db.commit()
@@ -359,9 +366,7 @@ def test_ended_requests_are_pruned_and_their_answers_stand_alone(db, people):
     enable(db)
     a, b, _ = people
     answered = ask(db, a, users=(b,), emails=("guest@example.com",)).request
-    answer = request_svc.answer_request(
-        db, request_id=answered.id, content=CONTENT, passphrase=None, by_user=b
-    )
+    answer = request_svc.answer_request(db, request_id=answered.id, content=CONTENT, passphrase=None, by_user=b)
     open_one = ask(db, a, users=(b,)).request
     db.commit()
     db.get(SecretRequest, answered.id).ended_at = utc_now() - timedelta(days=91)
@@ -392,9 +397,7 @@ def test_erasure_removes_a_requester_and_a_target_from_requests(db, people, make
     theirs = ask(db, b, users=(a,)).request
     asked_them = ask(db, a, users=(b, c)).request
     answered = ask(db, b, users=(c,)).request
-    answer = request_svc.answer_request(
-        db, request_id=answered.id, content=CONTENT, passphrase=None, by_user=c
-    )
+    answer = request_svc.answer_request(db, request_id=answered.id, content=CONTENT, passphrase=None, by_user=c)
     db.commit()
 
     result = erasure.erase_user(db, actor=admin, target=b)

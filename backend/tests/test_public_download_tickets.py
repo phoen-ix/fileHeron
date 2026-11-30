@@ -8,6 +8,7 @@ fetch every URL a mailed page links to, so the page now links to no download: a
 click POSTs `/download-ticket` and only then navigates, and the charging path
 refuses a request without a valid ticket for that link and target.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -61,10 +62,14 @@ def link(db, make_user, tmp_path, monkeypatch):
     path = tmp_path / "payload.bin"
     path.write_bytes(DATA)
     f = File(
-        id="00000000-0000-0000-0000-000000ticket", share_id=sh.id,
-        original_filename="payload.bin", mime_type="application/octet-stream",
-        size_bytes=len(DATA), storage_path=str(path),
-        state=FileState.clean, uploaded_by_id=owner.id,
+        id="00000000-0000-0000-0000-000000ticket",
+        share_id=sh.id,
+        original_filename="payload.bin",
+        mime_type="application/octet-stream",
+        size_bytes=len(DATA),
+        storage_path=str(path),
+        state=FileState.clean,
+        uploaded_by_id=owner.id,
     )
     db.add(f)
     db.flush()
@@ -164,9 +169,7 @@ async def test_a_recreated_link_refuses_the_old_links_tickets(client, db, link):
         db, share=sh, actor=owner, password=None, download_limit=2, notify_on_download=False
     )
     db.commit()
-    r = await client.get(
-        f"/api/public/{new.plaintext_token}/files/{f.id}/download?t={old_ticket}"
-    )
+    r = await client.get(f"/api/public/{new.plaintext_token}/files/{f.id}/download?t={old_ticket}")
     assert r.status_code == 403
 
 
@@ -214,15 +217,23 @@ async def test_the_mint_needs_the_unlock_first(client, db, make_user, tmp_path):
     path = tmp_path / "p.bin"
     path.write_bytes(DATA)
     f = File(
-        id="00000000-0000-0000-0000-00000000tkpw", share_id=sh.id,
-        original_filename="p.bin", mime_type="application/octet-stream",
-        size_bytes=len(DATA), storage_path=str(path),
-        state=FileState.clean, uploaded_by_id=owner.id,
+        id="00000000-0000-0000-0000-00000000tkpw",
+        share_id=sh.id,
+        original_filename="p.bin",
+        mime_type="application/octet-stream",
+        size_bytes=len(DATA),
+        storage_path=str(path),
+        state=FileState.clean,
+        uploaded_by_id=owner.id,
     )
     db.add(f)
     db.flush()
     created = public_link_svc.create_link(
-        db, share=sh, actor=owner, password="Correct-Horse-9", download_limit=None,
+        db,
+        share=sh,
+        actor=owner,
+        password="Correct-Horse-9",
+        download_limit=None,
         notify_on_download=False,
     )
     db.commit()

@@ -13,6 +13,7 @@ sidesteps the "flag never cleared" bug the old design had
 (`confirm_enable` didn't reset it; group-membership and policy
 changes didn't either).
 """
+
 from __future__ import annotations
 
 import json
@@ -49,7 +50,7 @@ def _parse_int_list(raw: str | None) -> list[int]:
         return []
     try:
         parsed = json.loads(raw)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return []
     if not isinstance(parsed, list):
         return []
@@ -57,7 +58,7 @@ def _parse_int_list(raw: str | None) -> list[int]:
     for x in parsed:
         try:
             out.append(int(x))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             continue
     return out
 
@@ -67,7 +68,7 @@ def _parse_role_list(raw: str | None) -> set[str]:
         return set()
     try:
         parsed = json.loads(raw)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return set()
     if not isinstance(parsed, list):
         return set()

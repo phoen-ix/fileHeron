@@ -8,6 +8,7 @@ binary, so nothing in this suite could see it; the collation half is pinned in
 test_mariadb_semantics.py, these pin the application half, which holds whatever
 collation the column carries.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -50,16 +51,15 @@ def test_a_collation_match_is_not_a_match():
 
 
 @pytest.mark.asyncio
-async def test_forgot_password_mails_the_stored_address_not_the_typed_one(
-    make_user, client, monkeypatch
-):
+async def test_forgot_password_mails_the_stored_address_not_the_typed_one(make_user, client, monkeypatch):
     user = make_user(email="alice@test.local")
     import app.routers.auth as auth_router
 
     # Stand in for the database matching a lookalike to this account - what
     # utf8mb4_unicode_ci did - and record where the link would be sent.
     monkeypatch.setattr(
-        auth_router.auth_svc, "begin_password_reset",
+        auth_router.auth_svc,
+        "begin_password_reset",
         lambda db, *, email, request: (user, "plaintext-token"),
     )
     sent: list[str] = []
@@ -69,8 +69,6 @@ async def test_forgot_password_mails_the_stored_address_not_the_typed_one(
 
     monkeypatch.setattr(auth_router, "_send_password_reset_detached", _record)
 
-    resp = await client.post(
-        "/api/auth/forgot-password", json={"email": "alice@lookalike.test"}
-    )
+    resp = await client.post("/api/auth/forgot-password", json={"email": "alice@lookalike.test"})
     assert resp.status_code == 200
     assert sent == ["alice@test.local"]

@@ -4,6 +4,7 @@ Revision ID: 202605020922
 Revises: 202605020921
 Create Date: 2026-05-02 09:22:00.000000
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -42,28 +43,16 @@ def upgrade() -> None:
                 nullable=False,
                 server_default="groups",
             ),
-            sa.Column(
-                "admin_groups", sa.Text(), nullable=False, server_default=""
-            ),
-            sa.Column(
-                "employee_groups", sa.Text(), nullable=False, server_default=""
-            ),
-            sa.Column(
-                "redirect_uri", sa.String(500), nullable=False, server_default=""
-            ),
-            sa.Column(
-                "enabled", sa.Boolean(), nullable=False, server_default=sa.true()
-            ),
+            sa.Column("admin_groups", sa.Text(), nullable=False, server_default=""),
+            sa.Column("employee_groups", sa.Text(), nullable=False, server_default=""),
+            sa.Column("redirect_uri", sa.String(500), nullable=False, server_default=""),
+            sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.true()),
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("created_by_id", sa.Integer(), nullable=True),
             sa.Column("updated_by_id", sa.Integer(), nullable=True),
-            sa.ForeignKeyConstraint(
-                ["created_by_id"], ["users.id"], ondelete="SET NULL"
-            ),
-            sa.ForeignKeyConstraint(
-                ["updated_by_id"], ["users.id"], ondelete="SET NULL"
-            ),
+            sa.ForeignKeyConstraint(["created_by_id"], ["users.id"], ondelete="SET NULL"),
+            sa.ForeignKeyConstraint(["updated_by_id"], ["users.id"], ondelete="SET NULL"),
         )
 
     # 2. users.oidc_provider_id column + index (idempotent).
@@ -78,9 +67,7 @@ def upgrade() -> None:
             ),
         )
     if not _has_index(bind, "users", "ix_users_oidc_provider_id"):
-        op.create_index(
-            "ix_users_oidc_provider_id", "users", ["oidc_provider_id"]
-        )
+        op.create_index("ix_users_oidc_provider_id", "users", ["oidc_provider_id"])
 
     # 3. Drop the per-column unique on oidc_subject. SQLAlchemy generated
     #    the index as `ix_users_oidc_subject` (not `oidc_subject`).
@@ -102,10 +89,7 @@ def upgrade() -> None:
 
     now = datetime.now(tz=timezone.utc).replace(tzinfo=None)
     rows = bind.execute(
-        sa.text(
-            "SELECT `key`, value, is_encrypted FROM app_settings "
-            "WHERE `key` LIKE 'oidc.%'"
-        )
+        sa.text("SELECT `key`, value, is_encrypted FROM app_settings WHERE `key` LIKE 'oidc.%'")
     ).fetchall()
     kv = {r[0]: (r[1], bool(r[2])) for r in rows}
 
@@ -151,10 +135,7 @@ def upgrade() -> None:
             },
         )
         bind.execute(
-            sa.text(
-                "UPDATE users SET oidc_provider_id = :pid "
-                "WHERE oidc_subject IS NOT NULL"
-            ),
+            sa.text("UPDATE users SET oidc_provider_id = :pid WHERE oidc_subject IS NOT NULL"),
             {"pid": provider_id},
         )
 
@@ -188,6 +169,4 @@ def downgrade() -> None:
         op.drop_table("oidc_providers")
     # Reinstate the per-column unique we dropped.
     if not _has_index(bind, "users", "ix_users_oidc_subject"):
-        op.create_index(
-            "ix_users_oidc_subject", "users", ["oidc_subject"], unique=True
-        )
+        op.create_index("ix_users_oidc_subject", "users", ["oidc_subject"], unique=True)

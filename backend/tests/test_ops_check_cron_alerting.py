@@ -22,6 +22,7 @@ A threshold rather than "any failure" is deliberate: one transient failure is
 what the retry and the next scheduled run are for, and alerting on it would
 train operators to ignore the alert.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -38,6 +39,7 @@ from app.workers import ops_check as ops
 def quiet_deps(monkeypatch):
     """Silence the three checks that already alert, so a dispatch in a test can
     only have come from the cron check."""
+
     async def _av_ok():
         return None
 
@@ -60,9 +62,7 @@ def _fail(db, job: str, n: int, *, minutes_ago: int = 30) -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_repeatedly_failing_cron_alerts_an_admin(
-    db, make_user, quiet_deps, monkeypatch
-):
+async def test_a_repeatedly_failing_cron_alerts_an_admin(db, make_user, quiet_deps, monkeypatch):
     """The live case: twelve failures of one job inside the lookback."""
     make_user(email="admin@test.local", role=UserRole.admin)
     _fail(db, "imap_poll", 12)
@@ -82,9 +82,7 @@ async def test_a_repeatedly_failing_cron_alerts_an_admin(
 
 
 @pytest.mark.asyncio
-async def test_one_transient_failure_does_not_alert(
-    db, make_user, quiet_deps, monkeypatch
-):
+async def test_one_transient_failure_does_not_alert(db, make_user, quiet_deps, monkeypatch):
     """The control, and the reason this is a threshold. A single failure is what
     the retry exists for; alerting on it teaches operators to ignore alerts."""
     make_user(email="admin@test.local", role=UserRole.admin)
@@ -103,9 +101,7 @@ async def test_one_transient_failure_does_not_alert(
 
 
 @pytest.mark.asyncio
-async def test_old_failures_fall_out_of_the_window(
-    db, make_user, quiet_deps, monkeypatch
-):
+async def test_old_failures_fall_out_of_the_window(db, make_user, quiet_deps, monkeypatch):
     """A cron that failed yesterday and recovered must not alert forever."""
     make_user(email="admin@test.local", role=UserRole.admin)
     _fail(db, "imap_poll", 12, minutes_ago=60 * 24)

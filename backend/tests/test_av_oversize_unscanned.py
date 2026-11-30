@@ -11,6 +11,7 @@ state reaches `clean` so the file is downloadable, but `av_unscanned` is set,
 the API exposes it, and an audit row records that a file was released without a
 verdict. What must never happen is a bare `clean` that nothing earned.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -74,9 +75,7 @@ def clamd_says_clean(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_oversize_file_is_clean_but_flagged(
-    db, scanned_file, clamd_says_clean
-):
+async def test_oversize_file_is_clean_but_flagged(db, scanned_file, clamd_says_clean):
     f = scanned_file(settings.AV_MAX_SCAN_BYTES + 1)
 
     result = await av_scan_file({}, f.id)
@@ -108,9 +107,7 @@ async def test_oversize_release_is_audited(db, scanned_file, clamd_says_clean):
 
 
 @pytest.mark.asyncio
-async def test_normal_file_is_clean_and_not_flagged(
-    db, scanned_file, clamd_says_clean
-):
+async def test_normal_file_is_clean_and_not_flagged(db, scanned_file, clamd_says_clean):
     """Control: a scannable file must NOT be tarred with the warning, or the
     flag becomes noise everyone learns to ignore."""
     f = scanned_file(1024)
@@ -120,12 +117,7 @@ async def test_normal_file_is_clean_and_not_flagged(
     db.refresh(f)
     assert f.state == FileState.clean
     assert f.av_unscanned is False
-    assert (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.file_served_unscanned)
-        .count()
-        == 0
-    )
+    assert db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_served_unscanned).count() == 0
 
 
 def test_threshold_matches_clamd_int_max():

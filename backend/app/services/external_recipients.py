@@ -14,6 +14,7 @@ The mail goes out from `share._dispatch_share_created`, which every announcement
 path funnels through, so it is never sent before the files land or while the
 share awaits approval - the link would not work yet.
 """
+
 from __future__ import annotations
 
 import logging
@@ -38,17 +39,13 @@ MAIL_CATEGORY = TEMPLATE_SLUG
 
 
 def is_enabled(db: Session) -> bool:
-    return settings_svc.get_bool(
-        db, settings_svc.Keys.SHARE_EXTERNAL_RECIPIENTS_ENABLED, default=False
-    )
+    return settings_svc.get_bool(db, settings_svc.Keys.SHARE_EXTERNAL_RECIPIENTS_ENABLED, default=False)
 
 
 def offers_invite(db: Session) -> bool:
     """The stored "ask the sender whether to also invite them" switch, as the
     admin set it. Whether a given sender is asked is `may_offer_invite`."""
-    return settings_svc.get_bool(
-        db, settings_svc.Keys.SHARE_EXTERNAL_RECIPIENTS_OFFER_INVITE, default=False
-    )
+    return settings_svc.get_bool(db, settings_svc.Keys.SHARE_EXTERNAL_RECIPIENTS_OFFER_INVITE, default=False)
 
 
 def may_send(db: Session, user: User) -> bool:
@@ -67,9 +64,7 @@ def may_offer_invite(db: Session, user: User) -> bool:
     return may_send(db, user) and offers_invite(db)
 
 
-def assert_may_send(
-    db: Session, user: User, *, kind: ShareKind, emails: list[str], has_link: bool
-) -> None:
+def assert_may_send(db: Session, user: User, *, kind: ShareKind, emails: list[str], has_link: bool) -> None:
     """Refuse a create request carrying external addresses the sender may not
     use. Runs before anything is written."""
     if not emails:
@@ -101,8 +96,7 @@ def add_to_share(
     `share_approval.is_approval_required` reads them). `send_link` is the
     sender's choice whether these addresses are mailed the link at all."""
     rows = [
-        ShareExternalRecipient(share_id=share.id, email=email, send_link=send_link)
-        for email in dict.fromkeys(emails)
+        ShareExternalRecipient(share_id=share.id, email=email, send_link=send_link) for email in dict.fromkeys(emails)
     ]
     db.add_all(rows)
     return rows
@@ -133,12 +127,7 @@ def any_emailed(db: Session, share_id: str) -> bool:
 
 
 def has_any(db: Session, share_id: str) -> bool:
-    return (
-        db.query(ShareExternalRecipient.id)
-        .filter(ShareExternalRecipient.share_id == share_id)
-        .first()
-        is not None
-    )
+    return db.query(ShareExternalRecipient.id).filter(ShareExternalRecipient.share_id == share_id).first() is not None
 
 
 def send_links(db: Session, share: Share) -> int:
@@ -165,11 +154,7 @@ def send_links(db: Session, share: Share) -> int:
         return 0
     from . import public_link as public_link_svc
 
-    link = (
-        db.query(PublicLink)
-        .filter(PublicLink.share_id == share.id, PublicLink.revoked_at.is_(None))
-        .one_or_none()
-    )
+    link = db.query(PublicLink).filter(PublicLink.share_id == share.id, PublicLink.revoked_at.is_(None)).one_or_none()
     url = public_link_svc.stored_url(db, link) if link is not None else None
     if link is None or url is None:
         logger.warning(

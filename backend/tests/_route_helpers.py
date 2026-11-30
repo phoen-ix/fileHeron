@@ -17,6 +17,7 @@ dependencies=[...])`). That is exactly right for scope checking, where
 router-level gate such as require_2fa_complete - test that behaviourally
 instead (see test_2fa_gate_coverage.py).
 """
+
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -37,11 +38,7 @@ def iter_api_routes(router) -> Iterator[APIRoute]:
 
 def route_keys(route: APIRoute) -> set[str]:
     """{"GET /api/x", ...} for a route, ignoring HEAD/OPTIONS."""
-    return {
-        f"{m} {route.path}"
-        for m in (route.methods or set())
-        if m not in ("HEAD", "OPTIONS")
-    }
+    return {f"{m} {route.path}" for m in (route.methods or set()) if m not in ("HEAD", "OPTIONS")}
 
 
 def iter_effective_routes(app) -> Iterator[tuple[str, set[str], object]]:

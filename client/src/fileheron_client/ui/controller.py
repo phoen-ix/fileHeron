@@ -13,6 +13,7 @@ broker the transitions:
 - sign-out → tear down MainWindow, re-show a fresh overlay (no app exit)
 - session-expiry → same, with an informational banner
 """
+
 from __future__ import annotations
 
 from typing import Any, Optional
@@ -72,16 +73,15 @@ class AppController:
 
     # ---- screen transitions ---------------------------------------------
 
-    def _show_overlay(
-        self, *, info: Optional[str] = None, auto_login: bool = False
-    ) -> None:
+    def _show_overlay(self, *, info: Optional[str] = None, auto_login: bool = False) -> None:
         if self._overlay is not None:
             try:
                 self._overlay.destroy()
             except Exception:
                 pass
         self._overlay = LoginOverlay(
-            self._root, self._cfg,
+            self._root,
+            self._cfg,
             on_signed_in=self._on_signed_in,
             on_cancel=self._root.destroy,  # nothing behind the overlay → quit
             info=info,

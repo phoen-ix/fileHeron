@@ -1,4 +1,5 @@
 """Unsubscribe footer injection + List-Unsubscribe header + always-on locking."""
+
 from __future__ import annotations
 
 import pytest
@@ -30,7 +31,9 @@ def _share_payload(user):
 def test_render_email_injects_footer_for_known_recipient(make_user, db):
     user = make_user(email="u@test.local")
     subject, text, html = email_svc.render_email(
-        "en", "share_created", _share_payload(user),
+        "en",
+        "share_created",
+        _share_payload(user),
         app_url="https://fh.example",
         recipient_user_id=user.id,
         category="share_created",
@@ -44,7 +47,10 @@ def test_render_email_injects_footer_for_known_recipient(make_user, db):
 def test_render_email_no_footer_without_recipient(make_user):
     user = make_user(email="u@test.local")
     _subject, text, _html = email_svc.render_email(
-        "en", "share_created", _share_payload(user), app_url="https://fh.example",
+        "en",
+        "share_created",
+        _share_payload(user),
+        app_url="https://fh.example",
     )
     assert "Manage subscriptions" not in text
 
@@ -52,9 +58,9 @@ def test_render_email_no_footer_without_recipient(make_user):
 def test_locked_category_has_manage_but_no_unsubscribe(make_user):
     user = make_user(email="u@test.local")
     _s, text, _h = email_svc.render_email(
-        "en", "login_alert",
-        {"display_name": user.display_name, "at": None, "via": "password",
-         "ua_summary": "x", "ip_hint": "1.2.3.0"},
+        "en",
+        "login_alert",
+        {"display_name": user.display_name, "at": None, "via": "password", "ua_summary": "x", "ip_hint": "1.2.3.0"},
         app_url="https://fh.example",
         recipient_user_id=user.id,
         category="login_alert",
@@ -84,8 +90,11 @@ def test_dispatch_enqueues_list_unsubscribe(make_user, db, monkeypatch):
         lambda *a, **kw: enqueued.append((a, kw)),
     )
     notif_svc.dispatch(
-        db, user=user, category=NotificationCategory.share_created,
-        payload=_share_payload(user), email_to="bob@example.com",
+        db,
+        user=user,
+        category=NotificationCategory.share_created,
+        payload=_share_payload(user),
+        email_to="bob@example.com",
     )
     db.commit()
     job = next(kw for a, kw in enqueued if a == ("send_email_job",))
@@ -107,8 +116,11 @@ def test_the_mailto_fallback_is_the_resolved_sender_not_the_env(make_user, db, m
         lambda *a, **kw: enqueued.append((a, kw)),
     )
     notif_svc.dispatch(
-        db, user=user, category=NotificationCategory.share_created,
-        payload=_share_payload(user), email_to="bob@example.com",
+        db,
+        user=user,
+        category=NotificationCategory.share_created,
+        payload=_share_payload(user),
+        email_to="bob@example.com",
     )
     db.commit()
     job = next(kw for a, kw in enqueued if a == ("send_email_job",))
@@ -147,9 +159,16 @@ def test_dispatch_still_emails_locked_when_user_opted_off(make_user, db, monkeyp
         lambda *a, **kw: enqueued.append((a, kw)),
     )
     notif_svc.dispatch(
-        db, user=user, category=NotificationCategory.login_alert,
-        payload={"display_name": user.display_name, "at": None, "via": "password",
-                 "ua_summary": "x", "ip_hint": "1.2.3.0"},
+        db,
+        user=user,
+        category=NotificationCategory.login_alert,
+        payload={
+            "display_name": user.display_name,
+            "at": None,
+            "via": "password",
+            "ua_summary": "x",
+            "ip_hint": "1.2.3.0",
+        },
         email_to="u@test.local",
     )
     db.commit()
@@ -179,7 +198,8 @@ def test_an_operational_alert_still_gets_the_manage_link(make_user):
     just isn't a single tap from the email."""
     user = make_user(email="admin@test.local", role=UserRole.admin)
     _s, text, _h = email_svc.render_email(
-        "en", "ops_alert",
+        "en",
+        "ops_alert",
         {"reason": "cron_failed", "job_name": "release_check", "error": "x", "at": None},
         app_url="https://fh.example",
         recipient_user_id=user.id,
@@ -208,17 +228,13 @@ def test_an_operational_alert_is_still_switchable_deliberately(make_user, db):
         db, user, {"ops_alert": NotificationChannel.both.value}, via=notification_prefs.VIA_ACCOUNT
     )
     db.commit()
-    assert notification_prefs.effective_channel(
-        db, user.id, NotificationCategory.ops_alert
-    ) == NotificationChannel.both
+    assert notification_prefs.effective_channel(db, user.id, NotificationCategory.ops_alert) == NotificationChannel.both
 
     notification_prefs.update_preferences(
         db, user, {"ops_alert": NotificationChannel.off.value}, via=notification_prefs.VIA_ACCOUNT
     )
     db.commit()
-    assert notification_prefs.effective_channel(
-        db, user.id, NotificationCategory.ops_alert
-    ) == NotificationChannel.off
+    assert notification_prefs.effective_channel(db, user.id, NotificationCategory.ops_alert) == NotificationChannel.off
 
 
 def test_the_prefs_row_marks_which_categories_one_click_can_reach(make_user, db):
@@ -245,8 +261,14 @@ def test_both_preference_routes_serialise_the_same_row(make_user, db):
 def _cfg():
     from app.utils.emailing import SmtpConfig
 
-    return SmtpConfig(host="smtp.example.com", port=587, user="", password="",
-                      from_email="no-reply@example.com", from_name="file:Heron")
+    return SmtpConfig(
+        host="smtp.example.com",
+        port=587,
+        user="",
+        password="",
+        from_email="no-reply@example.com",
+        from_name="file:Heron",
+    )
 
 
 def test_the_one_click_post_header_value_is_the_one_rfc_8058_fixes():
@@ -257,7 +279,6 @@ def test_the_one_click_post_header_value_is_the_one_rfc_8058_fixes():
     Asserted on the header the builder actually emits, not on a re-derivation:
     the literal is written out here so the test fails if the constant moves."""
     from app.utils.emailing import build_message
-
 
     msg = build_message(
         _cfg(),
@@ -275,7 +296,6 @@ def test_no_one_click_headers_when_there_is_nothing_to_unsubscribe_from():
     must then emit neither header - a bare List-Unsubscribe-Post would still
     make some clients offer the button."""
     from app.utils.emailing import build_message
-
 
     msg = build_message(_cfg(), to="a@example.com", subject="s", text_body="t")
     assert msg["List-Unsubscribe"] is None

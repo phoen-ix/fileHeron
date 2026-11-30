@@ -4,6 +4,7 @@ Both defects survived because the surrounding tests exercised the happy path
 only: a download that succeeds never reaches the shutdown code, and a sign-in
 that stores its token never reaches the warning.
 """
+
 from __future__ import annotations
 
 import ast
@@ -50,9 +51,7 @@ def test_no_tk_call_survives_in_the_login_overlay():
     offenders = [
         f"line {n.lineno}"
         for n in ast.walk(tree)
-        if isinstance(n, ast.Call)
-        and isinstance(n.func, ast.Attribute)
-        and n.func.attr == "after"
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "after"
     ]
     assert not offenders, (
         "the login overlay reaches Tk directly again; everything here runs on "
@@ -99,9 +98,7 @@ def test_the_token_warning_marshals_onto_the_main_thread_queue():
 
 
 @respx.mock
-def test_cancel_drops_the_queued_segments_instead_of_running_them(
-    tmp_path, monkeypatch
-):
+def test_cancel_drops_the_queued_segments_instead_of_running_them(tmp_path, monkeypatch):
     """shutdown(wait=True) without cancel_futures lets every QUEUED segment be
     scheduled and run. They exit at their own cancel check, so they issue no
     request - which is why counting requests proves nothing here, and why the
@@ -139,9 +136,7 @@ def test_cancel_drops_the_queued_segments_instead_of_running_them(
     dest = tmp_path / "out.bin"
 
     with pytest.raises(DownloadCancelled):
-        dr.download_file_resumable(
-            _api(), "fid", dest=dest, connections=2, cancel=cancel
-        )
+        dr.download_file_resumable(_api(), "fid", dest=dest, connections=2, cancel=cancel)
 
     # Not an exact count: how many are already in flight when the shutdown
     # lands is a scheduling detail. All five is the thing that cannot happen -
@@ -154,9 +149,7 @@ def test_cancel_drops_the_queued_segments_instead_of_running_them(
 
 
 @respx.mock
-def test_a_hard_failure_stops_the_other_segments_instead_of_waiting_for_them(
-    tmp_path, monkeypatch
-):
+def test_a_hard_failure_stops_the_other_segments_instead_of_waiting_for_them(tmp_path, monkeypatch):
     """The costly one. On a hard failure neither cancel nor pause is set, so
     the old code signalled nothing and shutdown(wait=True) then waited for every
     other segment to download its FULL span before raising the error it already
@@ -180,9 +173,7 @@ def test_a_hard_failure_stops_the_other_segments_instead_of_waiting_for_them(
         slow_entered.set()
         deadline = time.monotonic() + slow
         while time.monotonic() < deadline:
-            if (cancel is not None and cancel.is_set()) or (
-                pause is not None and pause.is_set()
-            ):
+            if (cancel is not None and cancel.is_set()) or (pause is not None and pause.is_set()):
                 stopped_early.set()
                 raise DownloadPaused
             time.sleep(0.01)
@@ -204,9 +195,7 @@ def test_a_hard_failure_stops_the_other_segments_instead_of_waiting_for_them(
     elapsed = time.monotonic() - started
 
     assert slow_entered.is_set(), "no segment ever blocked; the test proved nothing"
-    assert elapsed < slow / 2, (
-        f"waited {elapsed:.1f}s for the other segments before raising"
-    )
+    assert elapsed < slow / 2, f"waited {elapsed:.1f}s for the other segments before raising"
     # The partial and its checkpoint survive, so the user can resume.
     assert ck.ckpt_path(dest).exists()
 
@@ -276,9 +265,7 @@ def test_cancel_does_not_wait_on_futures_that_were_cancelled():
         "changed this, the filter in _run_segmented is merely redundant, not "
         "wrong; relax this test rather than the code"
     )
-    assert without_cancelled < 0.5, (
-        f"filtering cancelled futures did not help ({without_cancelled:.2f}s)"
-    )
+    assert without_cancelled < 0.5, f"filtering cancelled futures did not help ({without_cancelled:.2f}s)"
 
 
 def test_the_cancel_path_filters_cancelled_futures_before_waiting():
@@ -290,15 +277,12 @@ def test_the_cancel_path_filters_cancelled_futures_before_waiting():
     idx = src.index("futures_wait(")
     call = src[idx : idx + 160]
     assert "cancelled()" in call, (
-        "the cancel path waits on the full future map again, so every Cancel "
-        f"burns the full settle timeout: {call!r}"
+        f"the cancel path waits on the full future map again, so every Cancel burns the full settle timeout: {call!r}"
     )
 
 
 @respx.mock
-def test_a_segment_that_is_401_to_the_end_fails_instead_of_reporting_success(
-    tmp_path, monkeypatch
-):
+def test_a_segment_that_is_401_to_the_end_fails_instead_of_reporting_success(tmp_path, monkeypatch):
     """_fetch_segment's 401 branch `continue`s without writing. When every
     attempt took it, the loop fell out and the function returned None - which
     the caller reads as success, marks the segment complete, and leaves the

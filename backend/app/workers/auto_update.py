@@ -8,6 +8,7 @@ site timezone).
 Never raises: a failure is reported through CRON_FAILED_KEY, like
 release_check, because a raise would be retried `max_tries` times.
 """
+
 from __future__ import annotations
 
 import logging

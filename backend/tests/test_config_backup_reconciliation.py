@@ -19,6 +19,7 @@ the cache reset does:
   (`SCAN_GUARD_NO_SIGNALS`) because it renders as "on" and can never fire. A
   backup can carry exactly that.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -64,7 +65,10 @@ def _import_with(prefix: str, *, enabled="true", probe="true"):
     _set(src, _K.SCAN_GUARD_SIGNAL_AUTH_FAILURE, "false", src_actor)
     src.commit()
     raw = cb.build_backup(
-        src, categories=_CATS, secret_mode="exclude", passphrase=None,
+        src,
+        categories=_CATS,
+        secret_mode="exclude",
+        passphrase=None,
         include_env=False,
     )
 
@@ -75,7 +79,9 @@ def _import_with(prefix: str, *, enabled="true", probe="true"):
     block = _live_network_block(tgt)
 
     summary = cb.apply_backup(
-        tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=tgt_actor,
+        tgt,
+        parsed=cb.parse_backup(raw, passphrase=None),
+        actor=tgt_actor,
         request=None,
     )
     tgt.commit()
@@ -86,8 +92,7 @@ def test_a_changed_prefix_releases_the_now_orphaned_network_block():
     db, block_id, summary = _import_with("56")
     row = db.query(IpBlock).filter(IpBlock.id == block_id).one()
     assert row.released_at is not None, (
-        "the block is still enforcing under a prefix that no longer exists - "
-        "and it is invisible to the admin page"
+        "the block is still enforcing under a prefix that no longer exists - and it is invisible to the admin page"
     )
     assert summary.counts.get("network_blocks_released") == 1
 
@@ -99,15 +104,9 @@ def test_the_release_is_audited_not_silently_stamped():
     from app.models.audit_log import AuditEventType, AuditLog
 
     db, _block_id, _s = _import_with("56")
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.ip_block_released.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.ip_block_released.value).all()
     assert rows, "the release left no audit trail"
-    assert any(
-        (r.extra or {}).get("via") == "config_import_v6_prefix_changed" for r in rows
-    ), [r.extra for r in rows]
+    assert any((r.extra or {}).get("via") == "config_import_v6_prefix_changed" for r in rows), [r.extra for r in rows]
 
 
 def test_the_operator_is_told():
@@ -143,7 +142,5 @@ def test_the_scan_guard_cache_is_reset():
     _CACHE_TTL_SEC; everything above reads through it."""
     sg.reset_cache()
     db, _b, _s = _import_with("56")
-    assert sg._cache_expires == 0.0 or sg._snapshot is None, (
-        "the import left the pre-import snapshot cached"
-    )
+    assert sg._cache_expires == 0.0 or sg._snapshot is None, "the import left the pre-import snapshot cached"
     assert db is not None

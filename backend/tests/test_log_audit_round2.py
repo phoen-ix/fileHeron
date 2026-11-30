@@ -4,6 +4,7 @@ Each of these was found by reading the reference host's logs and its own
 database, and each was silent in production: nothing failed, nothing 5xx'd, and
 an operator reading the admin UI would have been told the opposite of the truth.
 """
+
 from __future__ import annotations
 
 import socket
@@ -25,10 +26,15 @@ def test_prune_keeps_failures_past_the_per_job_cap(db):
     imap_poll's 97 failures from 2026-08 were gone from cron_runs within a day,
     and the Scheduled-tasks page then showed it as having never failed."""
     base = utc_now() - timedelta(days=1)
-    db.add(CronRun(
-        job_name="jobx", status=CronRunStatus.failure,
-        started_at=base, completed_at=base, error_msg="boom",
-    ))
+    db.add(
+        CronRun(
+            job_name="jobx",
+            status=CronRunStatus.failure,
+            started_at=base,
+            completed_at=base,
+            error_msg="boom",
+        )
+    )
     for i in range(cron_tracker._KEEP_PER_JOB + 25):
         ts = base + timedelta(seconds=i + 1)
         db.add(CronRun(job_name="jobx", status=CronRunStatus.success, started_at=ts, completed_at=ts))

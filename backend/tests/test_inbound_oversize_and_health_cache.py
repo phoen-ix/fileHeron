@@ -11,6 +11,7 @@ email and every cron. Reachable by anyone who can email the monitored mailbox.
 dos-5: /api/health is anonymous and unthrottled and opened a Redis connection
 plus a clamd TCP session on every single call.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -74,9 +75,7 @@ def test_oversize_message_is_never_fetched(db, imap_enabled):
     huge = imap_poll_svc.MAX_MESSAGE_BYTES + 1
     session = _FakeSession({1: huge, 2: len(GOOD)}, {1: b"", 2: GOOD})
 
-    result = imap_poll_svc.run_poll(
-        db=db, session_opener=lambda _c: session
-    )
+    result = imap_poll_svc.run_poll(db=db, session_opener=lambda _c: session)
 
     assert 1 not in session.fetched, "the oversize message was downloaded anyway"
     assert result["skipped_messages"] == 1
@@ -89,9 +88,7 @@ def test_highwater_advances_past_an_oversize_message(db, imap_enabled):
     huge = imap_poll_svc.MAX_MESSAGE_BYTES + 1
     session = _FakeSession({5: huge}, {5: b""})
 
-    result = imap_poll_svc.run_poll(
-        db=db, session_opener=lambda _c: session
-    )
+    result = imap_poll_svc.run_poll(db=db, session_opener=lambda _c: session)
 
     assert result["ok"] is True
     assert result["last_uid"] == 5
@@ -103,9 +100,7 @@ def test_server_under_reporting_size_is_still_caught(db, imap_enabled):
     body = b"x" * (imap_poll_svc.MAX_MESSAGE_BYTES + 10)
     session = _FakeSession({7: 10}, {7: body})  # claims 10 bytes, sends 64 MB+
 
-    result = imap_poll_svc.run_poll(
-        db=db, session_opener=lambda _c: session
-    )
+    result = imap_poll_svc.run_poll(db=db, session_opener=lambda _c: session)
 
     assert result["skipped_messages"] == 1
     assert result["ingested"] == 0
@@ -115,9 +110,7 @@ def test_server_under_reporting_size_is_still_caught(db, imap_enabled):
 def test_normal_messages_are_unaffected(db, imap_enabled):
     """Control: the guard must not start dropping ordinary mail."""
     session = _FakeSession({3: len(GOOD)}, {3: GOOD})
-    result = imap_poll_svc.run_poll(
-        db=db, session_opener=lambda _c: session
-    )
+    result = imap_poll_svc.run_poll(db=db, session_opener=lambda _c: session)
     assert result["skipped_messages"] == 0
     assert result["ingested"] == 1
     assert 3 in session.fetched
@@ -199,14 +192,10 @@ def test_a_many_part_message_under_the_byte_cap_is_skipped(db, imap_enabled, mon
     raw = b"Subject: t\r\nContent-Type: multipart/mixed; boundary=bb\r\n\r\n" + (
         part * (imap_poll.MAX_MESSAGE_PARTS + 50)
     )
-    assert len(raw) < imap_poll.MAX_MESSAGE_BYTES, (
-        "the probe must be UNDER the byte cap, or it proves nothing new"
-    )
+    assert len(raw) < imap_poll.MAX_MESSAGE_BYTES, "the probe must be UNDER the byte cap, or it proves nothing new"
 
     parsed_with: list = []
-    monkeypatch.setattr(
-        imap_poll.inbound_parse, "parse", lambda r: parsed_with.append(r)
-    )
+    monkeypatch.setattr(imap_poll.inbound_parse, "parse", lambda r: parsed_with.append(r))
 
     sess = _FakeSession({7: len(raw)}, {7: raw})
     out = imap_poll.run_poll(db=db, session_opener=lambda _cfg: sess)

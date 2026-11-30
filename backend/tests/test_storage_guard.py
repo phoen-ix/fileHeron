@@ -1,5 +1,6 @@
 """Low-disk degradation: disk stats, the critical-low flag gate, and the
 hourly disk_check cron that maintains the flag + alerts admins."""
+
 from __future__ import annotations
 
 import pytest
@@ -18,7 +19,8 @@ def test_get_disk_stats_fails_open_on_bad_path():
 
 def test_is_storage_critical_low_by_percent(db, monkeypatch):
     monkeypatch.setattr(
-        storage_svc, "get_disk_stats",
+        storage_svc,
+        "get_disk_stats",
         lambda _p: {"total_bytes": 100, "free_bytes": 90, "used_bytes": 10, "percent_free": 2.0},
     )
     # 2% free < 5% default threshold → critical.
@@ -27,7 +29,8 @@ def test_is_storage_critical_low_by_percent(db, monkeypatch):
 
 def test_is_storage_critical_low_by_bytes(db, monkeypatch):
     monkeypatch.setattr(
-        storage_svc, "get_disk_stats",
+        storage_svc,
+        "get_disk_stats",
         lambda _p: {"total_bytes": 10**15, "free_bytes": 1024, "used_bytes": 0, "percent_free": 80.0},
     )
     # 80% free but only 1 KiB left < 10 GiB default → critical.
@@ -36,7 +39,8 @@ def test_is_storage_critical_low_by_bytes(db, monkeypatch):
 
 def test_is_storage_critical_low_healthy(db, monkeypatch):
     monkeypatch.setattr(
-        storage_svc, "get_disk_stats",
+        storage_svc,
+        "get_disk_stats",
         lambda _p: {"total_bytes": 10**15, "free_bytes": 5 * 10**14, "used_bytes": 0, "percent_free": 50.0},
     )
     assert storage_svc.is_storage_critical_low(db, "/data/files") is False
@@ -53,9 +57,7 @@ def test_refuse_if_storage_critical_gate(db):
     # Flag unset → no raise.
     _refuse_if_storage_critical(db)
 
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.STORAGE_CRITICAL_LOW, value="true", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.STORAGE_CRITICAL_LOW, value="true", actor=None)
     db.commit()
     with pytest.raises(AppError) as exc:
         _refuse_if_storage_critical(db)
@@ -71,7 +73,8 @@ async def test_disk_check_flips_flag_and_alerts(db, make_user, monkeypatch):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
 
     monkeypatch.setattr(
-        storage_svc, "get_disk_stats",
+        storage_svc,
+        "get_disk_stats",
         lambda _p: {"total_bytes": 100, "free_bytes": 1, "used_bytes": 99, "percent_free": 1.0},
     )
 
@@ -92,13 +95,12 @@ async def test_disk_check_recovers_flag(db, make_user, monkeypatch):
 
     make_user(email="admin@test.local", role=UserRole.admin)
     # Pre-set the flag as if we were previously critical.
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.STORAGE_CRITICAL_LOW, value="true", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.STORAGE_CRITICAL_LOW, value="true", actor=None)
     db.commit()
 
     monkeypatch.setattr(
-        storage_svc, "get_disk_stats",
+        storage_svc,
+        "get_disk_stats",
         lambda _p: {"total_bytes": 10**15, "free_bytes": 5 * 10**14, "used_bytes": 0, "percent_free": 50.0},
     )
 

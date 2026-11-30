@@ -4,6 +4,7 @@ Revision ID: 202605020916
 Revises: 202605020915
 Create Date: 2026-05-02 09:16:00.000000
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -89,9 +90,7 @@ def downgrade() -> None:
     # first, then the new tables. drop_table removes each table's own indexes
     # (incl. FK-backing ones) with it; dropping those explicitly first errors
     # (MySQL 1553). group_members is dropped before groups (it FKs to groups).
-    op.drop_constraint(
-        "fk_share_recipients_group", "share_recipients", type_="foreignkey"
-    )
+    op.drop_constraint("fk_share_recipients_group", "share_recipients", type_="foreignkey")
     op.drop_table("client_employee_connections")
     op.drop_table("group_members")
     op.drop_table("groups")

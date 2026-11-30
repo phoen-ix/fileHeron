@@ -1,4 +1,5 @@
 """End-to-end auth flow tests against the real ASGI app via httpx.AsyncClient."""
+
 from __future__ import annotations
 
 import pytest
@@ -87,22 +88,13 @@ async def test_refresh_threads_created_at_and_advances_last_used(make_user, clie
         "/api/auth/login",
         json={"email": "alice@test.local", "password": "LongCorrectHorse123!"},
     )
-    root = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.user_id == user.id)
-        .order_by(RefreshToken.id.asc())
-        .first()
-    )
+    root = db.query(RefreshToken).filter(RefreshToken.user_id == user.id).order_by(RefreshToken.id.asc()).first()
     original_created = root.created_at
 
     refresh = await client.post("/api/auth/refresh")
     assert refresh.status_code == 200, refresh.text
 
-    head = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
-        .one()
-    )
+    head = db.query(RefreshToken).filter(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)).one()
     # Original sign-in time threaded forward.
     assert head.created_at == original_created
     # Activity advanced to (or past) the original.
@@ -167,23 +159,17 @@ async def test_refresh_of_deliberately_revoked_token_does_not_nuke_family(make_u
         json={"email": "bob@test.local", "password": "LongCorrectHorse123!"},
     )
     # Deliberately revoke A's token WITHOUT a rotation replacement (like logout-others).
-    tok_a = db.query(RefreshToken).filter(
-        RefreshToken.token_hash == refresh_token_hash(refresh_a)
-    ).one()
+    tok_a = db.query(RefreshToken).filter(RefreshToken.token_hash == refresh_token_hash(refresh_a)).one()
     tok_a.revoked_at = utc_now()
     db.commit()
 
     client.cookies.clear()
-    replay = await client.post(
-        "/api/auth/refresh", headers={"Cookie": f"fh_refresh={refresh_a}"}
-    )
+    replay = await client.post("/api/auth/refresh", headers={"Cookie": f"fh_refresh={refresh_a}"})
     assert replay.status_code == 401
     assert replay.json()["code"] == "INVALID_REFRESH"  # soft, not TOKEN_REUSE
 
     db.expire_all()
-    live = db.query(RefreshToken).filter(
-        RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)
-    ).all()
+    live = db.query(RefreshToken).filter(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)).all()
     assert len(live) >= 1, "session B must survive - the family was not nuked"
 
 
@@ -316,9 +302,7 @@ async def test_forgot_then_reset_password(make_user, client, db):
     db.commit()
 
     new_pw = "BrandNewSecure567!"
-    reset = await client.post(
-        "/api/auth/reset-password", json={"token": plaintext, "new_password": new_pw}
-    )
+    reset = await client.post("/api/auth/reset-password", json={"token": plaintext, "new_password": new_pw})
     assert reset.status_code == 200
 
     # Old password no longer works

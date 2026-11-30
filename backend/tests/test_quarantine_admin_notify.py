@@ -1,5 +1,6 @@
 """Quarantine notification fan-out - behavior of the
 `quarantine.notify_admins` setting and its admin-facing endpoint."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -61,9 +62,7 @@ def _quarantined_rows_for(db, user_id: int) -> list[Notification]:
     )
 
 
-def test_notify_admins_off_only_uploader_gets_row(
-    make_user, db, tmp_path, monkeypatch
-):
+def test_notify_admins_off_only_uploader_gets_row(make_user, db, tmp_path, monkeypatch):
     """Default (toggle off) - only the uploader sees a notification row."""
     sender = make_user(email="up@test.local", role=UserRole.employee)
     admin1 = make_user(email="ad1@test.local", role=UserRole.admin)
@@ -76,16 +75,12 @@ def test_notify_admins_off_only_uploader_gets_row(
     assert _quarantined_rows_for(db, admin2.id) == []
 
 
-def test_notify_admins_on_each_admin_gets_row(
-    make_user, db, tmp_path, monkeypatch
-):
+def test_notify_admins_on_each_admin_gets_row(make_user, db, tmp_path, monkeypatch):
     sender = make_user(email="up@test.local", role=UserRole.employee)
     admin1 = make_user(email="ad1@test.local", role=UserRole.admin)
     admin2 = make_user(email="ad2@test.local", role=UserRole.admin)
 
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, value="true", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, value="true", actor=None)
     db.commit()
 
     enqueued = []
@@ -107,18 +102,12 @@ def test_notify_admins_on_each_admin_gets_row(
     assert enqueued_to == sorted(["up@test.local", "ad1@test.local", "ad2@test.local"])
 
 
-def test_disabled_admin_skipped(
-    make_user, db, tmp_path, monkeypatch
-):
+def test_disabled_admin_skipped(make_user, db, tmp_path, monkeypatch):
     sender = make_user(email="up@test.local", role=UserRole.employee)
     on_admin = make_user(email="ad-on@test.local", role=UserRole.admin)
-    off_admin = make_user(
-        email="ad-off@test.local", role=UserRole.admin, is_disabled=True
-    )
+    off_admin = make_user(email="ad-off@test.local", role=UserRole.admin, is_disabled=True)
 
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, value="true", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, value="true", actor=None)
     db.commit()
 
     _seed_and_quarantine(db, sender, tmp_path, monkeypatch)
@@ -127,17 +116,13 @@ def test_disabled_admin_skipped(
     assert _quarantined_rows_for(db, off_admin.id) == []
 
 
-def test_notify_admins_skips_admin_uploader_to_avoid_double_notify(
-    make_user, db, tmp_path, monkeypatch
-):
+def test_notify_admins_skips_admin_uploader_to_avoid_double_notify(make_user, db, tmp_path, monkeypatch):
     """If the uploader IS an admin, they should get exactly one row,
     not two (one as uploader + one as admin recipient)."""
     admin_uploader = make_user(email="ad-up@test.local", role=UserRole.admin)
     other_admin = make_user(email="ad-other@test.local", role=UserRole.admin)
 
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, value="true", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, value="true", actor=None)
     db.commit()
 
     _seed_and_quarantine(db, admin_uploader, tmp_path, monkeypatch)
@@ -147,12 +132,8 @@ def test_notify_admins_skips_admin_uploader_to_avoid_double_notify(
 
 
 @pytest.mark.asyncio
-async def test_settings_put_writes_audit_row(
-    make_user, db, client, login_as
-):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_settings_put_writes_audit_row(make_user, db, client, login_as):
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("admin@test.local", "Pass12345678!")
 
     resp = await client.put(
@@ -163,11 +144,7 @@ async def test_settings_put_writes_audit_row(
     assert resp.status_code == 200, resp.text
     assert resp.json() == {"notify_admins": True}
 
-    audits = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.quarantine_policy_changed.value)
-        .all()
-    )
+    audits = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.quarantine_policy_changed.value).all()
     assert len(audits) == 1
     assert audits[0].actor_user_id == admin.id
     assert audits[0].extra == {"notify_admins": True}
@@ -190,11 +167,7 @@ async def test_settings_put_writes_audit_row(
 
 
 def _rows(db, user_id: int, category: NotificationCategory) -> list[Notification]:
-    return (
-        db.query(Notification)
-        .filter(Notification.user_id == user_id, Notification.category == category)
-        .all()
-    )
+    return db.query(Notification).filter(Notification.user_id == user_id, Notification.category == category).all()
 
 
 def test_a_release_tells_the_uploader_and_links_the_share(make_user, db, tmp_path, monkeypatch):
@@ -234,9 +207,7 @@ def test_a_purge_tells_the_uploader(make_user, db, tmp_path, monkeypatch):
     assert _rows(db, sender.id, NotificationCategory.file_quarantine_released) == []
 
 
-def test_an_admin_is_not_told_about_what_they_did_to_their_own_upload(
-    make_user, db, tmp_path, monkeypatch
-):
+def test_an_admin_is_not_told_about_what_they_did_to_their_own_upload(make_user, db, tmp_path, monkeypatch):
     from app.services import quarantine_admin as qadmin_svc
 
     admin = make_user(email="ad@test.local", role=UserRole.admin)

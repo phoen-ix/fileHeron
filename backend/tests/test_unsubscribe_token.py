@@ -1,4 +1,5 @@
 """Stateless manage-subscriptions token (services/unsubscribe_token.py)."""
+
 from __future__ import annotations
 
 import pytest

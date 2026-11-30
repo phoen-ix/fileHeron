@@ -21,6 +21,7 @@ the DLL search path with HIGH priority, so the bundled OpenSSL
 unambiguously wins. Python 3.8+ requires this explicit opt-in for
 non-system DLL dirs (PEP 587 security tightening).
 """
+
 from __future__ import annotations
 
 import os
@@ -31,7 +32,7 @@ if sys.platform == "win32":
     if bundle:
         try:
             os.add_dll_directory(bundle)
-        except (FileNotFoundError, OSError):
+        except FileNotFoundError, OSError:
             # If the bundle dir isn't a valid directory (shouldn't
             # happen post-extract) just continue - better to crash
             # later with the legible "DLL load failed" message than

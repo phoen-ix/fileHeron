@@ -1,4 +1,5 @@
 """Schemas for admin site-branding settings (logo surfaces + link)."""
+
 from __future__ import annotations
 
 from urllib.parse import urlparse
@@ -29,6 +30,7 @@ class BrandingSettingsResponse(APIBaseModel):
 class UpdateBrandingSettingsRequest(APIBaseModel):
     """PATCH semantics: only fields present in the body are written. A null
     ``link_url`` (or empty string) clears the link."""
+
     model_config = ConfigDict(extra="forbid")
 
     show_header: bool | None = None

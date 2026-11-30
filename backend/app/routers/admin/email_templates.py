@@ -6,6 +6,7 @@ saved, and "reset to default" deletes the row. See ``services/email.py`` for the
 override-aware render pipeline and ``services/email_placeholders.py`` for the
 friendly-token registry.
 """
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -60,11 +61,7 @@ def _seed_ctx(slug: str) -> dict:
     """Map each placeholder's context key to its friendly token, so rendering the
     built-in template yields the default body/subject with [TOKENS] in place."""
     spec = ep.REGISTRY[slug]
-    return {
-        p.context_key: p.token
-        for p in spec.placeholders
-        if p.context_key not in ("app_name", "app_url")
-    }
+    return {p.context_key: p.token for p in spec.placeholders if p.context_key not in ("app_name", "app_url")}
 
 
 def _default_subject(slug: str, locale: str) -> str:
@@ -78,8 +75,12 @@ def _default_body(slug: str, locale: str) -> str:
     the plain text gives clean paragraphs the admin can then format.)"""
     try:
         text = email_svc.render(
-            locale, slug, "txt", _seed_ctx(slug),
-            app_url="[APP_URL]", app_name="[APP_NAME]",
+            locale,
+            slug,
+            "txt",
+            _seed_ctx(slug),
+            app_url="[APP_URL]",
+            app_name="[APP_NAME]",
         ).strip()
     except Exception:  # seeding is non-critical
         return ""
@@ -88,9 +89,7 @@ def _default_body(slug: str, locale: str) -> str:
     import html as _html
 
     paras = [p.strip() for p in text.split("\n\n") if p.strip()]
-    return "".join(
-        "<p>" + _html.escape(p).replace("\n", "<br>") + "</p>" for p in paras
-    )
+    return "".join("<p>" + _html.escape(p).replace("\n", "<br>") + "</p>" for p in paras)
 
 
 def _placeholders(slug: str) -> list[PlaceholderMeta]:
@@ -98,11 +97,7 @@ def _placeholders(slug: str) -> list[PlaceholderMeta]:
 
 
 def _get_override(db: Session, slug: str, locale: str) -> EmailTemplateOverride | None:
-    return (
-        db.query(EmailTemplateOverride)
-        .filter_by(slug=slug, locale=locale)
-        .one_or_none()
-    )
+    return db.query(EmailTemplateOverride).filter_by(slug=slug, locale=locale).one_or_none()
 
 
 def _item(db: Session, slug: str, locale: str) -> EmailTemplateItem:
@@ -129,14 +124,16 @@ def _validate_content(slug: str, subject: str | None, body: str) -> None:
     unknown = sorted(used - ep.known_tokens(slug))
     if unknown:
         raise AppError(
-            400, "UNKNOWN_PLACEHOLDER",
+            400,
+            "UNKNOWN_PLACEHOLDER",
             "The template uses unknown placeholders.",
             details={"unknown": unknown},
         )
     missing = sorted(ep.required_tokens(slug) - ep.tokens_in(body))
     if missing:
         raise AppError(
-            400, "MISSING_REQUIRED_PLACEHOLDER",
+            400,
+            "MISSING_REQUIRED_PLACEHOLDER",
             "A required link placeholder is missing from the body.",
             details={"missing": missing},
         )
@@ -151,10 +148,7 @@ def list_email_templates(
     _admin: User = Depends(get_current_admin),
 ) -> EmailTemplatesListResponse:
     codes = _locale_codes()
-    overrides = {
-        (o.slug, o.locale)
-        for o in db.query(EmailTemplateOverride.slug, EmailTemplateOverride.locale).all()
-    }
+    overrides = {(o.slug, o.locale) for o in db.query(EmailTemplateOverride.slug, EmailTemplateOverride.locale).all()}
     slugs = sorted(ep.REGISTRY, key=lambda s: (_GROUP_ORDER.index(ep.REGISTRY[s].group), s))
     items = [
         EmailTemplateSummaryItem(
@@ -165,21 +159,17 @@ def list_email_templates(
         for slug in slugs
     ]
     return EmailTemplatesListResponse(
-        locales=[
-            EmailTemplateLocale(code=c, label=_LOCALE_LABELS.get(c, c.upper()))
-            for c in codes
-        ],
+        locales=[EmailTemplateLocale(code=c, label=_LOCALE_LABELS.get(c, c.upper())) for c in codes],
         groups=_GROUP_ORDER,
         items=items,
         placeholders={slug: _placeholders(slug) for slug in slugs},
     )
 
 
-@router.get(
-    "/settings/email-templates/{slug}/{locale}", response_model=EmailTemplateItem
-)
+@router.get("/settings/email-templates/{slug}/{locale}", response_model=EmailTemplateItem)
 def get_email_template(
-    slug: str, locale: str,
+    slug: str,
+    locale: str,
     db: Session = Depends(get_db),
     _admin: User = Depends(get_current_admin),
 ) -> EmailTemplateItem:
@@ -188,11 +178,10 @@ def get_email_template(
     return _item(db, slug, locale)
 
 
-@router.put(
-    "/settings/email-templates/{slug}/{locale}", response_model=EmailTemplateItem
-)
+@router.put("/settings/email-templates/{slug}/{locale}", response_model=EmailTemplateItem)
 def update_email_template(
-    slug: str, locale: str,
+    slug: str,
+    locale: str,
     payload: UpdateEmailTemplateRequest,
     request: Request,
     db: Session = Depends(get_db),
@@ -226,11 +215,10 @@ def update_email_template(
     return _item(db, slug, locale)
 
 
-@router.delete(
-    "/settings/email-templates/{slug}/{locale}", response_model=EmailTemplateItem
-)
+@router.delete("/settings/email-templates/{slug}/{locale}", response_model=EmailTemplateItem)
 def reset_email_template(
-    slug: str, locale: str,
+    slug: str,
+    locale: str,
     request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
@@ -254,9 +242,7 @@ def reset_email_template(
     return _item(db, slug, locale)
 
 
-def _render_draft(
-    db: Session, slug: str, locale: str, subject_raw: str | None, body_html: str
-) -> tuple[str, str, str]:
+def _render_draft(db: Session, slug: str, locale: str, subject_raw: str | None, body_html: str) -> tuple[str, str, str]:
     """Validate an unsaved edit and render it with sample data - what Preview
     shows and what Test-send mails. The two routes carried this block twice
     (audit 2026-11-08)."""
@@ -267,7 +253,10 @@ def _render_draft(
     app_url = site_svc.get_site_url(db)
     ov = SimpleNamespace(subject=subject, body_html=body_html)
     return email_svc.render_override(
-        ov, slug, locale, ep.sample_ctx(slug, app_url=app_url),
+        ov,
+        slug,
+        locale,
+        ep.sample_ctx(slug, app_url=app_url),
         app_url=app_url,
         app_name=site_svc.get_app_name(db),
         site_timezone=site_svc.get_site_timezone(db),
@@ -279,7 +268,8 @@ def _render_draft(
     response_model=PreviewEmailTemplateResponse,
 )
 def preview_email_template(
-    slug: str, locale: str,
+    slug: str,
+    locale: str,
     payload: PreviewEmailTemplateRequest,
     db: Session = Depends(get_db),
     _admin: User = Depends(get_current_admin),
@@ -293,7 +283,8 @@ def preview_email_template(
     response_model=TestSendEmailTemplateResponse,
 )
 async def test_send_email_template(
-    slug: str, locale: str,
+    slug: str,
+    locale: str,
     payload: TestSendEmailTemplateRequest,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
@@ -312,8 +303,11 @@ async def test_send_email_template(
         )
     try:
         await email_svc.send_resolved(
-            to=admin.email, subject=rendered_subject,
-            text_body=text, html_body=html, category=slug,
+            to=admin.email,
+            subject=rendered_subject,
+            text_body=text,
+            html_body=html,
+            category=slug,
         )
     except Exception as exc:  # surface the SMTP error to the admin
         payload_out = email_svc.smtp_error_payload(exc)

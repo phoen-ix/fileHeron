@@ -24,6 +24,7 @@ other way, and adding to it should feel like a decision:
     tus_hooks HMAC)
   - gated inside the handler (metrics: scraper token / IP allowlist)
 """
+
 from __future__ import annotations
 
 import ast
@@ -67,10 +68,12 @@ def _mounts() -> list[tuple[str, bool]]:
             continue
         if not node.args:
             continue
-        out.append((
-            ast.unparse(node.args[0]),
-            any(k.arg == "dependencies" for k in node.keywords),
-        ))
+        out.append(
+            (
+                ast.unparse(node.args[0]),
+                any(k.arg == "dependencies" for k in node.keywords),
+            )
+        )
     return out
 
 
@@ -79,10 +82,7 @@ def test_the_scan_actually_finds_the_mounts():
     `_route_helpers.py` records (0 routes instead of ~234) and the one ci.yml
     records for `vue-tsc --noEmit` (0 files)."""
     mounts = _mounts()
-    assert len(mounts) > 20, (
-        f"the include_router scan found {len(mounts)} mounts in {_MAIN} - it has "
-        "stopped working"
-    )
+    assert len(mounts) > 20, f"the include_router scan found {len(mounts)} mounts in {_MAIN} - it has stopped working"
     assert any(gated for _, gated in mounts), "no gated mount found at all"
     assert any(not gated for _, gated in mounts), "no exempt mount found at all"
 
@@ -103,7 +103,4 @@ def test_the_exempt_list_has_no_stale_entries():
     exemption - that is a hole waiting for the name to be reused."""
     mounted_ungated = {name for name, gated in _mounts() if not gated}
     stale = sorted(_EXEMPT - mounted_ungated)
-    assert not stale, (
-        f"these are exempt in {__file__} but are no longer mounted ungated in "
-        f"{_MAIN}: {stale}"
-    )
+    assert not stale, f"these are exempt in {__file__} but are no longer mounted ungated in {_MAIN}: {stale}"

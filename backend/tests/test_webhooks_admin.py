@@ -1,4 +1,5 @@
 """Admin webhooks CRUD - secret shown once, admin-gated, validation."""
+
 from __future__ import annotations
 
 import pytest
@@ -12,6 +13,7 @@ def _bypass_webhook_url_check(monkeypatch):
     SSRF/DNS check so they exercise CRUD, not network resolution. The real guard
     is covered by test_webhook_ssrf.py and test_ssrf_guard.py."""
     from app.routers.admin import webhooks as wh_router
+
     monkeypatch.setattr(wh_router, "assert_public_http_url", lambda *a, **k: None)
 
 
@@ -61,24 +63,22 @@ async def test_events_endpoint_lists_allowlist(client, admin_headers):
 @pytest.mark.asyncio
 async def test_patch_and_rotate_secret(client, admin_headers):
     headers = await admin_headers()
-    created = (await client.post(
-        "/api/admin/webhooks",
-        json={"name": "a", "url": "https://h.test/a", "event_types": ["*"]},
-        headers=headers,
-    )).json()
+    created = (
+        await client.post(
+            "/api/admin/webhooks",
+            json={"name": "a", "url": "https://h.test/a", "event_types": ["*"]},
+            headers=headers,
+        )
+    ).json()
     wid = created["id"]
 
-    upd = await client.patch(
-        f"/api/admin/webhooks/{wid}", json={"active": False, "name": "renamed"}, headers=headers
-    )
+    upd = await client.patch(f"/api/admin/webhooks/{wid}", json={"active": False, "name": "renamed"}, headers=headers)
     assert upd.status_code == 200
     assert upd.json()["active"] is False
     assert upd.json()["name"] == "renamed"
     assert "secret" not in upd.json()  # no rotate → no secret
 
-    rot = await client.patch(
-        f"/api/admin/webhooks/{wid}?rotate_secret=true", json={}, headers=headers
-    )
+    rot = await client.patch(f"/api/admin/webhooks/{wid}?rotate_secret=true", json={}, headers=headers)
     assert rot.status_code == 200
     assert rot.json()["secret"] != created["secret"]
 
@@ -86,11 +86,13 @@ async def test_patch_and_rotate_secret(client, admin_headers):
 @pytest.mark.asyncio
 async def test_delete_test_and_deliveries(client, admin_headers):
     headers = await admin_headers()
-    wid = (await client.post(
-        "/api/admin/webhooks",
-        json={"name": "a", "url": "https://h.test/a", "event_types": ["share_created"]},
-        headers=headers,
-    )).json()["id"]
+    wid = (
+        await client.post(
+            "/api/admin/webhooks",
+            json={"name": "a", "url": "https://h.test/a", "event_types": ["share_created"]},
+            headers=headers,
+        )
+    ).json()["id"]
 
     t = await client.post(f"/api/admin/webhooks/{wid}/test", headers=headers)
     assert t.status_code == 200 and t.json()["queued"] is True

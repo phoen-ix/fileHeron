@@ -1,4 +1,5 @@
 """Audit log filter + CSV export."""
+
 from __future__ import annotations
 
 import csv
@@ -64,7 +65,5 @@ async def test_audit_csv_export_contains_filtered_rows(make_user, db, client, lo
 async def test_audit_endpoint_admin_only(make_user, client, login_as):
     make_user(email="u@test.local", role=UserRole.client, password="Pass12345678!")
     token, _ = await login_as("u@test.local", "Pass12345678!")
-    resp = await client.get(
-        "/api/admin/audit-log", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/admin/audit-log", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 403

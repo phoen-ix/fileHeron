@@ -9,6 +9,7 @@ and told every recipient "shared 0 files with you".
 Tests that want to observe the announcement have to reproduce that second half.
 `land_file` is that second half.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -17,9 +18,7 @@ from app.models.file import File, FileState
 from app.services import share as share_svc
 
 
-def land_file(
-    db, share, uploader, *, name="doc.bin", size=10, state=FileState.clean
-) -> File:
+def land_file(db, share, uploader, *, name="doc.bin", size=10, state=FileState.clean) -> File:
     """Attach one finalized file to `share` exactly as the upload pipeline
     would, without announcing.
 

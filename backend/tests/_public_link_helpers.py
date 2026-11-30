@@ -7,6 +7,7 @@ does - with a real ticket - and `test_public_download_tickets.py` pins the
 ticket itself. Signed directly rather than POSTed for, so a test can hold a URL
 for a link it is about to spend (the mint refuses a spent link).
 """
+
 from __future__ import annotations
 
 from app.services import public_link as public_link_svc

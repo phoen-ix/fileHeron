@@ -7,6 +7,7 @@ typical setup is one such group called e.g. "incoming-from-clients".
 Phase 4 introduces this; earlier phases stored a NULL recipient_group_id
 on share_recipients, kept for forward compatibility.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -43,18 +44,12 @@ class Group(Base):
     # Lowercase mirror of `name`; uniqueness lives here so case-insensitive
     # collisions are rejected at insert time. Service layer is the single
     # writer (group.create / group.update both set both columns together).
-    name_normalized: Mapped[str] = mapped_column(
-        String(120), unique=True, nullable=False
-    )
+    name_normalized: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_company_inbox: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
 
-    created_by_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now
-    )
+    created_by_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)
 
     created_by: Mapped[User] = relationship("User", foreign_keys=[created_by_id])
     members: Mapped[list[GroupMember]] = relationship(

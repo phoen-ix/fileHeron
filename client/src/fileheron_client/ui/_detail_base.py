@@ -6,6 +6,7 @@ and the same four-line error-toast closure after every background call - five
 clones of up to 25 lines (audit 2026-11-07). The content of each slot stays in
 the view; this owns only the frame around it.
 """
+
 from __future__ import annotations
 
 from typing import Any, Callable
@@ -86,9 +87,12 @@ class DetailViewBase(ctk.CTkFrame):
             for item in resp.items:
                 caption = item.email or t("secrets.detail.the_link")
                 if item.url:
-                    LinkRow(host, item.url, caption=caption,
-                            on_copy_failed=lambda: self._toast(t("secrets.copy_failed"), kind="error"),
-                            ).pack(fill="x", pady=(0, 6))
+                    LinkRow(
+                        host,
+                        item.url,
+                        caption=caption,
+                        on_copy_failed=lambda: self._toast(t("secrets.copy_failed"), kind="error"),
+                    ).pack(fill="x", pady=(0, 6))
                 else:
                     help_label(host, f"{caption}: {t('secrets.detail.link_unavailable')}").pack(fill="x")
             help_label(host, t("secrets.detail.links_recorded")).pack(fill="x", pady=(2, 0))

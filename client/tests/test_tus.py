@@ -1,4 +1,5 @@
 """TUS client: chunked PATCH, resume on 409 offset mismatch, retry."""
+
 from __future__ import annotations
 
 import httpx
@@ -17,11 +18,7 @@ def test_tus_happy_path_two_chunks(tmp_path):
     f = tmp_path / "big.bin"
     f.write_bytes(b"X" * 10_000)
 
-    respx.post(TUS_URL).mock(
-        return_value=httpx.Response(
-            201, headers={"Location": "/uploads/new-id"}
-        )
-    )
+    respx.post(TUS_URL).mock(return_value=httpx.Response(201, headers={"Location": "/uploads/new-id"}))
     patch_calls: list[int] = []
 
     def _on_patch(request: httpx.Request) -> httpx.Response:
@@ -53,9 +50,7 @@ def test_tus_resync_on_offset_mismatch(tmp_path):
     f = tmp_path / "big.bin"
     f.write_bytes(b"X" * 8_000)
 
-    respx.post(TUS_URL).mock(
-        return_value=httpx.Response(201, headers={"Location": "/uploads/new-id"})
-    )
+    respx.post(TUS_URL).mock(return_value=httpx.Response(201, headers={"Location": "/uploads/new-id"}))
     head_calls: list[int] = []
 
     def _on_head(request: httpx.Request) -> httpx.Response:
@@ -117,9 +112,7 @@ def test_tus_create_failure_raises(tmp_path):
     f = tmp_path / "big.bin"
     f.write_bytes(b"X" * 100)
 
-    respx.post(TUS_URL).mock(
-        return_value=httpx.Response(403, text="HMAC envelope invalid")
-    )
+    respx.post(TUS_URL).mock(return_value=httpx.Response(403, text="HMAC envelope invalid"))
     with pytest.raises(TusError) as ei:
         upload_tus(
             server_url=SERVER,

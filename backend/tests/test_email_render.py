@@ -1,4 +1,5 @@
 """Email rendering - locale resolution + subject lookup + dt_locale filter."""
+
 from __future__ import annotations
 
 import logging
@@ -32,8 +33,7 @@ def test_render_email_en_share_created_returns_subject_text_html():
 
 def test_render_email_ops_alert_renders():
     # ops_alert had no template, so selecting the email channel silently failed.
-    payload = {"reason": "cron_failed", "job_name": "expire_files", "error": "boom",
-               "at": "2026-07-04T10:00:00"}
+    payload = {"reason": "cron_failed", "job_name": "expire_files", "error": "boom", "at": "2026-07-04T10:00:00"}
     subject, text, _html = email_svc.render_email("en", "ops_alert", payload)
     assert "operations alert" in subject.lower()
     assert "expire_files" in text and "boom" in text
@@ -60,10 +60,8 @@ def test_an_update_alert_says_what_who_when_and_which_version(locale):
     rendered them; the text part also had no link while the html had a button."""
     from app.version import VERSION
 
-    payload = {"reason": "update_triggered", "actor": "Ada Admin", "target_tag": "v9.9.9",
-               "at": "2026-09-29T19:00:00"}
-    _subject, text, html = email_svc.render_email(locale, "ops_alert", payload,
-                                                  app_url="https://files.example.org")
+    payload = {"reason": "update_triggered", "actor": "Ada Admin", "target_tag": "v9.9.9", "at": "2026-09-29T19:00:00"}
+    _subject, text, html = email_svc.render_email(locale, "ops_alert", payload, app_url="https://files.example.org")
     for part in (text, html):
         assert "v9.9.9" in part and "Ada Admin" in part and VERSION in part
         assert "2026" in part
@@ -188,9 +186,9 @@ def test_an_html_render_failure_degrades_to_text_and_says_so(monkeypatch, caplog
     assert subject == "Verify your email"
     assert "verify" in text.lower()
     assert html is None
-    assert any(
-        "template exploded" in r.getMessage() or r.exc_info for r in caplog.records
-    ), "the html render failure left no trace anywhere"
+    assert any("template exploded" in r.getMessage() or r.exc_info for r in caplog.records), (
+        "the html render failure left no trace anywhere"
+    )
 
 
 @pytest.mark.parametrize(

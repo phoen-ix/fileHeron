@@ -28,6 +28,7 @@ Behaviour by hook event:
 - post-finish  → already finalized; we move file + mark ready.
 - post-terminate → upload abandoned; release reservation.
 """
+
 from __future__ import annotations
 
 import logging
@@ -114,9 +115,7 @@ def tus_hooks(
                 "tus hook rejected: source ip %s not in TUS_HOOK_ALLOWED_IPS",
                 client_ip or "<unknown>",
             )
-            raise AppError(
-                403, "TUS_HOOK_FORBIDDEN", "Hook source not allowed."
-            )
+            raise AppError(403, "TUS_HOOK_FORBIDDEN", "Hook source not allowed.")
 
     name = body.get("Type") or hook_name or ""
     name = name.strip().lower()

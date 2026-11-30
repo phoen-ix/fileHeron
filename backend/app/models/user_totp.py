@@ -8,6 +8,7 @@ from JWT_SECRET (see utils/crypto.py:encrypt_totp_secret).
 counter (Unix-time / 30 truncated) we accepted, used to refuse replay within
 the validity window.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -25,9 +26,7 @@ if TYPE_CHECKING:
 class UserTOTP(Base):
     __tablename__ = "user_totp"
 
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     secret_encrypted: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     enabled_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
     last_used_counter: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")

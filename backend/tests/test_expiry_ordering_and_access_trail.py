@@ -22,6 +22,7 @@ flow-onboarding-7 register-from-invite minted its session inline instead of
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -47,9 +48,13 @@ def _share_with_file(db, owner, tmp_path, *, state=ShareState.active, fid="f1"):
     path = tmp_path / f"{fid}.bin"
     path.write_bytes(b"payload")
     f = File(
-        id=f"00000000-0000-0000-0000-0000000000{fid}", share_id=sh.id,
-        original_filename=f"{fid}.bin", mime_type="application/octet-stream",
-        size_bytes=7, storage_path=str(path), state=FileState.clean,
+        id=f"00000000-0000-0000-0000-0000000000{fid}",
+        share_id=sh.id,
+        original_filename=f"{fid}.bin",
+        mime_type="application/octet-stream",
+        size_bytes=7,
+        storage_path=str(path),
+        state=FileState.clean,
         uploaded_by_id=owner.id,
     )
     db.add(f)
@@ -120,9 +125,7 @@ def test_an_infected_file_is_not_purged_or_re_credited(db, owner, tmp_path):
     db.commit()
 
     entry = file_svc.mark_deleted_for_expiry(db, file=f)
-    assert entry is not None and entry[0] is None, (
-        "the quarantine locator was queued for deletion"
-    )
+    assert entry is not None and entry[0] is None, "the quarantine locator was queued for deletion"
 
     released = []
     _orig = file_svc.release_bytes
@@ -171,8 +174,7 @@ def test_config_restore_purges_after_its_own_committed_pass():
     assert commit != -1, "no db.commit() after the share invalidation"
     assert purge != -1, "no purge_expired_bytes after the share invalidation"
     assert inv < commit < purge, (
-        "order must be invalidate -> commit -> purge; found "
-        f"invalidate@{inv}, commit@{commit}, purge@{purge}"
+        f"order must be invalidate -> commit -> purge; found invalidate@{inv}, commit@{commit}, purge@{purge}"
     )
 
 
@@ -185,20 +187,18 @@ PW = "correct horse battery staple"
 def _enable_approval(db):
     from app.services import settings as settings_svc
 
+    settings_svc.set_value(db, key=settings_svc.Keys.SHARE_APPROVAL_ENABLED, value="true", actor=None)
     settings_svc.set_value(
-        db, key=settings_svc.Keys.SHARE_APPROVAL_ENABLED, value="true", actor=None
-    )
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SHARE_APPROVAL_ALLOW_CONTENT_REVIEW,
-        value="true", actor=None,
+        db,
+        key=settings_svc.Keys.SHARE_APPROVAL_ALLOW_CONTENT_REVIEW,
+        value="true",
+        actor=None,
     )
     db.commit()
 
 
 @pytest.mark.asyncio
-async def test_an_approver_review_download_is_recorded(
-    db, make_user, client, login_as, monkeypatch, tmp_path
-):
+async def test_an_approver_review_download_is_recorded(db, make_user, client, login_as, monkeypatch, tmp_path):
     """The defect: a person who is not a recipient could pull every file in a
     share and leave nothing behind - no download_log row, no audit entry."""
     make_user(email="boss@test.local", role=UserRole.admin, password=PW)
@@ -207,19 +207,25 @@ async def test_an_approver_review_download_is_recorded(
     _enable_approval(db)
 
     sh = Share(
-        created_by_id=creator.id, kind=ShareKind.outbound,
+        created_by_id=creator.id,
+        kind=ShareKind.outbound,
         state=ShareState.pending_approval,
     )
     db.add(sh)
     db.flush()
     from app.models.share_recipient import ShareRecipient
+
     db.add(ShareRecipient(share_id=sh.id, recipient_user_id=rec.id))
     path = tmp_path / "review.bin"
     path.write_bytes(b"payload")
     f = File(
-        id="00000000-0000-0000-0000-00000000rev1", share_id=sh.id,
-        original_filename="review.bin", mime_type="application/octet-stream",
-        size_bytes=7, storage_path=str(path), state=FileState.clean,
+        id="00000000-0000-0000-0000-00000000rev1",
+        share_id=sh.id,
+        original_filename="review.bin",
+        mime_type="application/octet-stream",
+        size_bytes=7,
+        storage_path=str(path),
+        state=FileState.clean,
         uploaded_by_id=creator.id,
     )
     db.add(f)
@@ -235,18 +241,12 @@ async def test_an_approver_review_download_is_recorded(
     assert db.query(DownloadLog).filter(DownloadLog.file_id == f.id).count() == 1, (
         "an approver still takes the full bytes with no download_log row"
     )
-    row = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.file_downloaded.value)
-        .one()
-    )
+    row = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_downloaded.value).one()
     assert row.extra.get("review") is True, "the row does not say it was a review"
 
 
 @pytest.mark.asyncio
-async def test_the_pending_download_does_not_touch_the_share_budget(
-    db, make_user, client, login_as, tmp_path
-):
+async def test_the_pending_download_does_not_touch_the_share_budget(db, make_user, client, login_as, tmp_path):
     """Control: the exemption exists because the share is not live yet, so its
     budget belongs to recipients who have not seen it."""
     make_user(email="boss@test.local", role=UserRole.admin, password=PW)
@@ -254,17 +254,24 @@ async def test_the_pending_download_does_not_touch_the_share_budget(
     _enable_approval(db)
 
     sh = Share(
-        created_by_id=creator.id, kind=ShareKind.outbound,
-        state=ShareState.pending_approval, download_limit=3, downloads_remaining=3,
+        created_by_id=creator.id,
+        kind=ShareKind.outbound,
+        state=ShareState.pending_approval,
+        download_limit=3,
+        downloads_remaining=3,
     )
     db.add(sh)
     db.flush()
     path = tmp_path / "budget.bin"
     path.write_bytes(b"payload")
     f = File(
-        id="00000000-0000-0000-0000-00000000rev2", share_id=sh.id,
-        original_filename="budget.bin", mime_type="application/octet-stream",
-        size_bytes=7, storage_path=str(path), state=FileState.clean,
+        id="00000000-0000-0000-0000-00000000rev2",
+        share_id=sh.id,
+        original_filename="budget.bin",
+        mime_type="application/octet-stream",
+        size_bytes=7,
+        storage_path=str(path),
+        state=FileState.clean,
         uploaded_by_id=creator.id,
     )
     db.add(f)
@@ -300,7 +307,8 @@ def test_an_admin_can_still_decide_after_the_feature_is_switched_off(db, make_us
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     creator = make_user(email="emp@test.local", role=UserRole.employee)
     stranded = Share(
-        created_by_id=creator.id, kind=ShareKind.outbound,
+        created_by_id=creator.id,
+        kind=ShareKind.outbound,
         state=ShareState.pending_approval,
     )
     db.add(stranded)
@@ -318,7 +326,8 @@ def test_a_non_admin_still_cannot_approve_with_the_feature_off(db, make_user):
     emp = make_user(email="emp@test.local", role=UserRole.employee)
     other = make_user(email="emp2@test.local", role=UserRole.employee)
     stranded = Share(
-        created_by_id=other.id, kind=ShareKind.outbound,
+        created_by_id=other.id,
+        kind=ShareKind.outbound,
         state=ShareState.pending_approval,
     )
     db.add(stranded)
@@ -332,7 +341,8 @@ def test_self_approval_is_still_refused(db, make_user):
 
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     mine = Share(
-        created_by_id=admin.id, kind=ShareKind.outbound,
+        created_by_id=admin.id,
+        kind=ShareKind.outbound,
         state=ShareState.pending_approval,
     )
     db.add(mine)
@@ -347,9 +357,7 @@ def test_registration_goes_through_the_login_funnel():
     from app.routers import auth as auth_router
 
     src = inspect.getsource(auth_router.register_from_invite)
-    assert "finalize_successful_login" in src, (
-        "the session is still minted inline, so known_devices is never seeded"
-    )
+    assert "finalize_successful_login" in src, "the session is still minted inline, so known_devices is never seeded"
     assert "notify_new_device=False" in src
 
 
@@ -374,14 +382,16 @@ def test_the_funnel_can_seed_a_device_without_alerting(db, make_user, monkeypatc
     from app.services import login_alert as la
 
     fired = []
-    monkeypatch.setattr(
-        la, "fire_new_device_alert", lambda *a, **kw: fired.append(kw)
-    )
+    monkeypatch.setattr(la, "fire_new_device_alert", lambda *a, **kw: fired.append(kw))
 
     user = make_user(email="new@test.local", role=UserRole.client)
     auth_svc.finalize_successful_login(
-        db, user=user, request=_FakeRequest(), settings=settings,
-        via="register_from_invite", email_value=user.email,
+        db,
+        user=user,
+        request=_FakeRequest(),
+        settings=settings,
+        via="register_from_invite",
+        email_value=user.email,
         notify_new_device=False,
     )
     db.commit()
@@ -399,14 +409,16 @@ def test_an_ordinary_login_still_alerts(db, make_user, monkeypatch):
     from app.services import login_alert as la
 
     fired = []
-    monkeypatch.setattr(
-        la, "fire_new_device_alert", lambda *a, **kw: fired.append(kw)
-    )
+    monkeypatch.setattr(la, "fire_new_device_alert", lambda *a, **kw: fired.append(kw))
 
     user = make_user(email="regular@test.local", role=UserRole.client)
     auth_svc.finalize_successful_login(
-        db, user=user, request=_FakeRequest(), settings=settings,
-        via="password", email_value=user.email,
+        db,
+        user=user,
+        request=_FakeRequest(),
+        settings=settings,
+        via="password",
+        email_value=user.email,
     )
     db.commit()
     assert len(fired) == 1

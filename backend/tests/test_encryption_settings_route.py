@@ -5,6 +5,7 @@ explicit key-custody acknowledgement AND the caller's password. Turning it OFF
 needs the password too - it decides whether new uploads leave plaintext on the
 volume. Neither is a registry tunable: /settings/advanced has no step-up.
 """
+
 from __future__ import annotations
 
 import json
@@ -66,13 +67,25 @@ async def test_the_status_counts(client, db, make_user, login_as):
     rows = []
     for i, state in enumerate([FileState.clean, FileState.clean, FileState.infected, FileState.deleted]):
         data = bytes([i]) * (100 + i)
-        f = File(share_id=sh.id, original_filename=f"{i}.bin", size_bytes=len(data), uploaded_by_id=u.id,
-                 state=state, storage_path=store_plain(data, name=f"s{i}"))
+        f = File(
+            share_id=sh.id,
+            original_filename=f"{i}.bin",
+            size_bytes=len(data),
+            uploaded_by_id=u.id,
+            state=state,
+            storage_path=store_plain(data, name=f"s{i}"),
+        )
         db.add(f)
         rows.append(f)
-    waiting = File(share_id=sh.id, original_filename="w.bin", size_bytes=1, uploaded_by_id=u.id,
-                   state=FileState.ready_unscanned, storage_path=store_plain(b"w", name="w"),
-                   release_verdict="clean")
+    waiting = File(
+        share_id=sh.id,
+        original_filename="w.bin",
+        size_bytes=1,
+        uploaded_by_id=u.id,
+        state=FileState.ready_unscanned,
+        storage_path=store_plain(b"w", name="w"),
+        release_verdict="clean",
+    )
     db.add(waiting)
     db.commit()
     encrypt_row(db, rows[0])
@@ -83,8 +96,7 @@ async def test_the_status_counts(client, db, make_user, login_as):
     assert body["enabled"] is False
     assert body["backend"] == "local"
     # one clean encrypted; one clean + one infected plaintext; deleted not counted
-    assert body["files"] == {"encrypted": 1, "plaintext": 2, "plaintext_bytes": 101 + 102,
-                             "awaiting_encryption": 1}
+    assert body["files"] == {"encrypted": 1, "plaintext": 2, "plaintext_bytes": 101 + 102, "awaiting_encryption": 1}
     assert body["inbound_attachments"] == {"encrypted": 0, "plaintext": 0}
     assert body["last_run"] is None
     assert (body["deferred"], body["backfill_task_enabled"]) == (0, True)
@@ -120,8 +132,7 @@ async def test_either_direction_needs_the_password(client, db, make_user, login_
 @pytest.mark.asyncio
 async def test_turning_it_on_and_off_with_the_password(client, db, make_user, login_as):
     h = await _headers(make_user, login_as)
-    r = await client.put(URL, json={"enabled": True, "acknowledge_key_custody": True, "password": PASSWORD},
-                         headers=h)
+    r = await client.put(URL, json={"enabled": True, "acknowledge_key_custody": True, "password": PASSWORD}, headers=h)
     assert r.status_code == 200, r.text
     assert r.json()["enabled"] is True and fe.is_enabled(db) is True
     (row,) = _audit(db, AuditEventType.encryption_at_rest_changed)
@@ -148,8 +159,7 @@ async def test_a_no_op_needs_nothing_and_records_nothing(client, db, make_user, 
 @pytest.mark.asyncio
 async def test_the_advanced_route_cannot_turn_it_on(client, db, make_user, login_as):
     h = await _headers(make_user, login_as)
-    r = await client.put("/api/admin/settings/advanced",
-                         json={"updates": {K.STORAGE_ENCRYPT_AT_REST: True}}, headers=h)
+    r = await client.put("/api/admin/settings/advanced", json={"updates": {K.STORAGE_ENCRYPT_AT_REST: True}}, headers=h)
     assert r.status_code == 400
     assert fe.is_enabled(db) is False
 
@@ -158,8 +168,7 @@ async def test_the_advanced_route_cannot_turn_it_on(client, db, make_user, login
 async def test_non_admins_cannot_touch_it(client, db, make_user, login_as):
     h = await _headers(make_user, login_as, "enc-emp@test.local", role=UserRole.employee)
     assert (await client.get(URL, headers=h)).status_code == 403
-    r = await client.put(URL, json={"enabled": True, "acknowledge_key_custody": True, "password": PASSWORD},
-                         headers=h)
+    r = await client.put(URL, json={"enabled": True, "acknowledge_key_custody": True, "password": PASSWORD}, headers=h)
     assert r.status_code == 403
     assert fe.is_enabled(db) is False
 
@@ -180,8 +189,13 @@ async def test_the_last_run_is_read_field_by_field(client, db, make_user, login_
     assert (await client.get(URL, headers=h)).json()["last_run"] is None, "no finished_at"
     _put(json.dumps({"finished_at": "2026-10-02T10:00:00", "encrypted": 3, "failed": "x", "stopped": 7}))
     assert (await client.get(URL, headers=h)).json()["last_run"] == {
-        "finished_at": "2026-10-02T10:00:00", "encrypted": 3, "failed": 0, "deferred": 0, "skipped": 0,
-        "remaining": 0, "stopped": None,
+        "finished_at": "2026-10-02T10:00:00",
+        "encrypted": 3,
+        "failed": 0,
+        "deferred": 0,
+        "skipped": 0,
+        "remaining": 0,
+        "stopped": None,
     }
 
 
@@ -205,16 +219,14 @@ def enqueued(monkeypatch):
 @pytest.mark.asyncio
 async def test_turning_it_on_kicks_the_backfill_and_off_does_not(client, db, make_user, login_as, enqueued):
     h = await _headers(make_user, login_as)
-    await client.put(URL, json={"enabled": True, "acknowledge_key_custody": True, "password": PASSWORD},
-                     headers=h)
+    await client.put(URL, json={"enabled": True, "acknowledge_key_custody": True, "password": PASSWORD}, headers=h)
     assert enqueued == ["encrypt_existing_files"]
     await client.put(URL, json={"enabled": False, "password": PASSWORD}, headers=h)
     assert enqueued == ["encrypt_existing_files"]
 
 
 @pytest.mark.asyncio
-async def test_retry_failed_clears_the_deferrals_and_kicks_the_backfill(client, db, make_user, login_as,
-                                                                       enqueued):
+async def test_retry_failed_clears_the_deferrals_and_kicks_the_backfill(client, db, make_user, login_as, enqueued):
     from app.services import encryption_lanes as lanes
 
     h = await _headers(make_user, login_as)

@@ -2,6 +2,7 @@
 
 Covers: list, create, get, patch, delete, presets, test-discovery,
 secret masking on responses, and refusal-to-delete-when-linked."""
+
 from __future__ import annotations
 
 import pytest
@@ -62,11 +63,7 @@ async def test_create_get_patch_provider(make_user, client, login_as, db):
     assert "corp-secret" not in create_resp.text
 
     # Audit row.
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.oidc_provider_created.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.oidc_provider_created.value).all()
     assert len(rows) == 1
 
     # GET single.
@@ -95,8 +92,10 @@ async def test_patch_with_empty_secret_clears_it(make_user, client, login_as):
     create = await client.post(
         "/api/admin/settings/sso/providers",
         json={
-            "name": "X", "preset": "custom",
-            "issuer_url": "https://x.example.com", "client_id": "cid",
+            "name": "X",
+            "preset": "custom",
+            "issuer_url": "https://x.example.com",
+            "client_id": "cid",
             "client_secret": "shh",
         },
         headers={"Authorization": f"Bearer {token}"},
@@ -112,9 +111,7 @@ async def test_patch_with_empty_secret_clears_it(make_user, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_delete_refuses_when_linked(
-    make_user, make_provider, client, login_as, db
-):
+async def test_delete_refuses_when_linked(make_user, make_provider, client, login_as, db):
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("admin@test.local", "Pass12345678!")
     p = make_provider()
@@ -134,9 +131,7 @@ async def test_delete_refuses_when_linked(
 
 
 @pytest.mark.asyncio
-async def test_delete_succeeds_when_no_users_linked(
-    make_user, make_provider, client, login_as, db
-):
+async def test_delete_succeeds_when_no_users_linked(make_user, make_provider, client, login_as, db):
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("admin@test.local", "Pass12345678!")
     p = make_provider()
@@ -145,11 +140,7 @@ async def test_delete_succeeds_when_no_users_linked(
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 204
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.oidc_provider_deleted.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.oidc_provider_deleted.value).all()
     assert len(rows) == 1
 
 
@@ -168,9 +159,7 @@ async def test_test_discovery_no_issuer_returns_error(make_user, client, login_a
 
 
 @pytest.mark.asyncio
-async def test_config_public_lists_enabled_providers(
-    make_user, make_provider, client
-):
+async def test_config_public_lists_enabled_providers(make_user, make_provider, client):
     make_provider(name="Visible", enabled=True)
     make_provider(name="Hidden", enabled=False)
     resp = await client.get("/api/config-public")

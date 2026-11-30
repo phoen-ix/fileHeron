@@ -6,6 +6,7 @@ creates them iff no admin exists yet.
 
 Safe to run multiple times.
 """
+
 from __future__ import annotations
 
 # Run either way. The docs (README, CLAUDE.md) invoke these as

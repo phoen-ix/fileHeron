@@ -20,6 +20,7 @@ What that costs if it regresses: on an S3 deployment every upload either fails t
 scan or is scanned by the wrong call, and AV is the gate between an upload and a
 recipient.
 """
+
 from __future__ import annotations
 
 import boto3
@@ -60,7 +61,9 @@ def s3_pending_file(db, make_user, s3_env, tmp_path):
 
     owner = make_user(email="avowner@test.local", role=UserRole.employee)
     sh = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active,
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
     )
     db.add(sh)
     db.flush()
@@ -72,9 +75,14 @@ def s3_pending_file(db, make_user, s3_env, tmp_path):
     backend.finalize(str(src), locator)
 
     f = File(
-        id=_FILE_ID, share_id=sh.id, original_filename="up.txt",
-        mime_type="text/plain", size_bytes=7, storage_path=locator,
-        state=FileState.ready_unscanned, uploaded_by_id=owner.id,
+        id=_FILE_ID,
+        share_id=sh.id,
+        original_filename="up.txt",
+        mime_type="text/plain",
+        size_bytes=7,
+        storage_path=locator,
+        state=FileState.ready_unscanned,
+        uploaded_by_id=owner.id,
     )
     db.add(f)
     db.commit()
@@ -82,9 +90,7 @@ def s3_pending_file(db, make_user, s3_env, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_the_object_store_scan_goes_through_instream(
-    db, s3_pending_file, monkeypatch
-):
+async def test_the_object_store_scan_goes_through_instream(db, s3_pending_file, monkeypatch):
     """The branch selection itself. `scan_path` would be handed a path that does
     not exist on this host."""
     seen = {}
@@ -102,24 +108,19 @@ async def test_the_object_store_scan_goes_through_instream(
 
     await av_scan_file({}, s3_pending_file.id)
 
-    assert "path_called" not in seen, (
-        "the worker took the local-filesystem path for an object-store file"
-    )
-    assert seen.get("bytes") == b"scan me", (
-        "INSTREAM ran but did not read the object's bytes"
-    )
+    assert "path_called" not in seen, "the worker took the local-filesystem path for an object-store file"
+    assert seen.get("bytes") == b"scan me", "INSTREAM ran but did not read the object's bytes"
     db.expire_all()
     assert db.query(File).filter(File.id == _FILE_ID).one().state is FileState.clean
 
 
 @pytest.mark.asyncio
-async def test_an_infected_object_is_quarantined_through_the_same_path(
-    db, s3_pending_file, monkeypatch
-):
+async def test_an_infected_object_is_quarantined_through_the_same_path(db, s3_pending_file, monkeypatch):
     """The verdict must reach the state machine identically on either arm - an
     INSTREAM scan that cannot quarantine is worse than no scan."""
     monkeypatch.setattr(
-        av_scan_svc, "scan_stream",
+        av_scan_svc,
+        "scan_stream",
         lambda fh: av_scan_svc.ScanResult(state="infected", signature="EICAR", raw="FOUND"),
     )
     await av_scan_file({}, s3_pending_file.id)
@@ -144,11 +145,18 @@ async def test_the_local_backend_still_takes_scan_path(db, make_user, tmp_path, 
     src.write_bytes(b"local bytes")
     locator = backend.generate_locator(fid)
     backend.finalize(str(src), locator)
-    db.add(File(
-        id=fid, share_id=sh.id, original_filename="l.txt", mime_type="text/plain",
-        size_bytes=11, storage_path=locator, state=FileState.ready_unscanned,
-        uploaded_by_id=owner.id,
-    ))
+    db.add(
+        File(
+            id=fid,
+            share_id=sh.id,
+            original_filename="l.txt",
+            mime_type="text/plain",
+            size_bytes=11,
+            storage_path=locator,
+            state=FileState.ready_unscanned,
+            uploaded_by_id=owner.id,
+        )
+    )
     db.commit()
 
     seen = {}

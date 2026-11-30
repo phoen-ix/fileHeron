@@ -34,6 +34,7 @@ Revision ID: 202607310001
 Revises: 202607300001
 Create Date: 2026-07-31
 """
+
 from __future__ import annotations
 
 import logging
@@ -66,9 +67,7 @@ def upgrade() -> None:
 
     result = bind.execute(
         sa.text(
-            "UPDATE files SET av_unscanned = 1 "
-            "WHERE state = 'clean' AND av_unscanned = 0 "
-            "AND size_bytes > :ceiling"
+            "UPDATE files SET av_unscanned = 1 WHERE state = 'clean' AND av_unscanned = 0 AND size_bytes > :ceiling"
         ),
         {"ceiling": _CLAMD_MAX_FILE_SIZE},
     )

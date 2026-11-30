@@ -3,6 +3,7 @@
 Usage (from the container):
     docker compose exec backend python -m scripts.promote_user user@example.com
 """
+
 from __future__ import annotations
 
 # Run either way. The docs (README, CLAUDE.md) invoke these as
@@ -46,9 +47,7 @@ def main(argv: list[str]) -> int:
             from app.services import connection as connection_svc
 
             user.role = UserRole.admin
-            cleaned = connection_svc.cleanup_connections_for_role_change(
-                db, target=user, old_role=was
-            )
+            cleaned = connection_svc.cleanup_connections_for_role_change(db, target=user, old_role=was)
         if not user.email_verified:
             user.email_verified = True
         metadata: dict[str, object] = {

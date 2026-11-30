@@ -6,6 +6,7 @@ POST on chosen events (v1.19.0).
 The signing secret is Fernet-encrypted at rest (same helpers as the OIDC client
 secret) and only ever shown once, on create.
 """
+
 from __future__ import annotations
 
 import enum
@@ -73,7 +74,5 @@ class WebhookDelivery(Base):
     response_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now, index=True
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now, index=True)
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)

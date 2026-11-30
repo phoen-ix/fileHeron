@@ -14,6 +14,7 @@ both the data file and the sidecar.
 
 Idempotent: a second run finds nothing if the first cleaned up.
 """
+
 from __future__ import annotations
 
 import logging
@@ -46,10 +47,9 @@ async def cleanup_abandoned_uploads(_ctx) -> dict:
     db = SessionLocal()
     try:
         from ..services import settings_registry
+
         cutoff = utc_now() - timedelta(
-            hours=settings_registry.effective(
-                db, settings_registry.K.TUS_UPLOAD_ABANDONED_AFTER_HOURS
-            )
+            hours=settings_registry.effective(db, settings_registry.K.TUS_UPLOAD_ABANDONED_AFTER_HOURS)
         )
         # Direct uploads stage a `<uuid>.part` in the SAME directory and unlink
         # it on success. A crash, a disconnect or a 507 between the write and
@@ -61,9 +61,7 @@ async def cleanup_abandoned_uploads(_ctx) -> dict:
         for part_path in upload_dir.glob("*.part"):
             scanned += 1
             try:
-                p_mtime = datetime.fromtimestamp(
-                    part_path.stat().st_mtime, tz=timezone.utc
-                ).replace(tzinfo=None)
+                p_mtime = datetime.fromtimestamp(part_path.stat().st_mtime, tz=timezone.utc).replace(tzinfo=None)
             except OSError:
                 continue
             if p_mtime > cutoff:
@@ -109,13 +107,16 @@ async def cleanup_abandoned_uploads(_ctx) -> dict:
                 unlink_failures.append(f"{tus_id}: {exc_summary(e)}")
                 logger.warning(
                     "cleanup_abandoned_uploads: unlink failed tus_id=%s: %s",
-                    tus_id, e,
+                    tus_id,
+                    e,
                 )
 
         if deleted or skipped_active:
             logger.info(
                 "cleanup_abandoned_uploads: scanned=%d deleted=%d skipped_active=%d",
-                scanned, deleted, skipped_active,
+                scanned,
+                deleted,
+                skipped_active,
             )
         out = {
             "scanned": scanned,
@@ -123,9 +124,7 @@ async def cleanup_abandoned_uploads(_ctx) -> dict:
             "skipped_active": skipped_active,
         }
         if unlink_failures:
-            return mark_failed(
-                out, f"{len(unlink_failures)} unlink(s) failed: {unlink_failures[0]}"
-            )
+            return mark_failed(out, f"{len(unlink_failures)} unlink(s) failed: {unlink_failures[0]}")
         return out
     finally:
         db.close()

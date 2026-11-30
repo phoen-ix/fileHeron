@@ -4,6 +4,7 @@ The consume paths now claim the token via an atomic guarded UPDATE
 (`... WHERE used_at IS NULL` + rowcount). Serial double-consume must be
 refused; this also exercises the new rowcount gate.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -32,9 +33,7 @@ async def test_password_reset_token_is_single_use(make_user, db, monkeypatch):
     db.commit()
 
     # First consume succeeds.
-    await auth_svc.consume_password_reset(
-        db, plaintext_token=token, new_password="BrandNewPassword456!", request=None
-    )
+    await auth_svc.consume_password_reset(db, plaintext_token=token, new_password="BrandNewPassword456!", request=None)
     db.commit()
 
     # Second consume of the same token is refused.

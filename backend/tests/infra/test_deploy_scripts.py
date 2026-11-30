@@ -37,6 +37,7 @@ published tag; the new short-circuit made the source-build fallback fire only
 once, so a `local-*` hotpatch silently shipped the previous build forever; and an
 empty `docker images` aborted both scripts under `set -o pipefail`.
 """
+
 from __future__ import annotations
 
 import os
@@ -126,7 +127,10 @@ def harness(tmp_path: Path):
         assert bash, "bash is required to exercise the deploy scripts"
         p = subprocess.run(  # noqa: S603
             [bash, str(tree / "scripts" / script), *args],
-            capture_output=True, text=True, env=e, timeout=120,
+            capture_output=True,
+            text=True,
+            env=e,
+            timeout=120,
         )
         return p.returncode, p.stdout + p.stderr, log.read_text()
 
@@ -134,6 +138,7 @@ def harness(tmp_path: Path):
 
 
 # --- deploy.sh: the environment must beat .env -------------------------------
+
 
 def test_caller_fh_tag_beats_dotenv(harness) -> None:
     """`FH_TAG=x scripts/deploy.sh` must deploy x, not what .env says.
@@ -155,11 +160,10 @@ def test_dotenv_is_still_used_when_the_environment_says_nothing(harness) -> None
 
 # --- deploy.sh: the fallback must not overwrite a published release ----------
 
+
 def test_failed_pull_with_images_already_local_does_not_rebuild(harness) -> None:
     """Retrying a deploy of a tag you already have must not build anything."""
-    rc, out, log = harness(
-        "deploy.sh", FH_TAG="v2.0.0", FAKE_PULL_FAILS="1", FAKE_PRESENT=_images("v2.0.0")
-    )
+    rc, out, log = harness("deploy.sh", FH_TAG="v2.0.0", FAKE_PULL_FAILS="1", FAKE_PRESENT=_images("v2.0.0"))
     assert rc == 0, out
     assert "build " not in log, f"rebuilt despite having the images:\n{log}"
 
@@ -170,18 +174,14 @@ def test_failed_pull_of_a_release_tag_refuses_to_build(harness) -> None:
     A source build is not the release it would be tagged as, and tagging it so
     overwrites the published image locally. Fail loudly instead.
     """
-    rc, out, log = harness(
-        "deploy.sh", FH_TAG="v3.0.0", FAKE_PULL_FAILS="1", FAKE_PRESENT=""
-    )
+    rc, out, log = harness("deploy.sh", FH_TAG="v3.0.0", FAKE_PULL_FAILS="1", FAKE_PRESENT="")
     assert rc == 3, f"expected refusal (exit 3), got {rc}:\n{out}"
     assert "build " not in log, f"built a release tag from source:\n{log}"
 
 
 def test_bootstrap_build_still_works_for_a_non_release_tag(harness) -> None:
     """Control: the fallback exists to bootstrap a host, and must survive."""
-    rc, out, log = harness(
-        "deploy.sh", FH_TAG="local-deadbeef", FAKE_PULL_FAILS="1", FAKE_PRESENT=""
-    )
+    rc, out, log = harness("deploy.sh", FH_TAG="local-deadbeef", FAKE_PULL_FAILS="1", FAKE_PRESENT="")
     assert rc == 0, out
     assert "build " in log, f"bootstrap path no longer builds:\n{out}"
     # Assert the TAG, not just that a build happened: pre-fix this same control
@@ -194,6 +194,7 @@ def test_bootstrap_build_still_works_for_a_non_release_tag(harness) -> None:
 
 # --- rollback.sh: preflight only what it actually rolls ----------------------
 
+
 def test_absent_updater_executor_does_not_block_a_rollback(harness) -> None:
     """Absent is the NORMAL state for that image; it must never block."""
     rc, out, log = harness("rollback.sh", "v1.2.3", FAKE_PRESENT=_images("v1.2.3"))
@@ -204,14 +205,13 @@ def test_absent_updater_executor_does_not_block_a_rollback(harness) -> None:
 
 def test_a_missing_service_image_still_blocks_the_rollback(harness) -> None:
     """Control: the preflight must still refuse when it genuinely cannot roll."""
-    rc, out, log = harness(
-        "rollback.sh", "v1.2.3", FAKE_PRESENT="ghcr.io/phoen-ix/fileheron-backend:v1.2.3"
-    )
+    rc, out, log = harness("rollback.sh", "v1.2.3", FAKE_PRESENT="ghcr.io/phoen-ix/fileheron-backend:v1.2.3")
     assert rc == 2, f"expected exit 2, got {rc}:\n{out}"
     assert "compose up -d" not in log, f"rolled despite a missing image:\n{log}"
 
 
 # --- the derivation that stops the two lists drifting again ------------------
+
 
 def test_the_image_list_derives_from_the_service_list(harness) -> None:
     """`fileheron-<service>` must match what docker-compose.yml actually runs.
@@ -223,12 +223,12 @@ def test_the_image_list_derives_from_the_service_list(harness) -> None:
     compose = (_ROOT / "docker-compose.yml").read_text()
     for svc in _SERVICES:
         assert f"ghcr.io/phoen-ix/fileheron-{svc}:" in compose, (
-            f"service {svc} does not run image fileheron-{svc}; the derivation in "
-            "deploy.sh/rollback.sh no longer holds"
+            f"service {svc} does not run image fileheron-{svc}; the derivation in deploy.sh/rollback.sh no longer holds"
         )
 
 
 # --- the three defects the adversarial review found in the first fix ---------
+
 
 def test_latest_is_treated_as_a_published_tag(harness) -> None:
     """`latest` is CI-maintained, is the shipped default, and is exempt from the
@@ -245,9 +245,7 @@ def test_latest_is_treated_as_a_published_tag(harness) -> None:
 
 def test_latest_proceeds_when_every_image_is_already_local(harness) -> None:
     """Control: a registry blip on :latest with the images present is fine."""
-    rc, out, log = harness(
-        "deploy.sh", FH_TAG="latest", FAKE_PULL_FAILS="1", FAKE_PRESENT=_images("latest")
-    )
+    rc, out, log = harness("deploy.sh", FH_TAG="latest", FAKE_PULL_FAILS="1", FAKE_PRESENT=_images("latest"))
     assert rc == 0, out
     assert "build " not in log, log
 
@@ -258,12 +256,8 @@ def test_a_published_tag_with_only_some_images_local_refuses(harness) -> None:
     `HAVE_ALL` requires all four at the target tag; three-of-four is a refusal,
     not a deploy.
     """
-    partial = " ".join(
-        f"ghcr.io/phoen-ix/fileheron-{s}:v4.0.0" for s in ("backend", "worker", "frontend")
-    )
-    rc, out, log = harness(
-        "deploy.sh", FH_TAG="v4.0.0", FAKE_PULL_FAILS="1", FAKE_PRESENT=partial
-    )
+    partial = " ".join(f"ghcr.io/phoen-ix/fileheron-{s}:v4.0.0" for s in ("backend", "worker", "frontend"))
+    rc, out, log = harness("deploy.sh", FH_TAG="v4.0.0", FAKE_PULL_FAILS="1", FAKE_PRESENT=partial)
     assert rc == 3, f"expected refusal on a partial set, got {rc}:\n{out}"
     assert "compose up -d" not in log, f"rolled a mixed-version stack:\n{log}"
 
@@ -276,14 +270,10 @@ def test_the_source_build_fallback_is_repeatable(harness) -> None:
     edit invisible. That is the deploys-the-wrong-thing-and-reports-success
     failure this whole change exists to prevent.
     """
-    rc1, out1, log1 = harness(
-        "deploy.sh", FH_TAG="local-abc", FAKE_PULL_FAILS="1", FAKE_PRESENT=""
-    )
+    rc1, out1, log1 = harness("deploy.sh", FH_TAG="local-abc", FAKE_PULL_FAILS="1", FAKE_PRESENT="")
     assert rc1 == 0 and "build " in log1, out1
     # Second run: images now exist locally at that tag.
-    rc2, out2, log2 = harness(
-        "deploy.sh", FH_TAG="local-abc", FAKE_PULL_FAILS="1", FAKE_PRESENT=_images("local-abc")
-    )
+    rc2, out2, log2 = harness("deploy.sh", FH_TAG="local-abc", FAKE_PULL_FAILS="1", FAKE_PRESENT=_images("local-abc"))
     assert rc2 == 0, out2
     assert "build " in log2, (
         "the fallback became one-shot: run 2 shipped run 1's build without "
@@ -295,9 +285,7 @@ def test_deploy_survives_an_empty_image_list(harness) -> None:
     """`grep -v` exits 1 when it filters everything away; under `set -o pipefail`
     that aborted the prune AFTER a successful deploy - "healthy", then exit 1.
     """
-    rc, out, _ = harness(
-        "deploy.sh", FH_TAG="v5.0.0", FAKE_PRESENT=_images("v5.0.0"), FAKE_NO_IMAGES="1"
-    )
+    rc, out, _ = harness("deploy.sh", FH_TAG="v5.0.0", FAKE_PRESENT=_images("v5.0.0"), FAKE_NO_IMAGES="1")
     assert rc == 0, f"a successful deploy exited {rc} in the prune:\n{out}"
     assert "done" in out, f"never reached the done line:\n{out}"
 
@@ -320,9 +308,7 @@ def test_an_exported_empty_fh_tag_does_not_silently_fall_through(harness) -> Non
     returned nothing. Compose resolves an empty one to the default, so match it
     rather than silently using .env."""
     rc, out, _ = harness("deploy.sh", FH_TAG="", FAKE_PRESENT=_images("latest"))
-    assert "target tag: latest" in out, (
-        f"an exported-empty FH_TAG fell through to .env instead of the default:\n{out}"
-    )
+    assert "target tag: latest" in out, f"an exported-empty FH_TAG fell through to .env instead of the default:\n{out}"
     assert rc == 0, out
 
 
@@ -337,9 +323,7 @@ def test_a_dotenv_without_fh_tag_is_called_out(harness) -> None:
     """docker-compose.yml has no FH_TAG default, so a .env without one leaves
     every later `docker compose` call refusing to run. That is the note, not
     the revert warning: nothing would revert."""
-    rc, out, _ = harness(
-        "deploy.sh", FH_TAG="latest", FAKE_PRESENT=_images("latest"), FAKE_NO_FH_TAG="1"
-    )
+    rc, out, _ = harness("deploy.sh", FH_TAG="latest", FAKE_PRESENT=_images("latest"), FAKE_NO_FH_TAG="1")
     assert rc == 0, out
     assert ".env sets no FH_TAG" in out, f"no missing-FH_TAG note:\n{out}"
     assert "NOTE: deploying" not in out, f"false drift warning:\n{out}"
@@ -355,11 +339,9 @@ def test_a_published_tag_missing_only_its_first_image_refuses(harness) -> None:
     """
     partial = " ".join(
         f"ghcr.io/phoen-ix/fileheron-{s}:v6.0.0"
-        for s in ("worker", "frontend", "updater-shim")   # backend absent
+        for s in ("worker", "frontend", "updater-shim")  # backend absent
     )
-    rc, out, log = harness(
-        "deploy.sh", FH_TAG="v6.0.0", FAKE_PULL_FAILS="1", FAKE_PRESENT=partial
-    )
+    rc, out, log = harness("deploy.sh", FH_TAG="v6.0.0", FAKE_PULL_FAILS="1", FAKE_PRESENT=partial)
     assert rc == 3, f"expected refusal when only the first image is missing, got {rc}:\n{out}"
     assert "compose up -d" not in log, f"rolled a mixed-version stack:\n{log}"
 

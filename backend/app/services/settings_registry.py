@@ -11,6 +11,7 @@ Secrets and infra/boot-critical settings are deliberately NOT in here;
 they stay env-only. The generic admin endpoints in routers/admin/settings.py
 only ever expose/accept keys present in this registry.
 """
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -26,10 +27,10 @@ Kind = str  # "int" | "bool" | "str"
 
 @dataclass(frozen=True)
 class Tunable:
-    key: str            # app_settings kv key (settings_svc.Keys.*)
-    env_attr: str       # config.Settings attribute holding the default
-    kind: Kind          # "int" | "bool" | "str"
-    group: str          # UI grouping
+    key: str  # app_settings kv key (settings_svc.Keys.*)
+    env_attr: str  # config.Settings attribute holding the default
+    kind: Kind  # "int" | "bool" | "str"
+    group: str  # UI grouping
     min: int | None = None
     max: int | None = None
 
@@ -199,7 +200,7 @@ def coerce_for_store(spec: Tunable, value) -> str:
     if spec.kind == "int":
         try:
             n = int(value)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             raise ValueError(f"{spec.key} expects an integer") from None
         if spec.min is not None and n < spec.min:
             raise ValueError(f"{spec.key} must be >= {spec.min}")

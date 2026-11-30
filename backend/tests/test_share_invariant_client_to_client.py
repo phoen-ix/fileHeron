@@ -7,6 +7,7 @@ rows - the audience (all staff + the creator's group-peers) is resolved at read
 time. So even a hand-crafted payload naming another client as a recipient can't
 leak: the recipients are ignored entirely.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -20,15 +21,11 @@ from app.services import connection as connection_svc
 
 
 def _future_iso(days: int = 1) -> str:
-    return (
-        datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(days=days)
-    ).isoformat()
+    return (datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(days=days)).isoformat()
 
 
 @pytest.mark.asyncio
-async def test_client_share_forced_inbound_and_recipients_ignored(
-    make_user, db, client, login_as
-):
+async def test_client_share_forced_inbound_and_recipients_ignored(make_user, db, client, login_as):
     make_user(email="bob@test.local", role=UserRole.client, password="Pass12345678!")
     other_client = make_user(email="charlie@test.local", role=UserRole.client)
     token, _ = await login_as("bob@test.local", "Pass12345678!")
@@ -50,17 +47,13 @@ async def test_client_share_forced_inbound_and_recipients_ignored(
     row = db.query(Share).filter(Share.id == sid).one()
     assert row.kind == ShareKind.inbound  # forced inbound despite payload
     # No recipient rows at all → nothing points at the other client.
-    rec_count = (
-        db.query(ShareRecipient).filter(ShareRecipient.share_id == sid).count()
-    )
+    rec_count = db.query(ShareRecipient).filter(ShareRecipient.share_id == sid).count()
     assert rec_count == 0
 
 
 @pytest.mark.asyncio
 async def test_employee_share_forced_outbound(make_user, db, client, login_as):
-    emp = make_user(
-        email="alice@test.local", role=UserRole.employee, password="Pass12345678!"
-    )
+    emp = make_user(email="alice@test.local", role=UserRole.employee, password="Pass12345678!")
     cl = make_user(email="bob@test.local", role=UserRole.client)
     connection_svc.record_invite_connection(db, inviter=emp, invitee=cl)
     db.commit()

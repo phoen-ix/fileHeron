@@ -1,4 +1,5 @@
 """resolve_smtp_config(db) - DB-overlay-env matrix (post-Phase 10)."""
+
 from __future__ import annotations
 
 from app.services import email as email_svc
@@ -6,15 +7,11 @@ from app.services import settings as settings_svc
 
 
 def test_env_only_when_db_empty(db, monkeypatch):
-    monkeypatch.setattr(
-        "app.config.settings.SMTP_HOST", "smtp.env.example"
-    )
+    monkeypatch.setattr("app.config.settings.SMTP_HOST", "smtp.env.example")
     monkeypatch.setattr("app.config.settings.SMTP_PORT", 2525)
     monkeypatch.setattr("app.config.settings.SMTP_USER", "envuser")
     monkeypatch.setattr("app.config.settings.SMTP_PASSWORD", "envpass")
-    monkeypatch.setattr(
-        "app.config.settings.SMTP_FROM_EMAIL", "noreply@env.example"
-    )
+    monkeypatch.setattr("app.config.settings.SMTP_FROM_EMAIL", "noreply@env.example")
     monkeypatch.setattr("app.config.settings.SMTP_FROM_NAME", "EnvHeron")
 
     cfg = email_svc.resolve_smtp_config(db)
@@ -40,15 +37,9 @@ def test_db_overrides_env(db, make_user, monkeypatch):
     monkeypatch.setattr("app.config.settings.SMTP_HOST", "smtp.env.example")
     monkeypatch.setattr("app.config.settings.SMTP_PORT", 587)
     admin = make_user(role="admin")
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SMTP_HOST, value="smtp.db.example", actor=admin
-    )
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SMTP_PORT, value="2587", actor=admin
-    )
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SMTP_TLS_MODE, value="none", actor=admin
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.SMTP_HOST, value="smtp.db.example", actor=admin)
+    settings_svc.set_value(db, key=settings_svc.Keys.SMTP_PORT, value="2587", actor=admin)
+    settings_svc.set_value(db, key=settings_svc.Keys.SMTP_TLS_MODE, value="none", actor=admin)
     db.commit()
 
     cfg = email_svc.resolve_smtp_config(db)
@@ -59,9 +50,7 @@ def test_db_overrides_env(db, make_user, monkeypatch):
 
 def test_db_password_encrypted_round_trip(db, make_user):
     admin = make_user(role="admin")
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SMTP_PASSWORD, value="hunter2", actor=admin
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.SMTP_PASSWORD, value="hunter2", actor=admin)
     db.commit()
     # Confirm round-trip; the row is encrypted at rest but the resolver
     # decrypts.
@@ -70,11 +59,7 @@ def test_db_password_encrypted_round_trip(db, make_user):
     # The raw stored value is NOT the plaintext.
     from app.models.app_setting import AppSetting
 
-    row = (
-        db.query(AppSetting)
-        .filter(AppSetting.key == settings_svc.Keys.SMTP_PASSWORD)
-        .one()
-    )
+    row = db.query(AppSetting).filter(AppSetting.key == settings_svc.Keys.SMTP_PASSWORD).one()
     assert row.is_encrypted is True
     assert "hunter2" not in row.value
 
@@ -110,9 +95,7 @@ def test_invalid_tls_mode_falls_back(db, make_user, monkeypatch):
     """A garbage tls_mode in the DB falls back to the port-based default."""
     monkeypatch.setattr("app.config.settings.SMTP_PORT", 587)
     admin = make_user(role="admin")
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SMTP_TLS_MODE, value="weird", actor=admin
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.SMTP_TLS_MODE, value="weird", actor=admin)
     db.commit()
     cfg = email_svc.resolve_smtp_config(db)
     assert cfg.tls_mode == "starttls"

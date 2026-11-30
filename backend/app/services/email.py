@@ -10,6 +10,7 @@ Direct senders (verify / reset / invite / lockout) stay synchronous -
 the auth flow doesn't depend on a worker being up - but the new
 notification flows enqueue via the ARQ `send_email_job` task.
 """
+
 from __future__ import annotations
 
 import html as _htmllib
@@ -87,8 +88,24 @@ def _format_dt_locale(jctx, value, locale_code: str = "en") -> str:
 
 _env.filters["dt_locale"] = _format_dt_locale
 _ALLOWED_TAGS = {
-    "p", "strong", "b", "em", "i", "a", "ul", "ol", "li",
-    "blockquote", "code", "pre", "h1", "h2", "h3", "h4", "br", "hr",
+    "p",
+    "strong",
+    "b",
+    "em",
+    "i",
+    "a",
+    "ul",
+    "ol",
+    "li",
+    "blockquote",
+    "code",
+    "pre",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "br",
+    "hr",
 }
 _ALLOWED_ATTRS = {"a": {"href"}}
 _ALLOWED_SCHEMES = {"http", "https", "mailto"}
@@ -103,8 +120,13 @@ _LAYOUT_WRAP = _env.from_string(
 
 
 def render(
-    locale: Locale | str, slug: str, kind: str, ctx: dict,
-    *, app_url: str | None = None, site_timezone: str | None = None,
+    locale: Locale | str,
+    slug: str,
+    kind: str,
+    ctx: dict,
+    *,
+    app_url: str | None = None,
+    site_timezone: str | None = None,
     app_name: str | None = None,
 ) -> str:
     """Render a single template. `kind` is 'txt' or 'html'.
@@ -134,9 +156,7 @@ def render(
     )
 
 
-def resolve_subject(
-    locale_code: str, slug: str, ctx: dict, app_name: str | None = None
-) -> str:
+def resolve_subject(locale_code: str, slug: str, ctx: dict, app_name: str | None = None) -> str:
     """Pull the subject line from subjects.json with str.format(**ctx).
     Falls back to EN if missing in the requested locale."""
     book = _SUBJECTS.get(locale_code) or {}
@@ -146,7 +166,7 @@ def resolve_subject(
     values = _MissingIsEmpty({**ctx, "app_name": app_name or settings.APP_NAME})
     try:
         subject = template.format_map(values)
-    except (IndexError, ValueError):
+    except IndexError, ValueError:
         return template
     # A field the payload did not carry renders empty rather than sending the
     # template's literal `{braces}`; tidy what that leaves behind. String ops,
@@ -228,8 +248,12 @@ def _html_to_text(html: str) -> str:
 
 
 def _wrap_layout(
-    fragment: str, subject: str, locale_code: str, app_name: str | None,
-    site_timezone: str | None, ctx: dict,
+    fragment: str,
+    subject: str,
+    locale_code: str,
+    app_name: str | None,
+    site_timezone: str | None,
+    ctx: dict,
 ) -> str:
     return _LAYOUT_WRAP.render(
         fragment=fragment,
@@ -290,9 +314,7 @@ def _resolve_recipient_user_id(
             sess.close()
 
 
-def _subscription_urls(
-    user_id: int, category: str | None, app_url: str | None
-) -> tuple[str, str | None]:
+def _subscription_urls(user_id: int, category: str | None, app_url: str | None) -> tuple[str, str | None]:
     """(manage_url, unsubscribe_url|None) for the email footer. The unsubscribe
     URL is only built for an opt-outable category."""
     from . import unsubscribe_token
@@ -304,9 +326,7 @@ def _subscription_urls(
     return manage, unsub
 
 
-def list_unsubscribe_header(
-    user_id: int, category: str | None, app_url: str | None, from_email: str
-) -> str | None:
+def list_unsubscribe_header(user_id: int, category: str | None, app_url: str | None, from_email: str) -> str | None:
     """RFC 2369/8058 List-Unsubscribe value for an opt-outable category, else
     None. Points at the one-click API endpoint plus a mailto fallback to
     ``from_email``, the resolved sender (an admin override beats the env)."""
@@ -341,9 +361,7 @@ def _brand_logo_url(db: Session | None, app_url: str | None) -> str | None:
     return f"{base}/api/branding/logo"
 
 
-def _append_text_footer(
-    text: str, manage_url: str, unsub_url: str | None, locale_code: str
-) -> str:
+def _append_text_footer(text: str, manage_url: str, unsub_url: str | None, locale_code: str) -> str:
     lines: list[str] = []
     if locale_code == "de":
         lines.append(f"Benachrichtigungen verwalten: {manage_url}")
@@ -357,8 +375,13 @@ def _append_text_footer(
 
 
 def render_override(
-    override, slug: str, locale_code: str, ctx: dict,
-    *, app_url: str | None = None, site_timezone: str | None = None,
+    override,
+    slug: str,
+    locale_code: str,
+    ctx: dict,
+    *,
+    app_url: str | None = None,
+    site_timezone: str | None = None,
     app_name: str | None = None,
 ) -> tuple[str, str, str]:
     """Render an admin override (subject, text, html) from its HTML body.
@@ -374,14 +397,16 @@ def render_override(
     eff_app_name = app_name or settings.APP_NAME
     eff_tz = site_timezone or DEFAULT_TIMEZONE
     text_values, html_values = ep.build_substitutions(
-        slug, ctx, locale_code=locale_code, app_url=eff_app_url,
-        app_name=eff_app_name, site_timezone=eff_tz,
+        slug,
+        ctx,
+        locale_code=locale_code,
+        app_url=eff_app_url,
+        app_name=eff_app_name,
+        site_timezone=eff_tz,
     )
     url_toks = ep.url_tokens(slug)
 
-    raw_subject = override.subject or resolve_subject(
-        locale_code, slug, ctx, app_name
-    )
+    raw_subject = override.subject or resolve_subject(locale_code, slug, ctx, app_name)
     subject = _sub(raw_subject, text_values)
 
     body_html = override.body_html or ""
@@ -411,17 +436,9 @@ def _load_override(slug: str, locale_code: str, db: Session | None = None):
     own = db is None
     sess = db or SessionLocal()
     try:
-        row = (
-            sess.query(EmailTemplateOverride)
-            .filter_by(slug=slug, locale=locale_code)
-            .one_or_none()
-        )
+        row = sess.query(EmailTemplateOverride).filter_by(slug=slug, locale=locale_code).one_or_none()
         if row is None and locale_code != "en":
-            row = (
-                sess.query(EmailTemplateOverride)
-                .filter_by(slug=slug, locale="en")
-                .one_or_none()
-            )
+            row = sess.query(EmailTemplateOverride).filter_by(slug=slug, locale="en").one_or_none()
         return row
     except Exception:
         logger.exception("email override lookup failed for %s/%s", slug, locale_code)
@@ -432,10 +449,16 @@ def _load_override(slug: str, locale_code: str, db: Session | None = None):
 
 
 def render_email(
-    locale: Locale | str, slug: str, ctx: dict,
-    *, app_url: str | None = None, site_timezone: str | None = None,
-    app_name: str | None = None, db: Session | None = None,
-    recipient_user_id: int | None = None, recipient_email: str | None = None,
+    locale: Locale | str,
+    slug: str,
+    ctx: dict,
+    *,
+    app_url: str | None = None,
+    site_timezone: str | None = None,
+    app_name: str | None = None,
+    db: Session | None = None,
+    recipient_user_id: int | None = None,
+    recipient_email: str | None = None,
     category: str | None = None,
 ) -> tuple[str, str, str | None]:
     """Render (subject, text, html). HTML may be None if no override exists and
@@ -467,8 +490,13 @@ def render_email(
     override = _load_override(slug, code, db)
     if override is not None:
         subject, text, html = render_override(
-            override, slug, code, ctx,
-            app_url=app_url, site_timezone=site_timezone, app_name=app_name,
+            override,
+            slug,
+            code,
+            ctx,
+            app_url=app_url,
+            site_timezone=site_timezone,
+            app_name=app_name,
         )
     else:
         subject = resolve_subject(code, slug, ctx, app_name)
@@ -483,9 +511,7 @@ def render_email(
             # how release_available.html.j2 shipped text-only in both locales for
             # its entire life: it named a block the layout does not define, raised
             # UndefinedError here, and nothing anywhere recorded it.
-            logger.exception(
-                "html render failed for %s/%s - shipping text-only", code, slug
-            )
+            logger.exception("html render failed for %s/%s - shipping text-only", code, slug)
             html = None
 
     if manage_url:
@@ -532,7 +558,7 @@ def resolve_smtp_config(db: Session) -> SmtpConfig:
     port_str = _eff(settings_svc.Keys.SMTP_PORT, str(settings.SMTP_PORT))
     try:
         port = int(port_str)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         port = settings.SMTP_PORT
 
     tls_mode = _eff(settings_svc.Keys.SMTP_TLS_MODE, "") or ""
@@ -588,9 +614,7 @@ async def send_resolved(
 
     err: Exception | None = None
     try:
-        await send_email(
-            cfg=cfg, to=to, subject=subject, text_body=text_body, html_body=html_body
-        )
+        await send_email(cfg=cfg, to=to, subject=subject, text_body=text_body, html_body=html_body)
     except Exception as exc:  # re-raised below after logging
         err = exc
 
@@ -751,9 +775,7 @@ async def test_send(
         logger.exception("html render failed for smtp_test - shipping text-only")
         html = None
     try:
-        await send_email(
-            cfg=cfg, to=to, subject=subject, text_body=text, html_body=html
-        )
+        await send_email(cfg=cfg, to=to, subject=subject, text_body=text, html_body=html)
     except Exception as exc:  # surface every error to the admin
         _log_test_send(to, subject, text, html, exc=exc)
         return smtp_error_payload(exc)
@@ -767,9 +789,7 @@ async def test_send(
     }
 
 
-def _log_test_send(
-    to: str, subject: str, text: str, html: str | None, *, exc: Exception | None
-) -> None:
+def _log_test_send(to: str, subject: str, text: str, html: str | None, *, exc: Exception | None) -> None:
     """Best-effort mail-log entry for the admin SMTP test-send (via=test).
     Never alters the diagnostic returned to the admin UI."""
     from ..models.email_log import EmailStatus, EmailVia
@@ -828,25 +848,39 @@ def password_reset_url(base: str, token: str) -> str:
 
 
 async def send_password_reset_email(
-    *, to: str, locale: Locale | str, display_name: str, token: str,
-    app_url: str | None = None, site_timezone: str | None = None,
+    *,
+    to: str,
+    locale: Locale | str,
+    display_name: str,
+    token: str,
+    app_url: str | None = None,
+    site_timezone: str | None = None,
     db: Session | None = None,
 ) -> None:
     base = _app_url(app_url)
     tz = _site_tz(site_timezone)
     ctx = {"display_name": display_name, "reset_url": password_reset_url(base, token)}
     subject, body, html = render_email(
-        locale, "reset_password", ctx, app_url=base, site_timezone=tz, db=db,
-        recipient_email=to, category="reset_password",
+        locale,
+        "reset_password",
+        ctx,
+        app_url=base,
+        site_timezone=tz,
+        db=db,
+        recipient_email=to,
+        category="reset_password",
     )
-    await send_resolved(
-        to=to, subject=subject, text_body=body, html_body=html, category="reset_password"
-    )
+    await send_resolved(to=to, subject=subject, text_body=body, html_body=html, category="reset_password")
 
 
 async def send_verification_email(
-    *, to: str, locale: Locale | str, display_name: str, token: str,
-    app_url: str | None = None, site_timezone: str | None = None,
+    *,
+    to: str,
+    locale: Locale | str,
+    display_name: str,
+    token: str,
+    app_url: str | None = None,
+    site_timezone: str | None = None,
     db: Session | None = None,
 ) -> None:
     """Confirm-your-address link.
@@ -861,17 +895,27 @@ async def send_verification_email(
     tz = _site_tz(site_timezone)
     ctx = {"display_name": display_name, "verify_url": f"{base}/verify-email/{token}"}
     subject, body, html = render_email(
-        locale, "verify", ctx, app_url=base, site_timezone=tz, db=db,
-        recipient_email=to, category="verify",
+        locale,
+        "verify",
+        ctx,
+        app_url=base,
+        site_timezone=tz,
+        db=db,
+        recipient_email=to,
+        category="verify",
     )
-    await send_resolved(
-        to=to, subject=subject, text_body=body, html_body=html, category="verify"
-    )
+    await send_resolved(to=to, subject=subject, text_body=body, html_body=html, category="verify")
 
 
 async def send_invite_email(
-    *, to: str, locale: Locale | str, display_name_hint: str, inviter_display_name: str,
-    token: str, app_url: str | None = None, site_timezone: str | None = None,
+    *,
+    to: str,
+    locale: Locale | str,
+    display_name_hint: str,
+    inviter_display_name: str,
+    token: str,
+    app_url: str | None = None,
+    site_timezone: str | None = None,
     db: Session | None = None,
 ) -> None:
     base = _app_url(app_url)
@@ -882,12 +926,16 @@ async def send_invite_email(
         "register_url": f"{base}/register/{token}",
     }
     subject, body, html = render_email(
-        locale, "invite", ctx, app_url=base, site_timezone=tz, db=db,
-        recipient_email=to, category="invite",
+        locale,
+        "invite",
+        ctx,
+        app_url=base,
+        site_timezone=tz,
+        db=db,
+        recipient_email=to,
+        category="invite",
     )
-    await send_resolved(
-        to=to, subject=subject, text_body=body, html_body=html, category="invite"
-    )
+    await send_resolved(to=to, subject=subject, text_body=body, html_body=html, category="invite")
 
 
 async def send_lockout_warning_email(
@@ -910,12 +958,16 @@ async def send_lockout_warning_email(
         "reset_url": f"{base}/forgot-password",
     }
     subject, body, html = render_email(
-        locale, "lockout_warning", ctx, app_url=base, site_timezone=tz, db=db,
-        recipient_email=to, category="lockout_warning",
+        locale,
+        "lockout_warning",
+        ctx,
+        app_url=base,
+        site_timezone=tz,
+        db=db,
+        recipient_email=to,
+        category="lockout_warning",
     )
-    await send_resolved(
-        to=to, subject=subject, text_body=body, html_body=html, category="lockout_warning"
-    )
+    await send_resolved(to=to, subject=subject, text_body=body, html_body=html, category="lockout_warning")
 
 
 async def send_password_changed_email(
@@ -940,11 +992,14 @@ async def send_password_changed_email(
         "reset_url": f"{base}/forgot-password",
     }
     subject, body, html = render_email(
-        locale, "password_changed", ctx, app_url=base, site_timezone=tz, db=db,
+        locale,
+        "password_changed",
+        ctx,
+        app_url=base,
+        site_timezone=tz,
+        db=db,
     )
-    await send_resolved(
-        to=to, subject=subject, text_body=body, html_body=html, category="password_changed"
-    )
+    await send_resolved(to=to, subject=subject, text_body=body, html_body=html, category="password_changed")
 
 
 # -------------------------------------------------------------------------
@@ -955,9 +1010,15 @@ async def send_password_changed_email(
 
 
 async def send_email_change_confirm(
-    *, to: str, locale: Locale | str, display_name: str, token: str,
-    new_email: str, by_admin: bool = False,
-    app_url: str | None = None, site_timezone: str | None = None,
+    *,
+    to: str,
+    locale: Locale | str,
+    display_name: str,
+    token: str,
+    new_email: str,
+    by_admin: bool = False,
+    app_url: str | None = None,
+    site_timezone: str | None = None,
     db: Session | None = None,
 ) -> None:
     """Confirm link to the NEW address (verify_new + verify_both modes)."""
@@ -970,18 +1031,29 @@ async def send_email_change_confirm(
         "confirm_url": f"{base}/confirm-email-change/{token}",
     }
     subject, body, html = render_email(
-        locale, "email_change_confirm", ctx, app_url=base, site_timezone=tz, db=db,
-        recipient_email=to, category="email_change_confirm",
+        locale,
+        "email_change_confirm",
+        ctx,
+        app_url=base,
+        site_timezone=tz,
+        db=db,
+        recipient_email=to,
+        category="email_change_confirm",
     )
-    await send_resolved(
-        to=to, subject=subject, text_body=body, html_body=html, category="email_change_confirm"
-    )
+    await send_resolved(to=to, subject=subject, text_body=body, html_body=html, category="email_change_confirm")
 
 
 async def send_email_change_verify_old(
-    *, to: str, locale: Locale | str, display_name: str,
-    confirm_token: str, cancel_token: str, new_email: str, by_admin: bool = False,
-    app_url: str | None = None, site_timezone: str | None = None,
+    *,
+    to: str,
+    locale: Locale | str,
+    display_name: str,
+    confirm_token: str,
+    cancel_token: str,
+    new_email: str,
+    by_admin: bool = False,
+    app_url: str | None = None,
+    site_timezone: str | None = None,
     db: Session | None = None,
 ) -> None:
     """Confirm + cancel links to the OLD address (verify_both mode only)."""
@@ -995,19 +1067,31 @@ async def send_email_change_verify_old(
         "cancel_url": f"{base}/cancel-email-change/{cancel_token}",
     }
     subject, body, html = render_email(
-        locale, "email_change_verify_old", ctx, app_url=base, site_timezone=tz, db=db,
-        recipient_email=to, category="email_change_verify_old",
+        locale,
+        "email_change_verify_old",
+        ctx,
+        app_url=base,
+        site_timezone=tz,
+        db=db,
+        recipient_email=to,
+        category="email_change_verify_old",
     )
-    await send_resolved(
-        to=to, subject=subject, text_body=body, html_body=html, category="email_change_verify_old"
-    )
+    await send_resolved(to=to, subject=subject, text_body=body, html_body=html, category="email_change_verify_old")
 
 
 async def send_email_change_alert(
-    *, to: str, locale: Locale | str, display_name: str, new_email: str,
-    cancel_token: str | None = None, by_admin: bool = False, applied: bool = False,
-    app_url: str | None = None, site_timezone: str | None = None,
-    db: Session | None = None, user_id: int | None = None,
+    *,
+    to: str,
+    locale: Locale | str,
+    display_name: str,
+    new_email: str,
+    cancel_token: str | None = None,
+    by_admin: bool = False,
+    applied: bool = False,
+    app_url: str | None = None,
+    site_timezone: str | None = None,
+    db: Session | None = None,
+    user_id: int | None = None,
 ) -> None:
     """Security notice to the OLD address. When ``applied`` (immediate mode)
     the change is already live, so no cancel link; otherwise (verify_new) a
@@ -1023,20 +1107,36 @@ async def send_email_change_alert(
         "reset_url": f"{base}/forgot-password",
     }
     subject, body, html = render_email(
-        locale, "email_change_alert", ctx, app_url=base, site_timezone=tz, db=db,
-        recipient_email=to, category="email_change_alert",
+        locale,
+        "email_change_alert",
+        ctx,
+        app_url=base,
+        site_timezone=tz,
+        db=db,
+        recipient_email=to,
+        category="email_change_alert",
     )
     await send_resolved(
-        to=to, subject=subject, text_body=body, html_body=html,
-        category="email_change_alert", recipient_user_id=user_id,
+        to=to,
+        subject=subject,
+        text_body=body,
+        html_body=html,
+        category="email_change_alert",
+        recipient_user_id=user_id,
     )
 
 
 async def send_email_change_completed(
-    *, to: str, locale: Locale | str, display_name: str, new_email: str,
+    *,
+    to: str,
+    locale: Locale | str,
+    display_name: str,
+    new_email: str,
     oidc_reset: bool = False,
-    app_url: str | None = None, site_timezone: str | None = None,
-    db: Session | None = None, user_id: int | None = None,
+    app_url: str | None = None,
+    site_timezone: str | None = None,
+    db: Session | None = None,
+    user_id: int | None = None,
 ) -> None:
     """Token-free courtesy notice to the NEW (now current) address."""
     base = _app_url(app_url)
@@ -1048,10 +1148,20 @@ async def send_email_change_completed(
         "login_url": f"{base}/login",
     }
     subject, body, html = render_email(
-        locale, "email_change_completed", ctx, app_url=base, site_timezone=tz, db=db,
-        recipient_email=to, category="email_change_completed",
+        locale,
+        "email_change_completed",
+        ctx,
+        app_url=base,
+        site_timezone=tz,
+        db=db,
+        recipient_email=to,
+        category="email_change_completed",
     )
     await send_resolved(
-        to=to, subject=subject, text_body=body, html_body=html,
-        category="email_change_completed", recipient_user_id=user_id,
+        to=to,
+        subject=subject,
+        text_body=body,
+        html_body=html,
+        category="email_change_completed",
+        recipient_user_id=user_id,
     )

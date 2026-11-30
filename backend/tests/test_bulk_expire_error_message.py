@@ -5,6 +5,7 @@ so a database or filesystem error - paths, SQL, driver messages - went
 straight into the SPA's bulk toast. The global 500 handler already keeps such
 text out of the error envelope; this per-item envelope leaked it.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

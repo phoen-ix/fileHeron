@@ -11,6 +11,7 @@ contract of the new dedicated post-send screen:
   aggregate progress bar / inline pl-result card
 - main_window wires the 'View in Outbox' callback
 """
+
 from __future__ import annotations
 
 import ast
@@ -43,13 +44,8 @@ def _has_method(cls: ast.ClassDef, name: str) -> ast.FunctionDef:
 
 def test_upload_progress_view_is_ctkframe_subclass() -> None:
     cls = _has_class(_tree("upload_progress_view.py"), "UploadProgressView")
-    base_names = {
-        (b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", None))
-        for b in cls.bases
-    }
-    assert "CTkFrame" in base_names, (
-        f"UploadProgressView must subclass ctk.CTkFrame; got bases {base_names}"
-    )
+    base_names = {(b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", None)) for b in cls.bases}
+    assert "CTkFrame" in base_names, f"UploadProgressView must subclass ctk.CTkFrame; got bases {base_names}"
 
 
 def test_upload_progress_view_constructor_contract() -> None:
@@ -57,13 +53,9 @@ def test_upload_progress_view_constructor_contract() -> None:
     init = _has_method(cls, "__init__")
     pos = [a.arg for a in init.args.args]
     kw = [a.arg for a in init.args.kwonlyargs]
-    assert "share" in pos and "files" in pos, (
-        f"UploadProgressView.__init__ must take share + files; got {pos}"
-    )
+    assert "share" in pos and "files" in pos, f"UploadProgressView.__init__ must take share + files; got {pos}"
     for name in ("on_new_share", "on_view_outbox", "flash"):
-        assert name in kw, (
-            f"UploadProgressView.__init__ must accept keyword-only {name}; got {kw}"
-        )
+        assert name in kw, f"UploadProgressView.__init__ must accept keyword-only {name}; got {kw}"
 
 
 def test_upload_progress_view_has_expected_methods() -> None:
@@ -82,18 +74,12 @@ def test_upload_progress_view_has_expected_methods() -> None:
 def test_upload_progress_view_source_guards() -> None:
     src = _source("upload_progress_view.py")
     # async callbacks must early-return on a dead widget (C6).
-    assert "alive(self)" in src, (
-        "upload_progress_view.py callbacks must guard with alive(self)"
-    )
+    assert "alive(self)" in src, "upload_progress_view.py callbacks must guard with alive(self)"
     # timestamped activity log.
-    assert "datetime.now().strftime" in src, (
-        "upload_progress_view.py log must be timestamped"
-    )
+    assert "datetime.now().strftime" in src, "upload_progress_view.py log must be timestamped"
     # one progress bar per file + a per-row registry.
     assert "CTkProgressBar" in src
-    assert "self._rows" in src, (
-        "upload_progress_view.py must keep a per-file row registry (self._rows)"
-    )
+    assert "self._rows" in src, "upload_progress_view.py must keep a per-file row registry (self._rows)"
 
 
 def test_upload_panel_drills_into_progress_view() -> None:
@@ -102,9 +88,7 @@ def test_upload_panel_drills_into_progress_view() -> None:
     _has_method(cls, "_drill_out_to_form")
     init = _has_method(cls, "__init__")
     kw = [a.arg for a in init.args.kwonlyargs]
-    assert "on_view_outbox" in kw, (
-        f"UploadPanel.__init__ must accept keyword-only on_view_outbox; got {kw}"
-    )
+    assert "on_view_outbox" in kw, f"UploadPanel.__init__ must accept keyword-only on_view_outbox; got {kw}"
 
 
 def test_upload_panel_dropped_aggregate_progress() -> None:
@@ -112,22 +96,12 @@ def test_upload_panel_dropped_aggregate_progress() -> None:
     per-file UploadProgressView. Pin the migration so it can't silently
     regress to one aggregate bar in the form."""
     src = _source("upload_panel.py")
-    assert "_start_uploads" not in src, (
-        "upload_panel.py should no longer own _start_uploads (moved to the view)"
-    )
-    assert "self.progress" not in src, (
-        "upload_panel.py should no longer own an aggregate self.progress bar"
-    )
-    assert "_build_pl_result_section" not in src, (
-        "upload_panel.py should no longer own the inline pl-result card"
-    )
+    assert "_start_uploads" not in src, "upload_panel.py should no longer own _start_uploads (moved to the view)"
+    assert "self.progress" not in src, "upload_panel.py should no longer own an aggregate self.progress bar"
+    assert "_build_pl_result_section" not in src, "upload_panel.py should no longer own the inline pl-result card"
 
 
 def test_main_window_wires_view_outbox() -> None:
     src = _source("main_window.py")
-    assert "on_view_outbox=self._go_to_outbox" in src, (
-        "main_window.py must pass on_view_outbox into UploadPanel"
-    )
-    assert "def _go_to_outbox" in src, (
-        "main_window.py must define _go_to_outbox"
-    )
+    assert "on_view_outbox=self._go_to_outbox" in src, "main_window.py must pass on_view_outbox into UploadPanel"
+    assert "def _go_to_outbox" in src, "main_window.py must define _go_to_outbox"

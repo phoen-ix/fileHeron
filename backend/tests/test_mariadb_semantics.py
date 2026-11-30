@@ -25,6 +25,7 @@ current behaviour is DESIRABLE, only that it is what production does, so a
 future change to `normalize_email` or to a column's collation shows up as a
 deliberate edit rather than a surprise.
 """
+
 from __future__ import annotations
 
 import os
@@ -180,9 +181,7 @@ def test_a_row_changed_after_the_first_read_can_still_be_written(mariadb, write)
     try:
         with engine.connect() as request, engine.connect() as worker:
             request.execute(sa.text("SELECT COUNT(*) FROM users"))
-            worker.execute(
-                sa.text("UPDATE users SET display_name = 'W' WHERE email = 'rev@conflict.test'")
-            )
+            worker.execute(sa.text("UPDATE users SET display_name = 'W' WHERE email = 'rev@conflict.test'"))
             worker.commit()
             request.execute(sa.text(write))
             request.commit()

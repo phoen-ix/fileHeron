@@ -16,6 +16,7 @@ outage produced no rows at all rather than rows whose sends can be retried.
 
 These tests count pools, because that is the thing that was wrong.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -27,10 +28,7 @@ from app.models.user import UserRole
 from app.services import job_queue as _jq
 
 # Captured at import, before conftest's autouse stub replaces them.
-_REAL = {
-    name: getattr(_jq, name)
-    for name in ("enqueue", "aenqueue", "enqueue_many", "aenqueue_many")
-}
+_REAL = {name: getattr(_jq, name) for name in ("enqueue", "aenqueue", "enqueue_many", "aenqueue_many")}
 
 
 class _FakePool:
@@ -78,9 +76,7 @@ def pool_counter(monkeypatch):
 def test_a_batch_opens_one_pool(pool_counter):
     from app.services import job_queue
 
-    job_queue.enqueue_many(
-        [("send_email_job", (), {"to": f"u{i}@test.local"}) for i in range(20)]
-    )
+    job_queue.enqueue_many([("send_email_job", (), {"to": f"u{i}@test.local"}) for i in range(20)])
     assert pool_counter.created == 1
     assert len(pool_counter.jobs) == 20
 
@@ -188,9 +184,7 @@ def _dispatch_to(db, users):
 
 
 def test_ten_recipients_cost_one_pool(db, make_user, pool_counter):
-    users = [
-        make_user(email=f"r{i}@test.local", role=UserRole.employee) for i in range(10)
-    ]
+    users = [make_user(email=f"r{i}@test.local", role=UserRole.employee) for i in range(10)]
     _dispatch_to(db, users)
     assert pool_counter.created == 0, "nothing may be pushed before the commit"
     db.commit()
@@ -199,9 +193,7 @@ def test_ten_recipients_cost_one_pool(db, make_user, pool_counter):
 
 
 def test_every_recipient_still_gets_a_job(db, make_user, pool_counter):
-    users = [
-        make_user(email=f"s{i}@test.local", role=UserRole.employee) for i in range(4)
-    ]
+    users = [make_user(email=f"s{i}@test.local", role=UserRole.employee) for i in range(4)]
     _dispatch_to(db, users)
     db.commit()
     sent_to = sorted(kw["to"] for _n, _a, kw in pool_counter.jobs)
@@ -214,9 +206,7 @@ def test_every_job_still_names_its_mail_log_row(db, make_user, pool_counter):
     would leave every queued row stuck in `queued` forever."""
     from app.models.email_log import EmailLog
 
-    users = [
-        make_user(email=f"t{i}@test.local", role=UserRole.employee) for i in range(3)
-    ]
+    users = [make_user(email=f"t{i}@test.local", role=UserRole.employee) for i in range(3)]
     _dispatch_to(db, users)
     db.commit()
     ids = {kw["email_log_id"] for _n, _a, kw in pool_counter.jobs}
@@ -228,9 +218,7 @@ def test_a_rollback_still_drops_the_whole_batch(db, make_user, pool_counter):
     """The mail-log rows are written in the caller's transaction, so a rollback
     must take the emails with it (audit M8) - a job whose row never persisted
     makes the worker fail on a row it cannot find."""
-    users = [
-        make_user(email=f"u{i}@test.local", role=UserRole.employee) for i in range(3)
-    ]
+    users = [make_user(email=f"u{i}@test.local", role=UserRole.employee) for i in range(3)]
     db.commit()
     pool_counter.created = 0
     pool_counter.jobs = []
@@ -242,16 +230,12 @@ def test_a_rollback_still_drops_the_whole_batch(db, make_user, pool_counter):
     assert pool_counter.jobs == []
 
 
-def test_a_rolled_back_batch_is_not_adopted_by_the_next_dispatch(
-    db, make_user, pool_counter
-):
+def test_a_rolled_back_batch_is_not_adopted_by_the_next_dispatch(db, make_user, pool_counter):
     """The subtle half: the flush thunk is dropped on rollback, but the pending
     list lives on the session. Left behind, the NEXT dispatch would find a
     non-empty batch, register no thunk of its own, and either send the
     rolled-back emails or never send its own."""
-    doomed = [
-        make_user(email=f"v{i}@test.local", role=UserRole.employee) for i in range(3)
-    ]
+    doomed = [make_user(email=f"v{i}@test.local", role=UserRole.employee) for i in range(3)]
     survivor = make_user(email="survivor@test.local", role=UserRole.employee)
     db.commit()
     pool_counter.created = 0
@@ -285,9 +269,7 @@ def test_a_second_commit_starts_a_fresh_batch(db, make_user, pool_counter):
     ]
 
 
-def test_an_in_app_only_recipient_adds_nothing_to_the_batch(
-    db, make_user, pool_counter
-):
+def test_an_in_app_only_recipient_adds_nothing_to_the_batch(db, make_user, pool_counter):
     from app.models.user_notification_preference import (
         NotificationChannel,
         UserNotificationPreference,

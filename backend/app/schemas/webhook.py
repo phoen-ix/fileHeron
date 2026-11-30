@@ -1,4 +1,5 @@
 """Webhook admin schemas (v1.19.0)."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -66,6 +67,7 @@ class WebhookResponse(APIBaseModel):
 
 class WebhookCreateResponse(WebhookResponse):
     """Adds the plaintext signing secret - returned ONCE, on create / rotate."""
+
     secret: str
 
 

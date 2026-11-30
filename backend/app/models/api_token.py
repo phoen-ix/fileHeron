@@ -12,6 +12,7 @@ Auth flow:
 - Backend verify: split prefix vs secret; index lookup by prefix; constant-
   time compare against secret_hash.
 """
+
 from __future__ import annotations
 
 from datetime import datetime

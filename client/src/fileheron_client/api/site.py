@@ -8,6 +8,7 @@ Europe/Vienna instance sent 21:00Z, which the recipient's browser rendered as
 23:00 - and neither client surface showed a zone, so the sender believed 17:00
 and the recipient believed 23:00 (audit #2).
 """
+
 from __future__ import annotations
 
 from typing import Any

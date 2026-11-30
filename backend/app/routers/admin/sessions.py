@@ -5,6 +5,7 @@ A session is a row in `refresh_tokens`. Admins list every user's sessions
 `last_used_at`, and revoke a single session or every session for one user.
 All revokes are audited as `refresh_token_admin_revoked`.
 """
+
 from __future__ import annotations
 
 from typing import Literal
@@ -80,12 +81,7 @@ def list_sessions(
     total = base.count()
     col = _SORT_COLUMNS[sort]
     order = col.asc() if direction == "asc" else col.desc()
-    rows = (
-        base.order_by(order, RefreshToken.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-        .all()
-    )
+    rows = base.order_by(order, RefreshToken.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
 
     # Bulk-load every distinct owner on this page (one round-trip), mirroring
     # the audit-log actor hydration. Erased / unknown owners leave the name
@@ -115,9 +111,7 @@ def list_sessions(
             )
         )
 
-    return AdminSessionListResponse(
-        items=items, total=total, page=page, page_size=page_size
-    )
+    return AdminSessionListResponse(items=items, total=total, page=page, page_size=page_size)
 
 
 @router.delete("/sessions/{session_id}", response_model=RevokedCountResponse)
@@ -129,11 +123,7 @@ def revoke_session(
 ) -> dict:
     """Soft-revoke a single session (any user). Idempotent on already-revoked
     rows. Audited as `refresh_token_admin_revoked`."""
-    row = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.id == session_id)
-        .one_or_none()
-    )
+    row = db.query(RefreshToken).filter(RefreshToken.id == session_id).one_or_none()
     if row is None:
         raise AppError(404, "SESSION_NOT_FOUND", "Session not found.")
     if row.revoked_at is None:

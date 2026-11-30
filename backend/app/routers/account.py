@@ -1,4 +1,5 @@
 """/api/account/* endpoints - self-service for the authenticated user."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -87,16 +88,12 @@ def _me_response(db: Session, user: User) -> MeResponse:
 
     me_resp.can_share_external = external_svc.may_send(db, user)
     me_resp.offer_invite_on_external = external_svc.may_offer_invite(db, user)
-    me_resp.home_page_enabled = settings_svc.get_bool(
-        db, settings_svc.Keys.HOME_PAGE_ENABLED, default=True
-    )
+    me_resp.home_page_enabled = settings_svc.get_bool(db, settings_svc.Keys.HOME_PAGE_ENABLED, default=True)
     me_resp.requires_2fa = twofa_policy_svc.is_2fa_required(db, user)
     me_resp.share_notify_recipients_default = settings_svc.get_bool(
         db, settings_svc.Keys.SHARE_NOTIFY_RECIPIENTS_DEFAULT, default=True
     )
-    me_resp.file_preview_enabled = settings_svc.get_bool(
-        db, settings_svc.Keys.FILE_PREVIEW_ENABLED, default=True
-    )
+    me_resp.file_preview_enabled = settings_svc.get_bool(db, settings_svc.Keys.FILE_PREVIEW_ENABLED, default=True)
     from ..services import share_approval as share_approval_svc
 
     # Authorization AND something to do: an admin may always decide (so a queue
@@ -104,8 +101,7 @@ def _me_response(db: Session, user: User) -> MeResponse:
     # Approvals nav entry should not follow them around an instance that does
     # not use approvals.
     me_resp.can_approve_shares = share_approval_svc.can_approve(db, user) and (
-        share_approval_svc.is_enabled(db)
-        or share_approval_svc.has_pending_shares(db)
+        share_approval_svc.is_enabled(db) or share_approval_svc.has_pending_shares(db)
     )
     from ..services import email_change_policy
 
@@ -212,9 +208,7 @@ def update_default_landing_page(
                 "Unknown landing page name.",
                 details={"value": name},
             )
-        if name == "home" and not settings_svc.get_bool(
-            db, settings_svc.Keys.HOME_PAGE_ENABLED, default=True
-        ):
+        if name == "home" and not settings_svc.get_bool(db, settings_svc.Keys.HOME_PAGE_ENABLED, default=True):
             raise AppError(
                 400,
                 "HOME_PAGE_DISABLED",
@@ -249,9 +243,7 @@ def update_admin_nav_mode(
             details={"value": mode},
         )
 
-    user.admin_nav_collapse_mode = (
-        AdminNavCollapseMode(mode) if mode is not None else None
-    )
+    user.admin_nav_collapse_mode = AdminNavCollapseMode(mode) if mode is not None else None
     # Mode change invalidates the persisted open-set; reset to NULL so the
     # new mode's default applies.
     user.admin_nav_open_categories = None
@@ -283,9 +275,7 @@ def update_admin_nav_open(
 
     # De-dupe + normalize to a deterministic order so the stored JSON is
     # comparable across writes.
-    user.admin_nav_open_categories = [
-        k for k in account_prefs.ADMIN_NAV_CATEGORIES_ORDER if k in keys
-    ]
+    user.admin_nav_open_categories = [k for k in account_prefs.ADMIN_NAV_CATEGORIES_ORDER if k in keys]
     db.commit()
     db.refresh(user)
     return _me_response(db, user)
@@ -301,7 +291,8 @@ async def change_password(
 ) -> dict:
     ip = get_client_ip(request) or ""
     if not rate_limit_svc.check_ip_allowed(
-        "change_password", ip,
+        "change_password",
+        ip,
         settings_registry.effective(db, settings_registry.K.RATE_LIMIT_REGISTER),
     ):
         raise AppError(429, "RATE_LIMITED", "Too many attempts; try again shortly.")
@@ -332,9 +323,7 @@ async def change_password(
             db=db,
         )
     except Exception:
-        logging.getLogger("fileheron.account").exception(
-            "password-changed alert failed for user=%d", user.id
-        )
+        logging.getLogger("fileheron.account").exception("password-changed alert failed for user=%d", user.id)
 
     # Re-establish THIS device's session. `change_password` revokes every
     # refresh token, including the caller's own - so the tab kept working on its
@@ -343,9 +332,7 @@ async def change_password(
     # composing. The SPA comment at the call site asserted the opposite (audit
     # #2). Every OTHER device stays signed out, which is the point of the
     # revocation.
-    access, expires_in, refresh_plain = jwt_session.remint_session(
-        db, user=user, request=request, settings=settings
-    )
+    access, expires_in, refresh_plain = jwt_session.remint_session(db, user=user, request=request, settings=settings)
     db.commit()
     jwt_session.set_refresh_cookie(response, refresh_plain, db)
     return {"ok": True, "access_token": access, "expires_in_seconds": expires_in}
@@ -375,7 +362,8 @@ async def change_email(
     if not rate_limit_svc.check_ip_allowed(
         # Its own bucket: sharing change-password's meant a mistyped password
         # on one form spent the other's budget (audit 2026-11-08).
-        "change_email", ip,
+        "change_email",
+        ip,
         settings_registry.effective(db, settings_registry.K.RATE_LIMIT_REGISTER),
     ):
         raise AppError(429, "RATE_LIMITED", "Too many attempts; try again shortly.")
@@ -525,6 +513,7 @@ async def create_invite(
     # Audit
     from ..models.audit_log import AuditEventType
     from ..services.audit import record_audit_event
+
     record_audit_event(
         db,
         event_type=AuditEventType.invite_created,
@@ -545,6 +534,7 @@ async def create_invite(
     # retry for the full 24h TTL, and resend/revoke are admin-only - so an
     # employee inviter was stuck until an admin intervened (audit 2026-07-30).
     from ..services import site as site_svc
+
     await email_svc.send_invite_email(
         to=payload.email,
         locale=user.locale,
@@ -723,15 +713,9 @@ def get_current_api_token(
     (e.g. the desktop app) can show the user which token it's running on and
     point them at where to revoke it. JWT/session auth has no token → 400."""
     if getattr(request.state, "auth_via", None) != "api_token":
-        raise AppError(
-            400, "NOT_API_TOKEN", "Current authentication is not an API token."
-        )
+        raise AppError(400, "NOT_API_TOKEN", "Current authentication is not an API token.")
     token_id = getattr(request.state, "api_token_id", None)
-    record = (
-        db.query(ApiToken)
-        .filter(ApiToken.id == token_id, ApiToken.owner_user_id == user.id)
-        .one_or_none()
-    )
+    record = db.query(ApiToken).filter(ApiToken.id == token_id, ApiToken.owner_user_id == user.id).one_or_none()
     if record is None:
         raise AppError(404, "TOKEN_NOT_FOUND", "API token not found.")
     now = utc_now()

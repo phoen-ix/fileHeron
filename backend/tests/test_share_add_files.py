@@ -1,5 +1,6 @@
 """POST /api/shares/{id}/files-added - owner's batch-complete signal after
 adding files to an active share: audit + opt-in recipient notification."""
+
 from __future__ import annotations
 
 import pytest
@@ -53,19 +54,11 @@ async def test_files_added_owner_audits_and_notifies(db, make_user, client, logi
 
     db.expire_all()
     # Audit: count reflects only the 2 file_ids actually on this share.
-    audit = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.share_files_added.value)
-        .one()
-    )
+    audit = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.share_files_added.value).one()
     assert audit.extra["count"] == 2
     assert audit.extra["notified"] is True
     # Recipient notified; owner is not.
-    notifs = (
-        db.query(Notification)
-        .filter(Notification.category == NotificationCategory.share_files_added)
-        .all()
-    )
+    notifs = db.query(Notification).filter(Notification.category == NotificationCategory.share_files_added).all()
     assert {n.user_id for n in notifs} == {recipient.id}
     assert notifs[0].payload_json["added_count"] == 2
 
@@ -87,18 +80,8 @@ async def test_files_added_no_notify_still_audits(db, make_user, client, login_a
     )
     assert resp.status_code == 200, resp.text
     db.expire_all()
-    assert (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.share_files_added.value)
-        .count()
-        == 1
-    )
-    assert (
-        db.query(Notification)
-        .filter(Notification.category == NotificationCategory.share_files_added)
-        .count()
-        == 0
-    )
+    assert db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.share_files_added.value).count() == 1
+    assert db.query(Notification).filter(Notification.category == NotificationCategory.share_files_added).count() == 0
 
 
 @pytest.mark.asyncio

@@ -13,6 +13,7 @@ boundary; the file is just plumbing on this side of that gate.
 
 This replaces the v0.x HMAC-over-HTTP design.
 """
+
 from __future__ import annotations
 
 import fcntl

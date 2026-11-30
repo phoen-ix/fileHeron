@@ -16,6 +16,7 @@ Services do the DB work; routers do the awaited email sends *after commit*.
 Each public function therefore returns a small outcome object carrying the
 plaintext tokens + flags the router needs to dispatch the right emails.
 """
+
 from __future__ import annotations
 
 import logging
@@ -44,6 +45,7 @@ from .jwt_session import revoke_all_user_refresh_tokens
 logger = logging.getLogger("fileheron.email_change")
 
 EMAIL_CHANGE_TTL = timedelta(hours=24)
+
 
 @dataclass
 class RequestOutcome:
@@ -90,11 +92,7 @@ class ConfirmOutcome:
 
 
 def _assert_email_available(db: Session, em: str, *, exclude_user_id: int) -> None:
-    taken = (
-        db.query(User.id)
-        .filter(User.email == em, User.id != exclude_user_id)
-        .first()
-    )
+    taken = db.query(User.id).filter(User.email == em, User.id != exclude_user_id).first()
     if taken is not None:
         raise AppError(409, "EMAIL_TAKEN", "That email address is already in use.")
 
@@ -149,9 +147,7 @@ def _apply_email_change(
         oidc_svc.unlink(db, user=user, request=request)
         oidc_reset = True
         if oidc_mode == "reset_setpw":
-            set_password_token = um_svc.force_password_reset(
-                db, actor=initiated_by, target=user, request=request
-            ).token
+            set_password_token = um_svc.force_password_reset(db, actor=initiated_by, target=user, request=request).token
 
     # An email change is an identity-sensitive event (same posture as a
     # password reset): drop every refresh session so the next access is a
@@ -283,9 +279,7 @@ def request_email_change(
     )
 
 
-def confirm_email_change(
-    db: Session, *, token: str, request: Request | None
-) -> ConfirmOutcome:
+def confirm_email_change(db: Session, *, token: str, request: Request | None) -> ConfirmOutcome:
     """Confirm one side (new or old). Applies the change once all required
     sides are confirmed. Caller commits."""
     h = sha256_hex(token)
@@ -304,18 +298,12 @@ def confirm_email_change(
     if record.used_at is not None:
         raise AppError(410, "EMAIL_CHANGE_TOKEN_USED", "This link has already been used.")
     if record.cancelled_at is not None:
-        raise AppError(
-            410, "EMAIL_CHANGE_TOKEN_CANCELLED", "This email change was cancelled."
-        )
+        raise AppError(410, "EMAIL_CHANGE_TOKEN_CANCELLED", "This email change was cancelled.")
     if record.expires_at < utc_now():
         raise AppError(410, "EMAIL_CHANGE_TOKEN_EXPIRED", "This link has expired.")
 
     side = "new" if record.new_token_hash == h else "old"
-    col = (
-        EmailChangeToken.new_confirmed_at
-        if side == "new"
-        else EmailChangeToken.old_confirmed_at
-    )
+    col = EmailChangeToken.new_confirmed_at if side == "new" else EmailChangeToken.old_confirmed_at
     # Atomic single-use claim of THIS side (mirrors consume_password_reset).
     claimed = db.execute(
         update(EmailChangeToken)
@@ -342,9 +330,7 @@ def confirm_email_change(
     if user is None:
         raise AppError(404, "EMAIL_CHANGE_TOKEN_INVALID", "This link is invalid.")
     old_email = user.email
-    by_admin = (
-        record.initiated_by_id is not None and record.initiated_by_id != user.id
-    )
+    by_admin = record.initiated_by_id is not None and record.initiated_by_id != user.id
     initiator = (
         db.query(User).filter(User.id == record.initiated_by_id).one_or_none()
         if record.initiated_by_id is not None
@@ -410,9 +396,7 @@ def cancel_email_change(
         EmailChangeToken.cancelled_at.is_(None),
     )
     if token is not None:
-        record = base.filter(
-            EmailChangeToken.cancel_token_hash == sha256_hex(token)
-        ).one_or_none()
+        record = base.filter(EmailChangeToken.cancel_token_hash == sha256_hex(token)).one_or_none()
         if record is None:
             raise AppError(
                 404,
@@ -516,9 +500,7 @@ async def _send_each(*sends) -> None:
         try:
             await make()
         except Exception:
-            logger.exception(
-                "email_change: %s dispatch failed (change already persisted)", label
-            )
+            logger.exception("email_change: %s dispatch failed (change already persisted)", label)
 
 
 async def dispatch_request_emails(db: Session, outcome: RequestOutcome) -> None:
@@ -539,32 +521,53 @@ async def dispatch_request_emails(db: Session, outcome: RequestOutcome) -> None:
     if outcome.applied:
         sends = []
         if set_pw_token:
-            sends.append((
-                "set-password",
-                lambda: email_svc.send_password_reset_email(
-                    to=outcome.new_email, locale=loc, display_name=name,
-                    token=set_pw_token, app_url=base,
-                    site_timezone=tz, db=db,
+            sends.append(
+                (
+                    "set-password",
+                    lambda: email_svc.send_password_reset_email(
+                        to=outcome.new_email,
+                        locale=loc,
+                        display_name=name,
+                        token=set_pw_token,
+                        app_url=base,
+                        site_timezone=tz,
+                        db=db,
+                    ),
+                )
+            )
+        sends.append(
+            (
+                "completion notice",
+                lambda: email_svc.send_email_change_completed(
+                    to=outcome.new_email,
+                    locale=loc,
+                    display_name=name,
+                    new_email=outcome.new_email,
+                    oidc_reset=outcome.oidc_reset,
+                    app_url=base,
+                    site_timezone=tz,
+                    db=db,
+                    user_id=outcome.user_id,
                 ),
-            ))
-        sends.append((
-            "completion notice",
-            lambda: email_svc.send_email_change_completed(
-                to=outcome.new_email, locale=loc, display_name=name,
-                new_email=outcome.new_email, oidc_reset=outcome.oidc_reset,
-                app_url=base, site_timezone=tz, db=db,
-                user_id=outcome.user_id,
-            ),
-        ))
-        sends.append((
-            "old-address alert",
-            lambda: email_svc.send_email_change_alert(
-                to=outcome.old_email, locale=loc, display_name=name,
-                new_email=outcome.new_email, by_admin=outcome.by_admin,
-                applied=True, app_url=base, site_timezone=tz, db=db,
-                user_id=outcome.user_id,
-            ),
-        ))
+            )
+        )
+        sends.append(
+            (
+                "old-address alert",
+                lambda: email_svc.send_email_change_alert(
+                    to=outcome.old_email,
+                    locale=loc,
+                    display_name=name,
+                    new_email=outcome.new_email,
+                    by_admin=outcome.by_admin,
+                    applied=True,
+                    app_url=base,
+                    site_timezone=tz,
+                    db=db,
+                    user_id=outcome.user_id,
+                ),
+            )
+        )
         await _send_each(*sends)
     else:
         # Pending: the confirm link to the new address is what moves the flow
@@ -574,41 +577,61 @@ async def dispatch_request_emails(db: Session, outcome: RequestOutcome) -> None:
             (
                 "verify-old",
                 lambda: email_svc.send_email_change_verify_old(
-                    to=outcome.old_email, locale=loc, display_name=name,
-                    confirm_token=old_token, cancel_token=cancel_token,
-                    new_email=outcome.new_email, by_admin=outcome.by_admin,
-                    app_url=base, site_timezone=tz, db=db,
+                    to=outcome.old_email,
+                    locale=loc,
+                    display_name=name,
+                    confirm_token=old_token,
+                    cancel_token=cancel_token,
+                    new_email=outcome.new_email,
+                    by_admin=outcome.by_admin,
+                    app_url=base,
+                    site_timezone=tz,
+                    db=db,
                 ),
             )
             if outcome.mode == "verify_both" and old_token and cancel_token
             else (
                 "old-address alert",
                 lambda: email_svc.send_email_change_alert(
-                    to=outcome.old_email, locale=loc, display_name=name,
-                    new_email=outcome.new_email, cancel_token=cancel_token,
-                    by_admin=outcome.by_admin, applied=False,
-                    app_url=base, site_timezone=tz, db=db,
-                user_id=outcome.user_id,
+                    to=outcome.old_email,
+                    locale=loc,
+                    display_name=name,
+                    new_email=outcome.new_email,
+                    cancel_token=cancel_token,
+                    by_admin=outcome.by_admin,
+                    applied=False,
+                    app_url=base,
+                    site_timezone=tz,
+                    db=db,
+                    user_id=outcome.user_id,
                 ),
             )
         )
         pending_sends = []
         if new_token is not None:
-            pending_sends.append((
-                "confirm",
-                lambda: email_svc.send_email_change_confirm(
-                    to=outcome.new_email, locale=loc, display_name=name,
-                    token=new_token, new_email=outcome.new_email,
-                    by_admin=outcome.by_admin, app_url=base, site_timezone=tz, db=db,
-                ),
-            ))
+            pending_sends.append(
+                (
+                    "confirm",
+                    lambda: email_svc.send_email_change_confirm(
+                        to=outcome.new_email,
+                        locale=loc,
+                        display_name=name,
+                        token=new_token,
+                        new_email=outcome.new_email,
+                        by_admin=outcome.by_admin,
+                        app_url=base,
+                        site_timezone=tz,
+                        db=db,
+                    ),
+                )
+            )
         else:
             # A pending outcome always carries this token. If it ever does not,
             # the send used to fail inside _send_each and be logged there; say
             # so here instead, and still deliver the old-address mail.
             logger.error(
-                "email_change: pending outcome has no new-address token; "
-                "confirm mail not sent (user_id=%s)", outcome.user_id
+                "email_change: pending outcome has no new-address token; confirm mail not sent (user_id=%s)",
+                outcome.user_id,
             )
         await _send_each(
             *pending_sends,
@@ -635,27 +658,40 @@ async def dispatch_confirm_emails(db: Session, outcome: ConfirmOutcome) -> None:
         # Previously each send raised inside _send_each and was logged there as
         # a dispatch failure. Same outcome, named at the cause.
         logger.error(
-            "email_change: applied outcome is missing address/locale/name; "
-            "no confirmation mail sent (user_id=%s)", outcome.user_id
+            "email_change: applied outcome is missing address/locale/name; no confirmation mail sent (user_id=%s)",
+            outcome.user_id,
         )
         return
     sends = []
     if set_pw_token:
-        sends.append((
-            "set-password",
-            lambda: email_svc.send_password_reset_email(
-                to=to_addr, locale=loc,
-                display_name=name, token=set_pw_token,
-                app_url=base, site_timezone=tz, db=db,
-            ),
-        ))
-    sends.append((
-        "completion notice",
-        lambda: email_svc.send_email_change_completed(
-            to=to_addr, locale=loc,
-            display_name=name, new_email=to_addr,
-            oidc_reset=outcome.oidc_reset, app_url=base, site_timezone=tz, db=db,
+        sends.append(
+            (
+                "set-password",
+                lambda: email_svc.send_password_reset_email(
+                    to=to_addr,
+                    locale=loc,
+                    display_name=name,
+                    token=set_pw_token,
+                    app_url=base,
+                    site_timezone=tz,
+                    db=db,
+                ),
+            )
+        )
+    sends.append(
+        (
+            "completion notice",
+            lambda: email_svc.send_email_change_completed(
+                to=to_addr,
+                locale=loc,
+                display_name=name,
+                new_email=to_addr,
+                oidc_reset=outcome.oidc_reset,
+                app_url=base,
+                site_timezone=tz,
+                db=db,
                 user_id=outcome.user_id,
-        ),
-    ))
+            ),
+        )
+    )
     await _send_each(*sends)

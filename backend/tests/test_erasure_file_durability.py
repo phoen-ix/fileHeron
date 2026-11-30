@@ -6,6 +6,7 @@ per-file audit event must attribute the admin actor (not the erased user).
   NOT revert (resurrect) the DB rows of files whose bytes are already gone.
 - The file_deleted audit written during erasure must record the admin actor.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -24,11 +25,18 @@ def _share_with_files(db, owner, specs):
     db.add(share)
     db.flush()
     for fid, path in specs:
-        db.add(File(
-            id=fid, share_id=share.id, original_filename=fid + ".bin",
-            mime_type="application/octet-stream", size_bytes=10,
-            state=FileState.clean, storage_path=path, uploaded_by_id=owner.id,
-        ))
+        db.add(
+            File(
+                id=fid,
+                share_id=share.id,
+                original_filename=fid + ".bin",
+                mime_type="application/octet-stream",
+                size_bytes=10,
+                state=FileState.clean,
+                storage_path=path,
+                uploaded_by_id=owner.id,
+            )
+        )
     db.commit()
 
 
@@ -66,10 +74,6 @@ def test_erasure_file_delete_audit_attributed_to_admin(make_user, db, monkeypatc
     erasure_svc.erase_user(db, actor=admin, target=victim)
     db.commit()
 
-    ev = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.file_deleted)
-        .one()
-    )
+    ev = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_deleted).one()
     assert ev.actor_user_id == admin.id  # the admin, not the erased victim
     assert ev.actor_user_id != victim.id

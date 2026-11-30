@@ -5,6 +5,7 @@ These exercise the ingest MECHANICS, so they run with the known-sender gate off
 (`imap.require_known_sender`, on by default since audit #2). The gate itself is
 covered in tests/test_inbound_hardening.py.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -22,6 +23,7 @@ from app.services import settings as s
 def _open_mailbox(db):
     s.set_value(db, key=s.Keys.IMAP_REQUIRE_KNOWN_SENDER, value="false", actor=None)
     db.commit()
+
 
 NORMAL = b"""From: Grace Hopper <grace@example.com>
 To: noreply@fileheron.local
@@ -116,6 +118,7 @@ def _opener(session):
     @contextlib.contextmanager
     def _cm(_cfg):
         yield session
+
     return _cm
 
 
@@ -127,11 +130,15 @@ def _enable(db):
 
 # --- classify ---------------------------------------------------------------
 
-@pytest.mark.parametrize("raw,expect", [
-    (NORMAL, MessageClass.normal),
-    (BOUNCE, MessageClass.bounce),
-    (AUTO, MessageClass.auto_reply),
-])
+
+@pytest.mark.parametrize(
+    "raw,expect",
+    [
+        (NORMAL, MessageClass.normal),
+        (BOUNCE, MessageClass.bounce),
+        (AUTO, MessageClass.auto_reply),
+    ],
+)
 def test_classify(raw, expect):
     assert inbound_parse.parse(raw).classification == expect
 
@@ -145,6 +152,7 @@ def test_parse_fields_and_attachment():
 
 
 # --- ingest -----------------------------------------------------------------
+
 
 def test_ingest_dedup(db):
     """Dedup is keyed on (uidvalidity, imap_uid) - server-assigned, stable, and
@@ -176,8 +184,7 @@ def test_a_reused_message_id_does_not_delete_the_second_mail(db):
 
     second = inbound_mail.ingest(db, p, uid=6, uidvalidity=100)
     assert second is not None, (
-        "a second mail reusing an ingested Message-ID was dropped; a forgeable "
-        "header must not be able to delete mail"
+        "a second mail reusing an ingested Message-ID was dropped; a forgeable header must not be able to delete mail"
     )
     assert db.query(InboundMessage).count() == 2
 
@@ -211,7 +218,8 @@ def test_ingest_matches_sender_user(make_user, db):
 
 def test_ingest_attachment_scanned_clean(db, monkeypatch):
     monkeypatch.setattr(
-        av_scan, "scan_stream",
+        av_scan,
+        "scan_stream",
         lambda fh: av_scan.ScanResult(state="clean", signature=None, raw="ok"),
     )
     msg = inbound_mail.ingest(db, inbound_parse.parse(WITH_ATTACH), uid=1, uidvalidity=1)
@@ -225,6 +233,7 @@ def test_ingest_attachment_when_clamd_unavailable_is_pending_not_fatal(db, monke
     """M10: a clamd outage during an attachment scan must NOT abort ingestion -
     the attachment is stored `pending` (gated) and the message still lands, so
     the IMAP highwater advances and the inbox doesn't silently stall."""
+
     def _boom(_fh):
         raise av_scan.AVUnavailableError("clamd down")
 
@@ -239,6 +248,7 @@ def test_ingest_attachment_when_clamd_unavailable_is_pending_not_fatal(db, monke
 
 # --- poll gating ------------------------------------------------------------
 
+
 def test_poll_skips_when_disabled(db):
     assert imap_poll.run_poll(db=db, session_opener=_opener(_FakeSession({})))["skipped"] == "disabled"
 
@@ -250,7 +260,8 @@ def test_poll_skips_when_disabled(db):
 
 def test_poll_ingests_and_marks_seen(db, monkeypatch):
     monkeypatch.setattr(
-        av_scan, "scan_stream",
+        av_scan,
+        "scan_stream",
         lambda fh: av_scan.ScanResult(state="clean", signature=None, raw="ok"),
     )
     _enable(db)
@@ -270,6 +281,7 @@ def test_poll_ingests_and_marks_seen(db, monkeypatch):
 
 def test_reuses_smtp_credentials_by_default(db):
     from app.services import imap_config
+
     s.set_value(db, key=s.Keys.SMTP_HOST, value="mail.example.com", actor=None)
     s.set_value(db, key=s.Keys.SMTP_USER, value="bot@example.com", actor=None)
     s.set_value(db, key=s.Keys.SMTP_PASSWORD, value="smtp-pass", actor=None)
@@ -287,6 +299,7 @@ def test_reuses_smtp_credentials_by_default(db):
 
 def test_toggle_off_uses_imap_specific_credentials(db):
     from app.services import imap_config
+
     s.set_value(db, key=s.Keys.SMTP_USER, value="bot@example.com", actor=None)
     s.set_value(db, key=s.Keys.SMTP_PASSWORD, value="smtp-pass", actor=None)
     s.set_value(db, key=s.Keys.IMAP_USE_SMTP_CREDENTIALS, value="false", actor=None)

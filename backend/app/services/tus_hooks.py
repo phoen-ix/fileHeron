@@ -20,6 +20,7 @@ We re-verify the HMAC envelope on EVERY hook call. The shared secret is
 Defense-in-depth: the hook endpoint is on the internal-only `internal`
 Docker network; even without HMAC, only tusd can reach it.
 """
+
 from __future__ import annotations
 
 import logging
@@ -56,15 +57,11 @@ def _check_tus_upload_id(tus_upload_id: str | None) -> str:
     # fullmatch: `$` also matches before a trailing newline, so `.match`
     # accepted "abc\n" - one character outside the alphabet this checks.
     if not tus_upload_id or not _TUS_UPLOAD_ID_RE.fullmatch(tus_upload_id):
-        raise AppError(
-            400, "TUSD_INVALID_UPLOAD_ID", "Malformed tusd upload ID."
-        )
+        raise AppError(400, "TUSD_INVALID_UPLOAD_ID", "Malformed tusd upload ID.")
     return tus_upload_id
 
 
-def _extract_envelope(
-    meta: dict[str, str], *, enforce_exp: bool = False
-) -> UploadEnvelope:
+def _extract_envelope(meta: dict[str, str], *, enforce_exp: bool = False) -> UploadEnvelope:
     """tusd's MetaData object is already a {key: utf8_value} dict (the
     Upload-Metadata header is parsed before we see it). Pull and verify
     fh_payload + fh_sig.
@@ -162,9 +159,7 @@ def handle_pre_create(db: Session, body: dict[str, Any]) -> None:
     if file_row is None or file_row.state != FileState.uploading:
         raise AppError(404, "FILE_RECORD_MISSING", "Upload was not authorised.")
     if file_row.size_bytes != envelope["max_size"]:
-        raise AppError(
-            413, "SIZE_MISMATCH", "File size in envelope doesn't match the registered file."
-        )
+        raise AppError(413, "SIZE_MISMATCH", "File size in envelope doesn't match the registered file.")
 
     # Reserve quota.
     user = db.query(User).filter(User.id == envelope["owner_user_id"]).one_or_none()
@@ -281,7 +276,6 @@ def handle_post_finish(db: Session, body: dict[str, Any]) -> None:
     file_svc.finalize_to_disk(db, file=file_row, tus_upload_id=tus_upload_id)
     db.commit()
 
-
     # Enqueue the AV scan. The file is in `ready_unscanned` after
     # finalize_to_disk; downloads are blocked until the worker flips it
     # to `clean`. Failures here are logged but don't fail the upload -
@@ -291,6 +285,7 @@ def handle_post_finish(db: Session, body: dict[str, Any]) -> None:
     # can recover", which named a thing that does not exist: there is no rescan
     # endpoint or admin action anywhere. The cron is the recovery.)
     from . import job_queue
+
     job_queue.enqueue("av_scan_file", file_row.id)
 
 

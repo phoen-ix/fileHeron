@@ -4,6 +4,7 @@ The route answered `-> dict` with no `response_model`, so the six frontend
 interfaces backing the analytics dashboard had no schema to check against.
 Field-for-field from `services/analytics.compute_analytics`.
 """
+
 from __future__ import annotations
 
 from .common import APIBaseModel

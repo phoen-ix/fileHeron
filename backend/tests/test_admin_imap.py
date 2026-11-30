@@ -1,4 +1,5 @@
 """Admin IMAP settings + inbox endpoints (v1.27.0)."""
+
 from __future__ import annotations
 
 import pytest
@@ -68,11 +69,16 @@ async def test_settings_put_masks_password(make_user, db, client, login_as):
     r = await client.put(
         "/api/admin/settings/imap",
         json={
-            "enabled": True, "use_smtp_credentials": False,
+            "enabled": True,
+            "use_smtp_credentials": False,
             "host": "imap.example.com",
-            "port": 993, "user": "bot", "password": "s3cret",
-            "tls_mode": "implicit", "mailbox": "INBOX",
-            "post_fetch_action": "mark_read", "move_folder": "fileHeron/Processed",
+            "port": 993,
+            "user": "bot",
+            "password": "s3cret",
+            "tls_mode": "implicit",
+            "mailbox": "INBOX",
+            "post_fetch_action": "mark_read",
+            "move_folder": "fileHeron/Processed",
             "notify_mode": "off",
         },
         headers=_h(t),
@@ -87,11 +93,17 @@ async def test_settings_put_masks_password(make_user, db, client, login_as):
     r2 = await client.put(
         "/api/admin/settings/imap",
         json={
-            "enabled": True, "use_smtp_credentials": False,
+            "enabled": True,
+            "use_smtp_credentials": False,
             "host": "imap.example.com",
-            "port": 993, "user": "bot", "password": None, "tls_mode": "implicit",
-            "mailbox": "INBOX", "post_fetch_action": "mark_read",
-            "move_folder": "fileHeron/Processed", "notify_mode": "off",
+            "port": 993,
+            "user": "bot",
+            "password": None,
+            "tls_mode": "implicit",
+            "mailbox": "INBOX",
+            "post_fetch_action": "mark_read",
+            "move_folder": "fileHeron/Processed",
+            "notify_mode": "off",
         },
         headers=_h(t),
     )
@@ -102,8 +114,10 @@ async def test_settings_put_masks_password(make_user, db, client, login_as):
 async def test_test_connection_endpoint(make_user, client, login_as, monkeypatch):
     t = await _admin_token(make_user, login_as)
     from app.services import imap_poll
+
     monkeypatch.setattr(
-        imap_poll, "test_connection",
+        imap_poll,
+        "test_connection",
         lambda db, **k: {"ok": True, "error": None, "hint": None, "folders": ["INBOX"]},
     )
     r = await client.post("/api/admin/settings/imap/test", headers=_h(t))
@@ -113,9 +127,7 @@ async def test_test_connection_endpoint(make_user, client, login_as, monkeypatch
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("n_messages", [0, 2])
-async def test_fetch_now_answers_the_real_poll_result(
-    n_messages, make_user, client, login_as, db, monkeypatch
-):
+async def test_fetch_now_answers_the_real_poll_result(n_messages, make_user, client, login_as, db, monkeypatch):
     """The route must carry run_poll's REAL result, so only the mailbox is faked.
 
     This test used to replace run_poll with a hand-built dict that had no
@@ -134,8 +146,7 @@ async def test_fetch_now_answers_the_real_poll_result(
     s.set_value(db, key=s.Keys.IMAP_REQUIRE_KNOWN_SENDER, value="false", actor=None)
     db.commit()
     msgs = {
-        uid: NORMAL.replace(b"<n1@example.com>", f"<n{uid}@example.com>".encode())
-        for uid in range(1, n_messages + 1)
+        uid: NORMAL.replace(b"<n1@example.com>", f"<n{uid}@example.com>".encode()) for uid in range(1, n_messages + 1)
     }
     monkeypatch.setattr(
         imap_poll,
@@ -185,14 +196,16 @@ async def test_attachment_download_gated_on_av(make_user, db, client, login_as):
     t = await _admin_token(make_user, login_as)
     m = _seed_msg(db, uid=1, att=True)
     pending = InboundAttachment(
-        message_id=m.id, filename="x.pdf", content_type="application/pdf",
-        size_bytes=10, storage_key="/nope", av_state=AttachmentAVState.pending,
+        message_id=m.id,
+        filename="x.pdf",
+        content_type="application/pdf",
+        size_bytes=10,
+        storage_key="/nope",
+        av_state=AttachmentAVState.pending,
     )
     db.add(pending)
     db.commit()
-    r = await client.get(
-        f"/api/admin/inbox/{m.id}/attachments/{pending.id}/download", headers=_h(t)
-    )
+    r = await client.get(f"/api/admin/inbox/{m.id}/attachments/{pending.id}/download", headers=_h(t))
     assert r.status_code == 409  # not clean → refused
 
 

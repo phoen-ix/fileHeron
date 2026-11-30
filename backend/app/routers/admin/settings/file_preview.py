@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
@@ -32,9 +33,7 @@ def get_file_preview_settings(
     _admin: User = Depends(get_current_admin),
 ) -> FilePreviewSettingsResponse:
     return FilePreviewSettingsResponse(
-        enabled=settings_svc.get_bool(
-            db, settings_svc.Keys.FILE_PREVIEW_ENABLED, default=True
-        )
+        enabled=settings_svc.get_bool(db, settings_svc.Keys.FILE_PREVIEW_ENABLED, default=True)
     )
 
 
@@ -50,7 +49,7 @@ def update_file_preview_settings(
         key=settings_svc.Keys.FILE_PREVIEW_ENABLED,
         value="true" if payload.enabled else "false",
         actor=admin,
-        )
+    )
     record_audit_event(
         db,
         event_type=AuditEventType.file_preview_toggled,

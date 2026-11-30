@@ -26,6 +26,7 @@ nobody signed in wrote it - `created_by_id` NULL plus `answered_by_email` for an
 answer through a mailed link (NULL too for the copyable link). The requester's
 optional passphrase layer is `req_*` (utils/crypto.py).
 """
+
 from __future__ import annotations
 
 import enum
@@ -120,9 +121,7 @@ class Secret(Base):
     kdf_salt: Mapped[str | None] = mapped_column(String(64), nullable=True)
     kdf_params: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Survives the shred, so an ended secret still says it had one.
-    has_passphrase: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default="0"
-    )
+    has_passphrase: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
 
     # NULL = no view limit (the secret then has an expiry).
     max_views: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -132,15 +131,11 @@ class Secret(Base):
         default=SecretViewScope.per_person,
     )
     # Every view, whatever the scope; the budget itself only in `total` scope.
-    views_used: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0, server_default="0"
-    )
+    views_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # NULL = no expiry (the secret then has a view limit).
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
 
-    notify_on_view: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default="0"
-    )
+    notify_on_view: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     # Wrong passphrases a principal may enter before the secret burns for them.
     # NULL = throttle-and-lock instead. Frozen at creation: a stored fact, not a
     # live reading of the admin setting.
@@ -163,9 +158,7 @@ class Secret(Base):
         index=True,
     )
     # Survives the request's pruning: the requester may burn their answer.
-    is_answer: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default="0"
-    )
+    is_answer: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     # The address a mailed request link went to, when that link answered.
     answered_by_email: Mapped[str | None] = mapped_column(EMAIL_COLUMN_TYPE, nullable=True)
     # The requester's passphrase layer (all NULL without one); shredded with
@@ -174,9 +167,7 @@ class Secret(Base):
     req_kdf_params: Mapped[str | None] = mapped_column(String(64), nullable=True)
     req_ephemeral_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Survives the shred, like has_passphrase.
-    has_request_passphrase: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default="0"
-    )
+    has_request_passphrase: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
 
     created_by: Mapped[User | None] = relationship("User", foreign_keys=[created_by_id])
     recipients: Mapped[list[SecretRecipient]] = relationship(
@@ -217,20 +208,14 @@ class SecretRecipient(Base):
 
     # email + link only. Lookup by hash; the Fernet copy lets the sender copy
     # the link again. NULLed when the secret ends.
-    token_hash: Mapped[str | None] = mapped_column(
-        String(64), nullable=True, unique=True, index=True
-    )
+    token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     token_encrypted: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # The pool for `per_recipient` scope (a group's members share it) and the
     # per-principal counter for an address or the link.
-    views_used: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0, server_default="0"
-    )
+    views_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # Wrong passphrases entered through this address/link.
-    failed_attempts: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0, server_default="0"
-    )
+    failed_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
     # Burned for this address/link after too many wrong passphrases.
     burned_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
@@ -265,18 +250,12 @@ class SecretUserState(Base):
 
     __tablename__ = "secret_user_states"
 
-    secret_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("secrets.id", ondelete="CASCADE"), primary_key=True
-    )
+    secret_id: Mapped[str] = mapped_column(String(36), ForeignKey("secrets.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
     )
-    views_used: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0, server_default="0"
-    )
-    failed_attempts: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0, server_default="0"
-    )
+    views_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    failed_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     burned_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
     last_viewed_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
 
@@ -306,6 +285,4 @@ class SecretAccessEvent(Base):
     outcome: Mapped[SecretAccessOutcome] = mapped_column(
         SAEnum(SecretAccessOutcome, native_enum=False, length=20), nullable=False
     )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now, index=True
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now, index=True)

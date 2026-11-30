@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
@@ -34,9 +35,7 @@ router = APIRouter()
 
 def _twofa_policy_response(db: Session) -> TwofaPolicyResponse:
     roles, group_ids, is_kv_overridden = twofa_policy_svc.resolve_policy(db)
-    groups = (
-        db.query(Group).filter(Group.id.in_(group_ids)).all() if group_ids else []
-    )
+    groups = db.query(Group).filter(Group.id.in_(group_ids)).all() if group_ids else []
     by_id = {g.id: g for g in groups}
     return TwofaPolicyResponse(
         required_roles=sorted(roles),
@@ -70,9 +69,7 @@ def update_twofa_policy(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> TwofaPolicyResponse:
-    bad_roles = [
-        r for r in payload.required_roles if r not in twofa_policy_svc.ALLOWED_ROLES
-    ]
+    bad_roles = [r for r in payload.required_roles if r not in twofa_policy_svc.ALLOWED_ROLES]
     if bad_roles:
         raise AppError(
             400,
@@ -93,10 +90,7 @@ def update_twofa_policy(
         "role_count": len(set(payload.required_roles)),
         "group_count": len(set(payload.required_group_ids)),
     }
-    if (
-        payload.passkey_signin is not None
-        and payload.passkey_signin != webauthn_svc.passkey_signin_enabled(db)
-    ):
+    if payload.passkey_signin is not None and payload.passkey_signin != webauthn_svc.passkey_signin_enabled(db):
         settings_svc.set_value(
             db,
             key=settings_svc.Keys.PASSKEY_SIGNIN,

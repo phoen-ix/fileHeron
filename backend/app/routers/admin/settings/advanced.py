@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
@@ -89,8 +90,7 @@ def update_advanced_settings(
             raise AppError(
                 400,
                 "SETTING_MANAGED_ELSEWHERE",
-                f"{key} is managed on its own settings page, which applies the "
-                "side effects this generic route cannot.",
+                f"{key} is managed on its own settings page, which applies the side effects this generic route cannot.",
             )
         if value is None:
             to_set[key] = None  # reset to env default
@@ -106,31 +106,25 @@ def update_advanced_settings(
     # Capture the pre-write refresh-TTL so we can detect a *shortening* and
     # apply it to existing sessions (clamp down; revoke only ones already
     # expired under the new value).
-    refresh_ttl_old = settings_registry.effective(
-        db, settings_registry.K.REFRESH_TOKEN_EXPIRE_DAYS
-    )
+    refresh_ttl_old = settings_registry.effective(db, settings_registry.K.REFRESH_TOKEN_EXPIRE_DAYS)
 
     for key, stored in to_set.items():
         settings_svc.set_value(db, key=key, value=stored, actor=admin)
-    settings_svc.audit_settings_change(
-        db, actor=admin, changed_keys=to_set.keys(), request=request
-    )
+    settings_svc.audit_settings_change(db, actor=admin, changed_keys=to_set.keys(), request=request)
 
     if settings_registry.K.REFRESH_TOKEN_EXPIRE_DAYS in to_set:
-        refresh_ttl_new = settings_registry.effective(
-            db, settings_registry.K.REFRESH_TOKEN_EXPIRE_DAYS
-        )
+        refresh_ttl_new = settings_registry.effective(db, settings_registry.K.REFRESH_TOKEN_EXPIRE_DAYS)
         if refresh_ttl_new < refresh_ttl_old:
             from ....services import jwt_session
-            jwt_session.reclamp_refresh_expiry(
-                db, new_days=refresh_ttl_new, actor=admin, request=request
-            )
+
+            jwt_session.reclamp_refresh_expiry(db, new_days=refresh_ttl_new, actor=admin, request=request)
 
     # `error_log.scan_capture_per_min` is process-cached (~60s) by
     # services/error_log; the Errors page's own PUT resets that cache and this
     # writer did not, so a change here lagged a minute. Same reset, same trigger.
     if any(key.startswith("error_log.") for key in to_set):
         from ....services import error_log as error_log_svc
+
         error_log_svc.reset_cache()
 
     db.commit()

@@ -7,6 +7,7 @@ one range into its offset in a pre-allocated ``.part`` file. The orchestration
 Requires backend >= v1.5.2, which counts a download once (the byte-0 segment)
 so the continuation ranges don't each consume the share's download budget.
 """
+
 from __future__ import annotations
 
 import threading
@@ -19,7 +20,7 @@ from .files import DownloadCancelled, DownloadPaused
 
 CHUNK = 1024 * 1024  # 1 MiB - fewer iterations → less per-chunk overhead/GIL churn
 SEGMENT_THRESHOLD = 16 * 1024 * 1024  # below this, single stream isn't worth it
-SEGMENT_SIZE = 16 * 1024 * 1024       # bytes per segment (bounds segment count)
+SEGMENT_SIZE = 16 * 1024 * 1024  # bytes per segment (bounds segment count)
 MAX_CONNECTIONS = 8
 MAX_RETRIES = 3
 BACKOFF_SECONDS = (1, 4, 12)
@@ -47,7 +48,7 @@ def _parse_content_range(value: Optional[str]) -> Optional[tuple]:
         spec = value.strip().split(" ", 1)[1].split("/", 1)[0]
         lo, hi = spec.split("-", 1)
         return (int(lo), int(hi))
-    except (IndexError, ValueError):
+    except IndexError, ValueError:
         return None
 
 
@@ -74,9 +75,7 @@ def _fetch_segment(
                 raise DownloadCancelled
             if pause is not None and pause.is_set():
                 raise DownloadPaused
-            with api._http.stream(
-                "GET", url, headers=rng, follow_redirects=True
-            ) as resp:
+            with api._http.stream("GET", url, headers=rng, follow_redirects=True) as resp:
                 # 206 only. A 200 means the peer ignored `Range` and is sending
                 # the WHOLE file - and every worker would then write a full copy
                 # at its own offset, producing a corrupt (and oversized) result
@@ -97,18 +96,14 @@ def _fetch_segment(
                     continue
                 if resp.status_code != 206:
                     resp.read()
-                    raise OSError(
-                        f"segment {start}-{end}: expected 206, got HTTP {resp.status_code}"
-                    )
+                    raise OSError(f"segment {start}-{end}: expected 206, got HTTP {resp.status_code}")
                 # Trust the header, then verify it: a 206 whose Content-Range
                 # does not describe the span we asked for would splice the wrong
                 # bytes into the middle of the file.
                 got = _parse_content_range(resp.headers.get("Content-Range"))
                 if got is not None and got != (start, end):
                     resp.read()
-                    raise OSError(
-                        f"segment {start}-{end}: server answered range {got[0]}-{got[1]}"
-                    )
+                    raise OSError(f"segment {start}-{end}: server answered range {got[0]}-{got[1]}")
                 with open(part, "r+b") as f:
                     f.seek(start)
                     for chunk in resp.iter_bytes(CHUNK):
@@ -125,11 +120,9 @@ def _fetch_segment(
                 # the .part file. Nothing downstream would notice: the size is
                 # right (it was pre-allocated) and there is no digest check.
                 # Raise so the retry loop re-fetches this span.
-                raise OSError(
-                    f"segment {start}-{end}: got {written} bytes, expected {expected}"
-                )
+                raise OSError(f"segment {start}-{end}: got {written} bytes, expected {expected}")
             return
-        except (DownloadCancelled, DownloadPaused):
+        except DownloadCancelled, DownloadPaused:
             raise  # never retry a cancel/pause
         except Exception:
             if written:
@@ -144,6 +137,4 @@ def _fetch_segment(
     # pre-allocated zeros left in its place. Exactly the silent corruption the
     # 206-only check above calls "the worst possible failure mode for a
     # file-transfer tool", reached by the one path that skipped it.
-    raise OSError(
-        f"segment {start}-{end}: still unauthorised after {MAX_RETRIES} attempts"
-    )
+    raise OSError(f"segment {start}-{end}: still unauthorised after {MAX_RETRIES} attempts")

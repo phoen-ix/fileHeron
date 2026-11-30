@@ -1,4 +1,5 @@
 """Share endpoints - list, get, create, revoke, expire-now, patch-expiry."""
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -39,7 +40,7 @@ def _expiry_to_utc_iso(dt: datetime) -> str:
 def _localize_naive(dt: datetime) -> datetime:
     try:
         return dt.astimezone()
-    except (OSError, OverflowError, ValueError):
+    except OSError, OverflowError, ValueError:
         return dt.replace(tzinfo=timezone.utc)
 
 
@@ -121,9 +122,7 @@ def create_share(
       ONCE in ``ShareResponse.public_link.url``.
     """
     if expires_at_never and expires_at is not None:
-        raise ValueError(
-            "Pass either expires_at or expires_at_never=True, not both."
-        )
+        raise ValueError("Pass either expires_at or expires_at_never=True, not both.")
     body: dict = {
         "kind": kind,
         "recipients": {
@@ -191,7 +190,8 @@ def get_public_link(api: ApiClient, share_id: str) -> Optional[dict]:
     """
     try:
         return api.request_or_raise(
-            "GET", f"/api/shares/{share_id}/public-link",
+            "GET",
+            f"/api/shares/{share_id}/public-link",
         )
     except SessionExpiredError:
         # The one exception the UI layer is built to intercept (it signs the
@@ -217,9 +217,7 @@ def patch_share_download_limit(
     ``download_limit``).
     """
     if clear and limit is not None:
-        raise ValueError(
-            "Pass either limit or clear=True, not both."
-        )
+        raise ValueError("Pass either limit or clear=True, not both.")
     body: dict = {}
     if clear:
         body["download_limit_clear"] = True
@@ -245,9 +243,7 @@ def patch_share_expiry(
     - both unset → no-op (caller should not call us in that case).
     """
     if clear and expires_at is not None:
-        raise ValueError(
-            "Pass either expires_at or clear=True, not both."
-        )
+        raise ValueError("Pass either expires_at or clear=True, not both.")
     body: dict = {}
     if clear:
         body["expires_at_clear"] = True

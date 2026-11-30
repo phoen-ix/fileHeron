@@ -3,6 +3,7 @@
 Environment variables that must be set in production are validated below.
 ENVIRONMENT=production additionally forces COOKIE_SECURE=true.
 """
+
 from __future__ import annotations
 
 import os
@@ -228,12 +229,12 @@ class Settings(BaseSettings):
     # On s3, uploads stream to the bucket, downloads 307-redirect to a presigned
     # URL, AV scans via clamd INSTREAM, and quarantine moves between key prefixes.
     STORAGE_BACKEND: str = "local"
-    S3_ENDPOINT_URL: str = ""        # blank = AWS default; set for MinIO/localstack
+    S3_ENDPOINT_URL: str = ""  # blank = AWS default; set for MinIO/localstack
     S3_BUCKET: str = ""
     S3_REGION: str = "us-east-1"
-    S3_ACCESS_KEY_ID: str = ""       # blank = boto3 default credential chain
+    S3_ACCESS_KEY_ID: str = ""  # blank = boto3 default credential chain
     S3_SECRET_ACCESS_KEY: str = ""
-    S3_KEY_PREFIX: str = ""          # optional key namespace within the bucket
+    S3_KEY_PREFIX: str = ""  # optional key namespace within the bucket
     # Public path the browser uses to reach tusd (proxied by nginx in prod /
     # Vite in dev). Trailing slash matters for tusd's -base-path.
     TUS_PUBLIC_BASE: str = "/uploads/"
@@ -365,6 +366,7 @@ class Settings(BaseSettings):
             )
             return AV_MIN_SCAN_BYTES
         return v
+
     # Public-link tunables.
     # The SPA's route prefix for public links. A ClassVar, not a setting: the
     # route is fixed in frontend/src/router/index.ts and Vue routes on the
@@ -391,7 +393,7 @@ class Settings(BaseSettings):
     # only. 0 = no ceiling.
     SECRETS_MAX_LIFETIME_DAYS: int = 90
     SECRETS_PASSPHRASE_MAX_FAILURES: int = 10
-    SECRETS_PASSPHRASE_RATE_LIMIT: int = 10   # wrong passphrases per (recipient, IP) per window
+    SECRETS_PASSPHRASE_RATE_LIMIT: int = 10  # wrong passphrases per (recipient, IP) per window
     SECRETS_PASSPHRASE_WINDOW_SEC: int = 900
     SECRETS_PASSPHRASE_LOCKOUT_SEC: int = 900
 
@@ -401,16 +403,16 @@ class Settings(BaseSettings):
     # separate middleware control that does not read them. Set
     # ANOMALY_ENABLED=false to disable the cron entirely.
     ANOMALY_ENABLED: bool = True
-    ANOMALY_MASS_DOWNLOAD_THRESHOLD: int = 100   # downloads / user / 15 min
-    ANOMALY_MULTI_NETWORK_THRESHOLD: int = 4     # distinct networks / user / 30 min
-    ANOMALY_LOGIN_FAILURE_THRESHOLD: int = 50    # failed logins / IP / 15 min
+    ANOMALY_MASS_DOWNLOAD_THRESHOLD: int = 100  # downloads / user / 15 min
+    ANOMALY_MULTI_NETWORK_THRESHOLD: int = 4  # distinct networks / user / 30 min
+    ANOMALY_LOGIN_FAILURE_THRESHOLD: int = 50  # failed logins / IP / 15 min
 
     # --- Error alerting (email admins on server errors) ----------------------
     # Off by default; admins enable + tune on /admin/settings/error-alerts. The
     # cooldown dedups identical errors per signature; the hourly cap bounds a
     # burst regardless of signature. Both are registry tunables (admin-editable).
-    ERROR_ALERT_COOLDOWN_MINUTES: int = 15   # suppress an identical error this long
-    ERROR_ALERT_MAX_PER_HOUR: int = 20       # hard ceiling on alert emails / hour
+    ERROR_ALERT_COOLDOWN_MINUTES: int = 15  # suppress an identical error this long
+    ERROR_ALERT_MAX_PER_HOUR: int = 20  # hard ceiling on alert emails / hour
     # Error LOG retention (the error_log table + admin viewer). 0 disables the
     # daily prune. Logging itself is on by default for 5xx (error_log.enabled).
     ERROR_LOG_RETENTION_DAYS: int = 90
@@ -435,7 +437,7 @@ class Settings(BaseSettings):
     # trips every burst source and every returning source (~95% of all hits),
     # while the 62 addresses that appeared once and never returned never trip -
     # correctly, since there is nothing left to block by the time they would.
-    SCAN_GUARD_THRESHOLD: int = 3            # offences before a block
+    SCAN_GUARD_THRESHOLD: int = 3  # offences before a block
     # Credential failures are counted separately, at a much higher bar, because
     # legitimate users produce them and legitimate users never touch bait paths.
     #
@@ -459,15 +461,15 @@ class Settings(BaseSettings):
     # caps both at the same rate, and the shared-egress exemption needs
     # successes from two different accounts. Such a source is blocked for
     # block_minutes and self-heals; that is the trade this number makes.
-    SCAN_GUARD_AUTH_THRESHOLD: int = 15      # credential failures before a block
-    SCAN_GUARD_WINDOW_SEC: int = 3600        # ...within this window
-    SCAN_GUARD_BLOCK_MINUTES: int = 60       # first block; doubles per strike
+    SCAN_GUARD_AUTH_THRESHOLD: int = 15  # credential failures before a block
+    SCAN_GUARD_WINDOW_SEC: int = 3600  # ...within this window
+    SCAN_GUARD_BLOCK_MINUTES: int = 60  # first block; doubles per strike
     SCAN_GUARD_MAX_BLOCK_MINUTES: int = 1440  # ceiling; there is no "permanent"
     # Only the api_404 signal uses this. A scanner walks many paths (113 distinct
     # in 19s was observed); every benign repeat-404 source - uptime monitor,
     # broken integration, mistyped bookmark, self-update poll - has exactly one.
     SCAN_GUARD_MIN_DISTINCT_PATHS: int = 15
-    SCAN_GUARD_NETWORK_THRESHOLD: int = 3    # distinct BLOCKED IPs in one /24
+    SCAN_GUARD_NETWORK_THRESHOLD: int = 3  # distinct BLOCKED IPs in one /24
     SCAN_GUARD_NETWORK_LOOKBACK_HOURS: int = 168
     SCAN_GUARD_MAX_NEW_BLOCKS_PER_MIN: int = 60  # bounds forged-XFF flooding
     # IPv6 escalation prefix. Default /64 keeps the upgrade behaviour-neutral.

@@ -7,6 +7,7 @@ Copy works while it is masked. ``clear()`` drops the text; the card calls it
 itself when it is destroyed, so leaving a view never leaves the text behind in
 a widget nobody can see.
 """
+
 from __future__ import annotations
 
 from typing import Callable, Optional
@@ -26,29 +27,47 @@ OK = ("#166534", "#bbf7d0")
 
 def heading(master, text: str) -> ctk.CTkLabel:
     return ctk.CTkLabel(
-        master, text=text, anchor="w", font=ctk.CTkFont(size=13, weight="bold"),
+        master,
+        text=text,
+        anchor="w",
+        font=ctk.CTkFont(size=13, weight="bold"),
     )
 
 
 def help_label(master, text: str = "", *, wrap: int = 640, **kwargs) -> ctk.CTkLabel:
     return ctk.CTkLabel(
-        master, text=text, anchor="w", justify="left", wraplength=wrap,
-        text_color=kwargs.pop("text_color", MUTED), **kwargs,
+        master,
+        text=text,
+        anchor="w",
+        justify="left",
+        wraplength=wrap,
+        text_color=kwargs.pop("text_color", MUTED),
+        **kwargs,
     )
 
 
 def back_button(master, text: str, command: Callable[[], None]) -> ctk.CTkButton:
     return ctk.CTkButton(
-        master, text=text, width=140, height=28, fg_color="transparent",
-        border_width=1, hover_color=("gray85", "gray25"), command=command,
+        master,
+        text=text,
+        width=140,
+        height=28,
+        fg_color="transparent",
+        border_width=1,
+        hover_color=("gray85", "gray25"),
+        command=command,
         text_color=("gray10", "gray90"),
     )
 
 
 def danger_button(master, text: str, command: Callable[[], None], **kwargs) -> ctk.CTkButton:
     return ctk.CTkButton(
-        master, text=text, command=command,
-        fg_color="#991b1b", hover_color="#7f1d1d", **kwargs,
+        master,
+        text=text,
+        command=command,
+        fg_color="#991b1b",
+        hover_color="#7f1d1d",
+        **kwargs,
     )
 
 
@@ -65,13 +84,22 @@ class PassphrasePair(ctk.CTkFrame):
         row.grid_columnconfigure(1, weight=1, uniform="pp")
         ctk.CTkLabel(row, text=label, anchor="w").grid(row=0, column=0, sticky="ew", padx=(0, 6))
         ctk.CTkLabel(row, text=t("secrets.passphrase_repeat"), anchor="w").grid(
-            row=0, column=1, sticky="ew", padx=(6, 0),
+            row=0,
+            column=1,
+            sticky="ew",
+            padx=(6, 0),
         )
         ctk.CTkEntry(row, textvariable=self.passphrase_var, show="•").grid(
-            row=1, column=0, sticky="ew", padx=(0, 6),
+            row=1,
+            column=0,
+            sticky="ew",
+            padx=(0, 6),
         )
         ctk.CTkEntry(row, textvariable=self.repeat_var, show="•").grid(
-            row=1, column=1, sticky="ew", padx=(6, 0),
+            row=1,
+            column=1,
+            sticky="ew",
+            padx=(6, 0),
         )
         if on_change is not None:
             self.passphrase_var.trace_add("write", lambda *_a: on_change())
@@ -88,8 +116,9 @@ class PassphrasePair(ctk.CTkFrame):
 class LinkRow(ctk.CTkFrame):
     """A read-only link with its own Copy button and "✓ Copied" feedback."""
 
-    def __init__(self, master, url: str, *, caption: Optional[str] = None,
-                 on_copy_failed: Optional[Callable[[], None]] = None) -> None:
+    def __init__(
+        self, master, url: str, *, caption: Optional[str] = None, on_copy_failed: Optional[Callable[[], None]] = None
+    ) -> None:
         super().__init__(master, fg_color="transparent")
         if caption:
             ctk.CTkLabel(self, text=caption, anchor="w").pack(fill="x")
@@ -97,17 +126,25 @@ class LinkRow(ctk.CTkFrame):
         row.pack(fill="x")
         self.url_var = ctk.StringVar(value=url)
         ctk.CTkEntry(row, textvariable=self.url_var, state="readonly").pack(
-            side="left", fill="x", expand=True,
+            side="left",
+            fill="x",
+            expand=True,
         )
         self._feedback = ctk.StringVar(value="")
         ctk.CTkButton(
-            row, text=t("secrets.copy_link"), width=110,
+            row,
+            text=t("secrets.copy_link"),
+            width=110,
             command=lambda: copy_to_clipboard_with_feedback(
-                self, self.url_var.get(), feedback_var=self._feedback, on_fail=on_copy_failed,
+                self,
+                self.url_var.get(),
+                feedback_var=self._feedback,
+                on_fail=on_copy_failed,
             ),
         ).pack(side="left", padx=(8, 0))
         ctk.CTkLabel(row, textvariable=self._feedback, width=90, text_color=OK).pack(
-            side="left", padx=(6, 0),
+            side="left",
+            padx=(6, 0),
         )
 
 
@@ -116,7 +153,11 @@ class BlockerBox(ctk.CTkLabel):
 
     def __init__(self, master, *, wrap: int = 620) -> None:
         super().__init__(
-            master, text="", anchor="w", justify="left", wraplength=wrap,
+            master,
+            text="",
+            anchor="w",
+            justify="left",
+            wraplength=wrap,
             text_color=("#92400e", "#fcd34d"),
         )
 
@@ -144,11 +185,11 @@ class RevealCard(ctk.CTkFrame):
         self._display.pack(fill="x")
         btns = ctk.CTkFrame(inner, fg_color="transparent")
         btns.pack(fill="x", pady=(8, 0))
-        self._toggle_btn = ctk.CTkButton(btns, text=t("secrets.reveal.show"), width=100,
-                                         command=self.toggle)
+        self._toggle_btn = ctk.CTkButton(btns, text=t("secrets.reveal.show"), width=100, command=self.toggle)
         self._toggle_btn.pack(side="left")
         ctk.CTkButton(btns, text=t("secrets.reveal.copy"), width=100, command=self.copy).pack(
-            side="left", padx=(8, 0),
+            side="left",
+            padx=(8, 0),
         )
         self._feedback = ctk.StringVar(value="")
         ctk.CTkLabel(btns, textvariable=self._feedback, text_color=OK).pack(side="left", padx=(8, 0))
@@ -169,7 +210,9 @@ class RevealCard(ctk.CTkFrame):
     def copy(self) -> None:
         if self._secret_text:
             copy_to_clipboard_with_feedback(
-                self, self._secret_text, feedback_var=self._feedback,
+                self,
+                self._secret_text,
+                feedback_var=self._feedback,
                 on_fail=self._on_copy_failed,
             )
 

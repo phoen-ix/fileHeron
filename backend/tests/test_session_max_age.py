@@ -6,6 +6,7 @@ forever (seen on the reference instance: one rotation per 15 minutes, around the
 clock, for a sign-in days old). `auth.session_max_age_days` caps the chain at its
 SIGN-IN, which rotation carries forward in `created_at`.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -28,12 +29,7 @@ async def _signed_in(make_user, client, db):
 
 
 def _chain(db, user):
-    return (
-        db.query(RefreshToken)
-        .filter(RefreshToken.user_id == user.id)
-        .order_by(RefreshToken.id)
-        .all()
-    )
+    return db.query(RefreshToken).filter(RefreshToken.user_id == user.id).order_by(RefreshToken.id).all()
 
 
 def _age_the_sign_in(db, user, days: float):
@@ -56,14 +52,10 @@ async def test_a_session_older_than_the_cap_must_sign_in_again(make_user, client
     rows = _chain(db, user)
     assert len(rows) == 1 and rows[0].revoked_at is not None  # retired, nothing minted
     assert rows[0].replaced_by_id is None  # soft: not a rotation, so not "reuse"
-    audit = db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.session_max_age_reached.value
-    ).one()
+    audit = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.session_max_age_reached.value).one()
     assert audit.actor_user_id == user.id and audit.extra["max_age_days"] == 30
     # Age is not theft: the user's OTHER sessions are untouched.
-    assert db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.refresh_token_reused.value
-    ).count() == 0
+    assert db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.refresh_token_reused.value).count() == 0
 
 
 @pytest.mark.asyncio

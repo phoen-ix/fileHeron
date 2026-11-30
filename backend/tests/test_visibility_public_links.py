@@ -5,6 +5,7 @@ share, and that close it when the share or the link ends, were tested in the
 service (`public_link.assert_link_usable`) and on the page; the routes that
 serve bytes were mostly not asked (audit 2026-11-22).
 """
+
 from __future__ import annotations
 
 from datetime import timedelta

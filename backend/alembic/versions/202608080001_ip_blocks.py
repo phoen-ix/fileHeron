@@ -13,6 +13,7 @@ Revision ID: 202608080001
 Revises: 202608070002
 Create Date: 2026-08-08
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -34,13 +35,9 @@ def upgrade() -> None:
             sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
             sa.Column("subject", sa.String(length=64), nullable=False),
             sa.Column("network", sa.String(length=64), nullable=False),
-            sa.Column(
-                "is_network", sa.Boolean(), nullable=False, server_default="0"
-            ),
+            sa.Column("is_network", sa.Boolean(), nullable=False, server_default="0"),
             sa.Column("reason", sa.String(length=32), nullable=False),
-            sa.Column(
-                "source", sa.String(length=8), nullable=False, server_default="auto"
-            ),
+            sa.Column("source", sa.String(length=8), nullable=False, server_default="auto"),
             sa.Column("hit_count", sa.Integer(), nullable=False, server_default="0"),
             sa.Column("strikes", sa.Integer(), nullable=False, server_default="1"),
             sa.Column("last_path", sa.String(length=512), nullable=True),
@@ -55,13 +52,9 @@ def upgrade() -> None:
     if not _has_index(bind, "ip_blocks", "ix_ip_blocks_expires_at"):
         op.create_index("ix_ip_blocks_expires_at", "ip_blocks", ["expires_at"])
     if not _has_index(bind, "ip_blocks", "ix_ip_blocks_subject_created"):
-        op.create_index(
-            "ix_ip_blocks_subject_created", "ip_blocks", ["subject", "created_at"]
-        )
+        op.create_index("ix_ip_blocks_subject_created", "ip_blocks", ["subject", "created_at"])
     if not _has_index(bind, "ip_blocks", "ix_ip_blocks_network_created"):
-        op.create_index(
-            "ix_ip_blocks_network_created", "ip_blocks", ["network", "created_at"]
-        )
+        op.create_index("ix_ip_blocks_network_created", "ip_blocks", ["network", "created_at"])
     if not _has_index(bind, "ip_blocks", "ix_ip_blocks_created_at"):
         op.create_index("ix_ip_blocks_created_at", "ip_blocks", ["created_at"])
 

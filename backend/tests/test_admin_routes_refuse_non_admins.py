@@ -11,6 +11,7 @@ one, as an employee and as a client. A new admin route is covered the day it
 is added; a route under `/api/admin` that does not ask for an admin fails the
 first test, by name.
 """
+
 from __future__ import annotations
 
 import re
@@ -35,9 +36,7 @@ NOT_BY_HEADER = {
 
 
 def _asks_for_an_admin(dependant) -> bool:
-    return dependant.call is get_current_admin or any(
-        _asks_for_an_admin(d) for d in dependant.dependencies
-    )
+    return dependant.call is get_current_admin or any(_asks_for_an_admin(d) for d in dependant.dependencies)
 
 
 ROUTES = sorted(

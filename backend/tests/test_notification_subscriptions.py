@@ -1,5 +1,6 @@
 """Anonymous token-authed subscription management
 (routers/notification_subscriptions.py)."""
+
 from __future__ import annotations
 
 import pytest
@@ -168,9 +169,7 @@ async def test_disabled_user_token_401(make_user, client):
 
 
 @pytest.mark.asyncio
-async def test_a_manage_link_stops_working_after_the_user_revokes_everything(
-    client, db, make_user
-):
+async def test_a_manage_link_stops_working_after_the_user_revokes_everything(client, db, make_user):
     """The manage token is a second bearer credential for the user: it reads
     their display name and their whole preference matrix, and mutates it. It
     ignored `users.sessions_invalidated_at` entirely, so a 180-day-old footer
@@ -203,9 +202,7 @@ async def test_a_manage_link_stops_working_after_the_user_revokes_everything(
 
 
 @pytest.mark.asyncio
-async def test_a_link_minted_after_the_revocation_still_works(
-    client, db, make_user
-):
+async def test_a_link_minted_after_the_revocation_still_works(client, db, make_user):
     """The control. Comparing on `issued_at` and not merely "has this user ever
     revoked" is what keeps a freshly-sent email working - the mark is per-user
     and permanent, so a coarser check would break the next email forever."""
@@ -221,9 +218,7 @@ async def test_a_link_minted_after_the_revocation_still_works(
 
 
 @pytest.mark.asyncio
-async def test_a_legacy_link_keeps_working_across_a_revocation(
-    client, db, make_user
-):
+async def test_a_legacy_link_keeps_working_across_a_revocation(client, db, make_user):
     """Deliberate, and the reason legacy tokens are accepted at all: they are in
     mail already delivered and carry no issue time to check. Pinned so the
     back-compat is a decision rather than an accident - and so that dropping it
@@ -288,9 +283,7 @@ async def test_an_unsubscribe_is_audited_once(make_user, db, client):
             json={"category": "share_created"},
         )
         assert resp.status_code == 200, resp.text
-    assert _changes(db, user.id) == [
-        {"preference": "share_created", "from": "both", "to": "off", "via": "mail_link"}
-    ]
+    assert _changes(db, user.id) == [{"preference": "share_created", "from": "both", "to": "off", "via": "mail_link"}]
 
 
 @pytest.mark.asyncio
@@ -328,6 +321,4 @@ async def test_a_change_on_the_account_page_is_audited_as_such(make_user, db, cl
         json={"preferences": {"share_created": "email"}},
     )
     assert resp.status_code == 200, resp.text
-    assert _changes(db, user.id) == [
-        {"preference": "share_created", "from": "both", "to": "email", "via": "account"}
-    ]
+    assert _changes(db, user.id) == [{"preference": "share_created", "from": "both", "to": "email", "via": "account"}]

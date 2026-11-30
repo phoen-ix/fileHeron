@@ -12,6 +12,7 @@ rows keep working with no migration); an object backend uses its object key.
 PR-A (this) ships only `LocalFilesystemBackend` - a byte-for-byte wrapper of the
 prior behaviour. PR-B adds an opt-in `S3Backend` and `STORAGE_BACKEND` selection.
 """
+
 from __future__ import annotations
 
 import logging
@@ -140,12 +141,7 @@ class LocalFilesystemBackend(StorageBackend):
 
     def generate_locator(self, file_id: str, when: datetime | None = None) -> str:
         when = when or utc_now()
-        return str(
-            Path(settings.STORAGE_ROOT)
-            / f"{when.year:04d}"
-            / f"{when.month:02d}"
-            / f"{file_id}.bin"
-        )
+        return str(Path(settings.STORAGE_ROOT) / f"{when.year:04d}" / f"{when.month:02d}" / f"{file_id}.bin")
 
     def finalize(self, src_temp_path: str, locator: str) -> None:
         dest = Path(locator)
@@ -165,9 +161,7 @@ class LocalFilesystemBackend(StorageBackend):
     def local_path(self, locator: str) -> str | None:
         return locator
 
-    def download_url(
-        self, *, locator, filename, mime_type, ttl_sec, disposition="attachment"
-    ) -> str | None:
+    def download_url(self, *, locator, filename, mime_type, ttl_sec, disposition="attachment") -> str | None:
         return None  # served via FileResponse(local_path)
 
     def delete(self, locator: str) -> None:
@@ -264,9 +258,7 @@ class S3Backend(StorageBackend):
     def local_path(self, locator: str) -> str | None:
         return None
 
-    def download_url(
-        self, *, locator, filename, mime_type, ttl_sec, disposition="attachment"
-    ) -> str | None:
+    def download_url(self, *, locator, filename, mime_type, ttl_sec, disposition="attachment") -> str | None:
         return self._s3.generate_presigned_url(
             "get_object",
             Params={
@@ -355,11 +347,7 @@ def _content_disposition(disposition: str, filename: str) -> str:
     # MIME header, and a CR/LF that survives into the filename="" parameter
     # gets the whole presigned download rejected by the object store.
     ascii_name = (
-        "".join(
-            c
-            for c in filename.encode("ascii", "ignore").decode()
-            if " " <= c < "\x7f" and c not in '"\\'
-        )
+        "".join(c for c in filename.encode("ascii", "ignore").decode() if " " <= c < "\x7f" and c not in '"\\')
         or "download"
     )
     return f"{disposition}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"
@@ -458,11 +446,7 @@ class _EncryptedFileResponse(FileResponse):
 
         from .file_encryption import opener
 
-        mtime = (
-            cipher.last_modified.replace(tzinfo=timezone.utc).timestamp()
-            if cipher.last_modified is not None
-            else 0
-        )
+        mtime = cipher.last_modified.replace(tzinfo=timezone.utc).timestamp() if cipher.last_modified is not None else 0
         headers = dict(extra_headers or {})
         headers["etag"] = cipher.etag
         headers["last-modified"] = formatdate(mtime, usegmt=True)
@@ -501,9 +485,7 @@ class _EncryptedFileResponse(FileResponse):
             if not more_after:
                 await send({"type": "http.response.body", "body": b"", "more_body": False})
             return
-        pieces = file_crypto.iter_plaintext(
-            self._opener, self._cipher.dek, self._cipher.plaintext_size, start, end - 1
-        )
+        pieces = file_crypto.iter_plaintext(self._opener, self._cipher.dek, self._cipher.plaintext_size, start, end - 1)
         try:
             async for piece in iterate_in_threadpool(pieces):
                 await send({"type": "http.response.body", "body": piece, "more_body": True})
@@ -659,7 +641,9 @@ def serve_response(
         if stored != file_crypto.ciphertext_size(cipher.plaintext_size):
             logger.error(
                 "encrypted file %s: %d stored bytes, expected %d",
-                file_id, stored, file_crypto.ciphertext_size(cipher.plaintext_size),
+                file_id,
+                stored,
+                file_crypto.ciphertext_size(cipher.plaintext_size),
             )
             raise AppError(500, "FILE_UNREADABLE", "This file cannot be read.")
         enc_dl_id = None

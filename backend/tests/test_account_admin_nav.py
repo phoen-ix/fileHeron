@@ -1,4 +1,5 @@
 """PATCH /api/account/admin-nav-mode + /admin-nav-open - per-admin sidebar prefs."""
+
 from __future__ import annotations
 
 import pytest
@@ -101,9 +102,7 @@ async def test_null_vs_empty_open_set(make_user, db, client, login_as):
     token, _ = await login_as("admin@test.local", _PW)
 
     # Fresh admin: never set → None.
-    me = await client.get(
-        "/api/account/me", headers={"Authorization": f"Bearer {token}"}
-    )
+    me = await client.get("/api/account/me", headers={"Authorization": f"Bearer {token}"})
     assert me.json()["admin_nav_open_categories"] is None
 
     resp = await client.patch(
@@ -141,9 +140,7 @@ async def test_mode_change_resets_open_set(make_user, db, client, login_as):
 @pytest.mark.asyncio
 async def test_fields_surface_in_me(make_user, client, login_as):
     token = await _admin_token(make_user, login_as)
-    resp = await client.get(
-        "/api/account/me", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/account/me", headers={"Authorization": f"Bearer {token}"})
     body = resp.json()
     assert "admin_nav_collapse_mode" in body
     assert body["admin_nav_collapse_mode"] is None
@@ -160,13 +157,9 @@ async def test_requires_admin(make_user, client, login_as):
         ("/api/account/admin-nav-mode", {"mode": "manual"}),
         ("/api/account/admin-nav-open", {"open": ["people"]}),
     ):
-        resp = await client.patch(
-            path, json=body, headers={"Authorization": f"Bearer {token}"}
-        )
+        resp = await client.patch(path, json=body, headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 403, f"{path}: {resp.text}"
         assert resp.json()["code"] == "FORBIDDEN"
 
-    no_auth = await client.patch(
-        "/api/account/admin-nav-mode", json={"mode": "manual"}
-    )
+    no_auth = await client.patch("/api/account/admin-nav-mode", json={"mode": "manual"})
     assert no_auth.status_code == 401

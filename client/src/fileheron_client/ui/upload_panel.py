@@ -1,6 +1,7 @@
 """New-share form (v0.4.0 CTk port): subject + message + recipient
 picker + expiry + optional public link + drag-drop file list +
 byte-driven aggregate progress."""
+
 from __future__ import annotations
 
 import logging
@@ -27,7 +28,11 @@ logger = logging.getLogger("fileheron_client.ui.upload")
 
 class UploadPanel(ctk.CTkFrame):
     def __init__(
-        self, master, root: ctk.CTk, api: ApiClient, me: MeResponse,
+        self,
+        master,
+        root: ctk.CTk,
+        api: ApiClient,
+        me: MeResponse,
         *,
         flash: Optional[Callable[[str], None]] = None,
         on_view_outbox: Optional[Callable[[], None]] = None,
@@ -81,17 +86,23 @@ class UploadPanel(ctk.CTkFrame):
         action_row.pack(side="bottom", fill="x", pady=(6, 0))
         ctk.CTkButton(action_row, text=t("upload.add_files_btn"), command=self._on_add).pack(side="left")
         ctk.CTkButton(
-            action_row, text=t("upload.clear_list_btn"), command=self._on_clear_files,
+            action_row,
+            text=t("upload.clear_list_btn"),
+            command=self._on_clear_files,
             fg_color="gray",
         ).pack(side="left", padx=(8, 0))
         self.send_btn = ctk.CTkButton(
-            action_row, text=t("upload.send_btn"),
-            command=self._on_send, width=220,
+            action_row,
+            text=t("upload.send_btn"),
+            command=self._on_send,
+            width=220,
         )
         self.send_btn.pack(side="right")
         self.status_var = ctk.StringVar(value="")
         ctk.CTkLabel(
-            action_row, textvariable=self.status_var, anchor="w",
+            action_row,
+            textvariable=self.status_var,
+            anchor="w",
         ).pack(side="left", fill="x", expand=True, padx=(16, 16))
 
         # ---- Top form ----
@@ -101,7 +112,8 @@ class UploadPanel(ctk.CTkFrame):
         self._subject_label.pack(fill="x")
         self.subject_var = ctk.StringVar()
         ctk.CTkEntry(
-            self._form_outer, textvariable=self.subject_var,
+            self._form_outer,
+            textvariable=self.subject_var,
             placeholder_text=t("upload.subject_placeholder"),
         ).pack(fill="x", pady=(0, 6))
 
@@ -124,8 +136,12 @@ class UploadPanel(ctk.CTkFrame):
             box = ctk.CTkFrame(left_col, border_width=1, fg_color="transparent")
             box.pack(fill="x")
             ctk.CTkLabel(
-                box, text=t("upload.to_company"), anchor="w",
-                text_color="gray", wraplength=320, justify="left",
+                box,
+                text=t("upload.to_company"),
+                anchor="w",
+                text_color="gray",
+                wraplength=320,
+                justify="left",
             ).pack(fill="x", padx=6, pady=6)
         else:
             # v0.5.1: bordered group around the recipients widget so the
@@ -148,7 +164,9 @@ class UploadPanel(ctk.CTkFrame):
         # space between the form above and the pinned action row.
         ctk.CTkLabel(self._form_outer, text=t("upload.files_label"), anchor="w").pack(fill="x")
         self._file_list_frame = ctk.CTkScrollableFrame(
-            self._form_outer, fg_color=("gray90", "gray20"), height=80,
+            self._form_outer,
+            fg_color=("gray90", "gray20"),
+            height=80,
         )
         self._file_list_frame.pack(fill="both", expand=True, pady=(2, 0))
 
@@ -165,7 +183,9 @@ class UploadPanel(ctk.CTkFrame):
 
         self._empty_var = ctk.StringVar(value=t("upload.files_empty"))
         self._empty_label = ctk.CTkLabel(
-            self._file_list_frame, textvariable=self._empty_var, text_color="gray",
+            self._file_list_frame,
+            textvariable=self._empty_var,
+            text_color="gray",
             cursor="hand2",
         )
         self._empty_label.bind("<Button-1>", lambda _e: self._on_add())
@@ -191,7 +211,9 @@ class UploadPanel(ctk.CTkFrame):
         default = now + timedelta(days=7)
         self._expiry_date = DateEntry(
             row,
-            year=default.year, month=default.month, day=default.day,
+            year=default.year,
+            month=default.month,
+            day=default.day,
             mindate=now.date(),
         )
         self._expiry_date.pack(side="left")
@@ -204,14 +226,18 @@ class UploadPanel(ctk.CTkFrame):
         self._expiry_min_entry = ctk.CTkEntry(row, textvariable=self._expiry_min, width=50)
         self._expiry_min_entry.pack(side="left")
         ctk.CTkLabel(
-            row, text=t("common.timezone_note", tz=timezone_label()),
-            anchor="w", text_color="gray",
+            row,
+            text=t("common.timezone_note", tz=timezone_label()),
+            anchor="w",
+            text_color="gray",
         ).pack(side="left", padx=(8, 0))
 
         self._never_var = ctk.BooleanVar(value=False)
         ctk.CTkCheckBox(
-            inner, text=t("upload.never_label"),
-            variable=self._never_var, command=self._on_never_toggled,
+            inner,
+            text=t("upload.never_label"),
+            variable=self._never_var,
+            command=self._on_never_toggled,
         ).pack(anchor="w", pady=(4, 4))
 
         # v0.4.26: per-share download limit for AUTHENTICATED
@@ -222,8 +248,10 @@ class UploadPanel(ctk.CTkFrame):
         ctk.CTkLabel(limit_row, text=t("upload.download_limit_label"), anchor="w").pack(side="left")
         self._share_limit = ctk.StringVar(value="")
         ctk.CTkEntry(
-            limit_row, textvariable=self._share_limit,
-            placeholder_text=t("upload.download_limit_placeholder"), width=80,
+            limit_row,
+            textvariable=self._share_limit,
+            placeholder_text=t("upload.download_limit_placeholder"),
+            width=80,
         ).pack(side="left", padx=(8, 0))
 
     def _on_never_toggled(self) -> None:
@@ -252,8 +280,10 @@ class UploadPanel(ctk.CTkFrame):
 
         self._pl_enabled = ctk.BooleanVar(value=False)
         ctk.CTkCheckBox(
-            inner, text=t("upload.include_public_link"),
-            variable=self._pl_enabled, command=self._on_public_link_toggled,
+            inner,
+            text=t("upload.include_public_link"),
+            variable=self._pl_enabled,
+            command=self._on_public_link_toggled,
         ).pack(anchor="w")
 
         # Fields row - packed only when _pl_enabled is on.
@@ -263,22 +293,29 @@ class UploadPanel(ctk.CTkFrame):
         ctk.CTkLabel(self._pl_fields_row, text=t("upload.pl_password"), anchor="w").pack(side="left", padx=(0, 4))
         self._pl_password = ctk.StringVar()
         self._pl_password_entry = ctk.CTkEntry(
-            self._pl_fields_row, textvariable=self._pl_password, show="*",
-            placeholder_text=t("upload.pl_password_placeholder"), width=140,
+            self._pl_fields_row,
+            textvariable=self._pl_password,
+            show="*",
+            placeholder_text=t("upload.pl_password_placeholder"),
+            width=140,
         )
         self._pl_password_entry.pack(side="left")
 
         ctk.CTkLabel(self._pl_fields_row, text=t("upload.pl_limit"), anchor="w").pack(side="left", padx=(12, 4))
         self._pl_limit = ctk.StringVar(value="")
         self._pl_limit_entry = ctk.CTkEntry(
-            self._pl_fields_row, textvariable=self._pl_limit,
-            placeholder_text=t("upload.pl_limit_placeholder"), width=80,
+            self._pl_fields_row,
+            textvariable=self._pl_limit,
+            placeholder_text=t("upload.pl_limit_placeholder"),
+            width=80,
         )
         self._pl_limit_entry.pack(side="left")
 
         self._pl_notify = ctk.BooleanVar(value=False)
         self._pl_notify_box = ctk.CTkCheckBox(
-            self._pl_fields_row, text=t("upload.pl_notify"), variable=self._pl_notify,
+            self._pl_fields_row,
+            text=t("upload.pl_notify"),
+            variable=self._pl_notify,
         )
         self._pl_notify_box.pack(side="left", padx=(12, 0))
 
@@ -325,8 +362,10 @@ class UploadPanel(ctk.CTkFrame):
             # widget is destroyed and recreated on every render so the
             # binding from _build() doesn't carry over).
             self._empty_label = ctk.CTkLabel(
-                self._file_list_frame, textvariable=self._empty_var,
-                text_color="gray", cursor="hand2",
+                self._file_list_frame,
+                textvariable=self._empty_var,
+                text_color="gray",
+                cursor="hand2",
             )
             self._empty_label.bind("<Button-1>", lambda _e: self._on_add())
             self._empty_label.pack(pady=20)
@@ -342,10 +381,16 @@ class UploadPanel(ctk.CTkFrame):
             except OSError:
                 size_text = "?"
             ctk.CTkLabel(
-                row, text=f"[{size_text}]", anchor="e", text_color="gray",
+                row,
+                text=f"[{size_text}]",
+                anchor="e",
+                text_color="gray",
             ).pack(side="left", padx=(8, 8))
             ctk.CTkButton(
-                row, text="✕", width=28, fg_color="gray",
+                row,
+                text="✕",
+                width=28,
+                fg_color="gray",
                 command=lambda path=p: self._remove_file(path),
             ).pack(side="right")
 
@@ -427,11 +472,7 @@ class UploadPanel(ctk.CTkFrame):
             return  # _collect_public_link already showed an error toast
         # Staff must address the share (recipients or a public link). Clients
         # always submit to the company, so they only need files.
-        if (
-            not self._is_client
-            and not self.recipients.has_any()
-            and public_link is None
-        ):
+        if not self._is_client and not self.recipients.has_any() and public_link is None:
             self._toast(t("upload.err_no_recipients_body"), kind="error")
             return
         expires_at, never = self._collect_expiry()
@@ -471,10 +512,11 @@ class UploadPanel(ctk.CTkFrame):
             if not alive(self):
                 return  # panel gone; nothing to restore (C6)
             self.send_btn.configure(state="normal", text=t("upload.send_btn"))
-            msg = (exc.localized() if hasattr(exc, "localized") else str(exc))
+            msg = exc.localized() if hasattr(exc, "localized") else str(exc)
             self.status_var.set(t("upload.status_err", detail=msg))
 
         from ._async import run_in_background
+
         run_in_background(self._app_root, _create, on_done=_on_created, on_failed=_on_create_failed)
 
     # ---- drill-down to / from the upload-progress view ----
@@ -486,8 +528,11 @@ class UploadPanel(ctk.CTkFrame):
         (which clears self._files) doesn't mutate the view's list."""
         self._form_outer.pack_forget()
         self._progress_view = UploadProgressView(
-            self, self._app_root, self._api,
-            share, list(self._files),
+            self,
+            self._app_root,
+            self._api,
+            share,
+            list(self._files),
             on_new_share=self._drill_out_to_form,
             on_view_outbox=self._on_view_outbox,
             flash=self._flash,

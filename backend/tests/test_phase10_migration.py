@@ -5,6 +5,7 @@ oidc_subject get their oidc_provider_id populated.
 We exercise the helper functions from the migration directly against
 an in-memory SQLite to verify the SQL works without spinning up
 alembic for the test suite."""
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -21,9 +22,7 @@ def test_migration_pulls_kv_into_provider(engine, db, make_user):
     from app.utils.crypto import encrypt_setting
 
     # Seed the legacy state - Phase 9 left these rows in app_settings.
-    user = make_user(
-        email="legacy@test.local", role=UserRole.employee
-    )
+    user = make_user(email="legacy@test.local", role=UserRole.employee)
     user.oidc_subject = "legacy-sub-1"
     db.commit()
 
@@ -53,9 +52,7 @@ def test_migration_pulls_kv_into_provider(engine, db, make_user):
 
     # Now perform the data-move portion of the migration directly.
     # (The schema portion already ran via Base.metadata.create_all.)
-    rows = db.execute(
-        sa.text("SELECT `key`, value FROM app_settings WHERE `key` LIKE 'oidc.%'")
-    ).fetchall()
+    rows = db.execute(sa.text("SELECT `key`, value FROM app_settings WHERE `key` LIKE 'oidc.%'")).fetchall()
     kv = {r[0]: r[1] for r in rows}
 
     issuer = kv.get("oidc.issuer_url", "")
@@ -81,10 +78,7 @@ def test_migration_pulls_kv_into_provider(engine, db, make_user):
         db.add(p)
         db.flush()
         db.execute(
-            sa.text(
-                "UPDATE users SET oidc_provider_id = :pid "
-                "WHERE oidc_subject IS NOT NULL"
-            ),
+            sa.text("UPDATE users SET oidc_provider_id = :pid WHERE oidc_subject IS NOT NULL"),
             {"pid": provider_id},
         )
     db.execute(sa.text("DELETE FROM app_settings WHERE `key` LIKE 'oidc.%'"))
@@ -108,9 +102,7 @@ def test_migration_pulls_kv_into_provider(engine, db, make_user):
     assert user.oidc_subject == "legacy-sub-1"
 
     # No more legacy rows.
-    leftover = db.execute(
-        sa.text("SELECT COUNT(*) FROM app_settings WHERE `key` LIKE 'oidc.%'")
-    ).scalar()
+    leftover = db.execute(sa.text("SELECT COUNT(*) FROM app_settings WHERE `key` LIKE 'oidc.%'")).scalar()
     assert leftover == 0
 
 
@@ -120,9 +112,7 @@ def test_migration_skips_when_no_legacy_kv(db):
 
     from app.models.oidc_provider import OIDCProvider
 
-    rows = db.execute(
-        sa.text("SELECT `key` FROM app_settings WHERE `key` LIKE 'oidc.%'")
-    ).fetchall()
+    rows = db.execute(sa.text("SELECT `key` FROM app_settings WHERE `key` LIKE 'oidc.%'")).fetchall()
     assert rows == []
     # No provider rows materialise out of thin air.
     assert db.query(OIDCProvider).count() == 0

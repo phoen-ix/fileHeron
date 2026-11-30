@@ -10,6 +10,7 @@ normally spends without re-typing their password.
 These tests pin the gate on all three, because a re-auth check is exactly the
 kind of thing that gets dropped in a refactor without anything going red.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -83,16 +84,12 @@ async def test_erase_refuses_without_a_body(make_user, db, client, login_as):
     headers = await _admin(make_user, login_as)
     target = make_user(email="victim@test.local", role=UserRole.client, password=PW)
     db.commit()
-    resp = await client.post(
-        f"/api/admin/users/{target.id}/erase", headers=headers
-    )
+    resp = await client.post(f"/api/admin/users/{target.id}/erase", headers=headers)
     assert resp.status_code == 422, resp.text
 
 
 @pytest.mark.asyncio
-async def test_admin_minting_a_token_for_someone_else_refuses_a_wrong_password(
-    make_user, db, client, login_as
-):
+async def test_admin_minting_a_token_for_someone_else_refuses_a_wrong_password(make_user, db, client, login_as):
     """The self-service gate is worthless on its own: this route mints a token
     for ANY user, so a stolen admin session would simply target its victim
     instead of itself."""
@@ -191,8 +188,8 @@ async def test_repeated_wrong_passwords_are_throttled(make_user, client, login_a
         resp = await _export_with(client, headers, WRONG)
         codes.append(resp.status_code)
 
-    assert codes[0] == 403, codes          # first attempts are ordinary refusals
-    assert codes[-1] == 429, codes         # the one past the limit is throttled
+    assert codes[0] == 403, codes  # first attempts are ordinary refusals
+    assert codes[-1] == 429, codes  # the one past the limit is throttled
 
     # And crucially it is NOT the login lockout: a hijacked session must not be
     # able to lock the real admin out of the login page by failing step-up.
@@ -213,11 +210,7 @@ async def test_a_failed_step_up_leaves_an_audit_row(make_user, client, login_as,
     # The row has to survive the 403: AppError aborts the request, so an
     # uncommitted audit row would roll back and the failure would leave no
     # trace - which is the state this change exists to end.
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.step_up_failed.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.step_up_failed.value).all()
     assert len(rows) == 1
     assert rows[0].extra["reason"] == "bad_password"
 
@@ -292,16 +285,15 @@ async def _test_email(client, headers, override, confirm=None):
 
 
 @pytest.mark.asyncio
-async def test_stored_smtp_secret_is_never_sent_to_a_different_host(
-    make_user, db, client, login_as, captured_smtp
-):
+async def test_stored_smtp_secret_is_never_sent_to_a_different_host(make_user, db, client, login_as, captured_smtp):
     """THE defect. Omitting the password means "use the stored one"; pointing
     the host elsewhere then exfiltrates it."""
     headers = await _admin(make_user, login_as, email="leak@test.local")
     _persist_smtp(db)
 
     resp = await _test_email(
-        client, headers,
+        client,
+        headers,
         {"host": "mx.attacker.tld", "port": 2525, "tls_mode": "none", "password": None},
     )
 
@@ -312,14 +304,13 @@ async def test_stored_smtp_secret_is_never_sent_to_a_different_host(
 
 
 @pytest.mark.asyncio
-async def test_a_different_host_is_allowed_once_re_authenticated(
-    make_user, db, client, login_as, captured_smtp
-):
+async def test_a_different_host_is_allowed_once_re_authenticated(make_user, db, client, login_as, captured_smtp):
     headers = await _admin(make_user, login_as, email="reauth@test.local")
     _persist_smtp(db)
 
     resp = await _test_email(
-        client, headers,
+        client,
+        headers,
         {"host": "mail2.corp.local", "port": 587, "tls_mode": "starttls", "password": None},
         confirm=PW,
     )
@@ -335,7 +326,8 @@ async def test_a_wrong_confirm_password_refuses(make_user, db, client, login_as,
     _persist_smtp(db)
 
     resp = await _test_email(
-        client, headers,
+        client,
+        headers,
         {"host": "mx.attacker.tld", "port": 25, "tls_mode": "none", "password": None},
         confirm=WRONG,
     )
@@ -353,9 +345,15 @@ async def test_unchanged_host_needs_no_prompt(make_user, db, client, login_as, c
     _persist_smtp(db)
 
     resp = await _test_email(
-        client, headers,
-        {"host": "mail.corp.local", "port": 587, "user": "postmaster@corp.local",
-         "tls_mode": "starttls", "password": None},
+        client,
+        headers,
+        {
+            "host": "mail.corp.local",
+            "port": 587,
+            "user": "postmaster@corp.local",
+            "tls_mode": "starttls",
+            "password": None,
+        },
     )
 
     assert resp.status_code == 200, resp.text
@@ -363,9 +361,7 @@ async def test_unchanged_host_needs_no_prompt(make_user, db, client, login_as, c
 
 
 @pytest.mark.asyncio
-async def test_a_new_host_with_its_own_password_needs_no_prompt(
-    make_user, db, client, login_as, captured_smtp
-):
+async def test_a_new_host_with_its_own_password_needs_no_prompt(make_user, db, client, login_as, captured_smtp):
     """Nothing stored leaves the box, so there is nothing to gate. Gating on
     host mismatch alone would break this and it is a legitimate flow: testing a
     new provider before saving it."""
@@ -373,9 +369,15 @@ async def test_a_new_host_with_its_own_password_needs_no_prompt(
     _persist_smtp(db)
 
     resp = await _test_email(
-        client, headers,
-        {"host": "mail.newprovider.example", "port": 465, "user": "u",
-         "password": "typed-by-the-admin", "tls_mode": "implicit"},
+        client,
+        headers,
+        {
+            "host": "mail.newprovider.example",
+            "port": 465,
+            "user": "u",
+            "password": "typed-by-the-admin",
+            "tls_mode": "implicit",
+        },
     )
 
     assert resp.status_code == 200, resp.text
@@ -415,16 +417,20 @@ def captured_imap(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_stored_imap_secret_is_never_sent_to_a_different_host(
-    make_user, db, client, login_as, captured_imap
-):
+async def test_stored_imap_secret_is_never_sent_to_a_different_host(make_user, db, client, login_as, captured_imap):
     headers = await _admin(make_user, login_as, email="imapleak@test.local")
     _persist_imap(db)
 
     resp = await client.post(
         "/api/admin/settings/imap/test",
-        json={"host": "imap.attacker.tld", "port": 993, "user": "inbox@corp.local",
-              "password": None, "tls_mode": "implicit", "mailbox": "INBOX"},
+        json={
+            "host": "imap.attacker.tld",
+            "port": 993,
+            "user": "inbox@corp.local",
+            "password": None,
+            "tls_mode": "implicit",
+            "mailbox": "INBOX",
+        },
         headers=headers,
     )
 
@@ -434,9 +440,7 @@ async def test_stored_imap_secret_is_never_sent_to_a_different_host(
 
 
 @pytest.mark.asyncio
-async def test_imap_blank_user_means_the_stored_one_and_must_not_prompt(
-    make_user, db, client, login_as, captured_imap
-):
+async def test_imap_blank_user_means_the_stored_one_and_must_not_prompt(make_user, db, client, login_as, captured_imap):
     """The SPA sends user:'' whenever "use SMTP credentials" is on, and the
     route reads '' as the stored user. Comparing the RAW payload would make
     every test on such an install look like a foreign target and prompt for a
@@ -446,8 +450,14 @@ async def test_imap_blank_user_means_the_stored_one_and_must_not_prompt(
 
     resp = await client.post(
         "/api/admin/settings/imap/test",
-        json={"host": "imap.corp.local", "port": 993, "user": "",
-              "password": None, "tls_mode": "implicit", "mailbox": "INBOX"},
+        json={
+            "host": "imap.corp.local",
+            "port": 993,
+            "user": "",
+            "password": None,
+            "tls_mode": "implicit",
+            "mailbox": "INBOX",
+        },
         headers=headers,
     )
 
@@ -469,8 +479,14 @@ async def test_imap_test_uses_the_on_screen_tls_toggle(
     _persist_imap(db)
     s.set_value(db, key=s.Keys.IMAP_TLS_INSECURE, value="true", actor=None)
     db.commit()
-    body = {"host": "imap.corp.local", "port": 993, "user": "inbox@corp.local",
-            "password": None, "tls_mode": "implicit", "mailbox": "INBOX"}
+    body = {
+        "host": "imap.corp.local",
+        "port": 993,
+        "user": "inbox@corp.local",
+        "password": None,
+        "tls_mode": "implicit",
+        "mailbox": "INBOX",
+    }
     if on_screen is not None:
         body["tls_insecure"] = on_screen
 
@@ -481,9 +497,7 @@ async def test_imap_test_uses_the_on_screen_tls_toggle(
 
 
 @pytest.mark.asyncio
-async def test_a_refused_exfiltration_attempt_is_audited(
-    make_user, db, client, login_as, captured_smtp
-):
+async def test_a_refused_exfiltration_attempt_is_audited(make_user, db, client, login_as, captured_smtp):
     """A refused attempt to point the stored credential at an attacker's host is
     the most interesting thing that can happen on this route. Leaving it
     untraced would repeat the exact gap the gate was written to close."""
@@ -493,25 +507,20 @@ async def test_a_refused_exfiltration_attempt_is_audited(
     _persist_smtp(db)
 
     resp = await _test_email(
-        client, headers,
+        client,
+        headers,
         {"host": "mx.attacker.tld", "port": 2525, "tls_mode": "none", "password": None},
     )
     assert resp.status_code == 403
 
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.smtp_test_foreign_target.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.smtp_test_foreign_target.value).all()
     assert len(rows) == 1
     assert rows[0].extra["host"] == "mx.attacker.tld"
     assert rows[0].extra["outcome"] == "refused_step_up_required"
 
 
 @pytest.mark.asyncio
-async def test_the_everyday_test_writes_no_audit_noise(
-    make_user, db, client, login_as, captured_smtp
-):
+async def test_the_everyday_test_writes_no_audit_noise(make_user, db, client, login_as, captured_smtp):
     """Recording routine tests against the saved server would bury the rows that
     matter."""
     from app.models.audit_log import AuditEventType, AuditLog
@@ -520,12 +529,16 @@ async def test_the_everyday_test_writes_no_audit_noise(
     _persist_smtp(db)
 
     resp = await _test_email(
-        client, headers,
-        {"host": "mail.corp.local", "port": 587, "user": "postmaster@corp.local",
-         "tls_mode": "starttls", "password": None},
+        client,
+        headers,
+        {
+            "host": "mail.corp.local",
+            "port": 587,
+            "user": "postmaster@corp.local",
+            "tls_mode": "starttls",
+            "password": None,
+        },
     )
     assert resp.status_code == 200
 
-    assert db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.smtp_test_foreign_target.value
-    ).count() == 0
+    assert db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.smtp_test_foreign_target.value).count() == 0

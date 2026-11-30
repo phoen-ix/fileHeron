@@ -5,6 +5,7 @@ at its size. SSO discovery and JWKS streamed with a cap; the admin issuer probe,
 the token exchange, the release check and webhook delivery did not. These run
 the REAL streaming code (utils/http_fetch.py) against a MockTransport.
 """
+
 from __future__ import annotations
 
 import ast
@@ -171,8 +172,13 @@ async def test_webhook_delivery_never_reads_the_response_body(db, monkeypatch):
     from app.utils.crypto import encrypt_setting
     from app.workers import webhook_deliver as wd
 
-    wh = Webhook(name="t", url="https://hooks.example.com/x", event_types=["share_created"],
-                 secret_encrypted=encrypt_setting("s3cret"), active=True)
+    wh = Webhook(
+        name="t",
+        url="https://hooks.example.com/x",
+        event_types=["share_created"],
+        secret_encrypted=encrypt_setting("s3cret"),
+        active=True,
+    )
     db.add(wh)
     db.commit()
     monkeypatch.setattr(wd, "assert_public_http_url", lambda *a, **k: None)
@@ -216,8 +222,11 @@ def test_only_the_bounded_paths_build_an_httpx_client():
 def test_webhook_delivery_does_not_buffer_the_response():
     tree = ast.parse((APP / "workers" / "webhook_deliver.py").read_text(encoding="utf-8"))
     calls = {
-        n.func.attr for n in ast.walk(tree)
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-        and isinstance(n.func.value, ast.Name) and n.func.value.id == "client"
+        n.func.attr
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and isinstance(n.func.value, ast.Name)
+        and n.func.value.id == "client"
     }
     assert "stream" in calls and not calls & {"post", "get", "put", "request"}, calls

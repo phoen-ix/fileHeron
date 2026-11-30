@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
@@ -97,9 +98,7 @@ def update_email_settings(
             continue
         coerced: str | None
         coerced = str(value) if isinstance(value, int) else value or None
-        settings_svc.set_value(
-            db, key=key, value=coerced, actor=admin
-        )
+        settings_svc.set_value(db, key=key, value=coerced, actor=admin)
         changed_keys.append(key)
 
     if payload.password is not None:
@@ -108,7 +107,7 @@ def update_email_settings(
             key=settings_svc.Keys.SMTP_PASSWORD,
             value=payload.password or None,
             actor=admin,
-            )
+        )
         changed_keys.append(settings_svc.Keys.SMTP_PASSWORD)
 
     if changed_keys:
@@ -154,9 +153,7 @@ async def test_email_send(
 
         port = ov.port if ov.port is not None else persisted.port
         tls_mode = ov.tls_mode if ov.tls_mode is not None else persisted.tls_mode
-        password = (
-            persisted.password if ov.password is None else ov.password
-        )
+        password = persisted.password if ov.password is None else ov.password
         host = _o(ov.host, persisted.host)
         user = _o(ov.user, persisted.user)
 
@@ -177,11 +174,7 @@ async def test_email_send(
             target_id="smtp",
             confirm_password=payload.confirm_password,
             reuses_stored_secret=ov.password is None,
-            target_matches_persisted=(
-                host == persisted.host
-                and port == persisted.port
-                and user == persisted.user
-            ),
+            target_matches_persisted=(host == persisted.host and port == persisted.port and user == persisted.user),
             host=host,
             port=port,
             tls_mode=tls_mode,

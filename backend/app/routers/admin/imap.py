@@ -4,6 +4,7 @@ Settings mirror the SMTP page (password null=keep/""=clear/other=replace, never
 echoed). The inbox list/detail mirror the mail-log (deferred bodies on the list,
 loaded only on detail). Attachment download is gated on a clean AV scan.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -55,9 +56,7 @@ def _settings_response(db: Session) -> ImapSettingsResponse:
     uses_smtp = imap_config.uses_smtp_credentials(db)
     # Effective: a password exists if one is stored for IMAP, or (when reusing
     # SMTP) the SMTP password is set - `cfg.password` already reflects that.
-    is_password_set = bool(settings_svc.get(db, K.IMAP_PASSWORD)) or (
-        uses_smtp and bool(cfg.password)
-    )
+    is_password_set = bool(settings_svc.get(db, K.IMAP_PASSWORD)) or (uses_smtp and bool(cfg.password))
     return ImapSettingsResponse(
         enabled=imap_config.is_enabled(db),
         use_smtp_credentials=uses_smtp,
@@ -78,9 +77,7 @@ def _settings_response(db: Session) -> ImapSettingsResponse:
 
 
 @router.get("/settings/imap", response_model=ImapSettingsResponse)
-def get_imap_settings(
-    db: Session = Depends(get_db), _admin: User = Depends(get_current_admin)
-) -> ImapSettingsResponse:
+def get_imap_settings(db: Session = Depends(get_db), _admin: User = Depends(get_current_admin)) -> ImapSettingsResponse:
     return _settings_response(db)
 
 
@@ -109,25 +106,27 @@ def update_imap_settings(
     # When reusing the SMTP login, IMAP-specific user/password are ignored (SMTP
     # stays the single source of truth) - don't store what the form sent.
     if not payload.use_smtp_credentials:
-        settings_svc.set_value(
-            db, key=K.IMAP_USER, value=payload.user or None, actor=admin
-        )
+        settings_svc.set_value(db, key=K.IMAP_USER, value=payload.user or None, actor=admin)
         if payload.password is not None:
             settings_svc.set_value(
-                db, key=K.IMAP_PASSWORD,
+                db,
+                key=K.IMAP_PASSWORD,
                 value=payload.password or None,
-                actor=admin, )
+                actor=admin,
+            )
     record_audit_event(
         db,
         event_type=AuditEventType.imap_config_changed,
         actor_user_id=admin.id,
         target_type="settings",
         target_id="imap",
-        metadata={"enabled": payload.enabled,
-                  "post_fetch_action": payload.post_fetch_action,
-                  "notify_mode": payload.notify_mode,
-                  "require_known_sender": payload.require_known_sender,
-                  "tls_insecure": payload.tls_insecure},
+        metadata={
+            "enabled": payload.enabled,
+            "post_fetch_action": payload.post_fetch_action,
+            "notify_mode": payload.notify_mode,
+            "require_known_sender": payload.require_known_sender,
+            "tls_insecure": payload.tls_insecure,
+        },
         request=request,
     )
     db.commit()
@@ -175,9 +174,7 @@ async def test_imap(
             confirm_password=payload.confirm_password,
             reuses_stored_secret=not payload.password,
             target_matches_persisted=(
-                payload.host == stored.host
-                and payload.port == stored.port
-                and eff_user == stored.user
+                payload.host == stored.host and payload.port == stored.port and eff_user == stored.user
             ),
             host=payload.host,
             port=payload.port,
@@ -199,9 +196,7 @@ async def test_imap(
             password=payload.password or stored.password,
             tls_mode=payload.tls_mode,
             mailbox=payload.mailbox or "INBOX",
-            tls_insecure=(
-                stored.tls_insecure if payload.tls_insecure is None else payload.tls_insecure
-            ),
+            tls_insecure=(stored.tls_insecure if payload.tls_insecure is None else payload.tls_insecure),
         )
     result = await asyncio.to_thread(imap_poll_svc.test_connection, db, override=override)
     return ImapTestResponse(**result)
@@ -232,10 +227,15 @@ async def fetch_now(
 
 def _list_item(m: InboundMessage) -> InboxListItem:
     return InboxListItem(
-        id=m.id, created_at=m.created_at, received_at=m.received_at,
-        sender_email=m.sender_email, sender_name=m.sender_name,
-        sender_user_id=m.sender_user_id, subject=m.subject,
-        classification=m.classification.value, status=m.status.value,
+        id=m.id,
+        created_at=m.created_at,
+        received_at=m.received_at,
+        sender_email=m.sender_email,
+        sender_name=m.sender_name,
+        sender_user_id=m.sender_user_id,
+        subject=m.subject,
+        classification=m.classification.value,
+        status=m.status.value,
         has_attachments=m.has_attachments,
     )
 
@@ -265,13 +265,9 @@ def list_inbox(
     if status:
         base = base.filter(InboundMessage.status == status)
     if sender_email:
-        base = base.filter(
-            InboundMessage.sender_email.ilike(contains(sender_email), escape=LIKE_ESCAPE)
-        )
+        base = base.filter(InboundMessage.sender_email.ilike(contains(sender_email), escape=LIKE_ESCAPE))
     total = base.count()
-    unread = db.query(InboundMessage).filter(
-        InboundMessage.status == MessageStatus.new
-    ).count()
+    unread = db.query(InboundMessage).filter(InboundMessage.status == MessageStatus.new).count()
     rows = (
         base.order_by(InboundMessage.created_at.desc(), InboundMessage.id.desc())
         .offset((page - 1) * page_size)
@@ -280,14 +276,15 @@ def list_inbox(
     )
     return InboxListResponse(
         items=[_list_item(m) for m in rows],
-        total=total, page=page, page_size=page_size, unread=unread,
+        total=total,
+        page=page,
+        page_size=page_size,
+        unread=unread,
     )
 
 
 @router.get("/inbox/unread-count", response_model=InboxUnreadCountResponse)
-def inbox_unread_count(
-    db: Session = Depends(get_db), _admin: User = Depends(get_current_admin)
-) -> dict:
+def inbox_unread_count(db: Session = Depends(get_db), _admin: User = Depends(get_current_admin)) -> dict:
     n = db.query(InboundMessage).filter(InboundMessage.status == MessageStatus.new).count()
     return {"unread": n}
 
@@ -306,18 +303,22 @@ def get_inbox_message(
     _admin: User = Depends(get_current_admin),
 ) -> InboxDetail:
     m = _get_message_or_404(db, msg_id)
-    atts = db.query(InboundAttachment).filter(
-        InboundAttachment.message_id == m.id
-    ).all()
+    atts = db.query(InboundAttachment).filter(InboundAttachment.message_id == m.id).all()
     base = _list_item(m)
     return InboxDetail(
         **base.model_dump(),
-        to_addr=m.to_addr, message_id=m.message_id, in_reply_to=m.in_reply_to,
-        body_text=m.body_text, body_html=m.body_html,
+        to_addr=m.to_addr,
+        message_id=m.message_id,
+        in_reply_to=m.in_reply_to,
+        body_text=m.body_text,
+        body_html=m.body_html,
         attachments=[
             InboxAttachmentItem(
-                id=a.id, filename=a.filename, content_type=a.content_type,
-                size_bytes=a.size_bytes, av_state=a.av_state.value,
+                id=a.id,
+                filename=a.filename,
+                content_type=a.content_type,
+                size_bytes=a.size_bytes,
+                av_state=a.av_state.value,
             )
             for a in atts
         ],
@@ -345,11 +346,7 @@ def delete_inbox_message(
     admin: User = Depends(get_current_admin),
 ) -> None:
     m = _get_message_or_404(db, msg_id)
-    attachments = (
-        db.query(InboundAttachment)
-        .filter(InboundAttachment.message_id == m.id)
-        .all()
-    )
+    attachments = db.query(InboundAttachment).filter(InboundAttachment.message_id == m.id).all()
     sender = m.sender_email
     filenames = [a.filename for a in attachments]
     # Collected now, unlinked AFTER the commit. Unlinking first inverted the

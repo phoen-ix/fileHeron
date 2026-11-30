@@ -1,4 +1,5 @@
 """Schemas for admin-editable legal pages (imprint + privacy), per locale."""
+
 from __future__ import annotations
 
 from pydantic import Field
@@ -33,6 +34,7 @@ class UpdateLegalSettingsRequest(APIBaseModel):
 
 class LegalContentResponse(APIBaseModel):
     """Public per-kind content: sanitised HTML for both locales."""
+
     enabled: bool
     html_en: str = ""
     html_de: str = ""

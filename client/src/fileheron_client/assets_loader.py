@@ -3,6 +3,7 @@
 PyInstaller's onefile mode extracts the bundle to ``sys._MEIPASS`` at
 runtime; in dev we live next to the source tree.
 """
+
 from __future__ import annotations
 
 import sys

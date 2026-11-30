@@ -3,6 +3,7 @@
 (the orchestrator) so the settings router and ``_me_response`` can read the
 policy without importing the heavier service.
 """
+
 from __future__ import annotations
 
 from typing import cast
@@ -32,9 +33,7 @@ def effective_verification_mode(db: Session) -> EmailChangeVerificationMode:
 
 def self_service_enabled(db: Session) -> bool:
     """Whether non-admins may change their own email. Default off."""
-    return settings_svc.get_bool(
-        db, settings_svc.Keys.EMAIL_CHANGE_SELF_SERVICE, default=False
-    )
+    return settings_svc.get_bool(db, settings_svc.Keys.EMAIL_CHANGE_SELF_SERVICE, default=False)
 
 
 def effective_oidc_mode(db: Session) -> EmailChangeOidcMode:

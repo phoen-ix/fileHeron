@@ -29,6 +29,7 @@ Emails carry context only - exception type, message, method/path, status/code,
 request_id, acting user id, timestamp, occurrence count - never a traceback,
 request body, query string, or headers.
 """
+
 from __future__ import annotations
 
 import logging
@@ -70,9 +71,7 @@ _CAP_BUCKET = "err_alert_send"
 _CAP_WINDOW_SEC = 3600
 
 _NUM_SEG = re.compile(r"^\d+$")
-_UUID_SEG = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE
-)
+_UUID_SEG = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 _HEX_SEG = re.compile(r"^[0-9a-f]{16,}$", re.IGNORECASE)  # tus ids, tokens, etc.
 
 
@@ -107,9 +106,7 @@ def signature(event: dict[str, Any]) -> str:
     # literal. Widening this for fewer collisions without widening the column
     # would make every error_log insert raise DataError - swallowed by
     # `record`'s bare except, so the error log would simply stop recording.
-    return sha256_hex(f"{source}|{exc_type}|{path}|{status}|{code}")[
-        : error_log_svc.SIGNATURE_MAX
-    ]
+    return sha256_hex(f"{source}|{exc_type}|{path}|{status}|{code}")[: error_log_svc.SIGNATURE_MAX]
 
 
 # ---------------------------------------------------------------------------
@@ -119,7 +116,11 @@ def signature(event: dict[str, Any]) -> str:
 
 class _CooldownDecision:
     __slots__ = (
-        "should_send", "occurrence_count", "suppressed_count", "suppressed_since", "total",
+        "should_send",
+        "occurrence_count",
+        "suppressed_count",
+        "suppressed_since",
+        "total",
     )
 
     def __init__(
@@ -163,9 +164,7 @@ def _cooldown_peek(sig: str) -> _CooldownDecision:
                 suppressed_since = datetime.fromisoformat(last_iso)
             except ValueError:
                 suppressed_since = None
-        return _CooldownDecision(
-            True, occurrence_count, suppressed_count, suppressed_since, int(total)
-        )
+        return _CooldownDecision(True, occurrence_count, suppressed_count, suppressed_since, int(total))
     except Exception:
         logger.warning("error_alert: cooldown peek skipped (redis); sending", exc_info=True)
         return _CooldownDecision(True, 1, 0, None, 1)
@@ -286,11 +285,13 @@ def _send_to_custom(db: Session, payload: dict[str, Any], addrs: list[str]) -> i
             text_body=text,
             html_body=html,
         )
-        jobs.append((
-            "send_email_job",
-            (),
-            {"to": addr, "subject": subject, "text_body": text, "html_body": html, "email_log_id": eid},
-        ))
+        jobs.append(
+            (
+                "send_email_job",
+                (),
+                {"to": addr, "subject": subject, "text_body": text, "html_body": html, "email_log_id": eid},
+            )
+        )
     db.commit()
     job_queue.enqueue_many(jobs)
     return len(jobs)
@@ -404,9 +405,7 @@ def handle_error_event(db: Session, event: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _maybe_alert(
-    db: Session, event: dict[str, Any], sig: str, row_id: int | None
-) -> dict[str, Any]:
+def _maybe_alert(db: Session, event: dict[str, Any], sig: str, row_id: int | None) -> dict[str, Any]:
     if not settings_svc.get_bool(db, K.ERROR_ALERT_ENABLED, default=False):
         return {"status": "disabled"}
     if event.get("source") not in ("http", "worker"):
@@ -441,8 +440,7 @@ def _maybe_alert(
         # deduped, and the only counter-evidence is `alerted=0` on the row,
         # which reads exactly like "throttled" (audit #2).
         logger.error(
-            "error alert for %s resolved to NO recipients (mode=%s) - the alert "
-            "was not delivered to anyone",
+            "error alert for %s resolved to NO recipients (mode=%s) - the alert was not delivered to anyone",
             sig,
             settings_svc.get(db, K.ERROR_ALERT_RECIPIENTS_MODE) or "admins",
         )
@@ -461,20 +459,14 @@ def get_settings(db: Session) -> dict[str, Any]:
         "source_http_5xx": settings_svc.get_bool(db, K.ERROR_ALERT_SOURCE_HTTP_5XX, default=True),
         "source_worker": settings_svc.get_bool(db, K.ERROR_ALERT_SOURCE_WORKER, default=True),
         "source_http_4xx": settings_svc.get_bool(db, K.ERROR_ALERT_SOURCE_HTTP_4XX, default=False),
-        "recipients_mode": (
-            settings_svc.get(db, K.ERROR_ALERT_RECIPIENTS_MODE) or "admins"
-        ),
-        "custom_recipients": _parse_recipients(
-            settings_svc.get(db, K.ERROR_ALERT_CUSTOM_RECIPIENTS)
-        ),
+        "recipients_mode": (settings_svc.get(db, K.ERROR_ALERT_RECIPIENTS_MODE) or "admins"),
+        "custom_recipients": _parse_recipients(settings_svc.get(db, K.ERROR_ALERT_CUSTOM_RECIPIENTS)),
         "cooldown_minutes": int(settings_registry.effective(db, K.ERROR_ALERT_COOLDOWN_MINUTES)),
         "max_per_hour": int(settings_registry.effective(db, K.ERROR_ALERT_MAX_PER_HOUR)),
         # Logging (decoupled from alerting).
         "log_enabled": settings_svc.get_bool(db, K.ERROR_LOG_ENABLED, default=True),
         "capture_4xx": settings_svc.get_bool(db, K.ERROR_LOG_CAPTURE_4XX, default=False),
-        "http_4xx_codes": sorted(
-            error_log_svc.parse_4xx_codes(settings_svc.get(db, K.ERROR_LOG_4XX_CODES))
-        ),
+        "http_4xx_codes": sorted(error_log_svc.parse_4xx_codes(settings_svc.get(db, K.ERROR_LOG_4XX_CODES))),
         "retention_days": int(settings_registry.effective(db, K.ERROR_LOG_RETENTION_DAYS)),
     }
 
@@ -517,26 +509,40 @@ def update_settings(
         (K.ERROR_LOG_CAPTURE_4XX, capture_4xx),
     ):
         settings_svc.set_value(
-            db, key=key, value="true" if flag else "false", actor=actor, )
+            db,
+            key=key,
+            value="true" if flag else "false",
+            actor=actor,
+        )
     if source_worker is not None:
         # None = the caller never sent the field (a client older than it); leave
         # whatever is stored rather than resetting it to a value they never chose.
         settings_svc.set_value(
-            db, key=K.ERROR_ALERT_SOURCE_WORKER,
+            db,
+            key=K.ERROR_ALERT_SOURCE_WORKER,
             value="true" if source_worker else "false",
-            actor=actor, )
+            actor=actor,
+        )
     settings_svc.set_value(
-        db, key=K.ERROR_ALERT_RECIPIENTS_MODE, value=recipients_mode,
-        actor=actor, )
+        db,
+        key=K.ERROR_ALERT_RECIPIENTS_MODE,
+        value=recipients_mode,
+        actor=actor,
+    )
     settings_svc.set_value(
-        db, key=K.ERROR_ALERT_CUSTOM_RECIPIENTS,
+        db,
+        key=K.ERROR_ALERT_CUSTOM_RECIPIENTS,
         value=",".join(_parse_recipients(",".join(custom_recipients))),
-        actor=actor, )
+        actor=actor,
+    )
     # Normalise the 4xx allowlist to a sorted CSV of valid 4xx codes.
     valid = sorted(error_log_svc.parse_4xx_codes(",".join(str(c) for c in http_4xx_codes)))
     settings_svc.set_value(
-        db, key=K.ERROR_LOG_4XX_CODES, value=",".join(str(c) for c in valid),
-        actor=actor, )
+        db,
+        key=K.ERROR_LOG_4XX_CODES,
+        value=",".join(str(c) for c in valid),
+        actor=actor,
+    )
     for key, value in (
         (K.ERROR_ALERT_COOLDOWN_MINUTES, cooldown_minutes),
         (K.ERROR_ALERT_MAX_PER_HOUR, max_per_hour),
@@ -544,8 +550,11 @@ def update_settings(
     ):
         spec = settings_registry.BY_KEY[key]
         settings_svc.set_value(
-            db, key=key, value=settings_registry.coerce_for_store(spec, value),
-            actor=actor, )
+            db,
+            key=key,
+            value=settings_registry.coerce_for_store(spec, value),
+            actor=actor,
+        )
     # Drop the middleware's cached 4xx-capture flag so the change applies at once.
     error_log_svc.reset_cache()
     return get_settings(db)

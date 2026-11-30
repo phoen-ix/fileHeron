@@ -1,6 +1,7 @@
 """M4: a plain share recipient must not be able to enumerate the full
 co-recipient list via the share-detail serializer; the creator/admin still sees
 everyone."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -98,8 +99,12 @@ async def test_the_inbox_list_does_not_leak_co_recipients(make_user, db, client,
     a = make_user(email="a2@test.local", role=UserRole.client, password="Pass12345678!")
     b = make_user(email="b2@test.local", role=UserRole.client)
     share = Share(
-        created_by_id=creator.id, kind=ShareKind.outbound, subject="s",
-        message=None, expires_at=_future(), state=ShareState.active,
+        created_by_id=creator.id,
+        kind=ShareKind.outbound,
+        subject="s",
+        message=None,
+        expires_at=_future(),
+        state=ShareState.active,
     )
     db.add(share)
     db.flush()
@@ -108,34 +113,29 @@ async def test_the_inbox_list_does_not_leak_co_recipients(make_user, db, client,
     db.commit()
 
     token, _ = await login_as("a2@test.local", "Pass12345678!")
-    r = await client.get(
-        "/api/shares?box=inbox", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/shares?box=inbox", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
     body = r.text
 
     assert "b2@test.local" not in body
-    ids = [
-        ref["id"]
-        for item in r.json()["items"]
-        for ref in item.get("recipients", [])
-        if ref.get("kind") == "user"
-    ]
+    ids = [ref["id"] for item in r.json()["items"] for ref in item.get("recipients", []) if ref.get("kind") == "user"]
     assert b.id not in ids, "a co-recipient's identity leaked through the list route"
     assert ids == [a.id]
 
 
 @pytest.mark.asyncio
-async def test_the_creator_still_sees_the_full_roster_in_the_list(
-    make_user, db, client, login_as
-):
+async def test_the_creator_still_sees_the_full_roster_in_the_list(make_user, db, client, login_as):
     """The projection must not blind the people who are supposed to see it."""
     creator = make_user(email="hr3@test.local", role=UserRole.employee, password="Pass12345678!")
     a = make_user(email="a3@test.local", role=UserRole.client)
     b = make_user(email="b3@test.local", role=UserRole.client)
     share = Share(
-        created_by_id=creator.id, kind=ShareKind.outbound, subject="s",
-        message=None, expires_at=_future(), state=ShareState.active,
+        created_by_id=creator.id,
+        kind=ShareKind.outbound,
+        subject="s",
+        message=None,
+        expires_at=_future(),
+        state=ShareState.active,
     )
     db.add(share)
     db.flush()
@@ -144,16 +144,9 @@ async def test_the_creator_still_sees_the_full_roster_in_the_list(
     db.commit()
 
     token, _ = await login_as("hr3@test.local", "Pass12345678!")
-    r = await client.get(
-        "/api/shares?box=outbox", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/shares?box=outbox", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
-    ids = {
-        ref["id"]
-        for item in r.json()["items"]
-        for ref in item.get("recipients", [])
-        if ref.get("kind") == "user"
-    }
+    ids = {ref["id"] for item in r.json()["items"] for ref in item.get("recipients", []) if ref.get("kind") == "user"}
     assert ids == {a.id, b.id}
 
 
@@ -173,9 +166,7 @@ def _approver_mode(db, mode: str = "employees_admins") -> None:
     k = settings_svc.Keys
     settings_svc.set_value(db, key=k.SHARE_APPROVAL_ENABLED, value="true", actor=None)
     settings_svc.set_value(db, key=k.SHARE_APPROVAL_APPROVER_MODE, value=mode, actor=None)
-    settings_svc.set_value(
-        db, key=k.SHARE_APPROVAL_ALLOW_CONTENT_REVIEW, value="true", actor=None
-    )
+    settings_svc.set_value(db, key=k.SHARE_APPROVAL_ALLOW_CONTENT_REVIEW, value="true", actor=None)
     db.commit()
 
 
@@ -183,8 +174,12 @@ def _share(db, creator, *, state, users=(), groups=(), pending_file=False):
     from app.models.file import File, FileApprovalState, FileState
 
     share = Share(
-        created_by_id=creator.id, kind=ShareKind.outbound, subject="s",
-        message=None, expires_at=_future(), state=state,
+        created_by_id=creator.id,
+        kind=ShareKind.outbound,
+        subject="s",
+        message=None,
+        expires_at=_future(),
+        state=state,
     )
     db.add(share)
     db.flush()
@@ -193,45 +188,43 @@ def _share(db, creator, *, state, users=(), groups=(), pending_file=False):
     for g in groups:
         db.add(ShareRecipient(share_id=share.id, recipient_group_id=g.id))
     if pending_file:
-        db.add(File(
-            share_id=share.id, uploaded_by_id=creator.id,
-            original_filename="late.pdf", size_bytes=10, state=FileState.clean,
-            approval_state=FileApprovalState.pending_review,
-        ))
+        db.add(
+            File(
+                share_id=share.id,
+                uploaded_by_id=creator.id,
+                original_filename="late.pdf",
+                size_bytes=10,
+                state=FileState.clean,
+                approval_state=FileApprovalState.pending_review,
+            )
+        )
     db.commit()
     return share
 
 
 def _queue_refs(payload, kind="user"):
-    return [
-        ref
-        for item in payload["items"]
-        for ref in item.get("recipients", [])
-        if ref.get("kind") == kind
-    ]
+    return [ref for item in payload["items"] for ref in item.get("recipients", []) if ref.get("kind") == kind]
 
 
 @pytest.mark.asyncio
-async def test_the_queue_does_not_leak_the_roster_of_an_active_share(
-    make_user, db, client, login_as
-):
+async def test_the_queue_does_not_leak_the_roster_of_an_active_share(make_user, db, client, login_as):
     """The regression. An approver is shown an ACTIVE share because it carries
     files needing their decision - that is not a reason to hand them the
     identities of everyone the share was already delivered to."""
     _approver_mode(db)
     owner = make_user(email="own-q1@test.local", role=UserRole.employee)
     make_user(
-        email="appr-q1@test.local", role=UserRole.employee,
-        password="Pass12345678!", display_name="Ann Approver",
+        email="appr-q1@test.local",
+        role=UserRole.employee,
+        password="Pass12345678!",
+        display_name="Ann Approver",
     )
     alice = make_user(email="al-q1@test.local", role=UserRole.client, display_name="Alice Client")
     bob = make_user(email="bo-q1@test.local", role=UserRole.client, display_name="Bob Client")
     _share(db, owner, state=ShareState.active, users=[alice, bob], pending_file=True)
 
     token, _ = await login_as("appr-q1@test.local", "Pass12345678!")
-    r = await client.get(
-        "/api/shares/pending-approval", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/shares/pending-approval", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
     payload = r.json()
     assert payload["total"] == 1, "the share must still reach the queue"
@@ -241,52 +234,38 @@ async def test_the_queue_does_not_leak_the_roster_of_an_active_share(
 
 
 @pytest.mark.asyncio
-async def test_the_queue_keeps_the_full_roster_on_a_share_awaiting_approval(
-    make_user, db, client, login_as
-):
+async def test_the_queue_keeps_the_full_roster_on_a_share_awaiting_approval(make_user, db, client, login_as):
     """The counterweight. An approver deciding whether a share may go out has
     to see who it is going to - blinding them there is a different bug."""
     _approver_mode(db)
     owner = make_user(email="own-q2@test.local", role=UserRole.employee)
-    make_user(
-        email="appr-q2@test.local", role=UserRole.employee, password="Pass12345678!"
-    )
+    make_user(email="appr-q2@test.local", role=UserRole.employee, password="Pass12345678!")
     alice = make_user(email="al-q2@test.local", role=UserRole.client, display_name="Alice Two")
     bob = make_user(email="bo-q2@test.local", role=UserRole.client, display_name="Bob Two")
     _share(db, owner, state=ShareState.pending_approval, users=[alice, bob])
 
     token, _ = await login_as("appr-q2@test.local", "Pass12345678!")
-    r = await client.get(
-        "/api/shares/pending-approval", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/shares/pending-approval", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
     ids = {ref["id"] for ref in _queue_refs(r.json())}
     assert ids == {alice.id, bob.id}, "approvers must see who a pending share is for"
 
 
 @pytest.mark.asyncio
-async def test_the_queue_projects_group_recipients_too(
-    make_user, db, client, login_as
-):
+async def test_the_queue_projects_group_recipients_too(make_user, db, client, login_as):
     """`allows_user` and `allows_group` are separate call sites in the loop;
     one can be dropped without the other, and the user half would not notice."""
     from app.services import group as group_svc
 
     _approver_mode(db)
     owner = make_user(email="own-q3@test.local", role=UserRole.employee)
-    make_user(
-        email="appr-q3@test.local", role=UserRole.employee, password="Pass12345678!"
-    )
-    legal = group_svc.create_group(
-        db, actor=owner, name="Legal Eagles", description=None, is_company_inbox=False
-    )
+    make_user(email="appr-q3@test.local", role=UserRole.employee, password="Pass12345678!")
+    legal = group_svc.create_group(db, actor=owner, name="Legal Eagles", description=None, is_company_inbox=False)
     db.commit()
     _share(db, owner, state=ShareState.active, groups=[legal], pending_file=True)
 
     token, _ = await login_as("appr-q3@test.local", "Pass12345678!")
-    r = await client.get(
-        "/api/shares/pending-approval", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/shares/pending-approval", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
     assert _queue_refs(r.json(), kind="group") == []
     assert "Legal Eagles" not in r.text
@@ -321,9 +300,7 @@ def test_every_roster_builder_goes_through_the_shared_projection():
                 continue
             if n.func.id != "ShareRecipientRef":
                 continue
-            kind = next(
-                (k.value for k in n.keywords if k.arg == "kind"), None
-            )
+            kind = next((k.value for k in n.keywords if k.arg == "kind"), None)
             if isinstance(kind, ast.Constant) and kind.value == "company":
                 continue
             return True
@@ -345,10 +322,7 @@ def test_every_roster_builder_goes_through_the_shared_projection():
     # out of routers/shares.py and the scan examines zero nodes while staying
     # green. That is the failure _route_helpers.py records (0 routes instead of
     # ~234) and the one ci.yml records for `vue-tsc --noEmit` (0 files).
-    assert builders, (
-        "the roster-builder scan matched nothing - it has stopped working "
-        f"(looked in {src})"
-    )
+    assert builders, f"the roster-builder scan matched nothing - it has stopped working (looked in {src})"
 
     assert not offenders, (
         "these build recipient refs without the shared roster projection, so "

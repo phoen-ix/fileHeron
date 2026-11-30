@@ -15,6 +15,7 @@ everything is as broken as one that refuses nothing.
 Driven as subprocesses because that is the only way to get the module-level
 code to run at all.
 """
+
 from __future__ import annotations
 
 import subprocess
@@ -37,7 +38,10 @@ def _boot(**env: str) -> subprocess.CompletedProcess:
     child.update(env)
     return subprocess.run(
         [sys.executable, "-c", "import app.config; print('BOOTED')"],
-        capture_output=True, text=True, env=child, timeout=60,
+        capture_output=True,
+        text=True,
+        env=child,
+        timeout=60,
     )
 
 

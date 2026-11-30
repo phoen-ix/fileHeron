@@ -1,5 +1,6 @@
 """Migration 202610030001 (encryption at rest): additive, and its downgrade
 refuses while any row is encrypted - dropping the columns would drop the keys."""
+
 from __future__ import annotations
 
 import importlib.util

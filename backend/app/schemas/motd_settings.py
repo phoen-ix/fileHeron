@@ -1,4 +1,5 @@
 """Schemas for the admin-set login-page MOTD banner."""
+
 from __future__ import annotations
 
 from pydantic import Field

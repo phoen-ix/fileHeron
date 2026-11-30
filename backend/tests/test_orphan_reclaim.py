@@ -5,6 +5,7 @@ An orphan = a file still on disk in state clean/ready_unscanned whose parent
 share is revoked/deleted (bytes still counting quota, invisible in the
 active-only Sent/Received view).
 """
+
 from __future__ import annotations
 
 import os
@@ -128,9 +129,7 @@ async def test_cron_skips_quarantined_and_active(make_user, db):
 async def test_cron_disabled_at_zero(make_user, db):
     from app.workers.reclaim_orphaned_files import reclaim_orphaned_files
 
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.ORPHAN_RECLAIM_AFTER_DAYS, value="0", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.ORPHAN_RECLAIM_AFTER_DAYS, value="0", actor=None)
     owner = make_user(email="u@test.local", role=UserRole.employee)
     share = _make_share(db, owner.id, state=ShareState.revoked, terminated_ago_days=99)
     f = _make_file(db, share.id, owner.id, state=FileState.clean)
@@ -253,9 +252,7 @@ async def test_the_cron_does_not_report_bytes_it_could_not_free(make_user, db, m
     def _refuse(_self, _locator):
         raise OSError(30, "Read-only file system")
 
-    monkeypatch.setattr(
-        type(file_svc.get_storage_backend()), "delete", _refuse, raising=True
-    )
+    monkeypatch.setattr(type(file_svc.get_storage_backend()), "delete", _refuse, raising=True)
 
     res = await reclaim_orphaned_files(None)
     assert res["reclaimed"] == 0, "reported freeing bytes that are still on disk"
@@ -264,12 +261,9 @@ async def test_the_cron_does_not_report_bytes_it_could_not_free(make_user, db, m
 
     from app.models.audit_log import AuditLog
 
-    assert (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == "file_purge_failed")
-        .count()
-        == 1
-    ), "no durable trace of bytes that are still on the volume"
+    assert db.query(AuditLog).filter(AuditLog.event_type == "file_purge_failed").count() == 1, (
+        "no durable trace of bytes that are still on the volume"
+    )
 
     # Why the record is the only recourse: the row is `deleted` now, and this
     # sweeper only walks clean/ready_unscanned, so it will never see this file

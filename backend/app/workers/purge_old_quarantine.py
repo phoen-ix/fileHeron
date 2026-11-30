@@ -13,6 +13,7 @@ action in services/quarantine_admin.py.
 
 Set `QUARANTINE_PURGE_AFTER_DAYS=0` to disable.
 """
+
 from __future__ import annotations
 
 import logging
@@ -40,9 +41,8 @@ async def purge_old_quarantine(_ctx) -> dict:
     db = SessionLocal()
     try:
         from ..services import settings_registry
-        days = settings_registry.effective(
-            db, settings_registry.K.QUARANTINE_PURGE_AFTER_DAYS
-        )
+
+        days = settings_registry.effective(db, settings_registry.K.QUARANTINE_PURGE_AFTER_DAYS)
         if days <= 0:
             return {"disabled": True, "purged": 0}
         cutoff = utc_now() - timedelta(days=days)
@@ -79,6 +79,7 @@ async def purge_old_quarantine(_ctx) -> dict:
             .all()
         )
         from ..services.storage_backend import get_storage_backend
+
         backend = get_storage_backend()
         for f in rows:
             loc = f.storage_path
@@ -100,9 +101,7 @@ async def purge_old_quarantine(_ctx) -> dict:
                 )
                 # The same notice the admin's purge sends: the file is gone
                 # for its uploader either way.
-                quarantine_admin.tell_uploader(
-                    db, file=f, category=NotificationCategory.file_quarantine_purged
-                )
+                quarantine_admin.tell_uploader(db, file=f, category=NotificationCategory.file_quarantine_purged)
                 db.commit()
                 purged += 1
             except Exception as e:
@@ -111,13 +110,16 @@ async def purge_old_quarantine(_ctx) -> dict:
                 first_error = first_error or exc_summary(e)
                 logger.exception(
                     "purge_old_quarantine: failed file=%s path=%s",
-                    f.id, f.storage_path,
+                    f.id,
+                    f.storage_path,
                 )
 
         if purged or failed:
             logger.info(
                 "purge_old_quarantine: purged=%d failed=%d (cutoff=%dd)",
-                purged, failed, days,
+                purged,
+                failed,
+                days,
             )
         out = {"purged": purged, "failed": failed, "cutoff_days": days}
         if failed:

@@ -9,6 +9,7 @@ Every field here was read off the handler's actual return value, not inferred
 from the frontend type: `response_model` FILTERS the response, so a model that
 forgets a key silently deletes it from the wire.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -91,6 +92,7 @@ class RunCronNowResponse(APIBaseModel):
 class CheckUpdatesResult(APIBaseModel):
     """`release_check.run_check(manual=True)` answers one of two shapes:
     `{ok: True, latest_version, admins_notified, url}` or `{ok: False, error}`."""
+
     ok: bool
     latest_version: str | None = None
     admins_notified: int | None = None
@@ -102,6 +104,7 @@ class AutoUpdateStatus(APIBaseModel):
     """Automatic updates as the update card shows them: the setting, plus the
     `auto_update` cron's schedule (editable on Scheduled tasks) and the release
     it will not retry after a failed automatic install."""
+
     enabled: bool
     scope: str
     min_age_hours: int
@@ -141,6 +144,7 @@ class UpdaterJob(APIBaseModel):
 class UpdateApplyResult(APIBaseModel):
     """Two shapes again: a queued job (`job_id`/`action`/`target_tag`) or a
     postponed one (`postponed`/`target_tag`/`deadline_iso`)."""
+
     job_id: str | None = None
     action: str | None = None
     target_tag: str | None = None

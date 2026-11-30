@@ -7,6 +7,7 @@ Defaults are applied at read time (services/notification.py), so we
 don't need to seed rows on user creation - keeps user creation cheap
 and lets us add new categories without a backfill.
 """
+
 from __future__ import annotations
 
 import enum
@@ -33,9 +34,7 @@ class NotificationChannel(str, enum.Enum):
 class UserNotificationPreference(Base):
     __tablename__ = "user_notification_preferences"
 
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     category: Mapped[NotificationCategory] = mapped_column(
         SAEnum(NotificationCategory, native_enum=False, length=40),
         primary_key=True,
@@ -62,9 +61,7 @@ class UserNotificationTopicPreference(Base):
 
     __tablename__ = "user_notification_topic_preferences"
 
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     category: Mapped[NotificationCategory] = mapped_column(
         SAEnum(NotificationCategory, native_enum=False, length=40),
         primary_key=True,

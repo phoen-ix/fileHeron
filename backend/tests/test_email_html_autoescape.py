@@ -5,6 +5,7 @@ templates end in `.html.j2`, so autoescape silently never fired and
 user-controlled `subject`/`message`/`sender_name`/`filename` were injected
 raw into HTML mail (phishing / webmail XSS). The env now matches `.html.j2`.
 """
+
 from __future__ import annotations
 
 from app.services.email import render_email

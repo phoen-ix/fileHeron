@@ -8,6 +8,7 @@ refused a disabled, locked or unverified account without writing the
 completions after an SSO or passkey first factor deliberately keep a
 locked-only check (see the gate's docstring), so they are not listed here.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -73,9 +74,7 @@ def test_a_healthy_account_passes_and_writes_nothing(make_user, db):
 
 
 @pytest.mark.asyncio
-async def test_the_passkey_completion_route_now_records_a_refused_disabled_account(
-    db, client, monkeypatch, make_user
-):
+async def test_the_passkey_completion_route_now_records_a_refused_disabled_account(db, client, monkeypatch, make_user):
     """The copy that had drifted: /api/auth/webauthn/complete refused the
     account but left no trace of the attempt."""
     u = make_user(email="pkdis@test.local", role=UserRole.client, password="Pass12345678!")

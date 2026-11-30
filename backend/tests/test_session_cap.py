@@ -5,6 +5,7 @@ Login N+1 times → the oldest active token gets revoked, a
 created. Verified across the password + recovery-code login flows
 since they both terminate at `_create_refresh_token`.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -15,12 +16,8 @@ from app.models.user import UserRole
 
 
 @pytest.mark.asyncio
-async def test_session_cap_evicts_oldest_on_overflow(
-    make_user, db, client, login_as, monkeypatch
-):
-    monkeypatch.setattr(
-        "app.config.settings.MAX_ACTIVE_SESSIONS_PER_USER", 3
-    )
+async def test_session_cap_evicts_oldest_on_overflow(make_user, db, client, login_as, monkeypatch):
+    monkeypatch.setattr("app.config.settings.MAX_ACTIVE_SESSIONS_PER_USER", 3)
     user = make_user(
         email="cap@test.local",
         role=UserRole.client,
@@ -69,12 +66,8 @@ async def test_session_cap_evicts_oldest_on_overflow(
 
 
 @pytest.mark.asyncio
-async def test_session_cap_does_not_evict_when_under_limit(
-    make_user, db, client, login_as, monkeypatch
-):
-    monkeypatch.setattr(
-        "app.config.settings.MAX_ACTIVE_SESSIONS_PER_USER", 10
-    )
+async def test_session_cap_does_not_evict_when_under_limit(make_user, db, client, login_as, monkeypatch):
+    monkeypatch.setattr("app.config.settings.MAX_ACTIVE_SESSIONS_PER_USER", 10)
     make_user(
         email="under@test.local",
         role=UserRole.client,
@@ -83,25 +76,17 @@ async def test_session_cap_does_not_evict_when_under_limit(
     for _ in range(5):
         await login_as("under@test.local", "Pass12345678!")
 
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.refresh_token_evicted.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.refresh_token_evicted.value).all()
     assert rows == []  # no evictions under the cap
 
 
 @pytest.mark.asyncio
-async def test_session_cap_ignores_revoked_and_expired(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_session_cap_ignores_revoked_and_expired(make_user, db, client, login_as, monkeypatch):
     """An old revoked or expired token should NOT count toward the
     cap - only currently-active sessions do."""
     from datetime import datetime, timedelta, timezone
 
-    monkeypatch.setattr(
-        "app.config.settings.MAX_ACTIVE_SESSIONS_PER_USER", 2
-    )
+    monkeypatch.setattr("app.config.settings.MAX_ACTIVE_SESSIONS_PER_USER", 2)
     user = make_user(
         email="mix@test.local",
         role=UserRole.client,
@@ -130,9 +115,5 @@ async def test_session_cap_ignores_revoked_and_expired(
     await login_as("mix@test.local", "Pass12345678!")
     await login_as("mix@test.local", "Pass12345678!")
 
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.refresh_token_evicted.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.refresh_token_evicted.value).all()
     assert rows == []

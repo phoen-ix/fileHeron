@@ -1,4 +1,5 @@
 """HIBP k-anonymity check - happy/sad paths + fail-open."""
+
 from __future__ import annotations
 
 import hashlib

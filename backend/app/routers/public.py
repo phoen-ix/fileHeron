@@ -21,6 +21,7 @@ A download that would be CHARGED needs a ticket from /download-ticket (see
 mailed page links to, so a plain GET never pays. The counter decrement happens
 on the download request itself, atomically.
 """
+
 from __future__ import annotations
 
 import binascii
@@ -103,13 +104,13 @@ def _verify_unlock_cookie(value: str, link_id: str) -> bool:
     try:
         payload_b64, sig_b64 = value.split(".", 1)
         payload = _b64url_decode(payload_b64)
-    except (ValueError, binascii.Error):
+    except ValueError, binascii.Error:
         return False
     if not constant_time_equals(signed_token.sign(payload), sig_b64):
         return False
     try:
         data = json.loads(payload.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except UnicodeDecodeError, json.JSONDecodeError:
         return False
     if data.get("link_id") != link_id:
         return False
@@ -168,9 +169,7 @@ def landing(
         requires_password=link.password_hash is not None,
         unlocked=unlocked,
         downloads_remaining=link.downloads_remaining,
-        preview_enabled=settings_svc.get_bool(
-            db, settings_svc.Keys.FILE_PREVIEW_ENABLED, default=True
-        ),
+        preview_enabled=settings_svc.get_bool(db, settings_svc.Keys.FILE_PREVIEW_ENABLED, default=True),
         files=[
             PublicShareFile(
                 id=f.id,
@@ -192,11 +191,7 @@ def _link_file_or_404(db: Session, link: PublicLink, file_id: str) -> File:
     # 404 rather than 409: an anonymous holder is neither the owner nor an
     # approver, so the only thing a distinct code would tell them is that
     # unreleased content exists.
-    if (
-        file is None
-        or file.share_id != link.share_id
-        or file.approval_state != FileApprovalState.approved
-    ):
+    if file is None or file.share_id != link.share_id or file.approval_state != FileApprovalState.approved:
         raise AppError(404, "FILE_NOT_FOUND", "File not found in this public share.")
     return file
 
@@ -333,21 +328,16 @@ def public_download(
     # continuations for one window, and cannot extend itself, because only the
     # payment path marks.
     paid_key = f"link:{link.id}:file:{file_id}"
-    is_continuation = is_partial_continuation(
-        request
-    ) and transfer_activity.was_download_paid(paid_key)
+    is_continuation = is_partial_continuation(request) and transfer_activity.was_download_paid(paid_key)
 
-    public_link_svc.assert_link_usable(
-        db, link, allow_exhausted_continuation=is_continuation
-    )
+    public_link_svc.assert_link_usable(db, link, allow_exhausted_continuation=is_continuation)
 
     if not _is_unlocked(link, fh_dl_unlock):
         raise AppError(401, "UNLOCK_REQUIRED", "Submit the password first.")
 
     from ..services import maintenance as maintenance_svc
-    maintenance_svc.refuse_if_maintenance(
-        db, request=request, kind="download", file_id=file_id
-    )
+
+    maintenance_svc.refuse_if_maintenance(db, request=request, kind="download", file_id=file_id)
 
     file = _link_file_or_404(db, link, file_id)
     file_svc.assert_state_servable(file)
@@ -376,9 +366,7 @@ def public_download(
         allowed, downloads_remaining = public_link_svc.decrement_counter(db, link=link)
         if not allowed:
             db.commit()
-            raise AppError(
-                410, "PUBLIC_LINK_EXHAUSTED", "This public link's download limit has been reached."
-            )
+            raise AppError(410, "PUBLIC_LINK_EXHAUSTED", "This public link's download limit has been reached.")
         # Paid. This is the only place the continuation mark is written, which
         # is what keeps the free window bounded: a continuation never reaches
         # here, so it cannot renew its own licence.
@@ -405,17 +393,14 @@ def public_download(
             metadata={"via": "public", "share_id": file.share_id, "public_link_id": link.id},
             request=request,
         )
-        public_link_svc.record_consumption(
-            db, link=link, file_id=file.id, ip=ip, request=request
-        )
-        public_link_svc.notify_owner_on_download(
-            db, link=link, file=file, downloads_remaining=downloads_remaining
-        )
+        public_link_svc.record_consumption(db, link=link, file_id=file.id, ip=ip, request=request)
+        public_link_svc.notify_owner_on_download(db, link=link, file=file, downloads_remaining=downloads_remaining)
 
         db.commit()
 
     from ..services import settings_registry
     from ..services.storage_backend import serve_response
+
     ttl = settings_registry.effective(db, settings_registry.K.DOWNLOAD_SIGNED_URL_TTL_SEC)
     return serve_response(
         backend,
@@ -451,12 +436,9 @@ def public_preview(
     if not _is_unlocked(link, fh_dl_unlock):
         raise AppError(401, "UNLOCK_REQUIRED", "Submit the password first.")
     from ..services import maintenance as maintenance_svc
-    maintenance_svc.refuse_if_maintenance(
-        db, request=request, kind="download", file_id=file_id
-    )
-    if not settings_svc.get_bool(
-        db, settings_svc.Keys.FILE_PREVIEW_ENABLED, default=True
-    ):
+
+    maintenance_svc.refuse_if_maintenance(db, request=request, kind="download", file_id=file_id)
+    if not settings_svc.get_bool(db, settings_svc.Keys.FILE_PREVIEW_ENABLED, default=True):
         raise AppError(403, "PREVIEW_DISABLED", "In-browser preview is disabled.")
 
     file = _link_file_or_404(db, link, file_id)
@@ -468,9 +450,7 @@ def public_preview(
     # Not a repeat of `assert_link_usable`: that one reads `downloads_remaining`
     # alone, this also refuses a limited link whose remaining count is NULL.
     if link.download_limit is not None and (link.downloads_remaining or 0) <= 0:
-        raise AppError(
-            410, "PUBLIC_LINK_EXHAUSTED", "This public link's download limit has been reached."
-        )
+        raise AppError(410, "PUBLIC_LINK_EXHAUSTED", "This public link's download limit has been reached.")
 
     backend = get_storage_backend()
     if not file.storage_path or not backend.exists(file.storage_path):
@@ -500,9 +480,7 @@ def public_preview(
     # exemption here is narrow - only a real continuation of a preview this
     # link has already been recorded for, and only a request that is not
     # taking the file (a one-byte metadata probe is not a preview).
-    already_traced = transfer_activity.was_download_paid(
-        f"link:{link.id}:preview:{file.id}"
-    )
+    already_traced = transfer_activity.was_download_paid(f"link:{link.id}:preview:{file.id}")
     is_traced_continuation = is_partial_continuation(request) and already_traced
     if not is_traced_continuation:
         record_audit_event(
@@ -564,14 +542,13 @@ def public_download_zip(
     # authoritative decision is the `corroborated` boolean below: a fabricated
     # `Range: bytes=1-` on a spent link reaches the atomic decrement and gets
     # the same 410, just a few stat calls later.
-    public_link_svc.assert_link_usable(
-        db, link, allow_exhausted_continuation=is_partial_continuation(request)
-    )
+    public_link_svc.assert_link_usable(db, link, allow_exhausted_continuation=is_partial_continuation(request))
 
     if not _is_unlocked(link, fh_dl_unlock):
         raise AppError(401, "UNLOCK_REQUIRED", "Submit the password first.")
 
     from ..services import maintenance as maintenance_svc
+
     files = file_svc.downloadable_files(db, link.share_id)
     if not files:
         raise AppError(400, "NO_DOWNLOADABLE_FILES", "This share has no downloadable files.")
@@ -593,9 +570,7 @@ def public_download_zip(
             # RFC 9110 15.5.17: the 416 carries the resource length so the
             # client can recover. A bare Response rather than the usual error
             # envelope because Content-Range is the entire point of the reply.
-            return Response(
-                status_code=416, headers={"Content-Range": f"bytes */{total}"}
-            )
+            return Response(status_code=416, headers={"Content-Range": f"bytes */{total}"})
         byte_range = (parsed.start, parsed.end) if parsed else None
 
     # A resume is free; a CLAIM of one is not. Evidence is that THIS LINK
@@ -623,9 +598,7 @@ def public_download_zip(
     # behind it is still a new transfer and is still refused.
     if not corroborated:
         # Only a click pays: a plain GET from a mail link scanner stops here.
-        public_link_svc.assert_download_ticket(
-            t, link_id=link.id, target=public_link_svc.ZIP_TARGET
-        )
+        public_link_svc.assert_download_ticket(t, link_id=link.id, target=public_link_svc.ZIP_TARGET)
         maintenance_svc.refuse_if_maintenance(db, kind="download")
 
     downloads_remaining = link.downloads_remaining
@@ -669,9 +642,7 @@ def public_download_zip(
             },
             request=request,
         )
-        public_link_svc.record_consumption(
-            db, link=link, file_id=None, ip=ip, request=request
-        )
+        public_link_svc.record_consumption(db, link=link, file_id=None, ip=ip, request=request)
         public_link_svc.notify_owner_on_archive_download(
             db,
             link=link,

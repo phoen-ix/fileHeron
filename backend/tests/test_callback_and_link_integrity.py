@@ -23,6 +23,7 @@ crypto-11 utils/crypto.py pointed rotation at scripts/rotate_totp_key.py, which
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -88,9 +89,7 @@ def test_the_spa_reads_the_error_parameter(view):
 
 
 @pytest.mark.asyncio
-async def test_an_unknown_identity_does_not_dead_end_the_browser(
-    db, client, monkeypatch, make_provider
-):
+async def test_an_unknown_identity_does_not_dead_end_the_browser(db, client, monkeypatch, make_provider):
     """End to end: the callback for an identity with no local account answers a
     302 into the SPA, not a JSON body a browser cannot navigate away from."""
     from app.services import oidc as oidc_svc
@@ -103,9 +102,7 @@ async def test_an_unknown_identity_does_not_dead_end_the_browser(
     install_jwks_mock(monkeypatch)
     patch_exchange(
         monkeypatch,
-        make_claims(
-            provider, sub="nobody-here", email="stranger@example.com", nonce=nonce
-        ),
+        make_claims(provider, sub="nobody-here", email="stranger@example.com", nonce=nonce),
     )
 
     client.cookies.set(oidc_svc.STATE_COOKIE, f"{state}::{provider.id}::{nonce}")
@@ -141,9 +138,7 @@ def test_a_real_release_is_still_selected():
     """Control: filtering harder must not stop updates being found."""
     from app.services.release_check import _select_backend_release
 
-    got = _select_backend_release(
-        [{"tag_name": "client-v1.1.0"}, {"tag_name": "v2.5.0", "html_url": "x"}]
-    )
+    got = _select_backend_release([{"tag_name": "client-v1.1.0"}, {"tag_name": "v2.5.0", "html_url": "x"}])
     assert got is not None and got["tag_name"] == "v2.5.0"
 
 
@@ -153,9 +148,7 @@ def test_an_unfinished_release_is_skipped(flag):
     to offer as THE update."""
     from app.services.release_check import _select_backend_release
 
-    got = _select_backend_release(
-        [{"tag_name": "v9.9.9", flag: True}, {"tag_name": "v2.5.0", "html_url": "x"}]
-    )
+    got = _select_backend_release([{"tag_name": "v9.9.9", flag: True}, {"tag_name": "v2.5.0", "html_url": "x"}])
     assert got is not None and got["tag_name"] == "v2.5.0"
 
 
@@ -212,10 +205,7 @@ def test_the_url_placeholder_teaches_the_working_endpoint(locale):
 
     from app.services.release_check import DEFAULT_UPDATES_API_URL
 
-    path = (
-        Path(__file__).resolve().parents[2]
-        / "frontend" / "src" / "i18n" / "locales" / f"{locale}.json"
-    )
+    path = Path(__file__).resolve().parents[2] / "frontend" / "src" / "i18n" / "locales" / f"{locale}.json"
     # Asserted, not skipped: a test that quietly skips when it cannot find its
     # subject pins nothing, and this one exists precisely because the copy it
     # checks drifted unnoticed.
@@ -291,7 +281,8 @@ def test_the_rotation_script_named_in_the_docs_exists():
     doc = crypto.__doc__ or ""
     root = pathlib.Path(__file__).resolve().parents[1] / "scripts"
     named = [
-        n for n in re.findall(r"scripts/(\w+)\.py", doc)
+        n
+        for n in re.findall(r"scripts/(\w+)\.py", doc)
         # The docstring records what the wrong path used to be; the claim under
         # test is the one it makes now.
         if f"used to be scripts/{n}.py" not in doc

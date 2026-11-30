@@ -13,6 +13,7 @@ client and trusting the round-trip? Because the WebAuthn spec
 explicitly says the server must remember the challenge it issued and
 not allow client-side replay.
 """
+
 from __future__ import annotations
 
 import json
@@ -68,12 +69,7 @@ def passkey_signin_enabled(db: Session) -> bool:
 
 
 def has_passkeys(db: Session, user_id: int) -> bool:
-    return (
-        db.query(UserWebAuthnCredential.id)
-        .filter(UserWebAuthnCredential.user_id == user_id)
-        .first()
-        is not None
-    )
+    return db.query(UserWebAuthnCredential.id).filter(UserWebAuthnCredential.user_id == user_id).first() is not None
 
 
 def _redis() -> aioredis.Redis:
@@ -108,14 +104,8 @@ _b64url_decode = signed_token.b64url_decode
 async def register_begin(db: Session, *, user: User) -> dict[str, Any]:
     """Returns the PublicKeyCredentialCreationOptions JSON the browser
     feeds to navigator.credentials.create()."""
-    existing = (
-        db.query(UserWebAuthnCredential)
-        .filter(UserWebAuthnCredential.user_id == user.id)
-        .all()
-    )
-    exclude = [
-        PublicKeyCredentialDescriptor(id=c.credential_id) for c in existing
-    ]
+    existing = db.query(UserWebAuthnCredential).filter(UserWebAuthnCredential.user_id == user.id).all()
+    exclude = [PublicKeyCredentialDescriptor(id=c.credential_id) for c in existing]
 
     options = generate_registration_options(
         rp_id=settings.WEBAUTHN_RP_ID,
@@ -190,13 +180,10 @@ async def register_complete(
         )
     except Exception as e:
         logger.warning("webauthn registration verify failed for user %d: %s", user.id, e)
-        raise AppError(
-            400, "WEBAUTHN_VERIFY_FAILED", "Could not verify the credential."
-        ) from e
+        raise AppError(400, "WEBAUTHN_VERIFY_FAILED", "Could not verify the credential.") from e
 
     transports = ",".join(
-        t.value for t in (credential_response.get("response", {}).get("transports") or [])
-        if hasattr(t, "value")
+        t.value for t in (credential_response.get("response", {}).get("transports") or []) if hasattr(t, "value")
     )
     if not transports:
         # Some browsers send transports as plain strings.
@@ -264,27 +251,17 @@ async def authenticate_begin(
     account has TOTP enabled, so the ceremony either produces a UV-verified
     assertion (which counts as the second factor) or fails on the client
     before a pending token is ever minted."""
-    creds = (
-        db.query(UserWebAuthnCredential)
-        .filter(UserWebAuthnCredential.user_id == user.id)
-        .all()
-    )
+    creds = db.query(UserWebAuthnCredential).filter(UserWebAuthnCredential.user_id == user.id).all()
     if not creds:
-        raise AppError(
-            400, "WEBAUTHN_NO_CREDENTIALS", "User has no registered passkeys."
-        )
+        raise AppError(400, "WEBAUTHN_NO_CREDENTIALS", "User has no registered passkeys.")
 
-    allowed = [
-        PublicKeyCredentialDescriptor(id=c.credential_id) for c in creds
-    ]
+    allowed = [PublicKeyCredentialDescriptor(id=c.credential_id) for c in creds]
 
     options = generate_authentication_options(
         rp_id=settings.WEBAUTHN_RP_ID,
         allow_credentials=allowed,
         user_verification=(
-            UserVerificationRequirement.REQUIRED
-            if require_user_verification
-            else UserVerificationRequirement.PREFERRED
+            UserVerificationRequirement.REQUIRED if require_user_verification else UserVerificationRequirement.PREFERRED
         ),
     )
 
@@ -292,9 +269,7 @@ async def authenticate_begin(
     try:
         await r.set(
             f"{AUTH_KEY}{session_key}",
-            json.dumps(
-                {"challenge": _b64url(options.challenge), "user_id": user.id}
-            ),
+            json.dumps({"challenge": _b64url(options.challenge), "user_id": user.id}),
             ex=CHALLENGE_TTL_SEC,
         )
     finally:
@@ -343,9 +318,7 @@ async def authenticate_complete(
         .one_or_none()
     )
     if record is None:
-        raise AppError(
-            401, "WEBAUTHN_UNKNOWN_CREDENTIAL", "Credential is not registered."
-        )
+        raise AppError(401, "WEBAUTHN_UNKNOWN_CREDENTIAL", "Credential is not registered.")
 
     verification = _verify_and_count(
         db,
@@ -389,9 +362,7 @@ def _verify_and_count(
             record.id,
             e,
         )
-        raise AppError(
-            401, "WEBAUTHN_VERIFY_FAILED", "Passkey verification failed."
-        ) from e
+        raise AppError(401, "WEBAUTHN_VERIFY_FAILED", "Passkey verification failed.") from e
 
     now = utc_now()
     result = db.execute(
@@ -409,7 +380,8 @@ def _verify_and_count(
     if updated_rows(result) != 1:
         logger.warning(
             "webauthn concurrent auth detected for user=%d cred=%d",
-            record.user_id, record.id,
+            record.user_id,
+            record.id,
         )
         raise AppError(
             401,
@@ -454,9 +426,7 @@ async def signin_begin(*, session_key: str) -> dict[str, Any]:
     return json.loads(options_to_json(options))
 
 
-async def signin_complete(
-    db: Session, *, session_key: str, credential_response: dict[str, Any]
-) -> User:
+async def signin_complete(db: Session, *, session_key: str, credential_response: dict[str, Any]) -> User:
     """Verify a passkey-only sign-in and return the user it proves. Raises
     AppError(400, WEBAUTHN_NO_CHALLENGE) for a stale or reused session and
     PasskeySigninError for every check that concerns the credential itself.
@@ -475,9 +445,7 @@ async def signin_complete(
     except Exception:
         cred_id = b""
     record = (
-        db.query(UserWebAuthnCredential)
-        .filter(UserWebAuthnCredential.credential_id == cred_id)
-        .one_or_none()
+        db.query(UserWebAuthnCredential).filter(UserWebAuthnCredential.credential_id == cred_id).one_or_none()
         if cred_id
         else None
     )
@@ -520,9 +488,7 @@ def list_credentials_for(db: Session, user_id: int) -> list[UserWebAuthnCredenti
     )
 
 
-def delete_credential(
-    db: Session, *, user: User, credential_db_id: int
-) -> None:
+def delete_credential(db: Session, *, user: User, credential_db_id: int) -> None:
     record = (
         db.query(UserWebAuthnCredential)
         .filter(
@@ -532,8 +498,6 @@ def delete_credential(
         .one_or_none()
     )
     if record is None:
-        raise AppError(
-            404, "WEBAUTHN_NOT_FOUND", "Credential not found for this user."
-        )
+        raise AppError(404, "WEBAUTHN_NOT_FOUND", "Credential not found for this user.")
     db.delete(record)
     db.flush()

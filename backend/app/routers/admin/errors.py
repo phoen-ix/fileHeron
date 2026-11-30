@@ -5,6 +5,7 @@ opted-in 4xx, failed crons). Offset pagination + filters (code / status / source
 / time range), mirroring routers/admin/mail.py. Read-only - error rows are never
 mutated from here; retention is handled by the prune_history cron.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -103,8 +104,13 @@ def export_errors_csv(
 ) -> StreamingResponse:
     """Stream the filtered result as CSV."""
     query = error_log_svc.filtered_query(
-        db, code=code, status_code=status_code, source=source, ip=ip,
-        from_ts=from_ts, to_ts=to_ts,
+        db,
+        code=code,
+        status_code=status_code,
+        source=source,
+        ip=ip,
+        from_ts=from_ts,
+        to_ts=to_ts,
     ).order_by(ErrorLog.created_at.desc(), ErrorLog.id.desc())
 
     def _to_row(r) -> list:

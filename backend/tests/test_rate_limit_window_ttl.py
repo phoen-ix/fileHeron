@@ -7,6 +7,7 @@ refused for good once over the limit. `EXPIRE ... NX` now follows every INCR:
 a key without a TTL is repaired by the next hit, and an existing TTL is never
 extended (the window stays fixed).
 """
+
 from __future__ import annotations
 
 from app.services import rate_limit

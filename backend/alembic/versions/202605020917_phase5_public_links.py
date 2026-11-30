@@ -4,6 +4,7 @@ Revision ID: 202605020917
 Revises: 202605020916
 Create Date: 2026-05-02 09:17:00.000000
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -45,12 +46,8 @@ def upgrade() -> None:
         sa.Column("public_link_id", sa.String(36), nullable=False),
         sa.Column("ip", sa.String(64), nullable=True),
         sa.Column("outcome", sa.String(20), nullable=False),
-        sa.Column(
-            "attempted_at", sa.DateTime(timezone=True), nullable=False
-        ),
-        sa.ForeignKeyConstraint(
-            ["public_link_id"], ["public_links.id"], ondelete="CASCADE"
-        ),
+        sa.Column("attempted_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["public_link_id"], ["public_links.id"], ondelete="CASCADE"),
     )
     op.create_index(
         "ix_public_link_password_attempts_link_id",

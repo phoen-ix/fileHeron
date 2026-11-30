@@ -22,6 +22,7 @@ the only hook that fires while bytes are arriving. Readers COALESCE to
 `created_at` so a row with no progress yet - a direct upload, or anything
 written before the column existed - behaves exactly as it did before.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta

@@ -19,29 +19,52 @@ There is no Markdown here. `render_markdown_safe` used to live in this module
 (202606130001) builds its own renderer, so nothing ever called it - it and the
 module-level MarkdownIt instance were removed in the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import nh3
 
 # The four alignment utility classes the editor emits (align attr -> class). The
 # public legal CSS + the email CSS-inliner both key off exactly these names.
-ALIGN_CLASSES = frozenset(
-    {"text-left", "text-center", "text-right", "text-justify"}
-)
+ALIGN_CLASSES = frozenset({"text-left", "text-center", "text-right", "text-justify"})
 
 _ALLOWED_TAGS = {
     # structure / text
-    "p", "br", "hr", "span",
-    "h1", "h2", "h3", "h4", "h5", "h6",
-    "blockquote", "pre", "code",
+    "p",
+    "br",
+    "hr",
+    "span",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "blockquote",
+    "pre",
+    "code",
     # marks
-    "strong", "b", "em", "i", "u", "s", "strike",
+    "strong",
+    "b",
+    "em",
+    "i",
+    "u",
+    "s",
+    "strike",
     # lists
-    "ul", "ol", "li",
+    "ul",
+    "ol",
+    "li",
     # links + images
-    "a", "img",
+    "a",
+    "img",
     # tables
-    "table", "thead", "tbody", "tr", "th", "td",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "th",
+    "td",
 }
 # "*" = allowed on every tag (nh3 generic attributes); class value is then
 # narrowed by _attr_filter to the alignment set.
@@ -80,4 +103,3 @@ def sanitize_html(html: str | None) -> str:
         url_schemes=_ALLOWED_SCHEMES,
         link_rel="noopener noreferrer nofollow",
     )
-

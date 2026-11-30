@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
@@ -32,9 +33,7 @@ def get_quarantine_settings(
     _admin: User = Depends(get_current_admin),
 ) -> QuarantineSettingsResponse:
     return QuarantineSettingsResponse(
-        notify_admins=settings_svc.get_bool(
-            db, settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, default=False
-        )
+        notify_admins=settings_svc.get_bool(db, settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, default=False)
     )
 
 
@@ -50,7 +49,7 @@ def update_quarantine_settings(
         key=settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS,
         value="true" if payload.notify_admins else "false",
         actor=admin,
-        )
+    )
     record_audit_event(
         db,
         event_type=AuditEventType.quarantine_policy_changed,

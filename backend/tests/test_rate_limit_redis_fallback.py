@@ -1,5 +1,6 @@
 """Regression: per-IP rate limit falls back to an in-process limiter when
 Redis is down, instead of failing fully open (finding M8)."""
+
 from __future__ import annotations
 
 import pytest

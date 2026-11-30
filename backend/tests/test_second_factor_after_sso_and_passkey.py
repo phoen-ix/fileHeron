@@ -17,6 +17,7 @@ assertion is what decides.
 user HAS TOTP, because it answers "must they still set it up". `totp_svc.is_enabled`
 is the question, exactly as the password flow asks it.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -42,9 +43,7 @@ def _enable_totp(db, user_id: int) -> None:
 
 
 @pytest.mark.asyncio
-async def test_sso_without_2fa_still_signs_straight_in(
-    db, client, monkeypatch, make_provider, make_user
-):
+async def test_sso_without_2fa_still_signs_straight_in(db, client, monkeypatch, make_provider, make_user):
     """The interstitial must not appear for the users who never enrolled."""
     p = make_provider()
     u = make_user(email="plain@example.com", role=UserRole.client)
@@ -59,9 +58,7 @@ async def test_sso_without_2fa_still_signs_straight_in(
 
 
 @pytest.mark.asyncio
-async def test_sso_with_totp_enabled_gets_no_session_yet(
-    db, client, monkeypatch, make_provider, make_user
-):
+async def test_sso_with_totp_enabled_gets_no_session_yet(db, client, monkeypatch, make_provider, make_user):
     """THE defect: this used to hand over a full session."""
     p = make_provider()
     u = make_user(email="2fa@example.com", role=UserRole.client)
@@ -78,9 +75,7 @@ async def test_sso_with_totp_enabled_gets_no_session_yet(
 
 
 @pytest.mark.asyncio
-async def test_the_pending_token_is_not_an_access_token(
-    db, client, monkeypatch, make_provider, make_user
-):
+async def test_the_pending_token_is_not_an_access_token(db, client, monkeypatch, make_provider, make_user):
     """It grants nothing on its own. resolve_user_from_access_token rejects any
     type that is not "access", so this fails closed everywhere a real token is
     expected - which is what makes the whole design additive."""
@@ -98,9 +93,7 @@ async def test_the_pending_token_is_not_an_access_token(
 
 
 @pytest.mark.asyncio
-async def test_a_correct_code_completes_the_login(
-    db, client, monkeypatch, make_provider, make_user
-):
+async def test_a_correct_code_completes_the_login(db, client, monkeypatch, make_provider, make_user):
     p = make_provider()
     u = make_user(email="ok@example.com", role=UserRole.client)
     u.oidc_provider_id, u.oidc_subject = p.id, "sub-ok"
@@ -113,9 +106,7 @@ async def test_a_correct_code_completes_the_login(
     from app.services import totp as totp_svc
 
     monkeypatch.setattr(totp_svc, "verify_at_login", lambda db, *, user, code: True)
-    done = await client.post(
-        "/api/auth/2fa/complete", json={"pending_token": pending, "totp_code": "123456"}
-    )
+    done = await client.post("/api/auth/2fa/complete", json={"pending_token": pending, "totp_code": "123456"})
 
     assert done.status_code == 200, done.text
     assert done.json()["access_token"]
@@ -127,9 +118,7 @@ async def _always_matches(db, *, user, code, request=None) -> bool:
 
 
 @pytest.mark.asyncio
-async def test_a_recovery_code_also_completes_the_login(
-    db, client, monkeypatch, make_provider, make_user
-):
+async def test_a_recovery_code_also_completes_the_login(db, client, monkeypatch, make_provider, make_user):
     """Without this an SSO user who loses their authenticator has no route back
     into their own account short of an operator on the host."""
     p = make_provider()
@@ -146,7 +135,9 @@ async def test_a_recovery_code_also_completes_the_login(
     monkeypatch.setattr(
         # The async variant: the recovery-code Argon2 loop runs off the event
         # loop now, so the route calls `aconsume_recovery_code`.
-        totp_svc, "aconsume_recovery_code", _always_matches
+        totp_svc,
+        "aconsume_recovery_code",
+        _always_matches,
     )
     done = await client.post(
         "/api/auth/2fa/complete",
@@ -157,9 +148,7 @@ async def test_a_recovery_code_also_completes_the_login(
 
 
 @pytest.mark.asyncio
-async def test_a_wrong_code_is_refused_and_counted(
-    db, client, monkeypatch, make_provider, make_user
-):
+async def test_a_wrong_code_is_refused_and_counted(db, client, monkeypatch, make_provider, make_user):
     """And the lockout counter must still be armed. record_success clears
     failed_login_count and locked_until, so calling it at the FIRST factor - as
     the OIDC callback used to - would hand a failing second factor a freshly
@@ -184,9 +173,7 @@ async def test_a_wrong_code_is_refused_and_counted(
     from app.services import totp as totp_svc
 
     monkeypatch.setattr(totp_svc, "verify_at_login", lambda db, *, user, code: False)
-    done = await client.post(
-        "/api/auth/2fa/complete", json={"pending_token": pending, "totp_code": "000000"}
-    )
+    done = await client.post("/api/auth/2fa/complete", json={"pending_token": pending, "totp_code": "000000"})
 
     assert done.status_code == 401
     assert done.json()["code"] == "INVALID_TOTP"

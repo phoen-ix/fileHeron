@@ -1,4 +1,5 @@
 """/api/admin/api-tokens + /api/admin/settings/api-tokens/policy."""
+
 from __future__ import annotations
 
 import json
@@ -94,9 +95,7 @@ def update_token_policy(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> TokenPolicyResponse:
-    policy_gate.assert_ids_exist(
-        db, user_ids=payload.allowed_user_ids, group_ids=payload.allowed_group_ids
-    )
+    policy_gate.assert_ids_exist(db, user_ids=payload.allowed_user_ids, group_ids=payload.allowed_group_ids)
 
     settings_svc.set_value(
         db,
@@ -153,15 +152,9 @@ def admin_list_api_tokens(
         page_size=page_size,
     )
     owner_ids = list({r.owner_user_id for r in rows})
-    owners = (
-        {u.id: u for u in db.query(User).filter(User.id.in_(owner_ids)).all()}
-        if owner_ids
-        else {}
-    )
+    owners = {u.id: u for u in db.query(User).filter(User.id.in_(owner_ids)).all()} if owner_ids else {}
     items = [_to_admin_token_item(r, owners[r.owner_user_id]) for r in rows]
-    return AdminApiTokenListResponse(
-        items=items, total=total, page=page, page_size=page_size
-    )
+    return AdminApiTokenListResponse(items=items, total=total, page=page, page_size=page_size)
 
 
 @router.post(
@@ -178,15 +171,11 @@ def admin_create_api_token(
     from ...services.step_up import verify_password_or_403
 
     verify_password_or_403(db, admin, payload.password, request=request)
-    target = (
-        db.query(User).filter(User.id == payload.target_user_id).one_or_none()
-    )
+    target = db.query(User).filter(User.id == payload.target_user_id).one_or_none()
     if target is None:
         raise AppError(404, "USER_NOT_FOUND", "Target user not found.")
     if target.is_disabled:
-        raise AppError(
-            409, "USER_DISABLED", "Cannot create a token for a disabled user."
-        )
+        raise AppError(409, "USER_DISABLED", "Cannot create a token for a disabled user.")
     expires_at = api_token_svc.normalize_expiry(payload.expires_at)
     scopes = api_token_svc.normalize_scopes(payload.scopes)
     record, plaintext = api_token_svc.admin_create_for(
@@ -212,51 +201,39 @@ def admin_create_api_token(
     )
 
 
-@router.post(
-    "/api-tokens/{token_id}/disable", response_model=AdminApiTokenItem
-)
+@router.post("/api-tokens/{token_id}/disable", response_model=AdminApiTokenItem)
 def admin_disable_api_token(
     token_id: int,
     request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> AdminApiTokenItem:
-    record = api_token_svc.disable_token(
-        db, actor=admin, token_id=token_id, request=request
-    )
+    record = api_token_svc.disable_token(db, actor=admin, token_id=token_id, request=request)
     db.commit()
     owner = db.query(User).filter(User.id == record.owner_user_id).one()
     return _to_admin_token_item(record, owner)
 
 
-@router.post(
-    "/api-tokens/{token_id}/reactivate", response_model=AdminApiTokenItem
-)
+@router.post("/api-tokens/{token_id}/reactivate", response_model=AdminApiTokenItem)
 def admin_reactivate_api_token(
     token_id: int,
     request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> AdminApiTokenItem:
-    record = api_token_svc.reactivate_token(
-        db, actor=admin, token_id=token_id, request=request
-    )
+    record = api_token_svc.reactivate_token(db, actor=admin, token_id=token_id, request=request)
     db.commit()
     owner = db.query(User).filter(User.id == record.owner_user_id).one()
     return _to_admin_token_item(record, owner)
 
 
-@router.delete(
-    "/api-tokens/{token_id}", status_code=status.HTTP_204_NO_CONTENT
-)
+@router.delete("/api-tokens/{token_id}", status_code=status.HTTP_204_NO_CONTENT)
 def admin_revoke_api_token(
     token_id: int,
     request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> Response:
-    api_token_svc.admin_revoke_token(
-        db, actor=admin, token_id=token_id, request=request
-    )
+    api_token_svc.admin_revoke_token(db, actor=admin, token_id=token_id, request=request)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -1,5 +1,6 @@
 """H4: server-supplied download filenames are reduced to a safe leaf and can't
 escape the chosen folder on 'Save all'."""
+
 from __future__ import annotations
 
 from pathlib import Path

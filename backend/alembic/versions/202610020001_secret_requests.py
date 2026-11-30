@@ -18,6 +18,7 @@ Revision ID: 202610020001
 Revises: 202610010001
 Create Date: 2026-10-02
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -145,9 +146,7 @@ def upgrade() -> None:
     )
 
     # --- secrets: answers ---
-    if _has_column(bind, "secrets", "created_by_id") and not _column_nullable(
-        bind, "secrets", "created_by_id"
-    ):
+    if _has_column(bind, "secrets", "created_by_id") and not _column_nullable(bind, "secrets", "created_by_id"):
         op.alter_column(
             "secrets",
             "created_by_id",
@@ -174,9 +173,7 @@ def upgrade() -> None:
     _add_column(bind, "secrets", sa.Column("answered_by_email", _EMAIL, nullable=True))
     _add_column(bind, "secrets", sa.Column("req_kdf_salt", sa.String(length=64), nullable=True))
     _add_column(bind, "secrets", sa.Column("req_kdf_params", sa.String(length=64), nullable=True))
-    _add_column(
-        bind, "secrets", sa.Column("req_ephemeral_key", sa.String(length=64), nullable=True)
-    )
+    _add_column(bind, "secrets", sa.Column("req_ephemeral_key", sa.String(length=64), nullable=True))
     _add_column(
         bind,
         "secrets",
@@ -201,9 +198,7 @@ def downgrade() -> None:
     ):
         if _has_column(bind, "secrets", column):
             op.drop_column("secrets", column)
-    if _has_column(bind, "secrets", "created_by_id") and _column_nullable(
-        bind, "secrets", "created_by_id"
-    ):
+    if _has_column(bind, "secrets", "created_by_id") and _column_nullable(bind, "secrets", "created_by_id"):
         # Answers without a sender cannot exist below this revision.
         op.execute(sa.text("DELETE FROM secrets WHERE created_by_id IS NULL"))
         op.alter_column(

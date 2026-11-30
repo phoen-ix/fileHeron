@@ -9,6 +9,7 @@ a secret whose readers left their group or were disabled must not sit there
 unreadable until it expires. Idempotent - `end_secret` claims each secret with a
 conditional UPDATE, so a reveal racing this sweep ends it exactly once.
 """
+
 from __future__ import annotations
 
 import logging

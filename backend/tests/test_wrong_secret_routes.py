@@ -19,6 +19,7 @@ So: the raise sites are enumerated MECHANICALLY here, and each must be declared
 below with the route it is reachable from. A new raise site fails this test until
 someone classifies it, which is the only step that was ever skipped.
 """
+
 from __future__ import annotations
 
 import ast
@@ -116,10 +117,7 @@ def _raise_sites() -> list[tuple[str, str, int, str]]:
                     if not (isinstance(status, ast.Constant) and status.value == 401):
                         continue
                     for literal in ast.walk(code):
-                        if (
-                            isinstance(literal, ast.Constant)
-                            and literal.value in WRONG_SECRET_CODES
-                        ):
+                        if isinstance(literal, ast.Constant) and literal.value in WRONG_SECRET_CODES:
                             found.append((path.stem, fn.name, node.lineno, literal.value))
     return found
 
@@ -127,9 +125,7 @@ def _raise_sites() -> list[tuple[str, str, int, str]]:
 def test_every_wrong_secret_raise_site_is_classified():
     """A new INVALID_CREDENTIALS / INVALID_TOTP raise site must be declared here.
     This is the step that was skipped both times the exclusion list went short."""
-    undeclared = sorted(
-        {(stem, fn) for stem, fn, _ln, _c in _raise_sites() if (stem, fn) not in DECLARED}
-    )
+    undeclared = sorted({(stem, fn) for stem, fn, _ln, _c in _raise_sites() if (stem, fn) not in DECLARED})
     assert not undeclared, (
         "New 401 wrong-secret raise site(s) with no entry in DECLARED: "
         f"{undeclared}. Add the route it is reachable from (or None with a "

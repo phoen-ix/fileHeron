@@ -1,6 +1,7 @@
 """Single entry point for audit-log writes. Every privileged or
 security-relevant action calls `record_audit_event(...)`.
 """
+
 from __future__ import annotations
 
 import logging

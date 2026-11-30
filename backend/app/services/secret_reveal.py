@@ -29,6 +29,7 @@ The order of a reveal is the point of this module, so it is spelled out once:
   anonymous routes take the token in a POST body and only an explicit reveal
   costs a view.
 """
+
 from __future__ import annotations
 
 import logging
@@ -96,24 +97,14 @@ def _clip_ip(ip: str | None) -> str | None:
 
 
 def _lock(db: Session, secret_id: str) -> Secret | None:
-    return (
-        db.query(Secret)
-        .filter(Secret.id == secret_id)
-        .with_for_update()
-        .populate_existing()
-        .one_or_none()
-    )
+    return db.query(Secret).filter(Secret.id == secret_id).with_for_update().populate_existing().one_or_none()
 
 
 def assert_readable(db: Session, secret: Secret) -> None:
     """410 SECRET_ENDED unless the secret is active - ending it first when it
     has expired and the sweep has not got to it yet, so expiry never depends on
     the cron."""
-    if (
-        secret.state == SecretState.active
-        and secret.expires_at is not None
-        and secret.expires_at <= utc_now()
-    ):
+    if secret.state == SecretState.active and secret.expires_at is not None and secret.expires_at <= utc_now():
         secret_svc.end_secret(db, secret, SecretState.expired, reason="expired")
         db.commit()
     if secret.state != SecretState.active:
@@ -128,11 +119,7 @@ def assert_readable(db: Session, secret: Secret) -> None:
 def _effective_state(secret: Secret) -> SecretState:
     """The state a read-only path reports: an active secret past its expiry is
     expired, whether or not anything has written that down yet."""
-    if (
-        secret.state == SecretState.active
-        and secret.expires_at is not None
-        and secret.expires_at <= utc_now()
-    ):
+    if secret.state == SecretState.active and secret.expires_at is not None and secret.expires_at <= utc_now():
         return SecretState.expired
     return secret.state
 
@@ -219,9 +206,7 @@ def _burned_for_you() -> AppError:
 
 
 def _exhausted() -> AppError:
-    return AppError(
-        410, "SECRET_VIEWS_EXHAUSTED", "You have used up the views of this secret."
-    )
+    return AppError(410, "SECRET_VIEWS_EXHAUSTED", "You have used up the views of this secret.")
 
 
 def _incr(model: Any, where: tuple[Any, ...], **cols: Any) -> Any:
@@ -229,18 +214,14 @@ def _incr(model: Any, where: tuple[Any, ...], **cols: Any) -> Any:
     True; any other value is assigned as given."""
     values = {name: getattr(model, name) + 1 for name, v in cols.items() if v is True}
     values.update({name: v for name, v in cols.items() if v is not True})
-    return update(model).where(*where).values(**values).execution_options(
-        synchronize_session=False
-    )
+    return update(model).where(*where).values(**values).execution_options(synchronize_session=False)
 
 
 def _claimed(db: Session, stmt: Any) -> bool:
     return updated_rows(db.execute(stmt)) == 1
 
 
-def _unwrap(
-    secret: Secret, passphrase: str | None, request_passphrase: str | None = None
-) -> bytes:
+def _unwrap(secret: Secret, passphrase: str | None, request_passphrase: str | None = None) -> bytes:
     if not secret.key_encrypted or not secret.ciphertext:
         # Ended between the state check and here - cannot happen under the row
         # lock, but an AppError beats a decrypt of None.
@@ -563,9 +544,7 @@ def peek(db: Session, token: str) -> PeekResult:
 
 def _assert_principal_live(rec: SecretRecipient) -> None:
     if rec.revoked_at is not None:
-        raise AppError(
-            410, "SECRET_LINK_REVOKED", "The sender replaced or removed this link."
-        )
+        raise AppError(410, "SECRET_LINK_REVOKED", "The sender replaced or removed this link.")
     if rec.burned_at is not None:
         raise _burned_for_you()
 
@@ -589,9 +568,7 @@ def _claim_for_recipient(db: Session, secret: Secret, rec: SecretRecipient) -> b
         return True
     # per_person and per_recipient are the same thing for an address or the
     # link: it is one principal and one entry.
-    if not _claimed(
-        db, _incr(SecretRecipient, (*r_where, SecretRecipient.views_used < x), views_used=True)
-    ):
+    if not _claimed(db, _incr(SecretRecipient, (*r_where, SecretRecipient.views_used < x), views_used=True)):
         return False
     db.execute(_incr(Secret, s_where, views_used=True))
     return True
@@ -626,14 +603,9 @@ def reveal_by_token(
     lim = secret_svc.limits(db)
     if secret.has_passphrase:
         if not passphrase:
-            raise AppError(
-                400, "SECRET_PASSPHRASE_REQUIRED", "This secret needs its passphrase."
-            )
+            raise AppError(400, "SECRET_PASSPHRASE_REQUIRED", "This secret needs its passphrase.")
         since = now - timedelta(seconds=lim.passphrase_window_sec)
-        if (
-            _failures_since(db, secret, since, recipient_id=rec.id, ip=_clip_ip(ip))
-            >= lim.passphrase_rate_limit
-        ):
+        if _failures_since(db, secret, since, recipient_id=rec.id, ip=_clip_ip(ip)) >= lim.passphrase_rate_limit:
             raise _throttled()
     try:
         data_key = _unwrap(secret, passphrase)
@@ -709,10 +681,7 @@ def _token_wrong_passphrase(
         # stopped by the per-source throttle above and cannot lock anyone out.
         since = utc_now() - timedelta(seconds=lim.passphrase_window_sec)
         failures = _failures_since(db, secret, since, recipient_id=rec.id)
-        if (
-            failures >= lim.passphrase_rate_limit
-            and _distinct_failure_ips(db, rec, since) >= MIN_DISTINCT_IPS_FOR_LOCK
-        ):
+        if failures >= lim.passphrase_rate_limit and _distinct_failure_ips(db, rec, since) >= MIN_DISTINCT_IPS_FOR_LOCK:
             rec.locked_until = utc_now() + timedelta(seconds=lim.passphrase_lockout_sec)
             _event(db, secret, SecretAccessOutcome.locked, rec=rec, ip=ip)
             logger.warning(

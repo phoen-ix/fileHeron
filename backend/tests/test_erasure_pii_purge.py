@@ -6,6 +6,7 @@ email in `login_attempts` / `invite_tokens`, device fingerprints in
 UPDATE never fires the FK CASCADEs. After erasure, querying for the original
 email must return nothing.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -75,6 +76,7 @@ def test_erasure_purges_plaintext_pii(make_user, db):
         )
     )
     from app.models.inbound_message import InboundMessage, MessageClass
+
     db.add(
         InboundMessage(
             received_at=_naive_utc(),
@@ -112,6 +114,7 @@ def test_erasure_purges_plaintext_pii(make_user, db):
     # Inbound mailbox sender identity scrubbed (row + body kept as a business
     # record), so the original email is no longer searchable in the admin inbox.
     from app.models.inbound_message import InboundMessage
+
     assert db.query(InboundMessage).filter(InboundMessage.sender_email == victim_email).count() == 0
     im = db.query(InboundMessage).one()
     assert im.sender_name is None and im.sender_user_id is None

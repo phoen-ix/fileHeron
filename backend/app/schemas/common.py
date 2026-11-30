@@ -1,4 +1,5 @@
 """Shared Pydantic base classes."""
+
 from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict
@@ -12,6 +13,7 @@ class OkResponse(APIBaseModel):
     """The bare acknowledgement a dozen routes answer with. Declared so the
     routes appear in the OpenAPI schema at all - `-> dict` produces nothing a
     client or a contract test can read."""
+
     ok: bool = True
 
 
@@ -22,5 +24,5 @@ class RevokedCountResponse(APIBaseModel):
 class SignedUrlResponse(APIBaseModel):
     """A short-lived `?dt=` URL. `<a href>` cannot carry a bearer token, so the
     SPA mints one of these first (see utils/download_token)."""
-    url: str
 
+    url: str

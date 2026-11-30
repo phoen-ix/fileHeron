@@ -8,6 +8,7 @@ artifact (audit 2026-07-30). It is replaced by
 AST/substring checks only: CI has no system tkinter, so the ui package cannot be
 imported here. Same approach as the other *_structure tests.
 """
+
 from __future__ import annotations
 
 import ast
@@ -46,10 +47,7 @@ def test_not_declared_as_a_dependency():
     deps_block = text.split("dependencies = [", 1)[1].split("]", 1)[0]
     for banned in BANNED:
         # Mentioned in a comment explaining the removal is fine; declared is not.
-        declared = [
-            ln for ln in deps_block.splitlines()
-            if banned in ln and not ln.strip().startswith("#")
-        ]
+        declared = [ln for ln in deps_block.splitlines() if banned in ln and not ln.strip().startswith("#")]
         assert not declared, f"{banned} is still a declared dependency: {declared}"
 
 

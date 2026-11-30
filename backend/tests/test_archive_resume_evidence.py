@@ -18,6 +18,7 @@ on the ETAG (its predecessor accepted a `download_log` row for ONE MEMBER as
 evidence an archive transfer was in progress, which is what made the bypass
 possible), it is scoped to the USER, and it is bounded in TIME.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -111,8 +112,11 @@ def test_a_row_with_no_etag_is_not_evidence(db, make_user):
     db.add(
         AuditLog(
             event_type=AuditEventType.share_downloaded.value,
-            actor_user_id=u.id, target_type="share", target_id=_SHARE,
-            extra={"via": "single-file"}, created_at=utc_now(),
+            actor_user_id=u.id,
+            target_type="share",
+            target_id=_SHARE,
+            extra={"via": "single-file"},
+            created_at=utc_now(),
         )
     )
     db.flush()

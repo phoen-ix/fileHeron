@@ -20,6 +20,7 @@ CustomTkinter traps observed here:
 - No attribute here shadows a `tkinter.Misc` member (notably `_root`), which
   breaks Tk event dispatch.
 """
+
 from __future__ import annotations
 
 import calendar

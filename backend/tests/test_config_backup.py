@@ -3,6 +3,7 @@
 Service-level round-trips (export -> parse -> apply into a *fresh* engine so the
 FK remap is exercised with non-aligned IDs) plus API admin-gating and validation.
 """
+
 from __future__ import annotations
 
 import json
@@ -38,19 +39,23 @@ def _fresh_session():
 
 def _admin(db, *, email="admin@test.local", role=UserRole.admin) -> User:
     u = User(
-        email=normalize_email(email), password_hash=argon2_hash("x"),
-        display_name="Admin", role=role,
+        email=normalize_email(email),
+        password_hash=argon2_hash("x"),
+        display_name="Admin",
+        role=role,
     )
     db.add(u)
     db.commit()
     return u
 
 
-def _roundtrip(src_db, *, categories, secret_mode="exclude", passphrase=None,
-               include_env=False, seed_target=None):
+def _roundtrip(src_db, *, categories, secret_mode="exclude", passphrase=None, include_env=False, seed_target=None):
     raw = cb.build_backup(
-        src_db, categories=categories, secret_mode=secret_mode,
-        passphrase=passphrase, include_env=include_env,
+        src_db,
+        categories=categories,
+        secret_mode=secret_mode,
+        passphrase=passphrase,
+        include_env=include_env,
     )
     tgt = _fresh_session()
     actor = _admin(tgt)
@@ -65,6 +70,7 @@ def _roundtrip(src_db, *, categories, secret_mode="exclude", passphrase=None,
 # settings + secret modes
 # --------------------------------------------------------------------------- #
 
+
 def test_settings_roundtrip_exclude_drops_secret(db):
     settings_svc.set_value(db, key=settings_svc.Keys.SMTP_HOST, value="mail.x", actor=None)
     settings_svc.set_value(db, key=settings_svc.Keys.MOTD_TEXT, value="hi", actor=None)
@@ -76,9 +82,7 @@ def test_settings_roundtrip_exclude_drops_secret(db):
     assert settings_svc.get(tgt, settings_svc.Keys.SMTP_HOST) == "mail.x"
     assert settings_svc.get(tgt, settings_svc.Keys.MOTD_TEXT) == "hi"
     # secret excluded -> no row at all
-    assert tgt.query(AppSetting).filter(
-        AppSetting.key == settings_svc.Keys.SMTP_PASSWORD
-    ).one_or_none() is None
+    assert tgt.query(AppSetting).filter(AppSetting.key == settings_svc.Keys.SMTP_PASSWORD).one_or_none() is None
 
 
 def test_settings_roundtrip_passphrase_reencrypts_secret(db):
@@ -86,14 +90,14 @@ def test_settings_roundtrip_passphrase_reencrypts_secret(db):
     db.commit()
 
     tgt, _, _ = _roundtrip(
-        db, categories=["settings_branding"], secret_mode="passphrase",
+        db,
+        categories=["settings_branding"],
+        secret_mode="passphrase",
         passphrase="correct horse battery",
     )
     # decrypts under the target's JWT_SECRET (same in tests) -> plaintext survives
     assert settings_svc.get(tgt, settings_svc.Keys.SMTP_PASSWORD) == "hunter2"
-    row = tgt.query(AppSetting).filter(
-        AppSetting.key == settings_svc.Keys.SMTP_PASSWORD
-    ).one()
+    row = tgt.query(AppSetting).filter(AppSetting.key == settings_svc.Keys.SMTP_PASSWORD).one()
     assert row.is_encrypted is True
 
 
@@ -109,8 +113,11 @@ def test_wrong_passphrase_rejected(db):
     settings_svc.set_value(db, key=settings_svc.Keys.SMTP_HOST, value="mail.x", actor=None)
     db.commit()
     raw = cb.build_backup(
-        db, categories=["settings_branding"], secret_mode="passphrase",
-        passphrase="the right one", include_env=False,
+        db,
+        categories=["settings_branding"],
+        secret_mode="passphrase",
+        passphrase="the right one",
+        include_env=False,
     )
     with pytest.raises(AppError) as ei:
         cb.parse_backup(raw, passphrase="the WRONG one")
@@ -120,6 +127,7 @@ def test_wrong_passphrase_rejected(db):
 # --------------------------------------------------------------------------- #
 # identity FK remap + purge
 # --------------------------------------------------------------------------- #
+
 
 def test_users_groups_roundtrip_remaps_fks(db):
     alice = User(email="alice@x", password_hash="h", display_name="Alice", role=UserRole.employee)
@@ -131,9 +139,7 @@ def test_users_groups_roundtrip_remaps_fks(db):
     db.commit()
     db.add(GroupMember(group_id=g.id, user_id=bob.id))
     # a setting that embeds the group id -> must be remapped on import
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.TWOFA_REQUIRED_GROUPS, value=json.dumps([g.id]), actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.TWOFA_REQUIRED_GROUPS, value=json.dumps([g.id]), actor=None)
     db.commit()
     src_group_id = g.id
 
@@ -146,17 +152,16 @@ def test_users_groups_roundtrip_remaps_fks(db):
         tgt.add(Group(name="Filler", name_normalized="filler", created_by_id=actor.id))
         tgt.commit()
 
-    tgt, _, _ = _roundtrip(
-        db, categories=["users", "groups", "settings_branding"], seed_target=seed
-    )
+    tgt, _, _ = _roundtrip(db, categories=["users", "groups", "settings_branding"], seed_target=seed)
 
     tg = tgt.query(Group).filter(Group.name_normalized == "sales").one()
     tbob = tgt.query(User).filter(User.email == "bob@x").one()
     talice = tgt.query(User).filter(User.email == "alice@x").one()
     # membership resolved to the *target* ids
-    assert tgt.query(GroupMember).filter(
-        GroupMember.group_id == tg.id, GroupMember.user_id == tbob.id
-    ).one_or_none() is not None
+    assert (
+        tgt.query(GroupMember).filter(GroupMember.group_id == tg.id, GroupMember.user_id == tbob.id).one_or_none()
+        is not None
+    )
     # group created_by remapped to alice's target id
     assert tg.created_by_id == talice.id
     # the embedded group id in settings was remapped, not left at the source id
@@ -174,14 +179,8 @@ def _prefs(db, user_id):
     )
 
     return (
-        {
-            p.category.value: p.channel.value
-            for p in db.query(UserNotificationPreference).filter_by(user_id=user_id)
-        },
-        {
-            p.topic: p.channel.value
-            for p in db.query(UserNotificationTopicPreference).filter_by(user_id=user_id)
-        },
+        {p.category.value: p.channel.value for p in db.query(UserNotificationPreference).filter_by(user_id=user_id)},
+        {p.topic: p.channel.value for p in db.query(UserNotificationTopicPreference).filter_by(user_id=user_id)},
     )
 
 
@@ -196,20 +195,27 @@ def test_notification_preferences_roundtrip_per_category_and_per_alert_type(db):
     ops = User(email="ops@x", password_hash="h", display_name="Ops", role=UserRole.admin)
     db.add(ops)
     db.commit()
-    db.add_all([
-        UserNotificationPreference(
-            user_id=ops.id, category=NotificationCategory.share_created,
-            channel=NotificationChannel.email,
-        ),
-        UserNotificationTopicPreference(
-            user_id=ops.id, category=NotificationCategory.ops_alert,
-            topic="av_scan_failed", channel=NotificationChannel.off,
-        ),
-        UserNotificationTopicPreference(
-            user_id=ops.id, category=NotificationCategory.ops_alert,
-            topic="update_completed", channel=NotificationChannel.both,
-        ),
-    ])
+    db.add_all(
+        [
+            UserNotificationPreference(
+                user_id=ops.id,
+                category=NotificationCategory.share_created,
+                channel=NotificationChannel.email,
+            ),
+            UserNotificationTopicPreference(
+                user_id=ops.id,
+                category=NotificationCategory.ops_alert,
+                topic="av_scan_failed",
+                channel=NotificationChannel.off,
+            ),
+            UserNotificationTopicPreference(
+                user_id=ops.id,
+                category=NotificationCategory.ops_alert,
+                topic="update_completed",
+                channel=NotificationChannel.both,
+            ),
+        ]
+    )
     db.commit()
 
     tgt, _, _ = _roundtrip(db, categories=["users"])
@@ -235,29 +241,39 @@ def test_the_importing_admins_own_preferences_are_replaced_by_the_backups(db):
 
     # The same person on both sides: the backup's admin IS the importing admin.
     src_admin = _admin(db)
-    db.add_all([
-        UserNotificationPreference(
-            user_id=src_admin.id, category=NotificationCategory.ops_alert,
-            channel=NotificationChannel.both,
-        ),
-        UserNotificationTopicPreference(
-            user_id=src_admin.id, category=NotificationCategory.ops_alert,
-            topic="av_scan_failed", channel=NotificationChannel.email,
-        ),
-    ])
+    db.add_all(
+        [
+            UserNotificationPreference(
+                user_id=src_admin.id,
+                category=NotificationCategory.ops_alert,
+                channel=NotificationChannel.both,
+            ),
+            UserNotificationTopicPreference(
+                user_id=src_admin.id,
+                category=NotificationCategory.ops_alert,
+                topic="av_scan_failed",
+                channel=NotificationChannel.email,
+            ),
+        ]
+    )
     db.commit()
 
     def seed(tgt, actor):
-        tgt.add_all([
-            UserNotificationPreference(
-                user_id=actor.id, category=NotificationCategory.ops_alert,
-                channel=NotificationChannel.in_app,
-            ),
-            UserNotificationTopicPreference(
-                user_id=actor.id, category=NotificationCategory.ops_alert,
-                topic="av_scan_failed", channel=NotificationChannel.off,
-            ),
-        ])
+        tgt.add_all(
+            [
+                UserNotificationPreference(
+                    user_id=actor.id,
+                    category=NotificationCategory.ops_alert,
+                    channel=NotificationChannel.in_app,
+                ),
+                UserNotificationTopicPreference(
+                    user_id=actor.id,
+                    category=NotificationCategory.ops_alert,
+                    topic="av_scan_failed",
+                    channel=NotificationChannel.off,
+                ),
+            ]
+        )
         tgt.commit()
 
     tgt, actor, _ = _roundtrip(db, categories=["users"], seed_target=seed)
@@ -290,12 +306,16 @@ def test_purge_unlisted_users_but_keep_importing_admin(db):
 # share invalidation on import
 # --------------------------------------------------------------------------- #
 
+
 def test_import_invalidates_active_shares(db):
     settings_svc.set_value(db, key=settings_svc.Keys.SMTP_HOST, value="mail.x", actor=None)
     db.commit()
     raw = cb.build_backup(
-        db, categories=["settings_branding"], secret_mode="exclude",
-        passphrase=None, include_env=False,
+        db,
+        categories=["settings_branding"],
+        secret_mode="exclude",
+        passphrase=None,
+        include_env=False,
     )
 
     tgt = _fresh_session()
@@ -306,11 +326,16 @@ def test_import_invalidates_active_shares(db):
     share = Share(created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active)
     tgt.add(share)
     tgt.commit()
-    tgt.add(File(
-        share_id=share.id, original_filename="f.bin", size_bytes=10,
-        storage_path="/tmp/does-not-exist.bin", state=FileState.clean,
-        uploaded_by_id=owner.id,
-    ))
+    tgt.add(
+        File(
+            share_id=share.id,
+            original_filename="f.bin",
+            size_bytes=10,
+            storage_path="/tmp/does-not-exist.bin",
+            state=FileState.clean,
+            uploaded_by_id=owner.id,
+        )
+    )
     tgt.commit()
 
     parsed = cb.parse_backup(raw, passphrase=None)
@@ -325,17 +350,19 @@ def test_import_invalidates_active_shares(db):
 # oidc + webhooks
 # --------------------------------------------------------------------------- #
 
+
 def test_oidc_webhook_roundtrip(db, make_provider):
     make_provider(name="Corp", client_secret="oidc-shh")
     db.add(Webhook(name="hook", url="https://h.x/cb", event_types=["share_created"], active=True))
     db.commit()
 
-    tgt, _, _ = _roundtrip(db, categories=["oidc_webhooks"], secret_mode="passphrase",
-                           passphrase="passphrase-here-ok")
+    tgt, _, _ = _roundtrip(db, categories=["oidc_webhooks"], secret_mode="passphrase", passphrase="passphrase-here-ok")
 
     from app.models.oidc_provider import OIDCProvider
+
     prov = tgt.query(OIDCProvider).filter(OIDCProvider.name == "Corp").one()
     from app.utils.crypto import decrypt_setting
+
     assert decrypt_setting(prov.client_secret_encrypted) == "oidc-shh"
     assert tgt.query(Webhook).filter(Webhook.name == "hook").one().active is True
 
@@ -344,6 +371,7 @@ def test_oidc_webhook_roundtrip(db, make_provider):
 # version / corruption guards
 # --------------------------------------------------------------------------- #
 
+
 def test_bad_magic_rejected():
     with pytest.raises(AppError) as ei:
         cb.parse_backup(json.dumps({"hello": "world"}).encode(), passphrase=None)
@@ -351,10 +379,14 @@ def test_bad_magic_rejected():
 
 
 def test_future_format_rejected():
-    blob = json.dumps({
-        "magic": cb.MAGIC, "format_version": cb.FORMAT_VERSION + 1,
-        "secret_mode": "exclude", "payload": {},
-    }).encode()
+    blob = json.dumps(
+        {
+            "magic": cb.MAGIC,
+            "format_version": cb.FORMAT_VERSION + 1,
+            "secret_mode": "exclude",
+            "payload": {},
+        }
+    ).encode()
     with pytest.raises(AppError) as ei:
         cb.parse_backup(blob, passphrase=None)
     assert ei.value.code == "BACKUP_VERSION_INCOMPATIBLE"
@@ -363,6 +395,7 @@ def test_future_format_rejected():
 # --------------------------------------------------------------------------- #
 # API: admin gate + validation
 # --------------------------------------------------------------------------- #
+
 
 @pytest.mark.asyncio
 async def test_export_requires_admin(client, make_user, login_as):
@@ -426,18 +459,14 @@ def test_a_settings_only_import_drops_ids_it_cannot_vouch_for(db):
     from app.services import settings as s
 
     # Source instance: an approver allowlist naming two ids.
-    s.set_value(db, key=s.Keys.SHARE_APPROVAL_APPROVER_USERS,
-                value=json.dumps([4242, 4343]), actor=None)
+    s.set_value(db, key=s.Keys.SHARE_APPROVAL_APPROVER_USERS, value=json.dumps([4242, 4343]), actor=None)
     db.commit()
 
     tgt, actor, summary = _roundtrip(db, categories=["settings_branding"])
 
-    row = tgt.query(AppSetting).filter(
-        AppSetting.key == s.Keys.SHARE_APPROVAL_APPROVER_USERS
-    ).one()
+    row = tgt.query(AppSetting).filter(AppSetting.key == s.Keys.SHARE_APPROVAL_APPROVER_USERS).one()
     kept = json.loads(row.value)
     assert kept == [], (
-        "ids from a backup with no identity data were written verbatim into a "
-        f"privilege allowlist: {kept}"
+        f"ids from a backup with no identity data were written verbatim into a privilege allowlist: {kept}"
     )
     assert any("dropped" in w for w in summary.warnings), summary.warnings

@@ -17,6 +17,7 @@ at pre-finish - a 20 GB upload failed after its last byte. "Making progress" is
 drain counter share, so a stalled transfer stops holding the share once it is
 stale, and an abandoned one can never keep a share alive.
 """
+
 from __future__ import annotations
 
 import logging
@@ -95,18 +96,16 @@ async def expire_files(_ctx) -> dict:
                 db.rollback()
                 failed_shares += 1
                 first_error = first_error or exc_summary(exc)
-                logger.exception(
-                    "expire_files: commit failed for share=%s", share.id
-                )
+                logger.exception("expire_files: commit failed for share=%s", share.id)
                 continue  # nothing purged yet -> safe to retry next run
             expired_shares += 1
-            deleted_files += file_svc.purge_expired_bytes(
-                db, to_purge, reason="expire_purge_failed"
-            )
+            deleted_files += file_svc.purge_expired_bytes(db, to_purge, reason="expire_purge_failed")
         if expired_shares or failed_shares:
             logger.info(
                 "expire_files: expired %d shares (%d failed), deleted %d files",
-                expired_shares, failed_shares, deleted_files,
+                expired_shares,
+                failed_shares,
+                deleted_files,
             )
         out = {
             "expired_shares": expired_shares,

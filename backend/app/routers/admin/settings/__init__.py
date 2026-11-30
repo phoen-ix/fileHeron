@@ -10,6 +10,7 @@ This `__init__` does what `routers/admin/__init__.py` does and nothing else:
 name the sub-modules and include their routers. Keep it that way - business
 logic here would be logic no sub-module owns.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter

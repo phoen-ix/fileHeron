@@ -9,6 +9,7 @@ change linking nowhere, and a route that audits under another target type would
 not show at all. Both directions are pinned GENERICALLY, by scanning every
 `record_audit_event` call in app/, never by a list of today's routes.
 """
+
 from __future__ import annotations
 
 import ast
@@ -25,14 +26,22 @@ TS = _BACKEND.parent / "frontend" / "src" / "config" / "adminSettingsChanges.ts"
 
 # Settings audits whose target id is not a constant, and why that is fine.
 DYNAMIC = {
-    ("services/settings.py", "settings_changed"):
-        "the tunables form: its row names the keys, linked through the search index",
-    ("routers/admin/email_templates.py", "email_template_changed"):
-        "target is `slug:locale`; EVENT_ROUTES sends the event to the templates page",
-    ("routers/admin/email_templates.py", "email_template_reset"):
-        "target is `slug:locale`; EVENT_ROUTES sends the event to the templates page",
-    ("services/mail_test_gate.py", "event_type"):
-        "a connection test, not a change - excluded from the panel by the route",
+    (
+        "services/settings.py",
+        "settings_changed",
+    ): "the tunables form: its row names the keys, linked through the search index",
+    (
+        "routers/admin/email_templates.py",
+        "email_template_changed",
+    ): "target is `slug:locale`; EVENT_ROUTES sends the event to the templates page",
+    (
+        "routers/admin/email_templates.py",
+        "email_template_reset",
+    ): "target is `slug:locale`; EVENT_ROUTES sends the event to the templates page",
+    (
+        "services/mail_test_gate.py",
+        "event_type",
+    ): "a connection test, not a change - excluded from the panel by the route",
 }
 _SETTINGS_EVENT_SUFFIXES = ("_policy_changed", "_settings_changed", "_config_changed", "_toggled")
 
@@ -93,10 +102,7 @@ def test_every_settings_target_links_to_a_page(calls):
 
 
 def test_every_map_entry_is_still_written(calls):
-    written = {
-        t.value for _r, _l, _e, _tt, t in _settings_calls(calls)
-        if isinstance(t, ast.Constant)
-    }
+    written = {t.value for _r, _l, _e, _tt, t in _settings_calls(calls) if isinstance(t, ast.Constant)}
     stale = sorted(set(_ts_map("SETTINGS_TARGET_ROUTES")) - written)
     assert not stale, f"SETTINGS_TARGET_ROUTES keys no settings audit writes: {stale}"
     seen = {(rel, event) for rel, _l, event, _tt, _t in calls}

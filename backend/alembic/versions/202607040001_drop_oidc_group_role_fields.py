@@ -12,6 +12,7 @@ Revision ID: 202607040001
 Revises: 202606160001
 Create Date: 2026-07-04
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -41,15 +42,8 @@ def downgrade() -> None:
     bind = op.get_bind()
     with op.batch_alter_table("oidc_providers") as batch:
         if not _has_column(bind, "oidc_providers", "groups_claim"):
-            batch.add_column(
-                sa.Column("groups_claim", sa.String(length=200), nullable=False,
-                          server_default="groups")
-            )
+            batch.add_column(sa.Column("groups_claim", sa.String(length=200), nullable=False, server_default="groups"))
         if not _has_column(bind, "oidc_providers", "admin_groups"):
-            batch.add_column(
-                sa.Column("admin_groups", sa.Text(), nullable=False, server_default="")
-            )
+            batch.add_column(sa.Column("admin_groups", sa.Text(), nullable=False, server_default=""))
         if not _has_column(bind, "oidc_providers", "employee_groups"):
-            batch.add_column(
-                sa.Column("employee_groups", sa.Text(), nullable=False, server_default="")
-            )
+            batch.add_column(sa.Column("employee_groups", sa.Text(), nullable=False, server_default=""))

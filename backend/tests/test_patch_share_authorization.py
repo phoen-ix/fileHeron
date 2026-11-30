@@ -5,6 +5,7 @@ only inside update_share_expiry / update_share_limit, so a PATCH whose body
 changed nothing called neither and still fell through to the serializer -
 turning the endpoint into a share-metadata read for any authenticated caller.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -38,9 +39,7 @@ async def _patch(client, token: str, share_id: str, body: dict):
 
 
 @pytest.mark.asyncio
-async def test_empty_patch_by_a_stranger_is_refused(
-    client, make_user, login_as, share_of
-):
+async def test_empty_patch_by_a_stranger_is_refused(client, make_user, login_as, share_of):
     """The leak itself: a no-op body used to skip every authorization branch."""
     owner = make_user(email="owner@test.local", role=UserRole.employee)
     make_user(email="stranger@test.local", role=UserRole.employee)
@@ -55,9 +54,7 @@ async def test_empty_patch_by_a_stranger_is_refused(
 
 
 @pytest.mark.asyncio
-async def test_substantive_patch_by_a_stranger_is_refused(
-    client, make_user, login_as, share_of
-):
+async def test_substantive_patch_by_a_stranger_is_refused(client, make_user, login_as, share_of):
     """Control: the pre-existing service-level check still holds."""
     owner = make_user(email="owner@test.local", role=UserRole.employee)
     make_user(email="stranger@test.local", role=UserRole.employee)

@@ -11,6 +11,7 @@ had no /state bind mount, so release_apply's write to /state/current_job.json
 failed EVERY time - postponed updates could never fire (audit 2026-07-30). The
 mount is fixed in docker-compose.yml; this covers the failure handling.
 """
+
 from __future__ import annotations
 
 import pytest

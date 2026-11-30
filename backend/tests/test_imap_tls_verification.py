@@ -23,6 +23,7 @@ implicit for port 993"; README and .env.example present the three modes as a
 security ladder. Nothing had ever asserted the property, because
 `services/imap_client.py` had no test referencing it at all.
 """
+
 from __future__ import annotations
 
 import ssl

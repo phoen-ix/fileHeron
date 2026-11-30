@@ -9,6 +9,7 @@ auth-failure signal is a separate, middleware-level control that does not
 read these findings. Disabled wholesale by the
 `anomaly.enabled` kv switch.
 """
+
 from __future__ import annotations
 
 import logging
@@ -40,9 +41,7 @@ _WINDOW_OVERLAP_MIN = 5
 
 def _dedup_seen(finding) -> bool:
     """True if this (type, subject) was already alerted in the dedup window."""
-    return alert_dedup.seen_recently(
-        f"fh:anomaly:{finding.type}:{finding.subject}", _DEDUP_TTL_SEC
-    )
+    return alert_dedup.seen_recently(f"fh:anomaly:{finding.type}:{finding.subject}", _DEDUP_TTL_SEC)
 
 
 def _alert_admins(db, finding) -> admin_alerts.FanOut:
@@ -81,9 +80,7 @@ async def anomaly_check(_ctx) -> dict:
             lambda: anomaly_svc.mass_download(
                 db, cutoff=now - timedelta(minutes=mass_window), threshold=mass_threshold
             ),
-            lambda: anomaly_svc.multi_network(
-                db, cutoff=now - timedelta(minutes=net_window), threshold=net_threshold
-            ),
+            lambda: anomaly_svc.multi_network(db, cutoff=now - timedelta(minutes=net_window), threshold=net_threshold),
             lambda: anomaly_svc.login_stuffing(
                 db, cutoff=now - timedelta(minutes=login_window), threshold=login_threshold
             ),
@@ -120,8 +117,7 @@ async def anomaly_check(_ctx) -> dict:
             # told about is not an alert: both make this a failed run.
             return mark_failed(
                 out,
-                f"{detector_failures} detector(s), {alert_failures} alert dispatch(es) "
-                f"failed: {first_error}",
+                f"{detector_failures} detector(s), {alert_failures} alert dispatch(es) failed: {first_error}",
             )
         return out
     finally:

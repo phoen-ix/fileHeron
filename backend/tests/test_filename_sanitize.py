@@ -1,6 +1,7 @@
 """H4: the backend reduces every client-supplied filename to a safe leaf, so a
 path-traversal payload can never be persisted (defense-in-depth protecting the
 desktop 'Save all', ZIP entry names, and Content-Disposition)."""
+
 from __future__ import annotations
 
 import pytest

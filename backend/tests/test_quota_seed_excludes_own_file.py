@@ -20,6 +20,7 @@ which is why it survived four releases.
 
 From the 2026-07-30 audit residual sweep (res-05).
 """
+
 from __future__ import annotations
 
 import pytest
@@ -118,9 +119,7 @@ def test_the_first_large_upload_is_not_refused(db, uploading_row, fake_redis):
     spare, and the UI already accepted it."""
     owner, f = uploading_row
 
-    total = quota_svc.reserve_bytes(
-        db, user=owner, additional_bytes=_SIZE, exclude_file_id=f.id
-    )
+    total = quota_svc.reserve_bytes(db, user=owner, additional_bytes=_SIZE, exclude_file_id=f.id)
     assert total == _SIZE, f"charged {total} for a {_SIZE}-byte file"
 
 
@@ -164,18 +163,14 @@ def test_a_genuinely_oversized_upload_is_still_refused(db, uploading_row, fake_r
     db.commit()
 
     with pytest.raises(AppError) as exc:
-        quota_svc.reserve_bytes(
-            db, user=owner, additional_bytes=_SIZE, exclude_file_id=f.id
-        )
+        quota_svc.reserve_bytes(db, user=owner, additional_bytes=_SIZE, exclude_file_id=f.id)
     assert exc.value.code == "QUOTA_EXCEEDED"
 
 
 # --- the bypass the refusal left behind -------------------------------------
 
 
-def test_a_refused_reservation_does_not_leave_the_file_uncharged(
-    db, uploading_row, fake_redis
-):
+def test_a_refused_reservation_does_not_leave_the_file_uncharged(db, uploading_row, fake_redis):
     """`reserve_bytes_once` marks BEFORE it charges. When the charge raised, the
     marker stayed set - so the very next pre-create for the same file skipped
     the charge and the upload proceeded unmetered. A repeatable bypass, and the
@@ -185,31 +180,21 @@ def test_a_refused_reservation_does_not_leave_the_file_uncharged(
     db.commit()
 
     with pytest.raises(AppError):
-        quota_svc.reserve_bytes_once(
-            db, user=owner, additional_bytes=_SIZE, file_id=f.id
-        )
+        quota_svc.reserve_bytes_once(db, user=owner, additional_bytes=_SIZE, file_id=f.id)
 
     # Second attempt must be a real attempt, not a silent skip.
     with pytest.raises(AppError) as exc:
-        quota_svc.reserve_bytes_once(
-            db, user=owner, additional_bytes=_SIZE, file_id=f.id
-        )
+        quota_svc.reserve_bytes_once(db, user=owner, additional_bytes=_SIZE, file_id=f.id)
     assert exc.value.code == "QUOTA_EXCEEDED"
 
 
-def test_a_successful_reservation_is_still_charged_only_once(
-    db, uploading_row, fake_redis
-):
+def test_a_successful_reservation_is_still_charged_only_once(db, uploading_row, fake_redis):
     """What the marker is for. A tusd hook replay - which happens whenever the
     client loses the response - must not double-charge."""
     owner, f = uploading_row
 
-    first = quota_svc.reserve_bytes_once(
-        db, user=owner, additional_bytes=_SIZE, file_id=f.id
-    )
-    second = quota_svc.reserve_bytes_once(
-        db, user=owner, additional_bytes=_SIZE, file_id=f.id
-    )
+    first = quota_svc.reserve_bytes_once(db, user=owner, additional_bytes=_SIZE, file_id=f.id)
+    second = quota_svc.reserve_bytes_once(db, user=owner, additional_bytes=_SIZE, file_id=f.id)
     assert first == _SIZE
     assert second is None, "a replay re-charged the same file"
     assert int(fake_redis.store[quota_svc._key(owner.id)]) == _SIZE

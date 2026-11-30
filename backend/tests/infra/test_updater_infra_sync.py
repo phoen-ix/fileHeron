@@ -8,6 +8,7 @@ is exactly what a fake would get wrong. Docker is faked: `docker compose config`
 is stood in for by a docker-compose.yml that holds the config JSON itself, so a
 release commit that edits the file changes the "config" the way it would.
 """
+
 from __future__ import annotations
 
 import ast
@@ -25,8 +26,12 @@ SHIM = ROOT / "docker" / "updater-shim" / "shim.sh"
 TAG = "v1.1.0"
 
 _GIT_ENV = {
-    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
-    "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@t",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@t",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
 }
 
 
@@ -34,7 +39,9 @@ def git(cwd: Path, *args: str) -> str:
     # S603/S607: the test's own git invocations against a temp repository.
     result = subprocess.run(  # noqa: S603
         ["git", "-C", str(cwd), *args],  # noqa: S607
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **_GIT_ENV},
     )
     return result.stdout.strip()
@@ -47,16 +54,20 @@ def base_config(ws: Path) -> dict:
                 "image": "mariadb:11.8.3",
                 "volumes": [
                     {"type": "bind", "source": f"{ws}/data/db", "target": "/var/lib/mysql"},
-                    {"type": "bind", "source": f"{ws}/docker/mariadb/init.sh",
-                     "target": "/docker-entrypoint-initdb.d/init.sh"},
+                    {
+                        "type": "bind",
+                        "source": f"{ws}/docker/mariadb/init.sh",
+                        "target": "/docker-entrypoint-initdb.d/init.sh",
+                    },
                 ],
                 "healthcheck": {"interval": "10s", "retries": 5, "start_period": "1m0s"},
             },
             "redis": {"image": "redis:7.4.5-alpine3.22", "command": ["redis-server", "--appendonly", "yes"]},
             "clamav": {
                 "image": "clamav/clamav:1.5.3",
-                "volumes": [{"type": "bind", "source": f"{ws}/docker/clamav/clamd.conf",
-                             "target": "/etc/clamav/clamd.conf"}],
+                "volumes": [
+                    {"type": "bind", "source": f"{ws}/docker/clamav/clamd.conf", "target": "/etc/clamav/clamd.conf"}
+                ],
                 "healthcheck": {"interval": "30s", "retries": 5, "start_period": "3m0s"},
             },
             "tusd": {"image": "tusproject/tusd:v2.9.2", "command": ["-hooks-http", "x"]},
@@ -97,8 +108,9 @@ class Host:
     def _inspect(self, cid, fmt):
         svc = cid.removeprefix("cid-")
         if fmt == "{{json .HostConfig}}":
-            return json.dumps(self.hostcfg.get(svc, {"CapDrop": None, "CapAdd": None,
-                                                     "ReadonlyRootfs": False, "SecurityOpt": None}))
+            return json.dumps(
+                self.hostcfg.get(svc, {"CapDrop": None, "CapAdd": None, "ReadonlyRootfs": False, "SecurityOpt": None})
+            )
         return self.running.get(svc)
 
     # --- repo helpers ---
@@ -239,16 +251,24 @@ def test_behind_a_caps_change_reports_the_definition_and_the_running_container(h
     host.release(drop_all_caps_on_tusd)
     plan = host.plan()
     assert plan.services == ["tusd"]
-    assert plan.reasons["tusd"] == ("its compose definition changed; "
-                                    "the running container differs: cap_drop none -> ALL")
+    assert plan.reasons["tusd"] == (
+        "its compose definition changed; the running container differs: cap_drop none -> ALL"
+    )
 
 
 # The shape `docker inspect` reports for a container compose created from
 # docker-compose.yml's db policy, read off the reference host on 2026-10-31.
-_DB_POLICY = {"cap_drop": ["ALL"], "cap_add": ["CHOWN", "DAC_READ_SEARCH", "SETGID", "SETUID"],
-              "security_opt": ["no-new-privileges:true"]}
-_DB_RUNNING = {"CapDrop": ["ALL"], "CapAdd": ["CAP_CHOWN", "CAP_DAC_READ_SEARCH", "CAP_SETGID", "CAP_SETUID"],
-               "ReadonlyRootfs": False, "SecurityOpt": ["no-new-privileges:true"]}
+_DB_POLICY = {
+    "cap_drop": ["ALL"],
+    "cap_add": ["CHOWN", "DAC_READ_SEARCH", "SETGID", "SETUID"],
+    "security_opt": ["no-new-privileges:true"],
+}
+_DB_RUNNING = {
+    "CapDrop": ["ALL"],
+    "CapAdd": ["CAP_CHOWN", "CAP_DAC_READ_SEARCH", "CAP_SETGID", "CAP_SETUID"],
+    "ReadonlyRootfs": False,
+    "SecurityOpt": ["no-new-privileges:true"],
+}
 
 
 def test_a_container_already_on_the_release_policy_is_not_drift(executor):
@@ -258,24 +278,34 @@ def test_a_container_already_on_the_release_policy_is_not_drift(executor):
     assert executor._runtime_drift("cid", _DB_POLICY) == []
 
 
-@pytest.mark.parametrize(("running", "drift"), [
-    ({**_DB_RUNNING, "CapAdd": ["CAP_CHOWN", "CAP_SETGID", "CAP_SETUID"]},
-     ["cap_add CHOWN,SETGID,SETUID -> CHOWN,DAC_READ_SEARCH,SETGID,SETUID"]),
-    ({**_DB_RUNNING, "CapAdd": [*_DB_RUNNING["CapAdd"], "CAP_SYS_ADMIN"]},
-     ["cap_add CHOWN,DAC_READ_SEARCH,SETGID,SETUID,SYS_ADMIN -> CHOWN,DAC_READ_SEARCH,SETGID,SETUID"]),
-    ({**_DB_RUNNING, "CapDrop": None, "CapAdd": None},
-     ["cap_drop none -> ALL", "cap_add none -> CHOWN,DAC_READ_SEARCH,SETGID,SETUID"]),
-    ({**_DB_RUNNING, "ReadonlyRootfs": True}, ["read_only true -> false"]),
-    ({**_DB_RUNNING, "SecurityOpt": None}, ["security_opt lacks no-new-privileges:true"]),
-])
+@pytest.mark.parametrize(
+    ("running", "drift"),
+    [
+        (
+            {**_DB_RUNNING, "CapAdd": ["CAP_CHOWN", "CAP_SETGID", "CAP_SETUID"]},
+            ["cap_add CHOWN,SETGID,SETUID -> CHOWN,DAC_READ_SEARCH,SETGID,SETUID"],
+        ),
+        (
+            {**_DB_RUNNING, "CapAdd": [*_DB_RUNNING["CapAdd"], "CAP_SYS_ADMIN"]},
+            ["cap_add CHOWN,DAC_READ_SEARCH,SETGID,SETUID,SYS_ADMIN -> CHOWN,DAC_READ_SEARCH,SETGID,SETUID"],
+        ),
+        (
+            {**_DB_RUNNING, "CapDrop": None, "CapAdd": None},
+            ["cap_drop none -> ALL", "cap_add none -> CHOWN,DAC_READ_SEARCH,SETGID,SETUID"],
+        ),
+        ({**_DB_RUNNING, "ReadonlyRootfs": True}, ["read_only true -> false"]),
+        ({**_DB_RUNNING, "SecurityOpt": None}, ["security_opt lacks no-new-privileges:true"]),
+    ],
+)
 def test_each_policy_key_is_read_from_the_running_container(executor, running, drift):
     executor._inspect = lambda _c, _f: json.dumps(running)
     assert executor._runtime_drift("cid", _DB_POLICY) == drift
 
 
 def test_a_security_option_the_daemon_added_is_not_drift(executor):
-    executor._inspect = lambda _c, _f: json.dumps({**_DB_RUNNING, "SecurityOpt": [
-        "no-new-privileges:true", "label=disable"]})
+    executor._inspect = lambda _c, _f: json.dumps(
+        {**_DB_RUNNING, "SecurityOpt": ["no-new-privileges:true", "label=disable"]}
+    )
     assert executor._runtime_drift("cid", _DB_POLICY) == []
 
 
@@ -283,7 +313,6 @@ def test_a_security_option_the_daemon_added_is_not_drift(executor):
 def test_an_unreadable_host_config_is_not_drift(executor, answer):
     executor._inspect = lambda _c, _f: answer
     assert executor._runtime_drift("cid", _DB_POLICY) == []
-
 
 
 def test_ahead_without_infra_changes_syncs_from_the_checkout(host):
@@ -505,8 +534,7 @@ def test_the_data_layer_is_recreated_with_the_app_stopped(executor, docker_calls
     calls, _, _ = docker_calls
     plan = _plan(executor, ["db", "redis", "clamav", "tusd"])
     assert executor.sync_data_layer(plan, "v1.0.0", "backups/pre-update/x") == 0
-    assert calls[0] == ["docker", "stop", "-t", str(executor.APP_STOP_TIMEOUT_SEC),
-                        "cid-backend", "cid-worker"]
+    assert calls[0] == ["docker", "stop", "-t", str(executor.APP_STOP_TIMEOUT_SEC), "cid-backend", "cid-worker"]
     ups = _ups(calls)
     assert [c[-1] for c in ups] == ["db", "redis"], "clamav/tusd are not the data layer's to recreate"
     for c in ups:
@@ -568,10 +596,14 @@ def _inspect_sequence(executor, monkeypatch, answers):
 
 
 def test_a_healthy_service_on_the_release_image_passes(executor, monkeypatch):
-    _inspect_sequence(executor, monkeypatch, [
-        "running|starting|mariadb:12.3.3|0",
-        "running|healthy|mariadb:12.3.3|0",
-    ])
+    _inspect_sequence(
+        executor,
+        monkeypatch,
+        [
+            "running|starting|mariadb:12.3.3|0",
+            "running|healthy|mariadb:12.3.3|0",
+        ],
+    )
     assert executor.wait_service_healthy("db", "mariadb:12.3.3", 60) is True
 
 
@@ -585,11 +617,15 @@ def test_healthy_on_the_old_image_is_not_success(executor, monkeypatch):
 
 
 def test_a_crash_loop_fails_fast_instead_of_waiting_out_the_budget(executor, monkeypatch):
-    _inspect_sequence(executor, monkeypatch, [
-        "running|starting|mariadb:12.3.3|0",
-        "restarting||mariadb:12.3.3|1",
-        "restarting||mariadb:12.3.3|3",
-    ])
+    _inspect_sequence(
+        executor,
+        monkeypatch,
+        [
+            "running|starting|mariadb:12.3.3|0",
+            "restarting||mariadb:12.3.3|1",
+            "restarting||mariadb:12.3.3|3",
+        ],
+    )
     started = executor.time.time()
     assert executor.wait_service_healthy("db", "mariadb:12.3.3", 900) is False
     assert executor.time.time() - started < 5
@@ -603,9 +639,9 @@ def flow(executor, monkeypatch):
     """main() with every side effect recorded in order."""
     events: list[str] = []
     executor.ENV_FILE.write_text("FH_TAG=v1.0.0\n")
-    executor.STATE_FILE.write_text(json.dumps(
-        {"id": "j", "action": "update", "target_tag": TAG, "status": "claiming", "options": {}}
-    ))
+    executor.STATE_FILE.write_text(
+        json.dumps({"id": "j", "action": "update", "target_tag": TAG, "status": "claiming", "options": {}})
+    )
     monkeypatch.setattr(executor, "capture_alembic_head", lambda: "abc123")
     monkeypatch.setattr(executor, "_pull", lambda ref, quiet=False: events.append(f"pull {ref}") or 0)
     monkeypatch.setattr(executor, "verify_image_signature", lambda ref: "sha256:" + "a" * 64)
@@ -617,25 +653,19 @@ def flow(executor, monkeypatch):
 
     monkeypatch.setattr(executor, "run_capture", run_capture)
     real_write_tag = executor.write_current_tag
-    monkeypatch.setattr(executor, "write_current_tag",
-                        lambda t: events.append(f"tag {t}") or real_write_tag(t))
+    monkeypatch.setattr(executor, "write_current_tag", lambda t: events.append(f"tag {t}") or real_write_tag(t))
     monkeypatch.setattr(executor, "prune_pre_update_backups", lambda *a, **k: events.append("prune"))
-    state = {"plan": executor.InfraPlan(), "backup": "backups/pre-update/b", "ff": True, "sync": 0,
-             "health": True}
-    monkeypatch.setattr(executor, "wait_for_backend_health",
-                        lambda *a, **k: events.append("health") or state["health"])
+    state = {"plan": executor.InfraPlan(), "backup": "backups/pre-update/b", "ff": True, "sync": 0, "health": True}
+    monkeypatch.setattr(executor, "wait_for_backend_health", lambda *a, **k: events.append("health") or state["health"])
 
     def plan_infra(*_a):
         events.append("plan")
         return state["plan"]
 
     monkeypatch.setattr(executor, "plan_infra", plan_infra)
-    monkeypatch.setattr(executor, "take_pre_update_backup",
-                        lambda *a: events.append("backup") or state["backup"])
-    monkeypatch.setattr(executor, "fast_forward_checkout",
-                        lambda *a: events.append("ff") or state["ff"])
-    monkeypatch.setattr(executor, "sync_data_layer",
-                        lambda *a: events.append("sync data") or state["sync"])
+    monkeypatch.setattr(executor, "take_pre_update_backup", lambda *a: events.append("backup") or state["backup"])
+    monkeypatch.setattr(executor, "fast_forward_checkout", lambda *a: events.append("ff") or state["ff"])
+    monkeypatch.setattr(executor, "sync_data_layer", lambda *a: events.append("sync data") or state["sync"])
 
     def sync_remaining_infra(*_a):
         # The job must still be in flight: the SPA and the shim treat `healthy`
@@ -665,8 +695,17 @@ def test_a_database_change_forces_a_backup_before_anything_changes(executor, flo
     _options(executor, backup=False)
     assert executor.main() == 0
     order = [e for e in events if not e.startswith("pull")]
-    assert order == ["plan", "backup", "prune", "ff", "sync data", f"tag {TAG}",
-                     "up frontend", "health", "up updater-shim"]
+    assert order == [
+        "plan",
+        "backup",
+        "prune",
+        "ff",
+        "sync data",
+        f"tag {TAG}",
+        "up frontend",
+        "health",
+        "up updater-shim",
+    ]
     assert events.index("pull db:new") < events.index("backup")
     assert json.loads(executor.STATE_FILE.read_text())["backup_dir"] == "backups/pre-update/b"
 
@@ -678,8 +717,18 @@ def test_clamav_and_tusd_wait_until_the_new_app_is_verified(executor, flow):
     state["plan"] = plan
     assert executor.main() == 0
     order = [e for e in events if not e.startswith("pull")]
-    assert order == ["plan", "backup", "prune", "ff", "sync data", f"tag {TAG}",
-                     "up frontend", "health", "sync rest while restarting", "up updater-shim"]
+    assert order == [
+        "plan",
+        "backup",
+        "prune",
+        "ff",
+        "sync data",
+        f"tag {TAG}",
+        "up frontend",
+        "health",
+        "sync rest while restarting",
+        "up updater-shim",
+    ]
     job = json.loads(executor.STATE_FILE.read_text())
     assert job["status"] == "healthy"
 
@@ -852,8 +901,9 @@ def _canned_cosign(monkeypatch, executor, *, stdout: str, rc: int = 0, stderr: s
 def test_a_verified_signature_yields_its_digest(executor, monkeypatch):
     executor.STATE_FILE.write_text(json.dumps({"id": "j", "status": "pulling"}))
     digest = "sha256:" + "ab" * 32
-    _canned_cosign(monkeypatch, executor, stdout=json.dumps(
-        [{"critical": {"image": {"docker-manifest-digest": digest}}}]))
+    _canned_cosign(
+        monkeypatch, executor, stdout=json.dumps([{"critical": {"image": {"docker-manifest-digest": digest}}}])
+    )
     assert executor.verify_image_signature("ghcr.io/o/fileheron-backend:v1.2.3") == digest
 
 
@@ -911,8 +961,10 @@ def test_the_signature_opt_out_pulls_by_tag_with_a_warning_in_the_job_log(execut
     monkeypatch.setattr(executor, "run_capture", lambda cmd, env=None: calls.append(cmd) or 0)
     assert executor.pull_verified("ghcr.io/o/fileheron-backend:v1.2.3") == 0
     assert calls == [["docker", "pull", "-q", "ghcr.io/o/fileheron-backend:v1.2.3"]]
-    assert any("WARN image signature verification is switched off" in line
-               for line in json.loads(executor.STATE_FILE.read_text())["log_tail"])
+    assert any(
+        "WARN image signature verification is switched off" in line
+        for line in json.loads(executor.STATE_FILE.read_text())["log_tail"]
+    )
 
 
 def test_an_unverifiable_app_image_stops_the_update_before_anything_changes(executor, flow, monkeypatch):

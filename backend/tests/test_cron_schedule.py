@@ -1,4 +1,5 @@
 """Cron schedule registry + due-logic (v1.28.0)."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -8,8 +9,13 @@ from app.services import cron_schedule as cs
 
 def _res(**kw):
     base = {
-        "name": "x", "group": "g", "description": "d", "enabled": True,
-        "kind": "interval", "interval_minutes": 60, "daily_time": "02:00",
+        "name": "x",
+        "group": "g",
+        "description": "d",
+        "enabled": True,
+        "kind": "interval",
+        "interval_minutes": 60,
+        "daily_time": "02:00",
     }
     base.update(kw)
     return cs.ResolvedSchedule(**base)
@@ -75,6 +81,7 @@ def test_daily_not_due_before_time():
 
 def test_effective_reads_overrides(db):
     from app.services import settings as s
+
     s.set_value(db, key="cron.expire_files.interval_minutes", value="15", actor=None)
     s.set_value(db, key="cron.expire_files.enabled", value="false", actor=None)
     db.commit()
@@ -93,6 +100,7 @@ def test_effective_defaults_reproduce_current_cadence(db):
 
 def test_interval_clamped_to_min(db):
     from app.services import settings as s
+
     s.set_value(db, key="cron.imap_poll.interval_minutes", value="0", actor=None)
     db.commit()
     # imap_poll min is 1.
@@ -189,7 +197,10 @@ def test_every_default_daily_job_runs_once_on_both_transition_nights():
 def test_a_missed_daily_slot_still_runs_once_later_that_day():
     # The worker was down at 02:43 and comes back at 07:00 Vienna: one catch-up run.
     runs = _replay_dispatcher(
-        "02:43", "Europe/Vienna", datetime(2026, 10, 12, 5, 0), hours=10,
+        "02:43",
+        "Europe/Vienna",
+        datetime(2026, 10, 12, 5, 0),
+        hours=10,
         last_run_at=datetime(2026, 10, 11, 0, 43),
     )
     assert runs == [datetime(2026, 10, 12, 5, 0)]

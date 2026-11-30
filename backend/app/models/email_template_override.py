@@ -10,6 +10,7 @@ Keyed by ``(slug, locale)`` - independent upsert/delete per pair. Bodies are
 free text and can be large, so they live here rather than in the hot
 ``app_settings`` kv table.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -52,13 +53,9 @@ class EmailTemplateOverride(Base):
     # like [RESET_URL] must survive); sanitised at render. The migration
     # backfills it from ``body_markdown``. NULL only for pre-migration rows.
     body_html: Mapped[str | None] = mapped_column(Text, nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now
-    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)
     updated_by_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
 
-    __table_args__ = (
-        UniqueConstraint("slug", "locale", name="uq_email_tpl_slug_locale"),
-    )
+    __table_args__ = (UniqueConstraint("slug", "locale", name="uq_email_tpl_slug_locale"),)

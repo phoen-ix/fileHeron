@@ -23,6 +23,7 @@ flow-inbound-5  a Message-ID collision with a genuinely different mail dropped
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import re
@@ -53,16 +54,25 @@ def _seed_pending_upload(db, make_user):
 
     owner = make_user(email="up@test.local", role=UserRole.employee)
     share = Share(
-        id=_UPLOAD_SHARE_ID, created_by_id=owner.id, kind=ShareKind.outbound,
-        state=ShareState.active, expires_at=utc_now() + timedelta(hours=1),
+        id=_UPLOAD_SHARE_ID,
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
+        expires_at=utc_now() + timedelta(hours=1),
     )
     db.add(share)
     db.flush()
-    db.add(File(
-        id=_UPLOAD_FILE_ID, share_id=share.id, original_filename="big.bin",
-        mime_type="application/octet-stream", size_bytes=_UPLOAD_MAX,
-        state=FileState.uploading, uploaded_by_id=owner.id,
-    ))
+    db.add(
+        File(
+            id=_UPLOAD_FILE_ID,
+            share_id=share.id,
+            original_filename="big.bin",
+            mime_type="application/octet-stream",
+            size_bytes=_UPLOAD_MAX,
+            state=FileState.uploading,
+            uploaded_by_id=owner.id,
+        )
+    )
     db.commit()
     return owner
 
@@ -73,16 +83,26 @@ def _signed_body(owner_id, *, upload_id="abc123"):
     from app.services import tus_signing as ts
 
     env = {
-        "v": 1, "share_id": _UPLOAD_SHARE_ID, "file_id": _UPLOAD_FILE_ID,
-        "owner_user_id": owner_id, "filename": "big.bin",
-        "mime_type": "application/octet-stream", "max_size": _UPLOAD_MAX,
+        "v": 1,
+        "share_id": _UPLOAD_SHARE_ID,
+        "file_id": _UPLOAD_FILE_ID,
+        "owner_user_id": owner_id,
+        "filename": "big.bin",
+        "mime_type": "application/octet-stream",
+        "max_size": _UPLOAD_MAX,
         "exp": int(time.time()) + 600,
     }
     payload_b64, sig = ts.sign_envelope(env)
-    return {"Event": {"Upload": {
-        "ID": upload_id, "Size": _UPLOAD_MAX,
-        "MetaData": {"fh_payload": payload_b64, "fh_sig": sig},
-    }}}
+    return {
+        "Event": {
+            "Upload": {
+                "ID": upload_id,
+                "Size": _UPLOAD_MAX,
+                "MetaData": {"fh_payload": payload_b64, "fh_sig": sig},
+            }
+        }
+    }
+
 
 # --- tests-12: the validator and the column must agree ----------------------
 
@@ -123,9 +143,7 @@ def test_a_real_tusd_id_still_passes():
 
 
 def test_the_guard_refuses_when_storage_is_critical(db):
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.STORAGE_CRITICAL_LOW, value="true", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.STORAGE_CRITICAL_LOW, value="true", actor=None)
     db.commit()
     with pytest.raises(AppError) as exc:
         storage_guard.refuse_if_critical_low(db)
@@ -150,9 +168,7 @@ def test_the_resumable_path_applies_it(db, make_user):
     from app.services import tus_hooks
 
     owner = _seed_pending_upload(db, make_user)
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.STORAGE_CRITICAL_LOW, value="true", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.STORAGE_CRITICAL_LOW, value="true", actor=None)
     db.commit()
 
     with pytest.raises(AppError) as exc:
@@ -160,9 +176,7 @@ def test_the_resumable_path_applies_it(db, make_user):
     assert exc.value.status_code == 507
 
     # Positive control: with space, the same call gets past the guard.
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.STORAGE_CRITICAL_LOW, value="false", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.STORAGE_CRITICAL_LOW, value="false", actor=None)
     db.commit()
     tus_hooks.handle_pre_create(db, _signed_body(owner.id))
 
@@ -190,9 +204,7 @@ def test_post_receive_links_the_row_to_the_tusd_upload(db, make_user):
     db.commit()
 
     row = db.query(File).filter(File.id == _UPLOAD_FILE_ID).one()
-    assert row.tus_upload_id == "live-99", (
-        "an in-flight row still has no tus id, so the sweeper guard cannot match"
-    )
+    assert row.tus_upload_id == "live-99", "an in-flight row still has no tus id, so the sweeper guard cannot match"
 
 
 def test_the_sweeper_guard_has_something_to_match_on():

@@ -6,6 +6,7 @@ Pattern:
     def handler(db: Session = Depends(get_db)):
         ...
 """
+
 import logging
 from collections.abc import Generator
 
@@ -23,6 +24,7 @@ engine = create_engine(
     max_overflow=settings.DB_POOL_MAX_OVERFLOW,
     pool_timeout=settings.DB_POOL_TIMEOUT_SEC,
 )
+
 
 @event.listens_for(engine, "connect")
 def _fh_no_snapshot_write_conflicts(dbapi_conn, _record) -> None:

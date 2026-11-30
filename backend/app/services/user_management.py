@@ -3,6 +3,7 @@
 Right-to-erasure lives in `services/erasure.py` because it does more
 than mutate the row - it walks files + share recipients.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -44,6 +45,7 @@ def list_users(
         # MariaDB's LIKE is case-insensitive on utf8 collations by default;
         # SQLite needs explicit `LOWER()` for portability across tests.
         from sqlalchemy import func, or_
+
         base = base.filter(
             or_(
                 func.lower(User.display_name).like(like, escape=LIKE_ESCAPE),
@@ -51,12 +53,7 @@ def list_users(
             )
         )
     total = base.count()
-    rows = (
-        base.order_by(User.created_at.desc(), User.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-        .all()
-    )
+    rows = base.order_by(User.created_at.desc(), User.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
     return rows, total
 
 
@@ -83,10 +80,7 @@ def update_user(
     removing_admin_privilege = (
         target.role == UserRole.admin
         and not target.is_disabled
-        and (
-            (role is not None and role != UserRole.admin)
-            or is_disabled is True
-        )
+        and ((role is not None and role != UserRole.admin) or is_disabled is True)
     )
     if removing_admin_privilege:
         other_admins = (
@@ -129,9 +123,7 @@ def update_user(
         # the new slot.
         from . import connection as connection_svc
 
-        cleaned = connection_svc.cleanup_connections_for_role_change(
-            db, target=target, old_role=old_role
-        )
+        cleaned = connection_svc.cleanup_connections_for_role_change(db, target=target, old_role=old_role)
         if cleaned:
             changed["connections_pruned"] = cleaned
         # 2FA-enforcement reflagging is no longer needed - the policy is
@@ -160,10 +152,7 @@ def update_user(
         # demotions so the loser sees the winner's result and aborts.
         db.flush()
         still_admin = (
-            db.query(User)
-            .filter(User.role == UserRole.admin, User.is_disabled.is_(False))
-            .with_for_update()
-            .first()
+            db.query(User).filter(User.role == UserRole.admin, User.is_disabled.is_(False)).with_for_update().first()
         )
         if still_admin is None:
             raise AppError(
@@ -240,9 +229,7 @@ class ForcedReset(NamedTuple):
     expires_at: datetime
 
 
-def force_password_reset(
-    db: Session, *, actor: User, target: User, request=None
-) -> ForcedReset:
+def force_password_reset(db: Session, *, actor: User, target: User, request=None) -> ForcedReset:
     """Generate a fresh password-reset token for `target`. Returns the
     plaintext (admin can share via out-of-band channel; in dev SMTP-less
     mode the email-with-logs-fallback also surfaces it).
@@ -361,9 +348,7 @@ async def create_user_as_admin(
         # answers 409 here; leaving this one bare surfaced a raw 500 to the
         # user plus an error-log row and an admin alert email, for a routine
         # collision (audit 2026-07-30).
-        raise AppError(
-            409, "USER_EXISTS", "An account already exists for this email."
-        ) from None
+        raise AppError(409, "USER_EXISTS", "An account already exists for this email.") from None
 
     from .group import add_member as _add_group_member
 

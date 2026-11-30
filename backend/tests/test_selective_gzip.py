@@ -11,6 +11,7 @@ which surfaced as a warning the moment the image moved to Python 3.14 and
 resolved a newer Starlette. The rest of this suite already talks to the app
 asynchronously; this file was the last sync holdout.
 """
+
 from __future__ import annotations
 
 import httpx
@@ -38,9 +39,10 @@ async def _download(_request):
 
 async def _sse(_request):
     """A real streaming SSE response: many small frames, no Content-Length."""
+
     async def _frames():
         for i in range(200):
-            yield f"id: {i}\ndata: {{\"n\": {i}}}\n\n".encode()
+            yield f'id: {i}\ndata: {{"n": {i}}}\n\n'.encode()
 
     return StreamingResponse(_frames(), media_type="text/event-stream")
 
@@ -62,9 +64,7 @@ def _app() -> Starlette:
 
 async def _get(path: str) -> httpx.Response:
     transport = httpx.ASGITransport(app=_app())
-    async with httpx.AsyncClient(
-        transport=transport, base_url="http://test"
-    ) as client:
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         return await client.get(path, headers={"Accept-Encoding": "gzip"})
 
 
@@ -94,9 +94,7 @@ async def test_byte_serving_responses_are_not_gzipped(path: str) -> None:
     assert resp.headers.get("content-encoding") != "gzip"
 
 
-@pytest.mark.parametrize(
-    "path", ["/api/notifications/stream", "/api/admin/system/stream"]
-)
+@pytest.mark.parametrize("path", ["/api/notifications/stream", "/api/admin/system/stream"])
 @pytest.mark.asyncio
 async def test_sse_streams_are_not_gzipped(path: str) -> None:
     """Compressing an event stream is how a live feed silently stops arriving:

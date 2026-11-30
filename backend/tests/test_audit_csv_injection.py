@@ -1,4 +1,5 @@
 """Regression: audit CSV export neutralises formula injection (finding L3)."""
+
 from __future__ import annotations
 
 from app.utils.csv_export import csv_safe as _csv_safe

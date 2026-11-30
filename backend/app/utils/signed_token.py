@@ -9,6 +9,7 @@ the wire are byte-identical to before and no outstanding token is invalidated
 domain, after carrying a hex-encoded copy of the same HMAC twice, and the
 public-link download ticket (`services/public_link.py`) in 2026-11-20.
 """
+
 from __future__ import annotations
 
 import base64

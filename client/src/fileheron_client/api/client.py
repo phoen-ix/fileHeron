@@ -10,6 +10,7 @@ and replays the original. Refresh failure → ``ApiError`` propagates
 upward; the UI layer is responsible for bouncing the user back to
 the login window and clearing the keyring entry.
 """
+
 from __future__ import annotations
 
 import logging

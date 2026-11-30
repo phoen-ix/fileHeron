@@ -15,6 +15,7 @@ Failures in either step are logged but don't propagate - a missing
 notification should never fail the original action (creating a share,
 resetting a password, …).
 """
+
 from __future__ import annotations
 
 import logging
@@ -167,7 +168,9 @@ def queue_email_job(db: Session, kwargs: dict) -> None:
     queue would change bell latency and would mean a Redis outage produced no
     rows at all, instead of rows whose sends failed and can be retried."""
     _batch_after_commit(
-        db, _PENDING_EMAIL_JOBS_KEY, kwargs,
+        db,
+        _PENDING_EMAIL_JOBS_KEY,
+        kwargs,
         lambda batch: job_queue.enqueue_many([("send_email_job", (), kw) for kw in batch]),
     )
 
@@ -180,7 +183,9 @@ def _queue_sse_event(db: Session, user_id: int, event: dict) -> None:
     from . import sse as sse_svc
 
     _batch_after_commit(
-        db, _PENDING_SSE_EVENTS_KEY, (user_id, event),
+        db,
+        _PENDING_SSE_EVENTS_KEY,
+        (user_id, event),
         lambda batch: sse_svc.publish_many_sync(batch),
     )
 
@@ -225,9 +230,7 @@ def dispatch(
     # Always write an in-app row when the channel is email-only too; the bell
     # becomes a permanent log of what was emailed. Only the explicit `off`
     # choice suppresses persistence.
-    if (
-        _wants_in_app(channel) or channel == NotificationChannel.email
-    ) and channel != NotificationChannel.off:
+    if (_wants_in_app(channel) or channel == NotificationChannel.email) and channel != NotificationChannel.off:
         notif = Notification(
             user_id=user.id,
             category=category,
@@ -267,7 +270,9 @@ def dispatch(
             # the stored body matches what was sent. render_email injects the
             # Manage/Unsubscribe footer for this recipient + category.
             subject, text, html = email_svc.render_email(
-                user.locale, slug, payload,
+                user.locale,
+                slug,
+                payload,
                 app_url=site_url,
                 site_timezone=site_svc.get_site_timezone(db),
                 app_name=site_svc.get_app_name(db),
@@ -276,7 +281,9 @@ def dispatch(
                 category=category.value,
             )
             list_unsub = email_svc.list_unsubscribe_header(
-                user.id, category.value, site_url,
+                user.id,
+                category.value,
+                site_url,
                 email_svc.resolve_smtp_config(db).from_email,
             )
             eid = mail_log.record_queued(

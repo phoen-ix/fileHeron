@@ -17,6 +17,7 @@ a Finding at all. The claim was written during the v2.10.0 documentation sweep a
 described a wiring that does not exist - the more dangerous kind of stale comment,
 because it asserts a control rather than a mechanism (adversarial review, v2.11.0).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -36,8 +37,8 @@ _MIN_DISTINCT_EMAILS = 3
 
 @dataclass(frozen=True)
 class Finding:
-    type: str          # "mass_download" | "multi_network" | "login_stuffing"
-    subject: str       # str(user_id) or ip - the dedup key
+    type: str  # "mass_download" | "multi_network" | "login_stuffing"
+    subject: str  # str(user_id) or ip - the dedup key
     count: int
     detail: dict = field(default_factory=dict)
 
@@ -55,10 +56,7 @@ def mass_download(db: Session, *, cutoff: datetime, threshold: int) -> list[Find
         .having(cnt > threshold)
         .all()
     )
-    return [
-        Finding("mass_download", str(uid), int(n), {"user_id": uid, "downloads": int(n)})
-        for uid, n in rows
-    ]
+    return [Finding("mass_download", str(uid), int(n), {"user_id": uid, "downloads": int(n)}) for uid, n in rows]
 
 
 def multi_network(db: Session, *, cutoff: datetime, threshold: int) -> list[Finding]:
@@ -156,7 +154,9 @@ def login_stuffing(db: Session, *, cutoff: datetime, threshold: int) -> list[Fin
     success_counts: dict[str | None, int] = {r[0]: r[1] for r in success_rows}
     return [
         Finding(
-            "login_stuffing", ip, int(n),
+            "login_stuffing",
+            ip,
+            int(n),
             {"ip": ip, "failures": int(n), "distinct_emails": int(emails)},
         )
         for ip, n, emails in rows

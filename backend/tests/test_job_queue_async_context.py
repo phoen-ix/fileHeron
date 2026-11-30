@@ -10,6 +10,7 @@ day before) sat at ``state=ready_unscanned`` until the bug was found.
 Both ``enqueue`` (loop-aware) and ``aenqueue`` (await-style) must
 actually push to Redis.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -57,9 +58,7 @@ def captured(monkeypatch):
 @pytest.mark.asyncio
 async def test_aenqueue_pushes_to_redis(captured):
     await job_queue.aenqueue("av_scan_file", "file-123")
-    assert captured == [
-        ("av_scan_file", ("file-123",), {"_queue_name": "fileheron:default"})
-    ]
+    assert captured == [("av_scan_file", ("file-123",), {"_queue_name": "fileheron:default"})]
 
 
 @pytest.mark.asyncio
@@ -71,14 +70,10 @@ async def test_enqueue_in_async_context_schedules_via_create_task(captured):
     # Yield control so the scheduled task can run.
     await asyncio.sleep(0)
     await asyncio.sleep(0)
-    assert captured == [
-        ("av_scan_file", ("file-456",), {"_queue_name": "fileheron:default"})
-    ]
+    assert captured == [("av_scan_file", ("file-456",), {"_queue_name": "fileheron:default"})]
 
 
 def test_enqueue_in_sync_context_runs_immediately(captured):
     """Sync callers (cron, threadpool routes) keep working unchanged."""
     job_queue.enqueue("av_scan_file", "file-sync")
-    assert captured == [
-        ("av_scan_file", ("file-sync",), {"_queue_name": "fileheron:default"})
-    ]
+    assert captured == [("av_scan_file", ("file-sync",), {"_queue_name": "fileheron:default"})]

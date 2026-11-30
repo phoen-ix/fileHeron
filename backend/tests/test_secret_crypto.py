@@ -6,6 +6,7 @@ instance key alone opens nothing); the instance layer is the OUTER one, so the
 rotation script can re-wrap a secret without knowing its passphrase; and a
 wrong passphrase is distinguishable from an instance-key mismatch.
 """
+
 from __future__ import annotations
 
 import pytest

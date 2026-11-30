@@ -1,4 +1,5 @@
 """Admin email-template editor endpoints (v1.25.0)."""
+
 from __future__ import annotations
 
 import pytest
@@ -38,8 +39,13 @@ async def test_list_returns_all_slugs_and_locales(make_user, client, login_as):
     assert len(body["items"]) == len(email_placeholders.REGISTRY) >= 31
     assert "secrets" in body["groups"]
     assert {i["slug"] for i in body["items"] if i["group"] == "secrets"} == {
-        "secret_received", "secret_link_external", "secret_viewed", "secret_ended",
-        "secret_requested", "secret_request_external", "secret_request_update",
+        "secret_received",
+        "secret_link_external",
+        "secret_viewed",
+        "secret_ended",
+        "secret_requested",
+        "secret_request_external",
+        "secret_request_update",
     }
     item = next(i for i in body["items"] if i["slug"] == "share_created")
     assert item["has_override"] == {"en": False, "de": False}
@@ -58,11 +64,7 @@ async def test_put_persists_and_audits(make_user, db, client, login_as):
     assert resp.json()["has_override"] is True
     row = db.query(EmailTemplateOverride).filter_by(slug="share_created", locale="de").one()
     assert row.body_html == "<p>Hallo [RECIPIENT]!</p>"
-    audit = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.email_template_changed)
-        .one()
-    )
+    audit = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.email_template_changed).one()
     assert audit.target_id == "share_created:de"
     # Body is never recorded in the audit metadata.
     assert "Hallo" not in str(audit.extra)
@@ -113,12 +115,7 @@ async def test_delete_resets_to_default(make_user, db, client, login_as):
     assert resp.status_code == 200, resp.text
     assert resp.json()["has_override"] is False
     assert db.query(EmailTemplateOverride).filter_by(slug="share_approved", locale="en").count() == 0
-    assert (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.email_template_reset)
-        .count()
-        == 1
-    )
+    assert db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.email_template_reset).count() == 1
 
 
 @pytest.mark.asyncio

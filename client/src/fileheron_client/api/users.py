@@ -5,6 +5,7 @@ of users the caller can address as a recipient, filtered by substring
 on display_name + email. Role-scoped server-side (clients see
 connected employees only; employees see all employees + connected
 clients; admins see everyone)."""
+
 from __future__ import annotations
 
 from ..models import UserSearchResponse

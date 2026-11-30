@@ -31,6 +31,7 @@ The fix is to mark where the PAYMENT happens rather than where bytes are served,
 and to namespace the mark per principal so one principal's activity cannot
 corroborate another's.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -124,9 +125,7 @@ def _dt(file_id: str, user_id: int) -> str:
 
 
 @pytest.mark.asyncio
-async def test_an_owner_preview_does_not_buy_free_public_downloads(
-    client, db, owned_public_share, redis_stub
-):
+async def test_an_owner_preview_does_not_buy_free_public_downloads(client, db, owned_public_share, redis_stub):
     """The headline. The owner looks at their own file in the browser; every
     holder of the link then downloads it for free, indefinitely."""
     owner, sh, f, link, token = owned_public_share
@@ -134,9 +133,7 @@ async def test_an_owner_preview_does_not_buy_free_public_downloads(
     preview = await client.get(f"/api/files/{f.id}/preview?dt={_dt(f.id, owner.id)}")
     assert preview.status_code == 200, preview.text
 
-    r = await client.get(
-        public_download_url(db, token, f.id), headers={"Range": "bytes=1-"}
-    )
+    r = await client.get(public_download_url(db, token, f.id), headers={"Range": "bytes=1-"})
     assert r.status_code in (200, 206, 410), r.text
 
     db.refresh(link)
@@ -147,18 +144,14 @@ async def test_an_owner_preview_does_not_buy_free_public_downloads(
 
 
 @pytest.mark.asyncio
-async def test_an_owner_download_does_not_buy_free_public_downloads(
-    client, db, owned_public_share, redis_stub
-):
+async def test_an_owner_download_does_not_buy_free_public_downloads(client, db, owned_public_share, redis_stub):
     """Same shape via the authenticated download rather than the preview."""
     owner, sh, f, link, token = owned_public_share
 
     got = await client.get(f"/api/files/{f.id}/download?dt={_dt(f.id, owner.id)}")
     assert got.status_code == 200, got.text
 
-    r = await client.get(
-        public_download_url(db, token, f.id), headers={"Range": "bytes=1-"}
-    )
+    r = await client.get(public_download_url(db, token, f.id), headers={"Range": "bytes=1-"})
     assert r.status_code in (200, 206, 410)
     db.refresh(link)
     assert link.downloads_remaining == 0
@@ -168,9 +161,7 @@ async def test_an_owner_download_does_not_buy_free_public_downloads(
 
 
 @pytest.mark.asyncio
-async def test_the_free_window_cannot_be_refreshed_indefinitely(
-    client, db, owned_public_share, redis_stub
-):
+async def test_the_free_window_cannot_be_refreshed_indefinitely(client, db, owned_public_share, redis_stub):
     """v2.6.0 shipped a comment calling this window "Bounded, unlike
     unlimited-forever". It is only bounded if a free continuation does not
     refresh the mark - and it did, because the mark is written where bytes are
@@ -210,9 +201,7 @@ async def test_the_free_window_cannot_be_refreshed_indefinitely(
 
 
 @pytest.mark.asyncio
-async def test_a_genuine_resume_by_the_payer_is_still_free(
-    client, db, owned_public_share, redis_stub
-):
+async def test_a_genuine_resume_by_the_payer_is_still_free(client, db, owned_public_share, redis_stub):
     """The whole point of the exemption. The anonymous recipient pays once and
     finishes the transfer."""
     owner, sh, f, link, token = owned_public_share
@@ -222,9 +211,7 @@ async def test_a_genuine_resume_by_the_payer_is_still_free(
     db.refresh(link)
     assert link.downloads_remaining == 0
 
-    resumed = await client.get(
-        public_download_url(db, token, f.id), headers={"Range": "bytes=1-"}
-    )
+    resumed = await client.get(public_download_url(db, token, f.id), headers={"Range": "bytes=1-"})
     assert resumed.status_code in (200, 206), resumed.text
     db.refresh(link)
     assert link.downloads_remaining == 0
@@ -232,15 +219,11 @@ async def test_a_genuine_resume_by_the_payer_is_still_free(
 
 
 @pytest.mark.asyncio
-async def test_an_uncorroborated_range_is_still_charged(
-    client, db, owned_public_share, redis_stub
-):
+async def test_an_uncorroborated_range_is_still_charged(client, db, owned_public_share, redis_stub):
     """flow-publiclink-7 must stay closed."""
     owner, sh, f, link, token = owned_public_share
 
-    r = await client.get(
-        public_download_url(db, token, f.id), headers={"Range": "bytes=1-"}
-    )
+    r = await client.get(public_download_url(db, token, f.id), headers={"Range": "bytes=1-"})
     assert r.status_code in (200, 206)
     db.refresh(link)
     assert link.downloads_remaining == 0
@@ -250,9 +233,7 @@ async def test_an_uncorroborated_range_is_still_charged(
 
 
 @pytest.mark.asyncio
-async def test_an_authenticated_zip_does_not_buy_free_public_zips(
-    client, db, owned_public_share, redis_stub
-):
+async def test_an_authenticated_zip_does_not_buy_free_public_zips(client, db, owned_public_share, redis_stub):
     """The auth boundary crossing. Both ZIP routes derive their key from the
     same reproducible archive identity - `zip:{share_id}:{etag}`, where the ETag
     is deterministic by design so resumes work - so under the serving mark, the
@@ -261,14 +242,10 @@ async def test_an_authenticated_zip_does_not_buy_free_public_zips(
     Nothing about the public link is touched to trigger it."""
     owner, sh, f, link, token = owned_public_share
 
-    authed = await client.get(
-        f"/api/files/{sh.id}/download-zip?dt={_dt(sh.id, owner.id)}"
-    )
+    authed = await client.get(f"/api/files/{sh.id}/download-zip?dt={_dt(sh.id, owner.id)}")
     assert authed.status_code == 200, authed.text
 
-    r = await client.get(
-        public_download_url(db, token), headers={"Range": "bytes=200-"}
-    )
+    r = await client.get(public_download_url(db, token), headers={"Range": "bytes=200-"})
     assert r.status_code in (200, 206, 410), r.text
     db.refresh(link)
     assert link.downloads_remaining == 0, (
@@ -278,9 +255,7 @@ async def test_an_authenticated_zip_does_not_buy_free_public_zips(
 
 
 @pytest.mark.asyncio
-async def test_a_public_zip_resume_by_the_payer_is_still_free(
-    client, db, owned_public_share, redis_stub
-):
+async def test_a_public_zip_resume_by_the_payer_is_still_free(client, db, owned_public_share, redis_stub):
     """What must not regress: the anonymous recipient pays once and resumes."""
     owner, sh, f, link, token = owned_public_share
 
@@ -289,9 +264,7 @@ async def test_a_public_zip_resume_by_the_payer_is_still_free(
     db.refresh(link)
     assert link.downloads_remaining == 0
 
-    resumed = await client.get(
-        public_download_url(db, token), headers={"Range": "bytes=200-"}
-    )
+    resumed = await client.get(public_download_url(db, token), headers={"Range": "bytes=200-"})
     assert resumed.status_code in (200, 206), resumed.text
     db.refresh(link)
     assert link.downloads_remaining == 0
@@ -311,23 +284,15 @@ async def test_a_ranged_preview_is_still_traced(client, db, owned_public_share, 
 
     owner, sh, f, link, token = owned_public_share
 
-    r = await client.get(
-        f"/api/public/{token}/files/{f.id}/preview", headers={"Range": "bytes=1-"}
-    )
+    r = await client.get(f"/api/public/{token}/files/{f.id}/preview", headers={"Range": "bytes=1-"})
     assert r.status_code in (200, 206), r.text
 
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditEventType.public_link_previewed == AuditLog.event_type)
-        .count()
-    )
+    rows = db.query(AuditLog).filter(AuditEventType.public_link_previewed == AuditLog.event_type).count()
     assert rows >= 1, "a ranged preview left no trace at all"
 
 
 @pytest.mark.asyncio
-async def test_a_real_preview_continuation_is_not_re_traced(
-    client, db, owned_public_share, redis_stub
-):
+async def test_a_real_preview_continuation_is_not_re_traced(client, db, owned_public_share, redis_stub):
     """What the exemption is for: a PDF viewer fetching in chunks must not write
     a row per chunk."""
     from app.models.audit_log import AuditEventType, AuditLog
@@ -336,21 +301,11 @@ async def test_a_real_preview_continuation_is_not_re_traced(
 
     first = await client.get(f"/api/public/{token}/files/{f.id}/preview")
     assert first.status_code == 200, first.text
-    after_first = (
-        db.query(AuditLog)
-        .filter(AuditEventType.public_link_previewed == AuditLog.event_type)
-        .count()
-    )
+    after_first = db.query(AuditLog).filter(AuditEventType.public_link_previewed == AuditLog.event_type).count()
 
     for _ in range(2):
-        await client.get(
-            f"/api/public/{token}/files/{f.id}/preview", headers={"Range": "bytes=1-"}
-        )
-    after_chunks = (
-        db.query(AuditLog)
-        .filter(AuditEventType.public_link_previewed == AuditLog.event_type)
-        .count()
-    )
+        await client.get(f"/api/public/{token}/files/{f.id}/preview", headers={"Range": "bytes=1-"})
+    after_chunks = db.query(AuditLog).filter(AuditEventType.public_link_previewed == AuditLog.event_type).count()
     assert after_chunks == after_first, "a chunked preview wrote a row per chunk"
 
 

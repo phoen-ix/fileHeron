@@ -8,6 +8,7 @@ only the tag's shape, so a swapped tag or action got the verified NEW executor
 to deploy an older signed release. The shim now passes the validated id, tag
 and action as env; the executor refuses a file that disagrees.
 """
+
 from __future__ import annotations
 
 import json
@@ -39,7 +40,7 @@ def _write_job(executor, **job):
 def test_the_shim_hands_over_exactly_what_it_validated():
     src = SHIM.read_text(encoding="utf-8")
     start = src.index("docker run --rm \\")
-    block = src[start: src.index('"$executor_image" &', start)]
+    block = src[start : src.index('"$executor_image" &', start)]
     for line in (
         '-e "EXECUTOR_JOB_ID=$job_id"',
         '-e "EXECUTOR_TARGET_TAG=$target_tag"',
@@ -51,9 +52,9 @@ def test_the_shim_hands_over_exactly_what_it_validated():
 @pytest.mark.parametrize(
     "swapped",
     [
-        {"id": "j1", "target_tag": "v2.29.0", "action": "update"},    # a downgrade
+        {"id": "j1", "target_tag": "v2.29.0", "action": "update"},  # a downgrade
         {"id": "j1", "target_tag": "v2.31.0", "action": "rollback"},  # an unbound rollback
-        {"id": "other", "target_tag": "v2.31.0", "action": "update"}, # another job
+        {"id": "other", "target_tag": "v2.31.0", "action": "update"},  # another job
     ],
 )
 def test_a_job_rewritten_after_validation_is_refused(executor, monkeypatch, swapped):
@@ -192,7 +193,9 @@ def test_the_shim_selects_the_newer_releases_executor():
     target older than image signing, which keeps its own (the newer executor
     would refuse its unsigned app images). Behaviour pinned in test_updater.py."""
     src = SHIM.read_text(encoding="utf-8")
-    pending = src[src.index("        pending)"): src.index("        pulling|running|restarting|claiming|rolling_back)")]
+    pending = src[
+        src.index("        pending)") : src.index("        pulling|running|restarting|claiming|rolling_back)")
+    ]
     assert 'executor_tag="$target_tag"' in pending
     assert 'executor_tag="$running"' in pending
     assert '! version_lt "$target_tag" "$FIRST_SIGNED_RELEASE"' in pending

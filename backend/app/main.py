@@ -7,6 +7,7 @@
 The SPA is served by the separate frontend nginx container; this app does not
 serve static files.
 """
+
 from __future__ import annotations
 
 import logging
@@ -72,12 +73,11 @@ async def lifespan(_app: FastAPI):
         # gate again (audit 2026-07-30, flow-maintenance-5). No-op unless
         # maintenance was set by that flow.
         from .services import maintenance as maintenance_svc
+
         try:
             maintenance_svc.clear_maintenance_after_update(db)
         except Exception:
-            logging.getLogger("fileheron.startup").exception(
-                "could not lift post-update maintenance"
-            )
+            logging.getLogger("fileheron.startup").exception("could not lift post-update maintenance")
     finally:
         db.close()
     yield
@@ -132,20 +132,20 @@ _gate = [Depends(require_2fa_complete)]
 
 # Exempt: needs to be reachable for setup / login / health-checks.
 app.include_router(health.router)
-app.include_router(metrics.router)               # gated internally (scraper token / IP allowlist)
-app.include_router(setup.router)                 # anonymous wizard for first admin
+app.include_router(metrics.router)  # gated internally (scraper token / IP allowlist)
+app.include_router(setup.router)  # anonymous wizard for first admin
 app.include_router(auth.router)
-app.include_router(account.setup_router)         # /me + /2fa/* + /locale only
-app.include_router(public.router)                # anonymous public-link landing
-app.include_router(public_secrets.router)        # anonymous secret peek/reveal (token in the body)
+app.include_router(account.setup_router)  # /me + /2fa/* + /locale only
+app.include_router(public.router)  # anonymous public-link landing
+app.include_router(public_secrets.router)  # anonymous secret peek/reveal (token in the body)
 app.include_router(public_secret_requests.router)  # anonymous request peek/answer (token in the body)
 app.include_router(notification_subscriptions.router)  # anonymous, token-authed
-app.include_router(branding.router)              # anonymous logo + legal pages
-app.include_router(telemetry.router)             # anonymous SPA client-404 beacon
-app.include_router(tus_hooks.router)             # internal HMAC-gated
-app.include_router(oidc.router)                  # anonymous OIDC login
-app.include_router(webauthn.auth_router)         # WebAuthn login flow
-app.include_router(webauthn.signin_router)       # passkey sign-in (anonymous, switch-gated)
+app.include_router(branding.router)  # anonymous logo + legal pages
+app.include_router(telemetry.router)  # anonymous SPA client-404 beacon
+app.include_router(tus_hooks.router)  # internal HMAC-gated
+app.include_router(oidc.router)  # anonymous OIDC login
+app.include_router(webauthn.auth_router)  # WebAuthn login flow
+app.include_router(webauthn.signin_router)  # passkey sign-in (anonymous, switch-gated)
 
 # Subject to the gate.
 # account.router carries everything /api/account/* EXCEPT the setup routes

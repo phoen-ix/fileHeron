@@ -5,6 +5,7 @@ The hourly loop used to issue one SUM per user; with the grouped query a user
 who has no stored files must still reconcile to 0, and a user whose counter
 matches must be left alone.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

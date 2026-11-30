@@ -1,4 +1,5 @@
 """cleanup_stale_uploads reaper: abandoned `uploading` files + failed shares."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -29,8 +30,15 @@ def _make_active_share(db, sender) -> Share:
 
 
 def _add_file(
-    db, share, sender, *, state, age_hours, storage_path=None,
-    progress_hours_ago=None, tus_upload_id=None,
+    db,
+    share,
+    sender,
+    *,
+    state,
+    age_hours,
+    storage_path=None,
+    progress_hours_ago=None,
+    tus_upload_id=None,
 ) -> File:
     f = File(
         share_id=share.id,
@@ -41,10 +49,7 @@ def _add_file(
         storage_path=storage_path,
         uploaded_by_id=sender.id,
         created_at=_now_naive() - timedelta(hours=age_hours),
-        last_progress_at=(
-            None if progress_hours_ago is None
-            else _now_naive() - timedelta(hours=progress_hours_ago)
-        ),
+        last_progress_at=(None if progress_hours_ago is None else _now_naive() - timedelta(hours=progress_hours_ago)),
         tus_upload_id=tus_upload_id,
     )
     db.add(f)
@@ -59,12 +64,17 @@ async def test_stale_upload_reaped_and_share_failed(make_user, db, tmp_path, mon
     on_disk = tmp_path / "partial.bin"
     on_disk.write_bytes(b"x" * 1024)
     f = _add_file(
-        db, share, sender,
-        state=FileState.uploading, age_hours=5, storage_path=str(on_disk),
+        db,
+        share,
+        sender,
+        state=FileState.uploading,
+        age_hours=5,
+        storage_path=str(on_disk),
     )
     db.commit()
 
     from app.workers import cleanup_stale_uploads as mod
+
     monkeypatch.setattr(mod, "SessionLocal", lambda: db)
 
     result = await cleanup_stale_uploads(None)
@@ -87,6 +97,7 @@ async def test_fresh_upload_left_alone(make_user, db, monkeypatch):
     db.commit()
 
     from app.workers import cleanup_stale_uploads as mod
+
     monkeypatch.setattr(mod, "SessionLocal", lambda: db)
 
     result = await cleanup_stale_uploads(None)
@@ -107,6 +118,7 @@ async def test_multifile_share_with_good_file_stays_active(make_user, db, monkey
     db.commit()
 
     from app.workers import cleanup_stale_uploads as mod
+
     monkeypatch.setattr(mod, "SessionLocal", lambda: db)
 
     result = await cleanup_stale_uploads(None)
@@ -127,6 +139,7 @@ async def test_idempotent(make_user, db, monkeypatch):
     db.commit()
 
     from app.workers import cleanup_stale_uploads as mod
+
     monkeypatch.setattr(mod, "SessionLocal", lambda: db)
 
     r1 = await cleanup_stale_uploads(None)
@@ -154,15 +167,19 @@ async def test_long_upload_still_receiving_bytes_is_not_reaped(make_user, db, tm
     on_disk = tmp_path / "inflight.bin"
     on_disk.write_bytes(b"x" * 1024)
     f = _add_file(
-        db, share, sender,
-        state=FileState.uploading, age_hours=9,
+        db,
+        share,
+        sender,
+        state=FileState.uploading,
+        age_hours=9,
         storage_path=str(on_disk),
-        progress_hours_ago=0.03,          # ~2 minutes ago
+        progress_hours_ago=0.03,  # ~2 minutes ago
         tus_upload_id="a" * 32,
     )
     db.commit()
 
     from app.workers import cleanup_stale_uploads as mod
+
     monkeypatch.setattr(mod, "SessionLocal", lambda: db)
 
     result = await cleanup_stale_uploads(None)
@@ -181,13 +198,18 @@ async def test_upload_whose_progress_went_quiet_is_reaped(make_user, db, monkeyp
     sender = make_user(email="dead@test.local", role=UserRole.admin)
     share = _make_active_share(db, sender)
     _add_file(
-        db, share, sender,
-        state=FileState.uploading, age_hours=9, progress_hours_ago=8,
+        db,
+        share,
+        sender,
+        state=FileState.uploading,
+        age_hours=9,
+        progress_hours_ago=8,
         tus_upload_id="b" * 32,
     )
     db.commit()
 
     from app.workers import cleanup_stale_uploads as mod
+
     monkeypatch.setattr(mod, "SessionLocal", lambda: db)
 
     result = await cleanup_stale_uploads(None)
@@ -206,6 +228,7 @@ async def test_row_without_progress_falls_back_to_created_at(make_user, db, monk
     db.commit()
 
     from app.workers import cleanup_stale_uploads as mod
+
     monkeypatch.setattr(mod, "SessionLocal", lambda: db)
 
     assert (await cleanup_stale_uploads(None))["files_reaped"] == 1

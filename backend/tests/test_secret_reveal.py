@@ -11,6 +11,7 @@ A group member may read only if they were a member when it was sent AND still
 are. Neither the sender nor an admin ever reads it. A wrong passphrase never
 costs a view and is never a 401.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -183,9 +184,7 @@ async def test_a_member_who_left_the_group_can_no_longer_read_it(db, people, rev
 
 
 @pytest.mark.asyncio
-async def test_someone_who_joined_later_cannot_read_an_older_secret(
-    db, people, reveal, client, login_as
-):
+async def test_someone_who_joined_later_cannot_read_an_older_secret(db, people, reveal, client, login_as):
     enable(db)
     a, b, c = people
     g = group_with(db, a, a, b)
@@ -433,9 +432,7 @@ def test_each_address_counts_on_its_own_link(db, people, monkeypatch):
 # ---- the claim itself ---------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "scope", [SecretViewScope.per_person, SecretViewScope.per_recipient, SecretViewScope.total]
-)
+@pytest.mark.parametrize("scope", [SecretViewScope.per_person, SecretViewScope.per_recipient, SecretViewScope.total])
 def test_the_claim_itself_refuses_past_the_limit(db, people, scope):
     """The views-left check before a claim is not the only guard: every claim is
     a conditional UPDATE, so a stale read - a second worker, or the row lock

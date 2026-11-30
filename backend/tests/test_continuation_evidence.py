@@ -28,6 +28,7 @@ The two paths use deliberately different evidence:
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -74,10 +75,14 @@ def public_file(db, make_user, tmp_path, monkeypatch):
     path = tmp_path / "payload.bin"
     path.write_bytes(b"0123456789" * 32)
     f = File(
-        id="00000000-0000-0000-0000-00000000cont", share_id=sh.id,
-        original_filename="payload.bin", mime_type="application/octet-stream",
-        size_bytes=path.stat().st_size, storage_path=str(path),
-        state=FileState.clean, uploaded_by_id=owner.id,
+        id="00000000-0000-0000-0000-00000000cont",
+        share_id=sh.id,
+        original_filename="payload.bin",
+        mime_type="application/octet-stream",
+        size_bytes=path.stat().st_size,
+        storage_path=str(path),
+        state=FileState.clean,
+        uploaded_by_id=owner.id,
     )
     db.add(f)
     db.flush()
@@ -104,20 +109,14 @@ async def test_an_uncorroborated_range_is_charged(client, db, public_file, monke
     f, sh, link, token = public_file
     monkeypatch.setattr(transfer_activity, "get_redis", lambda: _FakeRedis())
 
-    r = await client.get(
-        public_download_url(db, token, f.id), headers={"Range": "bytes=1-"}
-    )
+    r = await client.get(public_download_url(db, token, f.id), headers={"Range": "bytes=1-"})
     assert r.status_code in (200, 206), r.text
     db.refresh(link)
-    assert link.downloads_remaining == 0, (
-        "a range continuation with nothing to continue was served free"
-    )
+    assert link.downloads_remaining == 0, "a range continuation with nothing to continue was served free"
 
 
 @pytest.mark.asyncio
-async def test_an_uncorroborated_range_cannot_drain_an_exhausted_link(
-    client, db, public_file, monkeypatch
-):
+async def test_an_uncorroborated_range_cannot_drain_an_exhausted_link(client, db, public_file, monkeypatch):
     """The sharper half: the exhausted CHECK was skipped too, so a spent link
     still handed over everything but byte 0 - repeatedly, invisibly."""
     from app.services import transfer_activity
@@ -127,17 +126,13 @@ async def test_an_uncorroborated_range_cannot_drain_an_exhausted_link(
     link.downloads_remaining = 0
     db.commit()
 
-    r = await client.get(
-        public_download_url(db, token, f.id), headers={"Range": "bytes=1-"}
-    )
+    r = await client.get(public_download_url(db, token, f.id), headers={"Range": "bytes=1-"})
     assert r.status_code == 410, r.text
     assert r.json()["code"] == "PUBLIC_LINK_EXHAUSTED"
 
 
 @pytest.mark.asyncio
-async def test_a_corroborated_continuation_is_free(
-    client, db, public_file, monkeypatch
-):
+async def test_a_corroborated_continuation_is_free(client, db, public_file, monkeypatch):
     """What the exemption is actually for: the byte-0 request pays, and the
     continuation ranges of that same download do not pay again."""
     from app.services import transfer_activity
@@ -153,18 +148,14 @@ async def test_a_corroborated_continuation_is_free(
 
     # The full request marked the file as being served; the continuation of it
     # must finish even though the counter is now spent.
-    second = await client.get(
-        public_download_url(db, token, f.id), headers={"Range": "bytes=1-"}
-    )
+    second = await client.get(public_download_url(db, token, f.id), headers={"Range": "bytes=1-"})
     assert second.status_code in (200, 206), second.text
     db.refresh(link)
     assert link.downloads_remaining == 0, "the continuation spent another unit"
 
 
 @pytest.mark.asyncio
-async def test_redis_down_charges_rather_than_giving_the_file_away(
-    client, db, public_file, monkeypatch
-):
+async def test_redis_down_charges_rather_than_giving_the_file_away(client, db, public_file, monkeypatch):
     """Fail CLOSED on the PAYMENT mark.
 
     This asserted fail-open until audit #2, borrowing the posture of the
@@ -189,17 +180,13 @@ async def test_redis_down_charges_rather_than_giving_the_file_away(
     link.downloads_remaining = 0
     db.commit()
 
-    r = await client.get(
-        public_download_url(db, token, f.id), headers={"Range": "bytes=1-"}
-    )
+    r = await client.get(public_download_url(db, token, f.id), headers={"Range": "bytes=1-"})
     assert r.status_code == 410, r.text
     assert r.json()["code"] == "PUBLIC_LINK_EXHAUSTED"
 
 
 @pytest.mark.asyncio
-async def test_redis_down_still_serves_a_link_with_budget_left(
-    client, db, public_file, monkeypatch
-):
+async def test_redis_down_still_serves_a_link_with_budget_left(client, db, public_file, monkeypatch):
     """The control on the other side: failing closed must charge, not refuse.
     A link with downloads left keeps working through an outage."""
     from app.services import transfer_activity
@@ -213,9 +200,7 @@ async def test_redis_down_still_serves_a_link_with_budget_left(
     link.downloads_remaining = 2
     db.commit()
 
-    r = await client.get(
-        public_download_url(db, token, f.id), headers={"Range": "bytes=1-"}
-    )
+    r = await client.get(public_download_url(db, token, f.id), headers={"Range": "bytes=1-"})
     assert r.status_code in (200, 206), r.text
     db.refresh(link)
     assert link.downloads_remaining == 1
@@ -247,9 +232,7 @@ async def test_the_download_is_still_logged_once(client, db, public_file, monkey
     monkeypatch.setattr(transfer_activity, "get_redis", lambda: fake)
 
     await client.get(public_download_url(db, token, f.id))
-    await client.get(
-        public_download_url(db, token, f.id), headers={"Range": "bytes=1-"}
-    )
+    await client.get(public_download_url(db, token, f.id), headers={"Range": "bytes=1-"})
     assert db.query(DownloadLog).filter(DownloadLog.file_id == f.id).count() == 1
 
 
@@ -270,9 +253,7 @@ def test_both_public_decisions_use_the_same_corroborated_boolean():
     # comment turned the suite red while any change to the actual evidence
     # helper went unnoticed (audit #2).
     body = src.split('"""', 2)[-1]
-    code = "\n".join(
-        line for line in body.splitlines() if not line.lstrip().startswith("#")
-    )
+    code = "\n".join(line for line in body.splitlines() if not line.lstrip().startswith("#"))
     assert "was_download_paid" in code
     assert "was_download_recent" not in code
     assert "allow_exhausted_continuation=is_continuation" in src
@@ -312,22 +293,22 @@ def test_the_evidence_lookup_is_scoped_to_one_user_and_file(db, make_user, tmp_p
     db.add(sh)
     db.flush()
     f = File(
-        id="00000000-0000-0000-0000-0000000000ev", share_id=sh.id,
-        original_filename="a.bin", mime_type="application/octet-stream",
-        size_bytes=1, storage_path=str(tmp_path / "a.bin"),
-        state=FileState.clean, uploaded_by_id=owner.id,
+        id="00000000-0000-0000-0000-0000000000ev",
+        share_id=sh.id,
+        original_filename="a.bin",
+        mime_type="application/octet-stream",
+        size_bytes=1,
+        storage_path=str(tmp_path / "a.bin"),
+        state=FileState.clean,
+        uploaded_by_id=owner.id,
     )
     db.add(f)
     db.flush()
     db.add(DownloadLog(file_id=f.id, share_id=sh.id, accessed_by_user_id=owner.id))
     db.commit()
 
-    assert file_svc.has_recent_counted_download(
-        db, file_id=f.id, user_id=owner.id, within_hours=24
-    )
-    assert not file_svc.has_recent_counted_download(
-        db, file_id=f.id, user_id=other.id, within_hours=24
-    )
+    assert file_svc.has_recent_counted_download(db, file_id=f.id, user_id=owner.id, within_hours=24)
+    assert not file_svc.has_recent_counted_download(db, file_id=f.id, user_id=other.id, within_hours=24)
 
 
 def test_an_old_download_stops_buying_continuations(db, make_user, tmp_path):
@@ -343,24 +324,22 @@ def test_an_old_download_stops_buying_continuations(db, make_user, tmp_path):
     db.add(sh)
     db.flush()
     f = File(
-        id="00000000-0000-0000-0000-0000000000ew", share_id=sh.id,
-        original_filename="a.bin", mime_type="application/octet-stream",
-        size_bytes=1, storage_path=str(tmp_path / "a.bin"),
-        state=FileState.clean, uploaded_by_id=owner.id,
+        id="00000000-0000-0000-0000-0000000000ew",
+        share_id=sh.id,
+        original_filename="a.bin",
+        mime_type="application/octet-stream",
+        size_bytes=1,
+        storage_path=str(tmp_path / "a.bin"),
+        state=FileState.clean,
+        uploaded_by_id=owner.id,
     )
     db.add(f)
     db.flush()
     row = DownloadLog(file_id=f.id, share_id=sh.id, accessed_by_user_id=owner.id)
     db.add(row)
     db.flush()
-    db.query(DownloadLog).filter(DownloadLog.id == row.id).update(
-        {"accessed_at": utc_now() - timedelta(hours=48)}
-    )
+    db.query(DownloadLog).filter(DownloadLog.id == row.id).update({"accessed_at": utc_now() - timedelta(hours=48)})
     db.commit()
 
-    assert not file_svc.has_recent_counted_download(
-        db, file_id=f.id, user_id=owner.id, within_hours=24
-    )
-    assert file_svc.has_recent_counted_download(
-        db, file_id=f.id, user_id=owner.id, within_hours=72
-    )
+    assert not file_svc.has_recent_counted_download(db, file_id=f.id, user_id=owner.id, within_hours=24)
+    assert file_svc.has_recent_counted_download(db, file_id=f.id, user_id=owner.id, within_hours=72)

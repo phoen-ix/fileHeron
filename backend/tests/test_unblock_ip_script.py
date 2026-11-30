@@ -11,6 +11,7 @@ So both advertised invocations are executed here, not just imported: `runpy` wit
 `run_name="__main__"` takes the `__package__ in (None, "")` branch and the
 sys.path insert, which is precisely the line that was missing in promote_user.
 """
+
 from __future__ import annotations
 
 import runpy
@@ -46,6 +47,7 @@ def _isolate_scan_guard_redis(monkeypatch):
         def __getattr__(self, _name):
             def _noop(*_a, **_kw):
                 return None
+
             return _noop
 
         def pipeline(self):
@@ -55,6 +57,7 @@ def _isolate_scan_guard_redis(monkeypatch):
             return [0]
 
     monkeypatch.setattr("app.redis_client.get_redis", lambda: _Inert())
+
 
 def _run(monkeypatch, *argv: str) -> int:
     """Execute the script the way an operator does: `python scripts/unblock_ip.py`."""
@@ -167,9 +170,7 @@ def test_it_also_runs_as_a_module(db, monkeypatch, capsys):
     assert "45.148.10.67" in capsys.readouterr().out
 
 
-def test_naming_your_own_address_clears_a_covering_network_block(
-    db, monkeypatch, capsys
-):
+def test_naming_your_own_address_clears_a_covering_network_block(db, monkeypatch, capsys):
     """The failure this tool existed for and could not handle.
 
     A network escalation blocks 45.148.10.0/24; the admin inside it is locked
@@ -195,11 +196,7 @@ def test_a_release_from_the_host_is_recorded(db, monkeypatch, capsys):
     _block(db, "45.148.10.67")
 
     assert _run(monkeypatch, "45.148.10.67") == 0
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == "ip_block_released")
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == "ip_block_released").all()
     assert len(rows) == 1
     assert rows[0].extra.get("via") == "host-cli"
     assert rows[0].extra.get("subject") == "45.148.10.67"

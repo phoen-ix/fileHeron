@@ -1,4 +1,5 @@
 """LocalFilesystemBackend round-trip (v1.21.0 storage abstraction)."""
+
 from __future__ import annotations
 
 import os

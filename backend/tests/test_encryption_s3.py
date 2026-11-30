@@ -2,6 +2,7 @@
 encrypt -> multipart upload, never a local temp copy, and the plaintext object
 is deleted through the purge queue like a local file. (Serving an encrypted S3
 row is pinned in test_encrypted_range_matrix.py.)"""
+
 from __future__ import annotations
 
 import os
@@ -29,8 +30,12 @@ DATA = os.urandom(file_crypto.CHUNK_SIZE * 2 + 5)
 @pytest.fixture
 def s3(monkeypatch):
     for k, v in {
-        "STORAGE_BACKEND": "s3", "S3_BUCKET": _BUCKET, "S3_REGION": "us-east-1",
-        "S3_ACCESS_KEY_ID": "test", "S3_SECRET_ACCESS_KEY": "test", "S3_KEY_PREFIX": "",
+        "STORAGE_BACKEND": "s3",
+        "S3_BUCKET": _BUCKET,
+        "S3_REGION": "us-east-1",
+        "S3_ACCESS_KEY_ID": "test",
+        "S3_SECRET_ACCESS_KEY": "test",
+        "S3_KEY_PREFIX": "",
     }.items():
         monkeypatch.setattr(f"app.config.settings.{k}", v)
     sb.reset_storage_backend_cache()
@@ -53,8 +58,15 @@ def row(db, make_user, s3, tmp_path):
         src.write_bytes(DATA)
         locator = backend.generate_locator(f"s3-{state.value}")
         backend.finalize(str(src), locator)
-        f = File(share_id=sh.id, original_filename="x.bin", size_bytes=len(DATA), uploaded_by_id=u.id,
-                 state=state, storage_path=locator, finalized_at=utc_now())
+        f = File(
+            share_id=sh.id,
+            original_filename="x.bin",
+            size_bytes=len(DATA),
+            uploaded_by_id=u.id,
+            state=state,
+            storage_path=locator,
+            finalized_at=utc_now(),
+        )
         db.add(f)
         db.commit()
         return f

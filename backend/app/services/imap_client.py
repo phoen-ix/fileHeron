@@ -4,6 +4,7 @@ Sync - the poll runs it in a worker thread (``asyncio.to_thread``). All raw IMAP
 I/O lives behind ``ImapSession`` so the poll logic can be driven by a fake in
 tests. No third-party dependency (``aioimaplib`` is GPLv3; avoided).
 """
+
 from __future__ import annotations
 
 import imaplib
@@ -55,7 +56,7 @@ class ImapSession:
             raise RuntimeError(f"IMAP SELECT {mailbox!r} failed: {typ}")
         try:
             self.message_count = int(data[0]) if data and data[0] else 0
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             self.message_count = 0
 
         # SELECT's own untagged `* OK [UIDVALIDITY n]` is the authoritative
@@ -281,10 +282,7 @@ def _connect_failure(cfg: ImapConfig, exc: OSError) -> OSError:
     Name every resolved address and say which one the errno belongs to.
     """
     try:
-        addrs = [
-            f"{f[4][0]} ({f[0].name})"
-            for f in socket.getaddrinfo(cfg.host, cfg.port, 0, socket.SOCK_STREAM)
-        ]
+        addrs = [f"{f[4][0]} ({f[0].name})" for f in socket.getaddrinfo(cfg.host, cfg.port, 0, socket.SOCK_STREAM)]
     except OSError:
         addrs = []
     where = ", ".join(addrs) if addrs else "name did not resolve"
@@ -301,9 +299,7 @@ def open_session(cfg: ImapConfig) -> Iterator[ImapSession]:
     conn: imaplib.IMAP4
     try:
         if cfg.tls_mode == "implicit":
-            conn = imaplib.IMAP4_SSL(
-                cfg.host, cfg.port, ssl_context=ctx, timeout=_TIMEOUT
-            )
+            conn = imaplib.IMAP4_SSL(cfg.host, cfg.port, ssl_context=ctx, timeout=_TIMEOUT)
         else:
             conn = imaplib.IMAP4(cfg.host, cfg.port, timeout=_TIMEOUT)
             if cfg.tls_mode == "starttls":

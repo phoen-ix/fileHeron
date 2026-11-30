@@ -8,6 +8,7 @@
 Both are ungated (mounted without the auth gate, like ``routers/public.py``):
 the logo and legal text are public by nature.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Response
@@ -48,9 +49,7 @@ def get_branding_logo(db: Session = Depends(get_db)) -> Response:
     if not backend.exists(locator):
         raise AppError(404, "LOGO_NOT_FOUND", "No logo configured.")
     filename = settings_svc.get(db, settings_svc.Keys.BRANDING_LOGO_FILENAME) or "logo"
-    content_type = (
-        settings_svc.get(db, settings_svc.Keys.BRANDING_LOGO_CONTENT_TYPE) or "image/png"
-    )
+    content_type = settings_svc.get(db, settings_svc.Keys.BRANDING_LOGO_CONTENT_TYPE) or "image/png"
     return serve_response(
         backend,
         locator=locator,

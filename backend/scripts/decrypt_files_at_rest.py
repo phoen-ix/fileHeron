@@ -19,6 +19,7 @@ file at a time. Safe to re-run: it picks up where it stopped.
 Exit 0 when nothing encrypted is left, 1 when something is, 2 on bad usage,
 3 when the backfill is running (try again in a minute).
 """
+
 from __future__ import annotations
 
 # Run either way - `python scripts/<name>.py` puts scripts/ on sys.path but not
@@ -71,8 +72,9 @@ def _target(db, kind: str, row_id) -> file_encryption.Target | None:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="decrypt_files_at_rest.py", description=__doc__.split("\n\n")[0])
     parser.add_argument("--turn-off", action="store_true", help="switch encryption at rest off first")
-    parser.add_argument("--purge-now", action="store_true",
-                        help="delete the replaced ciphertext at once instead of after an hour")
+    parser.add_argument(
+        "--purge-now", action="store_true", help="delete the replaced ciphertext at once instead of after an hour"
+    )
     parser.add_argument("--dry-run", action="store_true", help="only count what would be decrypted")
     args = parser.parse_args(argv[1:])
 
@@ -85,14 +87,20 @@ def main(argv: list[str]) -> int:
 
         if file_encryption.is_enabled(db):
             if not args.turn_off:
-                print("Encryption at rest is ON - new uploads would be encrypted again behind this "
-                      "script. Turn it off on the admin page, or pass --turn-off.", file=sys.stderr)
+                print(
+                    "Encryption at rest is ON - new uploads would be encrypted again behind this "
+                    "script. Turn it off on the admin page, or pass --turn-off.",
+                    file=sys.stderr,
+                )
                 return 2
-            settings_svc.set_value(db, key=settings_svc.Keys.STORAGE_ENCRYPT_AT_REST, value="false",
-                                   actor=None)
-            record_audit_event(db, event_type=AuditEventType.encryption_at_rest_changed,
-                               target_type="settings", target_id="encryption",
-                               metadata={"enabled": False, "via": "decrypt_script"})
+            settings_svc.set_value(db, key=settings_svc.Keys.STORAGE_ENCRYPT_AT_REST, value="false", actor=None)
+            record_audit_event(
+                db,
+                event_type=AuditEventType.encryption_at_rest_changed,
+                target_type="settings",
+                target_id="encryption",
+                metadata={"enabled": False, "via": "decrypt_script"},
+            )
             db.commit()
             print("Encryption at rest is now off.")
 
@@ -136,9 +144,11 @@ def main(argv: list[str]) -> int:
         waiting = file_encryption.status(db)["pending_purges"]
         print(f"Decrypted {done}; failed {failed}; still encrypted {left}.")
         if waiting:
-            print(f"{waiting} replaced copy(ies) wait to be deleted by the encrypt_existing_files task. "
-                  "A release from before encryption at rest never deletes them: wait an hour before "
-                  "rolling back to one, or re-run with --purge-now.")
+            print(
+                f"{waiting} replaced copy(ies) wait to be deleted by the encrypt_existing_files task. "
+                "A release from before encryption at rest never deletes them: wait an hour before "
+                "rolling back to one, or re-run with --purge-now."
+            )
         return 0 if left == 0 else 1
     finally:
         db.close()

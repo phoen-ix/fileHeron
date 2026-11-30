@@ -20,6 +20,7 @@ Retention: after each successful run, prune rows older than 30 days and
 keep at most 200 rows per job_name. The audit log is the durable
 record; cron_runs is a sliding operator window.
 """
+
 from __future__ import annotations
 
 import functools
@@ -88,6 +89,7 @@ def _truncate(result: Any) -> Any:
         return None
     try:
         import json
+
         encoded = json.dumps(result, default=str)
         if len(encoded) <= _RESULT_SUMMARY_MAX_BYTES:
             return result
@@ -98,10 +100,7 @@ def _truncate(result: Any) -> Any:
 
 def _prune_old_runs(db: Session, job_name: str) -> None:
     cutoff = utc_now() - timedelta(days=_PRUNE_AFTER_DAYS)
-    db.execute(
-        delete(CronRun)
-        .where(CronRun.job_name == job_name, CronRun.started_at < cutoff)
-    )
+    db.execute(delete(CronRun).where(CronRun.job_name == job_name, CronRun.started_at < cutoff))
     # Also cap rows per job - last write wins. Find the oldest started_at
     # of the rows we want to keep; delete anything older.
     rows_to_keep = (
@@ -117,8 +116,7 @@ def _prune_old_runs(db: Session, job_name: str) -> None:
     if len(rows_to_keep) >= _KEEP_PER_JOB:
         threshold = rows_to_keep[-1]
         db.execute(
-            delete(CronRun)
-            .where(
+            delete(CronRun).where(
                 CronRun.job_name == job_name,
                 CronRun.started_at < threshold,
                 # Only SUCCESSES age out on the cap. This prune runs on the
@@ -152,12 +150,7 @@ def latest_runs(db: Session) -> dict[str, CronRun]:
         .label("rn")
     )
     ranked = select(CronRun.id.label("id"), rn).subquery()
-    rows = (
-        db.query(CronRun)
-        .join(ranked, ranked.c.id == CronRun.id)
-        .filter(ranked.c.rn == 1)
-        .all()
-    )
+    rows = db.query(CronRun).join(ranked, ranked.c.id == CronRun.id).filter(ranked.c.rn == 1).all()
     return {r.job_name: r for r in rows}
 
 
@@ -204,12 +197,11 @@ def _maybe_alert_admins(db: Session, job_name: str, error_msg: str) -> None:
         db,
         payload=payload,
         link_url="/admin/system",
-        email_for=lambda admin: (
-            None if error_alert.mails_admin_for(db, error_event, admin) else admin.email
-        ),
+        email_for=lambda admin: None if error_alert.mails_admin_for(db, error_event, admin) else admin.email,
     )
 
     from . import webhook as webhook_svc
+
     emit_payload = {"target_type": "ops", "target_id": "cron_failed", "metadata": payload}
     webhook_svc.emit_after_commit(db, webhook_svc.OPS_ALERT_EVENT, emit_payload)
 
@@ -254,6 +246,7 @@ def _record_failure(
         # Independent of the in-app ops_alert above; best-effort.
         try:
             from . import job_queue
+
             job_queue.enqueue(
                 "notify_admin_error",
                 event={
@@ -273,20 +266,23 @@ def _record_failure(
             )
         except Exception:
             logger.warning(
-                "notify_admin_error enqueue failed for %s", job_name,
+                "notify_admin_error enqueue failed for %s",
+                job_name,
                 exc_info=True,
             )
         db.commit()
         # Push to admin-system viewers so the table refreshes
         # without waiting for the manual Refresh button.
-        sse_svc.publish_admin_sync({
-            "event": "cron_run",
-            "data": {
-                "job_name": job_name,
-                "status": "failure",
-                "duration_ms": duration_ms,
-            },
-        })
+        sse_svc.publish_admin_sync(
+            {
+                "event": "cron_run",
+                "data": {
+                    "job_name": job_name,
+                    "status": "failure",
+                    "duration_ms": duration_ms,
+                },
+            }
+        )
     except Exception:
         db.rollback()
         logger.exception("cron_tracker: failure-path write failed for %s", job_name)
@@ -363,14 +359,16 @@ def track_cron(job_name: str) -> Callable[[Callable[..., Awaitable[Any]]], Calla
                 logger.exception("cron_tracker: success-path write failed for %s", job_name)
             finally:
                 db3.close()
-            sse_svc.publish_admin_sync({
-                "event": "cron_run",
-                "data": {
-                    "job_name": job_name,
-                    "status": "success",
-                    "duration_ms": duration_ms,
-                },
-            })
+            sse_svc.publish_admin_sync(
+                {
+                    "event": "cron_run",
+                    "data": {
+                        "job_name": job_name,
+                        "status": "success",
+                        "duration_ms": duration_ms,
+                    },
+                }
+            )
             return result
 
         return _wrapper

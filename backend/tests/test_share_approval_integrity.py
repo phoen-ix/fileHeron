@@ -18,6 +18,7 @@ approve.
 
 All three found in the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import tempfile
@@ -44,8 +45,10 @@ def _enable(db, *, mode="admins_only", scope="outbound", exempt=True):
     settings_svc.set_value(db, key=k.SHARE_APPROVAL_APPROVER_MODE, value=mode, actor=None)
     settings_svc.set_value(db, key=k.SHARE_APPROVAL_SCOPE, value=scope, actor=None)
     settings_svc.set_value(
-        db, key=k.SHARE_APPROVAL_EXEMPT_APPROVERS,
-        value="true" if exempt else "false", actor=None,
+        db,
+        key=k.SHARE_APPROVAL_EXEMPT_APPROVERS,
+        value="true" if exempt else "false",
+        actor=None,
     )
     db.commit()
 
@@ -105,8 +108,7 @@ def test_the_inert_combination_really_queues_nothing(db, make_user):
     db.commit()
 
     assert share.state == ShareState.active, (
-        "if this ever lands pending, the combination is no longer inert and the "
-        "guard below is over-blocking"
+        "if this ever lands pending, the combination is no longer inert and the guard below is over-blocking"
     )
     assert approval_svc.is_inert(db) is True
 
@@ -125,8 +127,8 @@ def test_inert_combinations_are_detected(mode, scope, exempt):
 @pytest.mark.parametrize(
     "mode,scope,exempt",
     [
-        ("admins_only", "outbound", True),        # employees' shares still queue
-        ("employees_admins", "all", True),        # inbound still queues
+        ("admins_only", "outbound", True),  # employees' shares still queue
+        ("employees_admins", "all", True),  # inbound still queues
         ("employees_admins", "outbound", False),  # nobody is exempt
         ("admins_only", "all", False),
     ],
@@ -141,9 +143,7 @@ def test_disabled_is_not_reported_as_inert(db):
     """A switched-off control is honestly off - flagging it would train admins
     to ignore the warning."""
     _enable(db, mode="employees_admins", scope="outbound", exempt=True)
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SHARE_APPROVAL_ENABLED, value="false", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.SHARE_APPROVAL_ENABLED, value="false", actor=None)
     db.commit()
     assert approval_svc.is_inert(db) is False
 
@@ -197,9 +197,7 @@ async def test_a_working_policy_still_saves(make_user, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_approver_sees_that_a_public_link_is_attached(
-    db, make_user, client, login_as
-):
+async def test_approver_sees_that_a_public_link_is_attached(db, make_user, client, login_as):
     make_user(email="admin@test.local", role=UserRole.admin, password=PW)
     creator = make_user(email="emp@test.local", role=UserRole.employee, password=PW)
     rec = make_user(email="rec@test.local", role=UserRole.employee, password=PW)
@@ -207,8 +205,12 @@ async def test_approver_sees_that_a_public_link_is_attached(
     share = _make_share(db, creator, rec)
     db.commit()
     public_link_svc.create_link(
-        db, actor=creator, share=share, password=None,
-        download_limit=None, notify_on_download=False,
+        db,
+        actor=creator,
+        share=share,
+        password=None,
+        download_limit=None,
+        notify_on_download=False,
     )
     db.commit()
 
@@ -218,9 +220,7 @@ async def test_approver_sees_that_a_public_link_is_attached(
     assert body["state"] == "pending_approval"
     assert body["viewer_can_approve"] is True
     summary = body["public_link_summary"]
-    assert summary is not None, (
-        "the approver is about to publish a world-readable URL and cannot see it"
-    )
+    assert summary is not None, "the approver is about to publish a world-readable URL and cannot see it"
     assert summary["has_password"] is False
 
 
@@ -235,8 +235,12 @@ async def test_the_summary_never_carries_the_url(db, make_user, client, login_as
     share = _make_share(db, creator, rec)
     db.commit()
     created = public_link_svc.create_link(
-        db, actor=creator, share=share, password=None,
-        download_limit=None, notify_on_download=False,
+        db,
+        actor=creator,
+        share=share,
+        password=None,
+        download_limit=None,
+        notify_on_download=False,
     )
     db.commit()
 
@@ -253,8 +257,12 @@ async def test_a_plain_recipient_gets_no_summary(db, make_user, client, login_as
     share = _make_share(db, creator, rec)
     db.commit()
     public_link_svc.create_link(
-        db, actor=creator, share=share, password=None,
-        download_limit=None, notify_on_download=False,
+        db,
+        actor=creator,
+        share=share,
+        password=None,
+        download_limit=None,
+        notify_on_download=False,
     )
     db.commit()
 
@@ -286,8 +294,11 @@ def test_fingerprint_changes_when_a_file_is_added(db, make_user):
 
     before = approval_svc.content_fingerprint(db, share)
     _attach_file(
-        db, share, creator.id,
-        file_id="00000000-0000-0000-0000-0000000000f2", name="late-addition.txt",
+        db,
+        share,
+        creator.id,
+        file_id="00000000-0000-0000-0000-0000000000f2",
+        name="late-addition.txt",
     )
     assert approval_svc.content_fingerprint(db, share) != before
 
@@ -304,8 +315,12 @@ def test_fingerprint_changes_when_a_public_link_is_attached(db, make_user):
 
     before = approval_svc.content_fingerprint(db, share)
     public_link_svc.create_link(
-        db, actor=creator, share=share, password=None,
-        download_limit=None, notify_on_download=False,
+        db,
+        actor=creator,
+        share=share,
+        password=None,
+        download_limit=None,
+        notify_on_download=False,
     )
     db.commit()
     assert approval_svc.content_fingerprint(db, share) != before
@@ -320,9 +335,7 @@ def test_fingerprint_is_stable_when_nothing_changes(db, make_user):
     _enable(db)
     share = _make_share(db, creator, rec)
     _attach_file(db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000f1")
-    assert approval_svc.content_fingerprint(db, share) == approval_svc.content_fingerprint(
-        db, share
-    )
+    assert approval_svc.content_fingerprint(db, share) == approval_svc.content_fingerprint(db, share)
 
 
 def test_approve_with_a_stale_fingerprint_is_refused(db, make_user):
@@ -336,8 +349,11 @@ def test_approve_with_a_stale_fingerprint_is_refused(db, make_user):
 
     # Owner slips another file in while the approver has the page open.
     _attach_file(
-        db, share, creator.id,
-        file_id="00000000-0000-0000-0000-0000000000f2", name="payroll.xlsx",
+        db,
+        share,
+        creator.id,
+        file_id="00000000-0000-0000-0000-0000000000f2",
+        name="payroll.xlsx",
     )
 
     with pytest.raises(AppError) as exc:
@@ -358,7 +374,9 @@ def test_approve_with_a_current_fingerprint_succeeds(db, make_user):
     _attach_file(db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000f1")
 
     share_svc.approve_share(
-        db, user=admin, share=share,
+        db,
+        user=admin,
+        share=share,
         expect_fingerprint=approval_svc.content_fingerprint(db, share),
     )
     db.commit()
@@ -367,9 +385,7 @@ def test_approve_with_a_current_fingerprint_succeeds(db, make_user):
 
 
 @pytest.mark.asyncio
-async def test_approving_without_a_fingerprint_is_refused(
-    db, make_user, client, login_as
-):
+async def test_approving_without_a_fingerprint_is_refused(db, make_user, client, login_as):
     """The inverse of the old back-compat carve-out. An approval that does not
     say WHAT it approves is not a four-eyes control: the caller who benefits
     from omitting the digest is the one being reviewed, and for one release any
@@ -395,9 +411,7 @@ async def test_approving_without_a_fingerprint_is_refused(
 
 
 @pytest.mark.asyncio
-async def test_the_review_payload_carries_the_fingerprint(
-    db, make_user, client, login_as
-):
+async def test_the_review_payload_carries_the_fingerprint(db, make_user, client, login_as):
     """Without this the SPA has nothing to echo back and the whole check is
     unreachable over HTTP."""
     make_user(email="admin@test.local", role=UserRole.admin, password=PW)
@@ -407,9 +421,7 @@ async def test_the_review_payload_carries_the_fingerprint(
     share = _make_share(db, creator, rec)
     db.commit()
 
-    body = (
-        await client.get(f"/api/shares/{share.id}", headers=await _h(login_as, "admin@test.local"))
-    ).json()
+    body = (await client.get(f"/api/shares/{share.id}", headers=await _h(login_as, "admin@test.local"))).json()
     assert body["content_fingerprint"] == approval_svc.content_fingerprint(db, share)
 
 
@@ -422,12 +434,15 @@ async def test_stale_approve_over_http_returns_409(db, make_user, client, login_
     share = _make_share(db, creator, rec)
     _attach_file(db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000f1")
 
-    reviewed = (
-        await client.get(f"/api/shares/{share.id}", headers=await _h(login_as, "admin@test.local"))
-    ).json()["content_fingerprint"]
+    reviewed = (await client.get(f"/api/shares/{share.id}", headers=await _h(login_as, "admin@test.local"))).json()[
+        "content_fingerprint"
+    ]
     _attach_file(
-        db, share, creator.id,
-        file_id="00000000-0000-0000-0000-0000000000f2", name="payroll.xlsx",
+        db,
+        share,
+        creator.id,
+        file_id="00000000-0000-0000-0000-0000000000f2",
+        name="payroll.xlsx",
     )
 
     resp = await client.post(
@@ -447,9 +462,7 @@ async def test_settled_shares_have_no_fingerprint(db, make_user, client, login_a
     rec = make_user(email="rec@test.local", role=UserRole.employee, password=PW)
     share = _make_share(db, creator, rec)
     db.commit()
-    body = (
-        await client.get(f"/api/shares/{share.id}", headers=await _h(login_as, "emp@test.local"))
-    ).json()
+    body = (await client.get(f"/api/shares/{share.id}", headers=await _h(login_as, "emp@test.local"))).json()
     assert body["state"] == "active"
     assert body["content_fingerprint"] is None
 
@@ -465,7 +478,9 @@ async def test_settled_shares_have_no_fingerprint(db, make_user, client, login_a
 
 def _approve(db, admin, share):
     share_svc.approve_share(
-        db, user=admin, share=share,
+        db,
+        user=admin,
+        share=share,
         expect_fingerprint=approval_svc.content_fingerprint(db, share),
     )
     db.commit()
@@ -480,22 +495,26 @@ def test_a_file_added_after_approval_is_withheld_from_recipients(db, make_user):
     rec = make_user(email="rec@test.local", role=UserRole.employee, password=PW)
     _enable(db)
     share = _make_share(db, creator, rec)
-    reviewed = _attach_file(
-        db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000a1"
-    )
+    reviewed = _attach_file(db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000a1")
     _approve(db, admin, share)
     assert share.state == ShareState.active
 
     from app.services import file as file_svc
+
     appended = file_svc.create_pending(
-        db, share=share, uploader=creator,
-        original_filename="payroll.xlsx", mime_type="text/plain", size_bytes=5,
+        db,
+        share=share,
+        uploader=creator,
+        original_filename="payroll.xlsx",
+        mime_type="text/plain",
+        size_bytes=5,
     )
     appended.state = FileState.clean
     appended.storage_path = reviewed.storage_path
     db.commit()
 
     from app.models.file import FileApprovalState
+
     assert appended.approval_state == FileApprovalState.pending_review
     assert reviewed.approval_state == FileApprovalState.approved
 
@@ -513,15 +532,18 @@ def test_the_already_approved_files_keep_flowing_meanwhile(db, make_user):
     rec = make_user(email="rec@test.local", role=UserRole.employee, password=PW)
     _enable(db)
     share = _make_share(db, creator, rec)
-    reviewed = _attach_file(
-        db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000b1"
-    )
+    reviewed = _attach_file(db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000b1")
     _approve(db, admin, share)
 
     from app.services import file as file_svc
+
     appended = file_svc.create_pending(
-        db, share=share, uploader=creator,
-        original_filename="extra.txt", mime_type="text/plain", size_bytes=5,
+        db,
+        share=share,
+        uploader=creator,
+        original_filename="extra.txt",
+        mime_type="text/plain",
+        size_bytes=5,
     )
     appended.state = FileState.clean
     appended.storage_path = reviewed.storage_path
@@ -544,15 +566,18 @@ def test_the_owner_and_approvers_can_still_see_the_pending_file(db, make_user):
     rec = make_user(email="rec@test.local", role=UserRole.employee, password=PW)
     _enable(db)
     share = _make_share(db, creator, rec)
-    seed = _attach_file(
-        db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000c1"
-    )
+    seed = _attach_file(db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000c1")
     _approve(db, admin, share)
 
     from app.services import file as file_svc
+
     appended = file_svc.create_pending(
-        db, share=share, uploader=creator,
-        original_filename="extra.txt", mime_type="text/plain", size_bytes=5,
+        db,
+        share=share,
+        uploader=creator,
+        original_filename="extra.txt",
+        mime_type="text/plain",
+        size_bytes=5,
     )
     appended.state = FileState.clean
     appended.storage_path = seed.storage_path
@@ -570,28 +595,35 @@ def test_deciding_the_added_files_releases_them(db, make_user):
     rec = make_user(email="rec@test.local", role=UserRole.employee, password=PW)
     _enable(db)
     share = _make_share(db, creator, rec)
-    seed = _attach_file(
-        db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000d1"
-    )
+    seed = _attach_file(db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000d1")
     _approve(db, admin, share)
 
     from app.services import file as file_svc
+
     appended = file_svc.create_pending(
-        db, share=share, uploader=creator,
-        original_filename="extra.txt", mime_type="text/plain", size_bytes=5,
+        db,
+        share=share,
+        uploader=creator,
+        original_filename="extra.txt",
+        mime_type="text/plain",
+        size_bytes=5,
     )
     appended.state = FileState.clean
     appended.storage_path = seed.storage_path
     db.commit()
 
     share_svc.decide_added_files(
-        db, user=admin, share=share, approve=True,
+        db,
+        user=admin,
+        share=share,
+        approve=True,
         expect_fingerprint=approval_svc.content_fingerprint(db, share),
     )
     db.commit()
     db.refresh(appended)
 
     from app.models.file import FileApprovalState
+
     assert appended.approval_state == FileApprovalState.approved
     share_svc.assert_share_file_access(db, user=rec, share=share, file=appended)
 
@@ -609,16 +641,19 @@ def test_the_owner_cannot_release_their_own_appended_files(db, make_user):
     rec = make_user(email="rec@test.local", role=UserRole.employee, password=PW)
     _enable(db, exempt=False)
     share = _make_share(db, creator, rec)
-    seed = _attach_file(
-        db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000e1"
-    )
+    seed = _attach_file(db, share, creator.id, file_id="00000000-0000-0000-0000-0000000000e1")
     assert share.state == ShareState.pending_approval
     _approve(db, admin, share)
 
     from app.services import file as file_svc
+
     appended = file_svc.create_pending(
-        db, share=share, uploader=creator,
-        original_filename="extra.txt", mime_type="text/plain", size_bytes=5,
+        db,
+        share=share,
+        uploader=creator,
+        original_filename="extra.txt",
+        mime_type="text/plain",
+        size_bytes=5,
     )
     appended.state = FileState.clean
     appended.storage_path = seed.storage_path
@@ -626,7 +661,10 @@ def test_the_owner_cannot_release_their_own_appended_files(db, make_user):
 
     with pytest.raises(AppError) as exc:
         share_svc.decide_added_files(
-            db, user=creator, share=share, approve=True,
+            db,
+            user=creator,
+            share=share,
+            approve=True,
             expect_fingerprint=approval_svc.content_fingerprint(db, share),
         )
     assert exc.value.code == "SELF_APPROVAL"
@@ -645,8 +683,12 @@ def test_a_public_link_cannot_be_attached_after_approval(db, make_user):
 
     with pytest.raises(AppError) as exc:
         public_link_svc.create_link(
-            db, share=share, actor=creator,
-            password=None, download_limit=None, notify_on_download=False,
+            db,
+            share=share,
+            actor=creator,
+            password=None,
+            download_limit=None,
+            notify_on_download=False,
         )
     assert exc.value.code == "APPROVAL_REQUIRED"
 
@@ -662,16 +704,23 @@ def test_approval_is_refused_while_a_file_is_still_uploading(db, make_user):
     _enable(db)
     share = _make_share(db, creator, rec)
     from app.services import file as file_svc
+
     file_svc.create_pending(
-        db, share=share, uploader=creator,
-        original_filename="pending.bin", mime_type="text/plain", size_bytes=5,
+        db,
+        share=share,
+        uploader=creator,
+        original_filename="pending.bin",
+        mime_type="text/plain",
+        size_bytes=5,
     )
     db.commit()
     db.refresh(share)
 
     with pytest.raises(AppError) as exc:
         share_svc.approve_share(
-            db, user=admin, share=share,
+            db,
+            user=admin,
+            share=share,
             expect_fingerprint=approval_svc.content_fingerprint(db, share),
         )
     assert exc.value.code == "FILES_NOT_READY"
@@ -685,9 +734,14 @@ def test_the_fingerprint_moves_when_the_bytes_land(db, make_user):
     _enable(db)
     share = _make_share(db, creator, rec)
     from app.services import file as file_svc
+
     f = file_svc.create_pending(
-        db, share=share, uploader=creator,
-        original_filename="pending.bin", mime_type="text/plain", size_bytes=5,
+        db,
+        share=share,
+        uploader=creator,
+        original_filename="pending.bin",
+        mime_type="text/plain",
+        size_bytes=5,
     )
     db.commit()
     db.refresh(share)
@@ -736,8 +790,9 @@ def test_a_group_containing_a_client_requires_approval(db, make_user):
     db.flush()
     db.add(GroupMember(group_id=grp.id, user_id=client.id))
 
-    share = Share(created_by_id=sender.id, kind=ShareKind.outbound,
-                  subject="s", expires_at=None, state=ShareState.active)
+    share = Share(
+        created_by_id=sender.id, kind=ShareKind.outbound, subject="s", expires_at=None, state=ShareState.active
+    )
     db.add(share)
     db.flush()
     db.add(ShareRecipient(share_id=share.id, recipient_group_id=grp.id))
@@ -764,8 +819,9 @@ def test_a_group_of_employees_does_not(db, make_user):
     db.flush()
     db.add(GroupMember(group_id=grp.id, user_id=colleague.id))
 
-    share = Share(created_by_id=sender.id, kind=ShareKind.outbound,
-                  subject="s", expires_at=None, state=ShareState.active)
+    share = Share(
+        created_by_id=sender.id, kind=ShareKind.outbound, subject="s", expires_at=None, state=ShareState.active
+    )
     db.add(share)
     db.flush()
     db.add(ShareRecipient(share_id=share.id, recipient_group_id=grp.id))

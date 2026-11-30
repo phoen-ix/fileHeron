@@ -1,4 +1,5 @@
 """Public-link schemas (Phase 5)."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -8,9 +9,7 @@ from pydantic import Field
 
 from .common import APIBaseModel
 
-PublicLinkPolicyMode = Literal[
-    "everyone", "employees_admins", "admins_only"
-]
+PublicLinkPolicyMode = Literal["everyone", "employees_admins", "admins_only"]
 
 
 class CreatePublicLinkRequest(APIBaseModel):
@@ -29,6 +28,7 @@ class UpdatePublicLinkRequest(APIBaseModel):
 class CreatePublicLinkResponse(APIBaseModel):
     """Returned exactly once on creation. The plaintext token + the full
     URL are not retrievable later - owner must keep them."""
+
     id: str
     url: str  # absolute or path-relative; depends on APP_URL config
     # Inline SVG QR encoding `url` (no secret beyond the public URL itself).
@@ -45,6 +45,7 @@ class PublicLinkResponse(APIBaseModel):
     created with the encrypted-token column; for legacy rows
     (created before that column shipped) it stays null and the SPA
     falls back to the "URL not stored" hint."""
+
     id: str
     url: str | None = None
     # Inline SVG QR of `url`; null for legacy rows where the URL can't be
@@ -75,6 +76,7 @@ class PublicShareFile(APIBaseModel):
 
 class PublicShareResponse(APIBaseModel):
     """Anonymous landing page payload at GET /d/{token}."""
+
     share_id: str
     subject: str | None
     message: str | None

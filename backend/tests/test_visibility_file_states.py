@@ -5,6 +5,7 @@ Before this file no test anywhere expected `FILE_INFECTED`, `STILL_UPLOADING`
 or `FILE_DELETED`: the gate (`file.assert_state_servable`) had no test that a
 route actually calls it (audit 2026-11-22).
 """
+
 from __future__ import annotations
 
 import pytest

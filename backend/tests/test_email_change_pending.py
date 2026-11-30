@@ -3,6 +3,7 @@
 Nothing exposed a pending change: it was invisible on the account page until
 its token expired 24h later, and DELETE /api/account/email (the self-cancel)
 had no caller. The page now shows it with a Cancel button; this is its read."""
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -25,8 +26,12 @@ async def _signed_in(make_user, login_as, email="me@test.local"):
 
 def _request(db, user, new_email="new@test.local"):
     email_change_svc.request_email_change(
-        db, target=user, new_email=new_email, initiated_by=user,
-        request=None, skip_verification=False,
+        db,
+        target=user,
+        new_email=new_email,
+        initiated_by=user,
+        request=None,
+        skip_verification=False,
     )
     db.commit()
 
@@ -77,6 +82,4 @@ async def test_the_newest_of_two_requests_is_shown(db, make_user, login_as, clie
     user, h = await _signed_in(make_user, login_as)
     _request(db, user, new_email="first@test.local")
     _request(db, user, new_email="second@test.local")
-    assert (await client.get("/api/account/email", headers=h)).json()["pending"]["new_email"] == (
-        "second@test.local"
-    )
+    assert (await client.get("/api/account/email", headers=h)).json()["pending"]["new_email"] == ("second@test.local")

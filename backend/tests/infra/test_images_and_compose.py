@@ -24,6 +24,7 @@ docker-12 the backend runtime image carried gcc and the MariaDB headers, used
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import json
@@ -68,9 +69,7 @@ def _backend_cmd() -> str:
 # --- docker-4 ----------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "name", ["node_modules", "__pycache__", ".pytest_cache", ".ruff_cache"]
-)
+@pytest.mark.parametrize("name", ["node_modules", "__pycache__", ".pytest_cache", ".ruff_cache"])
 def test_heavy_directories_are_ignored_at_any_depth(dockerignore, name):
     """A bare `foo/` pattern only matches at the context root. Every one of
     these lives in a subdirectory."""
@@ -124,12 +123,9 @@ def test_the_backend_cmd_execs_so_uvicorn_becomes_pid_1():
     """
     body = _backend_cmd()
     assert body.lstrip().startswith("exec "), (
-        "backend CMD must start with `exec`, or /bin/sh stays PID 1 and uvicorn "
-        "never receives SIGTERM"
+        "backend CMD must start with `exec`, or /bin/sh stays PID 1 and uvicorn never receives SIGTERM"
     )
-    assert "${FORWARDED_ALLOW_IPS:-" in body, (
-        "the forwarded-allow-ips flag must stay variable-driven"
-    )
+    assert "${FORWARDED_ALLOW_IPS:-" in body, "the forwarded-allow-ips flag must stay variable-driven"
 
 
 def test_forwarded_allow_ips_has_one_name_and_one_default():
@@ -147,7 +143,7 @@ def test_forwarded_allow_ips_has_one_name_and_one_default():
 
     env_m = re.search(r'^ENV FORWARDED_ALLOW_IPS="([^"]*)"$', dockerfile, re.M)
     cmd_m = re.search(r'--forwarded-allow-ips="\$\{FORWARDED_ALLOW_IPS:-([^}]*)\}"', _backend_cmd())
-    dev_m = re.search(r'--forwarded-allow-ips=\$\{FORWARDED_ALLOW_IPS:-([^}]*)\}', dev)
+    dev_m = re.search(r"--forwarded-allow-ips=\$\{FORWARDED_ALLOW_IPS:-([^}]*)\}", dev)
     example_m = re.search(r"^FORWARDED_ALLOW_IPS=(.*)$", env_example, re.M)
     found = {
         "Dockerfile ENV": env_m,
@@ -234,8 +230,13 @@ def test_the_backend_healthcheck_fails_on_an_error_and_never_uses_a_proxy(health
     url = "http://127.0.0.1:8000/api/health"
     snippet = _backend_healthcheck()[3]
     assert url in snippet
-    env = {**os.environ, "HTTP_PROXY": "http://127.0.0.1:9", "http_proxy": "http://127.0.0.1:9",
-           "NO_PROXY": "", "no_proxy": ""}
+    env = {
+        **os.environ,
+        "HTTP_PROXY": "http://127.0.0.1:9",
+        "http_proxy": "http://127.0.0.1:9",
+        "NO_PROXY": "",
+        "no_proxy": "",
+    }
 
     def probe(port: int) -> int:
         code = snippet.replace(url, f"http://127.0.0.1:{port}/api/health")

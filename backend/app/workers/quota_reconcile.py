@@ -15,6 +15,7 @@ claim survived four releases because a docstring cannot carry a test.)
 This job sums the DB authoritatively and overwrites the Redis counter
 when drift exceeds ``_DRIFT_THRESHOLD`` (1 MiB). DB always wins.
 """
+
 from __future__ import annotations
 
 import logging
@@ -63,9 +64,7 @@ async def quota_reconcile(_ctx) -> dict:
             # Nothing was reconciled: a run that could not reach the counters
             # it exists to repair is a failed run, not an empty one.
             logger.warning("quota_reconcile: redis unreachable, skipping")
-            return mark_failed(
-                {"checked": 0, "fixed": 0}, f"redis unreachable: {exc_summary(exc)}"
-            )
+            return mark_failed({"checked": 0, "fixed": 0}, f"redis unreachable: {exc_summary(exc)}")
 
         # One grouped SUM for every uploader, instead of one query per user -
         # the loop below ran N+1 statements against the files table hourly.
@@ -94,7 +93,10 @@ async def quota_reconcile(_ctx) -> dict:
             if abs(db_sum - redis_val) > _DRIFT_THRESHOLD or redis_val < 0:
                 logger.warning(
                     "quota_reconcile: user=%d drift=%d (db=%d redis=%d) → DB wins",
-                    user_id, abs(db_sum - redis_val), db_sum, redis_val,
+                    user_id,
+                    abs(db_sum - redis_val),
+                    db_sum,
+                    redis_val,
                 )
                 try:
                     # CAS overwrite (no TTL - the counter must not silently
@@ -103,15 +105,13 @@ async def quota_reconcile(_ctx) -> dict:
                     # the counter since our read (audit L35).
                     had = "1" if redis_val_raw is not None else "0"
                     expected = redis_val_raw if redis_val_raw is not None else ""
-                    res = eval_script(
-                        redis, _RECONCILE_CAS_LUA, 1, _key(user_id), expected, db_sum, had
-                    )
+                    res = eval_script(redis, _RECONCILE_CAS_LUA, 1, _key(user_id), expected, db_sum, had)
                     if int(res) == 1:
                         fixed += 1
                     else:
                         logger.info(
-                            "quota_reconcile: user=%d counter moved mid-reconcile; "
-                            "skipping (next run reconciles)", user_id,
+                            "quota_reconcile: user=%d counter moved mid-reconcile; skipping (next run reconciles)",
+                            user_id,
                         )
                 except Exception as e:
                     errors += 1

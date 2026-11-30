@@ -8,6 +8,7 @@ change as a sign-in, and the anomaly job's "this source also logged in
 successfully" exemption counted it (audit 2026-11-07). `jwt_session.remint_session`
 mints the tokens and nothing else.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -20,11 +21,7 @@ from app.models.user import UserRole
 
 def _forensics(db) -> tuple[int, int, int]:
     attempts = db.query(LoginAttempt).count()
-    successes = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.login_success.value)
-        .count()
-    )
+    successes = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.login_success.value).count()
     return attempts, successes, db.query(KnownDevice).count()
 
 
@@ -36,9 +33,7 @@ async def test_revoke_others_writes_no_login_forensics(make_user, db, client, lo
     before = _forensics(db)
     assert before[1] == 1, "the real sign-in is the one login_success"
 
-    r = await client.post(
-        "/api/auth/sessions/revoke-others", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.post("/api/auth/sessions/revoke-others", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
     assert "fh_refresh" in r.cookies, "the device is re-minted"
 
@@ -65,9 +60,4 @@ async def test_change_password_writes_no_login_forensics(make_user, db, client, 
     db.expire_all()
     assert _forensics(db) == before
     # The action's own trail is untouched.
-    assert (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.password_changed.value)
-        .count()
-        == 1
-    )
+    assert db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.password_changed.value).count() == 1

@@ -11,6 +11,7 @@ customtkinter requires). They pin the new contract:
   root on sign-out (logout returns to the overlay instead of quitting).
 - ``__main__`` drives the controller, not a modal LoginWindow.
 """
+
 from __future__ import annotations
 
 import ast
@@ -47,22 +48,15 @@ def _has_method(cls: ast.ClassDef, name: str) -> ast.FunctionDef:
 
 def test_login_overlay_is_ctkframe_subclass() -> None:
     cls = _has_class(_tree(UI / "login_window.py"), "LoginOverlay")
-    base_names = {
-        (b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", None))
-        for b in cls.bases
-    }
-    assert "CTkFrame" in base_names, (
-        f"LoginOverlay must subclass ctk.CTkFrame; got bases {base_names}"
-    )
+    base_names = {(b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", None)) for b in cls.bases}
+    assert "CTkFrame" in base_names, f"LoginOverlay must subclass ctk.CTkFrame; got bases {base_names}"
 
 
 def test_login_overlay_constructor_takes_callbacks() -> None:
     cls = _has_class(_tree(UI / "login_window.py"), "LoginOverlay")
     init = _has_method(cls, "__init__")
     kw = {a.arg for a in init.args.kwonlyargs}
-    assert {"on_signed_in", "on_cancel"} <= kw, (
-        f"LoginOverlay.__init__ must take on_signed_in + on_cancel; got kw={kw}"
-    )
+    assert {"on_signed_in", "on_cancel"} <= kw, f"LoginOverlay.__init__ must take on_signed_in + on_cancel; got kw={kw}"
 
 
 def _identifiers(tree: ast.Module) -> set[str]:
@@ -82,9 +76,7 @@ def _identifiers(tree: ast.Module) -> set[str]:
 def test_login_module_dropped_toplevel_modal_machinery() -> None:
     ids = _identifiers(_tree(UI / "login_window.py"))
     for banned in ("CTkToplevel", "wait_window", "grab_set", "show_modal", "LoginWindow"):
-        assert banned not in ids, (
-            f"login_window.py code must no longer use {banned!r} after v0.9.1"
-        )
+        assert banned not in ids, f"login_window.py code must no longer use {banned!r} after v0.9.1"
 
 
 # ---- AppController -------------------------------------------------------
@@ -118,12 +110,9 @@ def test_login_overlay_has_one_shot_auto_login() -> None:
 def test_controller_auto_logs_in_only_on_initial_show() -> None:
     src = _source(UI / "controller.py")
     # start() opts into auto-login; logout()/session_expired() must not.
-    assert "auto_login=True" in src, (
-        "AppController.start() must request auto_login on the initial overlay"
-    )
+    assert "auto_login=True" in src, "AppController.start() must request auto_login on the initial overlay"
     assert src.count("auto_login=True") == 1, (
-        "only the initial start() show should auto-login (not logout / "
-        "session-expiry re-shows)"
+        "only the initial start() show should auto-login (not logout / session-expiry re-shows)"
     )
 
 
@@ -142,9 +131,7 @@ def test_main_window_no_longer_quits_on_signout() -> None:
         "main_window.py must not keep _handle_signed_out (logout now returns "
         "to the overlay via the controller, not root.destroy())"
     )
-    assert "self._app_root.destroy()" not in src, (
-        "main_window.py must not destroy the root on sign-out anymore"
-    )
+    assert "self._app_root.destroy()" not in src, "main_window.py must not destroy the root on sign-out anymore"
 
 
 # ---- entry point ---------------------------------------------------------

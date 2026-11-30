@@ -9,6 +9,7 @@ Revision ID: 202605170200
 Revises: 202605161900
 Create Date: 2026-05-17
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -28,9 +29,7 @@ def upgrade() -> None:
     # (it is asked "does this still need tightening"), where this revision's
     # local copy answered None. Without the existence check the alter would be
     # attempted against a column that is not there.
-    if _has_column(bind, "shares", "expires_at") and not _column_nullable(
-        bind, "shares", "expires_at"
-    ):
+    if _has_column(bind, "shares", "expires_at") and not _column_nullable(bind, "shares", "expires_at"):
         op.alter_column(
             "shares",
             "expires_at",

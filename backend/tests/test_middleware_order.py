@@ -19,6 +19,7 @@ ordering of `add_middleware` calls can put anything inside it. That is a
 framework invariant, not a property of this file, and reordering `main.py` cannot
 break it.
 """
+
 from __future__ import annotations
 
 from app.main import app

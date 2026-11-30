@@ -1,4 +1,5 @@
 """Public link service tests: create / unlock / counter / lockout / revoke."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -81,6 +82,7 @@ async def test_password_verify_locks_on_distributed_attack(make_user, db, monkey
     # The threshold/window are now read via settings_registry.effective(),
     # which falls back to the env config - patch that.
     from app.config import settings as cfg
+
     monkeypatch.setattr(cfg, "PUBLIC_LINK_PASSWORD_RATE_LIMIT", 3)
     monkeypatch.setattr(cfg, "PUBLIC_LINK_PASSWORD_WINDOW_SEC", 900)
 
@@ -124,6 +126,7 @@ async def test_single_ip_failures_do_not_lock_link_for_everyone(make_user, db, m
     # The threshold/window are now read via settings_registry.effective(),
     # which falls back to the env config - patch that.
     from app.config import settings as cfg
+
     monkeypatch.setattr(cfg, "PUBLIC_LINK_PASSWORD_RATE_LIMIT", 3)
     monkeypatch.setattr(cfg, "PUBLIC_LINK_PASSWORD_WINDOW_SEC", 900)
 
@@ -132,8 +135,12 @@ async def test_single_ip_failures_do_not_lock_link_for_everyone(make_user, db, m
     share = _make_share(db, owner, recipient.id)
     db.commit()
     created = public_link_svc.create_link(
-        db, actor=owner, share=share, password="correct horse",
-        download_limit=None, notify_on_download=False,
+        db,
+        actor=owner,
+        share=share,
+        password="correct horse",
+        download_limit=None,
+        notify_on_download=False,
     )
     db.commit()
     link = created.record
@@ -166,9 +173,7 @@ async def test_password_verify_correct_unlocks(make_user, db):
         notify_on_download=False,
     )
     db.commit()
-    assert public_link_svc.verify_password(
-        db, link=created.record, password="open sesame", ip="1.2.3.4"
-    )
+    assert public_link_svc.verify_password(db, link=created.record, password="open sesame", ip="1.2.3.4")
 
 
 @pytest.mark.asyncio
@@ -192,9 +197,7 @@ async def test_password_verify_non_ascii_does_not_crash(make_user, db):
     )
     db.commit()
     assert public_link_svc.verify_password(db, link=created.record, password=pw, ip="1.2.3.4")
-    assert not public_link_svc.verify_password(
-        db, link=created.record, password="wröng-café", ip="1.2.3.4"
-    )
+    assert not public_link_svc.verify_password(db, link=created.record, password="wröng-café", ip="1.2.3.4")
 
 
 @pytest.mark.asyncio

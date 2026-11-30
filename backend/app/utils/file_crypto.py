@@ -24,6 +24,7 @@ Pure: no database, no storage backend, no policy. The readers take an
 `opener(ct_start, ct_end_incl) -> stream` so the same code serves local files
 and S3 ranged reads.
 """
+
 from __future__ import annotations
 
 import contextlib

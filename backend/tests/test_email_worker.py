@@ -1,4 +1,5 @@
 """send_email_job - retry semantics + permanent vs transient failure."""
+
 from __future__ import annotations
 
 import pytest
@@ -107,12 +108,16 @@ async def test_a_refused_recipient_is_a_permanent_failure(monkeypatch):
     audited: list[tuple] = []
     monkeypatch.setattr(worker_mod, "send_email", _fake)
     monkeypatch.setattr(
-        worker_mod, "_record_undeliverable_audit",
+        worker_mod,
+        "_record_undeliverable_audit",
         lambda to, subject, code, msg: audited.append((to, code, msg)),
     )
 
     result = await worker_mod.send_email_job(
-        {"job_try": 1}, to="bad@example.com", subject="s", text_body="t",
+        {"job_try": 1},
+        to="bad@example.com",
+        subject="s",
+        text_body="t",
     )
 
     assert result["status"] == "failed"
@@ -125,18 +130,23 @@ async def test_a_refused_recipient_is_a_permanent_failure(monkeypatch):
 async def test_a_refusal_with_no_detail_still_audits(monkeypatch):
     """`.recipients` can be empty. An IndexError here would drop the row back
     into the generic handler and reintroduce the silence."""
+
     async def _fake(**kwargs):
         raise SMTPRecipientsRefused([])
 
     audited: list[tuple] = []
     monkeypatch.setattr(worker_mod, "send_email", _fake)
     monkeypatch.setattr(
-        worker_mod, "_record_undeliverable_audit",
+        worker_mod,
+        "_record_undeliverable_audit",
         lambda to, subject, code, msg: audited.append((to, code, msg)),
     )
 
     result = await worker_mod.send_email_job(
-        {"job_try": 1}, to="bad@example.com", subject="s", text_body="t",
+        {"job_try": 1},
+        to="bad@example.com",
+        subject="s",
+        text_body="t",
     )
 
     assert result["status"] == "failed"
@@ -173,9 +183,7 @@ def test_the_worker_registers_the_try_budget_the_job_finalizes_on():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "error", [SMTPConnectError("connection refused"), SMTPResponseException(421, "busy")]
-)
+@pytest.mark.parametrize("error", [SMTPConnectError("connection refused"), SMTPResponseException(421, "busy")])
 async def test_each_failed_try_waits_its_turn_until_the_last(error, monkeypatch):
     async def _fake(**kwargs):
         raise error
@@ -183,9 +191,7 @@ async def test_each_failed_try_waits_its_turn_until_the_last(error, monkeypatch)
     monkeypatch.setattr(worker_mod, "send_email", _fake)
     for attempt in range(1, worker_mod._MAX_TRIES):
         with pytest.raises(Retry) as exc:
-            await worker_mod.send_email_job(
-                {"job_try": attempt}, to="x@example.com", subject="s", text_body="t"
-            )
+            await worker_mod.send_email_job({"job_try": attempt}, to="x@example.com", subject="s", text_body="t")
         # arq is pinned; defer_score is its millisecond form of `defer`.
         assert exc.value.defer_score == worker_mod._defer_for(attempt) * 1000
     last = await worker_mod.send_email_job(

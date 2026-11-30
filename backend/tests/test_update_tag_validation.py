@@ -1,5 +1,6 @@
 """L22/L25: the self-update target_tag is constrained to a release-tag shape
 before it can flow into `docker pull` / FH_TAG on the host."""
+
 from __future__ import annotations
 
 import pytest

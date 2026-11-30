@@ -7,6 +7,7 @@ These cover the new defenses wired in the JWKS hardening pass:
 - Expired token → OIDC_TOKEN_EXPIRED.
 - Nonce mismatch → OIDC_BAD_NONCE.
 - JWKS endpoint 5xx → OIDC_JWKS_UNAVAILABLE."""
+
 from __future__ import annotations
 
 import time
@@ -33,9 +34,7 @@ async def test_wrong_signature_refused(make_provider, db, monkeypatch):
     # Sign with an unrelated key - install_jwks_mock publishes a different key.
     other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     install_jwks_mock(monkeypatch)
-    bad_token = sign_id_token(
-        make_claims(p, sub="x", email="x@example.com"), key=other
-    )
+    bad_token = sign_id_token(make_claims(p, sub="x", email="x@example.com"), key=other)
 
     async def fake_exchange(_p, _c, kind="login"):
         return {"id_token": bad_token}
@@ -45,7 +44,11 @@ async def test_wrong_signature_refused(make_provider, db, monkeypatch):
 
     with pytest.raises(AppError) as exc:
         await oidc_svc.handle_callback(
-            db, provider=p, code="x", state_cookie="s", state_param="s",
+            db,
+            provider=p,
+            code="x",
+            state_cookie="s",
+            state_param="s",
             expected_nonce=None,
         )
     assert exc.value.code == "OIDC_BAD_SIGNATURE"
@@ -56,9 +59,7 @@ async def test_unknown_kid_refused(make_provider, db, monkeypatch):
     p = make_provider()
     install_jwks_mock(monkeypatch, kid="kid-1")
     # Sign with a kid the JWKS mock doesn't publish.
-    token = sign_id_token(
-        make_claims(p, sub="x", email="x@example.com"), kid="kid-rotated"
-    )
+    token = sign_id_token(make_claims(p, sub="x", email="x@example.com"), kid="kid-rotated")
 
     async def fake_exchange(_p, _c, kind="login"):
         return {"id_token": token}
@@ -68,7 +69,11 @@ async def test_unknown_kid_refused(make_provider, db, monkeypatch):
 
     with pytest.raises(AppError) as exc:
         await oidc_svc.handle_callback(
-            db, provider=p, code="x", state_cookie="s", state_param="s",
+            db,
+            provider=p,
+            code="x",
+            state_cookie="s",
+            state_param="s",
             expected_nonce=None,
         )
     assert exc.value.code == "OIDC_KEY_NOT_FOUND"
@@ -83,9 +88,11 @@ async def test_algorithm_none_refused(make_provider, db, monkeypatch):
 
     p = make_provider()
     header = base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT","kid":"k"}').rstrip(b"=").decode()
-    payload = base64.urlsafe_b64encode(
-        json.dumps(make_claims(p, sub="x", email="x@example.com")).encode()
-    ).rstrip(b"=").decode()
+    payload = (
+        base64.urlsafe_b64encode(json.dumps(make_claims(p, sub="x", email="x@example.com")).encode())
+        .rstrip(b"=")
+        .decode()
+    )
     token = f"{header}.{payload}."
 
     install_jwks_mock(monkeypatch)
@@ -98,7 +105,11 @@ async def test_algorithm_none_refused(make_provider, db, monkeypatch):
 
     with pytest.raises(AppError) as exc:
         await oidc_svc.handle_callback(
-            db, provider=p, code="x", state_cookie="s", state_param="s",
+            db,
+            provider=p,
+            code="x",
+            state_cookie="s",
+            state_param="s",
             expected_nonce=None,
         )
     assert exc.value.code == "OIDC_BAD_ID_TOKEN"
@@ -126,7 +137,11 @@ async def test_hs256_downgrade_refused(make_provider, db, monkeypatch):
 
     with pytest.raises(AppError) as exc:
         await oidc_svc.handle_callback(
-            db, provider=p, code="x", state_cookie="s", state_param="s",
+            db,
+            provider=p,
+            code="x",
+            state_cookie="s",
+            state_param="s",
             expected_nonce=None,
         )
     assert exc.value.code == "OIDC_BAD_ID_TOKEN"
@@ -143,7 +158,11 @@ async def test_expired_token_refused(make_provider, db, monkeypatch):
 
     with pytest.raises(AppError) as exc:
         await oidc_svc.handle_callback(
-            db, provider=p, code="x", state_cookie="s", state_param="s",
+            db,
+            provider=p,
+            code="x",
+            state_cookie="s",
+            state_param="s",
             expected_nonce=None,
         )
     assert exc.value.code == "OIDC_TOKEN_EXPIRED"
@@ -161,7 +180,11 @@ async def test_nonce_mismatch_refused(make_provider, make_user, db, monkeypatch)
 
     with pytest.raises(AppError) as exc:
         await oidc_svc.handle_callback(
-            db, provider=p, code="x", state_cookie="s", state_param="s",
+            db,
+            provider=p,
+            code="x",
+            state_cookie="s",
+            state_param="s",
             expected_nonce="completely-different-nonce",
         )
     assert exc.value.code == "OIDC_BAD_NONCE"
@@ -187,7 +210,11 @@ async def test_jwks_unavailable_surfaces_503(make_provider, db, monkeypatch):
 
     with pytest.raises(AppError) as exc:
         await oidc_svc.handle_callback(
-            db, provider=p, code="x", state_cookie="s", state_param="s",
+            db,
+            provider=p,
+            code="x",
+            state_cookie="s",
+            state_param="s",
             expected_nonce=None,
         )
     assert exc.value.code == "OIDC_JWKS_UNAVAILABLE"

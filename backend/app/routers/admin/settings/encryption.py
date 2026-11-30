@@ -7,6 +7,7 @@ it off is gated too: it is the switch that decides whether new uploads leave
 plaintext on the volume, and a hijacked session must not be able to quietly
 undo it. Existing encrypted files stay encrypted either way.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
@@ -54,7 +55,7 @@ def update_encryption_settings(
             key=settings_svc.Keys.STORAGE_ENCRYPT_AT_REST,
             value="true" if payload.enabled else "false",
             actor=admin,
-            )
+        )
         record_audit_event(
             db,
             event_type=AuditEventType.encryption_at_rest_changed,

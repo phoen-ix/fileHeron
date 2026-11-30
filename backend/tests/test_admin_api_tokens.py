@@ -4,6 +4,7 @@
 Covers route-level behavior for the new `/api/admin/api-tokens/*` and
 `/api/admin/settings/api-tokens/policy` endpoints.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -19,9 +20,7 @@ from app.utils.timeutil import utc_now
 
 @pytest.mark.asyncio
 async def test_admin_can_list_all_tokens(make_user, db, client, login_as):
-    admin = make_user(
-        email="a@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    admin = make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     bob = make_user(email="b@test.local", role=UserRole.client)
     api_token_svc.create_token(db, owner=bob, name="bob-ci")
     api_token_svc.create_token(db, owner=admin, name="admin-ci")
@@ -48,16 +47,10 @@ async def test_admin_list_derives_expiry_status(make_user, db, client, login_as)
     """Listing tokens that carry an `expires_at` must derive active/expired
     without erroring (regression: `_token_status` called a non-existent
     `api_token_svc._utcnow`, 500ing on any token with an expiry set)."""
-    make_user(
-        email="a@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     bob = make_user(email="b@test.local", role=UserRole.client)
-    api_token_svc.create_token(
-        db, owner=bob, name="past", expires_at=utc_now() - timedelta(hours=1)
-    )
-    api_token_svc.create_token(
-        db, owner=bob, name="future", expires_at=utc_now() + timedelta(days=7)
-    )
+    api_token_svc.create_token(db, owner=bob, name="past", expires_at=utc_now() - timedelta(hours=1))
+    api_token_svc.create_token(db, owner=bob, name="future", expires_at=utc_now() + timedelta(days=7))
     db.commit()
 
     token, _ = await login_as("a@test.local", "Pass12345678!")
@@ -71,12 +64,8 @@ async def test_admin_list_derives_expiry_status(make_user, db, client, login_as)
 
 
 @pytest.mark.asyncio
-async def test_admin_create_for_returns_plaintext_and_audits(
-    make_user, db, client, login_as
-):
-    admin = make_user(
-        email="a@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_admin_create_for_returns_plaintext_and_audits(make_user, db, client, login_as):
+    admin = make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     target = make_user(email="t@test.local", role=UserRole.client)
     token, _ = await login_as("a@test.local", "Pass12345678!")
 
@@ -97,23 +86,15 @@ async def test_admin_create_for_returns_plaintext_and_audits(
     assert body["plaintext_token"].startswith("fh_")
     assert body["owner_user_id"] == target.id
 
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.api_token_admin_created.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.api_token_admin_created.value).all()
     assert len(rows) == 1
     assert rows[0].actor_user_id == admin.id
     assert rows[0].extra["owner_user_id"] == target.id
 
 
 @pytest.mark.asyncio
-async def test_admin_disable_reactivate_round_trip(
-    make_user, db, client, login_as
-):
-    make_user(
-        email="a@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_admin_disable_reactivate_round_trip(make_user, db, client, login_as):
+    make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     bob = make_user(email="b@test.local", role=UserRole.client)
     rec, plaintext = api_token_svc.create_token(db, owner=bob, name="bob")
     db.commit()
@@ -147,12 +128,8 @@ async def test_admin_disable_reactivate_round_trip(
 
 
 @pytest.mark.asyncio
-async def test_admin_permanent_revoke_blocks_reactivate(
-    make_user, db, client, login_as
-):
-    make_user(
-        email="a@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_admin_permanent_revoke_blocks_reactivate(make_user, db, client, login_as):
+    make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     bob = make_user(email="b@test.local", role=UserRole.client)
     rec, _ = api_token_svc.create_token(db, owner=bob, name="bob")
     db.commit()
@@ -174,12 +151,8 @@ async def test_admin_permanent_revoke_blocks_reactivate(
 
 
 @pytest.mark.asyncio
-async def test_admin_disable_refuses_when_already_revoked(
-    make_user, db, client, login_as
-):
-    admin = make_user(
-        email="a@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_admin_disable_refuses_when_already_revoked(make_user, db, client, login_as):
+    admin = make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     bob = make_user(email="b@test.local", role=UserRole.client)
     rec, _ = api_token_svc.create_token(db, owner=bob, name="bob")
     api_token_svc.admin_revoke_token(db, actor=admin, token_id=rec.id)
@@ -195,9 +168,7 @@ async def test_admin_disable_refuses_when_already_revoked(
 
 @pytest.mark.asyncio
 async def test_policy_get_put_round_trip(make_user, db, client, login_as):
-    make_user(
-        email="a@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     bob = make_user(email="b@test.local", role=UserRole.client)
     token, _ = await login_as("a@test.local", "Pass12345678!")
 
@@ -227,11 +198,7 @@ async def test_policy_get_put_round_trip(make_user, db, client, login_as):
     assert body["allowed_users"][0]["id"] == bob.id
 
     # Audit row written with counts only (no IDs leaked into the log).
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.api_policy_changed.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.api_policy_changed.value).all()
     assert len(rows) == 1
     assert rows[0].extra["mode"] == "admins_only"
     assert rows[0].extra["user_count"] == 1
@@ -255,18 +222,14 @@ async def test_policy_put_rejects_unknown_user(make_user, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_admin_only_routes_refuse_non_admins(
-    make_user, client, login_as
-):
+async def test_admin_only_routes_refuse_non_admins(make_user, client, login_as):
     make_user(email="c@test.local", role=UserRole.client, password="Pass12345678!")
     token, _ = await login_as("c@test.local", "Pass12345678!")
     for path in (
         "/api/admin/api-tokens",
         "/api/admin/settings/api-tokens/policy",
     ):
-        r = await client.get(
-            path, headers={"Authorization": f"Bearer {token}"}
-        )
+        r = await client.get(path, headers={"Authorization": f"Bearer {token}"})
         assert r.status_code == 403
 
 

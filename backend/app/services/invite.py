@@ -5,6 +5,7 @@ Tokens are 32 bytes urlsafe-base64 random; only the SHA-256 hash is stored.
 Default expiry is 24h. Sending the email is the caller's job (for create);
 ``resend_invite`` re-sends through the same dispatch path.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -70,11 +71,7 @@ def consume_invite(db: Session, *, plaintext_token: str) -> InviteToken:
     """Look up an invite by plaintext token. Returns the record on success.
     Raises AppError if missing / used / expired.
     """
-    record = (
-        db.query(InviteToken)
-        .filter(InviteToken.token_hash == sha256_hex(plaintext_token))
-        .one_or_none()
-    )
+    record = db.query(InviteToken).filter(InviteToken.token_hash == sha256_hex(plaintext_token)).one_or_none()
     if record is None:
         raise AppError(404, "INVITE_INVALID", "Invite is invalid.")
     if record.used_at is not None:
@@ -118,13 +115,9 @@ def list_invites(
     now = utc_now()
     base = db.query(InviteToken).filter(InviteToken.used_user_id.is_(None))
     if state_filter == "pending":
-        base = base.filter(
-            InviteToken.used_at.is_(None), InviteToken.expires_at > now
-        )
+        base = base.filter(InviteToken.used_at.is_(None), InviteToken.expires_at > now)
     elif state_filter == "expired":
-        base = base.filter(
-            InviteToken.used_at.is_(None), InviteToken.expires_at <= now
-        )
+        base = base.filter(InviteToken.used_at.is_(None), InviteToken.expires_at <= now)
     # else "all": no extra filter
 
     total = base.count()
@@ -137,9 +130,7 @@ def list_invites(
     return items, total
 
 
-def revoke_invite(
-    db: Session, *, invite: InviteToken, actor: User, request=None
-) -> None:
+def revoke_invite(db: Session, *, invite: InviteToken, actor: User, request=None) -> None:
     """Hard-delete an invite. Audit log retains {email, target_role}
     so the admin trail survives even though the row is gone (v1.1.5
     behaviour change - previously this was a soft tombstone).
@@ -253,9 +244,7 @@ async def resend_invite(
 
     # Audit suppressed in regenerate so we emit a single combined row
     # below with `resent=true`.
-    plaintext = regenerate_invite(
-        db, invite=invite, actor=actor, ttl=ttl, request=request, audit=False
-    )
+    plaintext = regenerate_invite(db, invite=invite, actor=actor, ttl=ttl, request=request, audit=False)
     record_audit_event(
         db,
         event_type=AuditEventType.invite_created,

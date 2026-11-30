@@ -20,6 +20,7 @@ Sub-modules:
 
 The parent prefix `/api/admin` is set here once; sub-routers don't repeat it.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter
@@ -50,9 +51,27 @@ from . import (
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 _SUBROUTERS = (
-    analytics, api_tokens, audit, backup, crons, email_templates, errors, files, imap,
-    invites, mail, oidc, quarantine, scan_guard, secret_requests, secrets, sessions,
-    settings, system, users, webhooks,
+    analytics,
+    api_tokens,
+    audit,
+    backup,
+    crons,
+    email_templates,
+    errors,
+    files,
+    imap,
+    invites,
+    mail,
+    oidc,
+    quarantine,
+    scan_guard,
+    secret_requests,
+    secrets,
+    sessions,
+    settings,
+    system,
+    users,
+    webhooks,
 )
 for _sub in _SUBROUTERS:
     router.include_router(_sub.router)

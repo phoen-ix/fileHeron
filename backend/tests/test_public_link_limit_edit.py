@@ -6,6 +6,7 @@ owner of a link a mail scanner had spent did exactly that, and raised the
 SHARE's own limit first, which never touched the link. Semantics mirror
 `share.update_share_limit` (test_share_download_limit.py).
 """
+
 from __future__ import annotations
 
 import pytest
@@ -53,9 +54,7 @@ async def test_raising_a_spent_link_reopens_it_under_the_same_url(client, db, lo
     assert (body["download_limit"], body["downloads_remaining"]) == (5, 3)
     assert body["url"] == url_before and body["id"] == link.id
 
-    row = db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.public_link_updated
-    ).one()
+    row = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.public_link_updated).one()
     assert row.target_id == link.id
 
 
@@ -78,9 +77,7 @@ async def test_clearing_makes_it_unlimited(client, db, login_as, linked):
 @pytest.mark.asyncio
 async def test_the_request_is_checked(client, db, login_as, make_user, linked):
     owner, sh, link = linked
-    r = await _patch(
-        client, login_as, owner.email, sh.id, {"download_limit": 3, "download_limit_clear": True}
-    )
+    r = await _patch(client, login_as, owner.email, sh.id, {"download_limit": 3, "download_limit_clear": True})
     assert (r.status_code, r.json()["code"]) == (400, "INVALID_INPUT")
     r = await _patch(client, login_as, owner.email, sh.id, {"download_limit": 0})
     assert r.status_code == 422
@@ -96,9 +93,7 @@ async def test_the_request_is_checked(client, db, login_as, make_user, linked):
 
 
 @pytest.mark.asyncio
-async def test_an_approved_shares_link_is_widened_only_by_an_admin(
-    client, db, login_as, make_user, linked
-):
+async def test_an_approved_shares_link_is_widened_only_by_an_admin(client, db, login_as, make_user, linked):
     """Raising or removing the limit hands the anonymous URL to more downloads
     than the approver saw; lowering it never needs anyone."""
     owner, sh, link = linked

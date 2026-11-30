@@ -6,6 +6,7 @@ changes. Requires:
 
     pip install pillow cairosvg
 """
+
 from __future__ import annotations
 
 import io
@@ -37,9 +38,7 @@ def main() -> int:
         return 1
 
     # Render at the largest needed size, then downscale for the ICO.
-    png_bytes = cairosvg.svg2png(
-        url=str(SVG), output_width=512, output_height=512
-    )
+    png_bytes = cairosvg.svg2png(url=str(SVG), output_width=512, output_height=512)
     big = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
 
     # Save the 256-px PNG for Qt's window-icon fallback.

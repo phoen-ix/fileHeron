@@ -1,4 +1,5 @@
 """Admin IMAP / inbound-mailbox schemas (v1.27.0)."""
+
 from __future__ import annotations
 
 from datetime import datetime

@@ -1,4 +1,4 @@
-""""Alert every admin" is ONE loop: `services/admin_alerts.notify_admins`.
+""" "Alert every admin" is ONE loop: `services/admin_alerts.notify_admins`.
 
 The 2026-11-07 audit folded seven hand-rolled copies (query the enabled admins,
 loop, dispatch, swallow a failure each in its own way) and the next audit found
@@ -7,6 +7,7 @@ release-available and the quarantine notice (audit 2026-11-08). A list of the
 known sites would have missed them too, so this scans EVERY function under
 `app/`: one that filters on `UserRole.admin` and calls `dispatch` is a copy.
 """
+
 from __future__ import annotations
 
 import ast
@@ -73,7 +74,8 @@ def test_the_scan_sees_the_helper_itself():
     or the scan has stopped looking."""
     tree = ast.parse(_THE_HELPER.read_text())
     helpers = [
-        fn for fn in ast.walk(tree)
+        fn
+        for fn in ast.walk(tree)
         if isinstance(fn, ast.FunctionDef) and fn.name in ("notify_admins", "enabled_admins")
     ]
     assert any(_calls_dispatch(fn) for fn in helpers)

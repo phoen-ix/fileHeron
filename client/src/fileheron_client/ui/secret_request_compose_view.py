@@ -6,6 +6,7 @@ request. An optional passphrase is the requester's own: the answer is
 encrypted to it, nobody stores it, and a lost one cannot be recovered - the
 form says so.
 """
+
 from __future__ import annotations
 
 import customtkinter as ctk
@@ -47,8 +48,9 @@ class SecretRequestComposeView(ComposeBase):
 
         help_label(body, t("secrets.request.intro")).pack(fill="x", pady=(0, 4))
         ctk.CTkLabel(body, text=t("secrets.request.label_label"), anchor="w").pack(fill="x", pady=(6, 0))
-        ctk.CTkEntry(body, textvariable=self.label_var,
-                     placeholder_text=t("secrets.request.label_placeholder")).pack(fill="x")
+        ctk.CTkEntry(body, textvariable=self.label_var, placeholder_text=t("secrets.request.label_placeholder")).pack(
+            fill="x"
+        )
         self.label_var.trace_add("write", lambda *_a: self.recheck())
         ctk.CTkLabel(body, text=t("secrets.request.note_label"), anchor="w").pack(fill="x", pady=(8, 0))
         self.note_box = ctk.CTkTextbox(body, height=60, wrap="word")
@@ -56,7 +58,8 @@ class SecretRequestComposeView(ComposeBase):
         help_label(body, t("secrets.request.note_help")).pack(fill="x")
 
         self._audience(
-            body, title=t("secrets.request.who_title"),
+            body,
+            title=t("secrets.request.who_title"),
             client_hint=t("secrets.request.client_hint"),
             link_label=t("secrets.create.link_label"),
             link_help=t("secrets.request.link_toggle_help"),
@@ -70,15 +73,13 @@ class SecretRequestComposeView(ComposeBase):
         ctk.CTkLabel(box, text=t("secrets.request.lifetime_label"), anchor="w").pack(fill="x", pady=(8, 0))
         options = answer_lifetime_options(self._limits)
         by_label = {t(LIFETIME_LABEL_KEYS[k]): k for k, _s in options}
-        seg = ctk.CTkSegmentedButton(box, values=list(by_label),
-                                     command=lambda lbl: self._pick_lifetime(by_label[lbl]))
+        seg = ctk.CTkSegmentedButton(box, values=list(by_label), command=lambda lbl: self._pick_lifetime(by_label[lbl]))
         seg.set(t(LIFETIME_LABEL_KEYS[self.lifetime_key]))
         seg.pack(anchor="w", pady=(2, 2))
         help_label(box, t("secrets.request.lifetime_help")).pack(fill="x")
 
         box = self._section(body, t("secrets.request.passphrase_title"), t("secrets.request.passphrase_help"))
-        self.passphrase = PassphrasePair(box, label=t("secrets.create.passphrase_label"),
-                                         on_change=self.recheck)
+        self.passphrase = PassphrasePair(box, label=t("secrets.create.passphrase_label"), on_change=self.recheck)
         self.passphrase.pack(fill="x")
 
     def _pick_open(self, key: str) -> None:
@@ -122,10 +123,17 @@ class SecretRequestComposeView(ComposeBase):
         passphrase = self.passphrase.values()[0] or None
         api = self._api
         return lambda: api_pkg.create_secret_request(
-            api, label=label, note=note, expires_at=expires_at,
-            answer_max_views=max_views, answer_expires_in_sec=lifetime,
-            passphrase=passphrase, user_ids=users, group_ids=groups,
-            emails=emails, create_link=link,
+            api,
+            label=label,
+            note=note,
+            expires_at=expires_at,
+            answer_max_views=max_views,
+            answer_expires_in_sec=lifetime,
+            passphrase=passphrase,
+            user_ids=users,
+            group_ids=groups,
+            emails=emails,
+            create_link=link,
         )
 
     def _on_sent(self, request) -> None:
@@ -133,7 +141,8 @@ class SecretRequestComposeView(ComposeBase):
         self._nav.toast(t("secrets.request.sent_toast"), kind="success")
         rid = request.id
         self._show_sent(
-            title=t("secrets.request.sent_title"), link_url=request.link_url,
+            title=t("secrets.request.sent_title"),
+            link_url=request.link_url,
             link_help=t("secrets.request.link_help"),
             open_text=t("secrets.request.view_status"),
             open_cmd=lambda: self._nav.open_request(rid),

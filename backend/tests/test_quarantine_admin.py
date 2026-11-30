@@ -3,6 +3,7 @@
 Service-level tests for `services/quarantine_admin.py` and an API-level
 test for the download endpoint.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -86,15 +87,11 @@ def _seed_share_with_quarantined_file(
     return share, f
 
 
-def test_release_restores_file_share_and_quota(
-    make_user, db, tmp_path, monkeypatch
-):
+def test_release_restores_file_share_and_quota(make_user, db, tmp_path, monkeypatch):
     sender = make_user(email="up@test.local", role=UserRole.employee)
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     monkeypatch.setattr("app.config.settings.STORAGE_ROOT", str(tmp_path / "out"))
-    share, file = _seed_share_with_quarantined_file(
-        db, sender, tmp_path, monkeypatch=monkeypatch
-    )
+    share, file = _seed_share_with_quarantined_file(db, sender, tmp_path, monkeypatch=monkeypatch)
 
     # Sanity preconditions.
     assert file.state == FileState.infected
@@ -117,11 +114,7 @@ def test_release_restores_file_share_and_quota(
     assert not quarantined_path.is_file()
     assert Path(file.storage_path).is_file()
 
-    audits = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.file_quarantine_released.value)
-        .all()
-    )
+    audits = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_quarantine_released.value).all()
     assert len(audits) == 1
     assert audits[0].actor_user_id == admin.id
     assert audits[0].extra["share_restored"] is True
@@ -131,9 +124,7 @@ def test_release_restores_file_share_and_quota(
 def test_release_refuses_when_not_infected(make_user, db, tmp_path, monkeypatch):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     sender = make_user(email="up@test.local", role=UserRole.employee)
-    share, file = _seed_share_with_quarantined_file(
-        db, sender, tmp_path, monkeypatch=monkeypatch
-    )
+    share, file = _seed_share_with_quarantined_file(db, sender, tmp_path, monkeypatch=monkeypatch)
     file.state = FileState.clean
     db.commit()
 
@@ -143,22 +134,20 @@ def test_release_refuses_when_not_infected(make_user, db, tmp_path, monkeypatch)
     assert exc.value.status_code == 409
 
 
-def test_release_does_not_restore_share_revoked_for_other_reason(
-    make_user, db, tmp_path, monkeypatch
-):
+def test_release_does_not_restore_share_revoked_for_other_reason(make_user, db, tmp_path, monkeypatch):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     sender = make_user(email="up@test.local", role=UserRole.employee)
     monkeypatch.setattr("app.config.settings.STORAGE_ROOT", str(tmp_path / "out"))
     share, file = _seed_share_with_quarantined_file(
-        db, sender, tmp_path,
+        db,
+        sender,
+        tmp_path,
         revoke_reason="manual_admin_action",
         monkeypatch=monkeypatch,
     )
     assert share.state == ShareState.revoked
 
-    qadmin_svc.release(
-        db, admin=admin, file=file, reason="manual review of evidence"
-    )
+    qadmin_svc.release(db, admin=admin, file=file, reason="manual review of evidence")
     db.commit()
     db.refresh(share)
     db.refresh(file)
@@ -166,22 +155,14 @@ def test_release_does_not_restore_share_revoked_for_other_reason(
     assert file.state == FileState.clean
     assert share.state == ShareState.revoked
 
-    audits = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.file_quarantine_released.value)
-        .all()
-    )
+    audits = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_quarantine_released.value).all()
     assert audits[0].extra["share_restored"] is False
 
 
-def test_purge_transitions_to_deleted_and_unlinks_bytes(
-    make_user, db, tmp_path, monkeypatch
-):
+def test_purge_transitions_to_deleted_and_unlinks_bytes(make_user, db, tmp_path, monkeypatch):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     sender = make_user(email="up@test.local", role=UserRole.employee)
-    share, file = _seed_share_with_quarantined_file(
-        db, sender, tmp_path, monkeypatch=monkeypatch
-    )
+    share, file = _seed_share_with_quarantined_file(db, sender, tmp_path, monkeypatch=monkeypatch)
     on_disk = Path(file.storage_path)
     assert on_disk.is_file()
 
@@ -195,11 +176,7 @@ def test_purge_transitions_to_deleted_and_unlinks_bytes(
     assert file.storage_path is None
     assert not on_disk.is_file()
 
-    audits = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.file_quarantine_purged.value)
-        .all()
-    )
+    audits = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_quarantine_purged.value).all()
     assert len(audits) == 1
     assert audits[0].actor_user_id == admin.id
     # No reason field - purge is no longer justification-gated.
@@ -210,9 +187,7 @@ def test_purge_transitions_to_deleted_and_unlinks_bytes(
 def test_purge_refuses_when_not_infected(make_user, db, tmp_path, monkeypatch):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     sender = make_user(email="up@test.local", role=UserRole.employee)
-    share, file = _seed_share_with_quarantined_file(
-        db, sender, tmp_path, monkeypatch=monkeypatch
-    )
+    share, file = _seed_share_with_quarantined_file(db, sender, tmp_path, monkeypatch=monkeypatch)
     file.state = FileState.clean
     db.commit()
 
@@ -222,19 +197,13 @@ def test_purge_refuses_when_not_infected(make_user, db, tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_purge_endpoint_takes_no_body(
-    make_user, db, client, login_as, tmp_path, monkeypatch
-):
+async def test_purge_endpoint_takes_no_body(make_user, db, client, login_as, tmp_path, monkeypatch):
     """Regression: DELETE /api/admin/files/{id}/quarantine accepts no
     body. Posting one anyway is fine (FastAPI ignores it); the key is
     that omitting it doesn't 422."""
-    make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     sender = make_user(email="up@test.local", role=UserRole.employee)
-    share, file = _seed_share_with_quarantined_file(
-        db, sender, tmp_path, monkeypatch=monkeypatch
-    )
+    share, file = _seed_share_with_quarantined_file(db, sender, tmp_path, monkeypatch=monkeypatch)
     token, _ = await login_as("admin@test.local", "Pass12345678!")
     resp = await client.delete(
         f"/api/admin/files/{file.id}/quarantine",
@@ -248,14 +217,10 @@ async def test_purge_endpoint_takes_no_body(
 
 
 @pytest.mark.asyncio
-async def test_download_returns_bytes_for_infected_file_only(
-    make_user, db, client, login_as, tmp_path, monkeypatch
-):
+async def test_download_returns_bytes_for_infected_file_only(make_user, db, client, login_as, tmp_path, monkeypatch):
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     sender = make_user(email="up@test.local", role=UserRole.employee)
-    share, file = _seed_share_with_quarantined_file(
-        db, sender, tmp_path, monkeypatch=monkeypatch
-    )
+    share, file = _seed_share_with_quarantined_file(db, sender, tmp_path, monkeypatch=monkeypatch)
     token, _ = await login_as("admin@test.local", "Pass12345678!")
 
     resp = await client.get(
@@ -286,9 +251,7 @@ async def test_download_returns_bytes_for_infected_file_only(
 # quarantine after a long weekend restored a share its recipients never heard
 # of (found while writing the quarantine use case, 2026-11-21).
 @pytest.mark.asyncio
-async def test_releasing_a_file_announces_the_share_it_restores(
-    make_user, db, client, login_as, tmp_path, monkeypatch
-):
+async def test_releasing_a_file_announces_the_share_it_restores(make_user, db, client, login_as, tmp_path, monkeypatch):
     from app.models.notification import Notification, NotificationCategory
     from app.services import share as share_svc
 

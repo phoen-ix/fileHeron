@@ -10,6 +10,7 @@ Revision ID: 202605031400
 Revises: 202605021000
 Create Date: 2026-05-03 14:00:00.000000
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa

@@ -1,4 +1,5 @@
 """Upload endpoints - TUS-init + small-file direct multipart."""
+
 from __future__ import annotations
 
 import asyncio
@@ -46,6 +47,7 @@ def init_upload(
         raise AppError(403, "FORBIDDEN", "Only the share owner can upload to it.")
 
     from ..services import maintenance as maintenance_svc
+
     maintenance_svc.refuse_if_maintenance(db, kind="upload")
     storage_guard.refuse_if_critical_low(db)
 
@@ -100,9 +102,7 @@ def _absorb(sha, out, chunk: bytes) -> None:
     out.write(chunk)
 
 
-@router.post(
-    "/direct", response_model=DirectUploadResponse, status_code=status.HTTP_201_CREATED
-)
+@router.post("/direct", response_model=DirectUploadResponse, status_code=status.HTTP_201_CREATED)
 async def direct_upload(
     share_id: str = Form(...),
     file: UploadFile = File(...),
@@ -121,6 +121,7 @@ async def direct_upload(
         raise AppError(403, "FORBIDDEN", "Only the share owner can upload to it.")
 
     from ..services import maintenance as maintenance_svc
+
     maintenance_svc.refuse_if_maintenance(db, kind="upload")
     storage_guard.refuse_if_critical_low(db)
 
@@ -143,6 +144,7 @@ async def direct_upload(
     import tempfile
 
     from ..services import settings_registry
+
     cap = int(settings_registry.effective(db, settings_registry.K.MAX_DIRECT_UPLOAD_BYTES))
     received = 0
     reserved = 0
@@ -255,22 +257,18 @@ async def direct_upload(
     run_after_rollback(db, _compensate)
     db.commit()
 
-
     # Enqueue AV scan (Phase 5). Same path as the tusd post-finish hook.
     # `await` the async variant: this route is `async def`, and the
     # sync `enqueue` would otherwise have to detour around the running
     # loop. (See services/job_queue.py.)
     from ..services import job_queue
+
     try:
         await job_queue.aenqueue("av_scan_file", file_row.id)
     except Exception:
         # The file is already committed; a Redis blip must not 500 a successful
         # upload. cleanup_stale_uploads re-enqueues scans for rows left in
         # ready_unscanned (mirrors the tus post-finish hook's swallow-and-log).
-        logger.warning(
-            "av scan enqueue failed for %s; stale-upload cron will recover", file_row.id
-        )
+        logger.warning("av scan enqueue failed for %s; stale-upload cron will recover", file_row.id)
 
-    return DirectUploadResponse(
-        file_id=file_row.id, size_bytes=received, sha256_hex=file_row.sha256_hex
-    )
+    return DirectUploadResponse(file_id=file_row.id, size_bytes=received, sha256_hex=file_row.sha256_hex)

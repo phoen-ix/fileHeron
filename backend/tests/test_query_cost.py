@@ -18,6 +18,7 @@ data-3   direct upload held a pooled DB connection for the whole client body
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -33,8 +34,7 @@ from app.models.user import UserRole
 def test_search_does_not_load_the_whole_user_table(db, make_user, counting):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     for i in range(30):
-        make_user(email=f"u{i}@test.local", role=UserRole.employee,
-                  display_name=f"Person {i}")
+        make_user(email=f"u{i}@test.local", role=UserRole.employee, display_name=f"Person {i}")
     db.commit()
 
     from app.routers.users import search
@@ -53,8 +53,7 @@ def test_the_limit_is_in_sql(db, make_user):
     materialised."""
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     for i in range(60):
-        make_user(email=f"m{i:02d}@test.local", role=UserRole.employee,
-                  display_name=f"Match {i:02d}")
+        make_user(email=f"m{i:02d}@test.local", role=UserRole.employee, display_name=f"Match {i:02d}")
     db.commit()
 
     from app.routers.users import search
@@ -151,20 +150,21 @@ def _add_batch(db, make_user, counting, *, prefix: str, peers: int, batch: int) 
 
     admin = make_user(email=f"{prefix}-admin@test.local", role=UserRole.admin)
     g = Group(
-        name=f"G-{prefix}", name_normalized=f"g-{prefix}", description="",
+        name=f"G-{prefix}",
+        name_normalized=f"g-{prefix}",
+        description="",
         created_by_id=admin.id,
     )
     db.add(g)
     db.flush()
     for i in range(peers):
         group_svc.add_member(
-            db, actor=admin, group=g,
+            db,
+            actor=admin,
+            group=g,
             user=make_user(email=f"{prefix}-p{i}@test.local", role=UserRole.employee),
         )
-    ids = [
-        make_user(email=f"{prefix}-c{i}@test.local", role=UserRole.client).id
-        for i in range(batch)
-    ]
+    ids = [make_user(email=f"{prefix}-c{i}@test.local", role=UserRole.client).id for i in range(batch)]
     db.commit()
 
     counting.clear()
@@ -178,9 +178,7 @@ def _add_batch(db, make_user, counting, *, prefix: str, peers: int, batch: int) 
     return len([s for s in counting if s.lstrip().upper().startswith("SELECT")])
 
 
-def test_the_cost_of_adding_members_no_longer_scales_with_the_group(
-    db, make_user, counting
-):
+def test_the_cost_of_adding_members_no_longer_scales_with_the_group(db, make_user, counting):
     """The defect: each new member was checked against each existing peer with
     its own round-trip, twice - once to see whether the connection row existed
     and once to see whether the pair still shared a group. Adding 8 people to a
@@ -191,8 +189,7 @@ def test_the_cost_of_adding_members_no_longer_scales_with_the_group(
     large = _add_batch(db, make_user, counting, prefix="large", peers=30, batch=8)
 
     assert large <= small + 2, (
-        f"{small} SELECTs against 2 peers but {large} against 30 - the per-pair "
-        "round-trips are still there"
+        f"{small} SELECTs against 2 peers but {large} against 30 - the per-pair round-trips are still there"
     )
 
 
@@ -203,15 +200,10 @@ def test_the_user_lookup_is_one_query_for_the_whole_batch(db, make_user, countin
     from app.schemas.group import AddGroupMembersRequest
 
     admin = make_user(email="admin@test.local", role=UserRole.admin)
-    g = Group(
-        name="Batch", name_normalized="batch", description="", created_by_id=admin.id
-    )
+    g = Group(name="Batch", name_normalized="batch", description="", created_by_id=admin.id)
     db.add(g)
     db.flush()
-    ids = [
-        make_user(email=f"b{i}@test.local", role=UserRole.employee).id
-        for i in range(12)
-    ]
+    ids = [make_user(email=f"b{i}@test.local", role=UserRole.employee).id for i in range(12)]
     db.commit()
 
     counting.clear()
@@ -222,10 +214,7 @@ def test_the_user_lookup_is_one_query_for_the_whole_batch(db, make_user, countin
         db=db,
         admin=admin,
     )
-    by_id = [
-        s for s in counting
-        if "FROM users" in s and "users.id = ?" in s.replace("\n", " ")
-    ]
+    by_id = [s for s in counting if "FROM users" in s and "users.id = ?" in s.replace("\n", " ")]
     assert not by_id, f"{len(by_id)} single-user lookups; the batch load is bypassed"
 
 
@@ -301,9 +290,7 @@ def test_two_groups_share_one_connection_row(db, make_user):
 
     group_svc.remove_member(db, actor=admin, group=g1, user=cli)
     db.commit()
-    assert db.query(ClientEmployeeConnection).count() == 1, (
-        "the pair still shares g2"
-    )
+    assert db.query(ClientEmployeeConnection).count() == 1, "the pair still shares g2"
 
 
 # --- dos-14 -----------------------------------------------------------------
@@ -324,12 +311,8 @@ def test_the_total_is_not_counted_through_the_download_join(db, make_user, count
     counts = [s for s in counting if s.lstrip().lower().startswith("select count(")]
     assert counts, "no count query ran at all"
     for s in counts:
-        assert "group by" not in s.lower(), (
-            "total is still a COUNT over a grouped join against download_log"
-        )
-        assert "download_log" not in s.lower(), (
-            "the count still touches download_log"
-        )
+        assert "group by" not in s.lower(), "total is still a COUNT over a grouped join against download_log"
+        assert "download_log" not in s.lower(), "the count still touches download_log"
 
 
 def test_download_stats_survive_the_rewrite(db, make_user, tmp_path):
@@ -345,23 +328,33 @@ def test_download_stats_survive_the_rewrite(db, make_user, tmp_path):
     db.add(sh)
     db.flush()
     downloaded = File(
-        id="00000000-0000-0000-0000-0000000000d1", share_id=sh.id,
-        original_filename="a.bin", mime_type="application/octet-stream",
-        size_bytes=1, storage_path=str(tmp_path / "a.bin"),
-        state=FileState.clean, uploaded_by_id=owner.id,
+        id="00000000-0000-0000-0000-0000000000d1",
+        share_id=sh.id,
+        original_filename="a.bin",
+        mime_type="application/octet-stream",
+        size_bytes=1,
+        storage_path=str(tmp_path / "a.bin"),
+        state=FileState.clean,
+        uploaded_by_id=owner.id,
     )
     untouched = File(
-        id="00000000-0000-0000-0000-0000000000d2", share_id=sh.id,
-        original_filename="b.bin", mime_type="application/octet-stream",
-        size_bytes=1, storage_path=str(tmp_path / "b.bin"),
-        state=FileState.clean, uploaded_by_id=owner.id,
+        id="00000000-0000-0000-0000-0000000000d2",
+        share_id=sh.id,
+        original_filename="b.bin",
+        mime_type="application/octet-stream",
+        size_bytes=1,
+        storage_path=str(tmp_path / "b.bin"),
+        state=FileState.clean,
+        uploaded_by_id=owner.id,
     )
     db.add_all([downloaded, untouched])
     db.flush()
-    db.add_all([
-        DownloadLog(file_id=downloaded.id, share_id=sh.id, accessed_by_user_id=owner.id),
-        DownloadLog(file_id=downloaded.id, share_id=sh.id, accessed_by_user_id=owner.id),
-    ])
+    db.add_all(
+        [
+            DownloadLog(file_id=downloaded.id, share_id=sh.id, accessed_by_user_id=owner.id),
+            DownloadLog(file_id=downloaded.id, share_id=sh.id, accessed_by_user_id=owner.id),
+        ]
+    )
     db.commit()
 
     rows, total = file_admin.list_all_files(db, page=1, page_size=10)
@@ -386,24 +379,22 @@ def test_sorting_by_download_count_still_works(db, make_user, tmp_path):
     db.flush()
     for n, fid in ((3, "e1"), (0, "e2"), (1, "e3")):
         f = File(
-            id=f"00000000-0000-0000-0000-0000000000{fid}", share_id=sh.id,
-            original_filename=f"{fid}.bin", mime_type="application/octet-stream",
-            size_bytes=1, storage_path=str(tmp_path / f"{fid}.bin"),
-            state=FileState.clean, uploaded_by_id=owner.id,
+            id=f"00000000-0000-0000-0000-0000000000{fid}",
+            share_id=sh.id,
+            original_filename=f"{fid}.bin",
+            mime_type="application/octet-stream",
+            size_bytes=1,
+            storage_path=str(tmp_path / f"{fid}.bin"),
+            state=FileState.clean,
+            uploaded_by_id=owner.id,
         )
         db.add(f)
         db.flush()
         for _ in range(n):
-            db.add(
-                DownloadLog(
-                    file_id=f.id, share_id=sh.id, accessed_by_user_id=owner.id
-                )
-            )
+            db.add(DownloadLog(file_id=f.id, share_id=sh.id, accessed_by_user_id=owner.id))
     db.commit()
 
-    rows, _ = file_admin.list_all_files(
-        db, sort="download_count", direction="desc", page=1, page_size=10
-    )
+    rows, _ = file_admin.list_all_files(db, sort="download_count", direction="desc", page=1, page_size=10)
     assert [r["download_count"] for r in rows] == [3, 1, 0]
 
 
@@ -446,9 +437,7 @@ def test_the_pooled_connection_is_released_before_the_body_read():
     src = inspect.getsource(uploads.direct_upload)
     close_at = src.index("db.close()")
     read_at = src.index("await file.read(")
-    assert close_at < read_at, (
-        "a slow 100 MB upload still pins a pool connection for its whole life"
-    )
+    assert close_at < read_at, "a slow 100 MB upload still pins a pool connection for its whole life"
 
 
 def test_the_share_is_re_checked_after_the_upload():

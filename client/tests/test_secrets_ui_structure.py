@@ -13,6 +13,7 @@ one rule the views exist to keep:
 - every locale key the code names exists in both languages, with the same
   placeholders.
 """
+
 from __future__ import annotations
 
 import ast
@@ -81,8 +82,9 @@ def test_no_ui_module_calls_the_api_on_the_tk_thread():
             if not isinstance(node, ast.Call):
                 continue
             func = node.func
-            if not (isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name)
-                    and func.value.id == "api_pkg"):
+            if not (
+                isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == "api_pkg"
+            ):
                 continue
             seen.add(func.attr)
             scopes = []
@@ -91,13 +93,20 @@ def test_no_ui_module_calls_the_api_on_the_tk_thread():
                 if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
                     scopes.append(cur)
                 cur = parents.get(cur)
-            nested = any(isinstance(s, ast.Lambda) for s in scopes) or len(
-                [s for s in scopes if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))]
-            ) >= 2
+            nested = (
+                any(isinstance(s, ast.Lambda) for s in scopes)
+                or len([s for s in scopes if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))]) >= 2
+            )
             if not nested:
                 on_thread.append(f"{path.name}:{node.lineno} {func.attr}")
-    assert {"reveal_secret", "create_secret", "answer_secret_request", "list_secrets",
-            "list_shares", "patch_locale"} <= seen, f"the scan went vacuous: {sorted(seen)}"
+    assert {
+        "reveal_secret",
+        "create_secret",
+        "answer_secret_request",
+        "list_secrets",
+        "list_shares",
+        "patch_locale",
+    } <= seen, f"the scan went vacuous: {sorted(seen)}"
     assert not on_thread, f"HTTP calls on the Tk main thread: {on_thread}"
 
 
@@ -118,7 +127,13 @@ def test_the_secrets_code_neither_logs_nor_prints():
                 if isinstance(f, ast.Name) and f.id == "print":
                     offenders.append(f"{path.name}:{node.lineno} print()")
                 if isinstance(f, ast.Attribute) and f.attr in {
-                    "debug", "info", "warning", "error", "exception", "critical", "log",
+                    "debug",
+                    "info",
+                    "warning",
+                    "error",
+                    "exception",
+                    "critical",
+                    "log",
                 }:
                     offenders.append(f"{path.name}:{node.lineno} .{f.attr}()")
     assert not offenders, offenders
@@ -129,11 +144,12 @@ def test_the_secrets_code_neither_logs_nor_prints():
 
 def test_the_mask_is_a_constant_never_the_texts_length():
     tree = _tree(UI / "secret_widgets.py")
-    mask = next(n for n in tree.body if isinstance(n, ast.Assign)
-                and any(isinstance(t, ast.Name) and t.id == "MASK" for t in n.targets))
-    assert not [n for n in ast.walk(mask.value) if isinstance(n, ast.Name)], (
-        "MASK must be built from literals only"
+    mask = next(
+        n
+        for n in tree.body
+        if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "MASK" for t in n.targets)
     )
+    assert not [n for n in ast.walk(mask.value) if isinstance(n, ast.Name)], "MASK must be built from literals only"
     value = mask.value
     if isinstance(value, ast.BinOp):
         assert isinstance(value.op, ast.Mult)
@@ -144,8 +160,7 @@ def test_the_mask_is_a_constant_never_the_texts_length():
     card = _class(tree, "RevealCard")
     for fn in card.body:
         if isinstance(fn, ast.FunctionDef):
-            calls = [n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call)
-                     and isinstance(n.func, ast.Name)]
+            calls = [n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
             assert "len" not in calls, f"RevealCard.{fn.name} measures something"
     paint = ast.unparse(_method(card, "_paint"))
     assert "MASK" in paint and "self._secret_text if shown else MASK" in paint
@@ -172,16 +187,22 @@ def test_the_card_stays_after_the_last_view():
     reveal = ast.unparse(_method(view, "_reveal"))
     assert "self._revealed_here = True" in reveal
     # ...and only this view's own reveal sets it.
-    setters = [n for n in ast.walk(view) if isinstance(n, ast.Assign)
-               and any(ast.unparse(t) == "self._revealed_here" for t in n.targets)]
+    setters = [
+        n
+        for n in ast.walk(view)
+        if isinstance(n, ast.Assign) and any(ast.unparse(t) == "self._revealed_here" for t in n.targets)
+    ]
     assert len(setters) == 2  # False in __init__, True after a reveal
 
 
 def test_the_view_sends_both_passphrases():
     view = _class(_tree(UI / "secret_detail_view.py"), "SecretDetailView")
     reveal = _method(view, "_reveal")
-    call = next(n for n in ast.walk(reveal) if isinstance(n, ast.Call)
-                and isinstance(n.func, ast.Attribute) and n.func.attr == "reveal_secret")
+    call = next(
+        n
+        for n in ast.walk(reveal)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "reveal_secret"
+    )
     assert {k.arg for k in call.keywords} == {"passphrase", "request_passphrase"}
 
 
@@ -213,9 +234,15 @@ def test_a_client_never_gets_groups_addresses_or_a_link():
 
 def test_the_tab_exists_only_when_secrets_are_on():
     tree = _tree(UI / "main_window.py")
-    adds = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
-            and isinstance(n.func, ast.Attribute) and n.func.attr == "add"
-            and n.args and ast.unparse(n.args[0]) == "TAB_SECRETS"]
+    adds = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "add"
+        and n.args
+        and ast.unparse(n.args[0]) == "TAB_SECRETS"
+    ]
     assert len(adds) == 1
     parents: dict[ast.AST, ast.AST] = {}
     for node in ast.walk(tree):
@@ -234,8 +261,11 @@ def _key_constants() -> set[str]:
     out: set[str] = set()
     for path in SECRET_MODULES + [UI / "main_window.py"]:
         for node in ast.walk(_tree(path)):
-            if (isinstance(node, ast.Constant) and isinstance(node.value, str)
-                    and re.fullmatch(r"secrets\.[a-z0-9_.]+", node.value)):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and re.fullmatch(r"secrets\.[a-z0-9_.]+", node.value)
+            ):
                 out.add(node.value)
     return out
 
@@ -280,6 +310,11 @@ def test_the_two_languages_carry_the_same_keys_and_placeholders():
 
 def test_every_secret_error_code_is_translated():
     en, de = _locale("en")["errors"], _locale("de")["errors"]
-    for code in ("SECRET_PASSPHRASE_INVALID", "SECRET_REQUEST_PASSPHRASE_INVALID",
-                 "SECRET_RATE_LIMITED", "SECRET_REQUEST_CLOSED", "SECRETS_DISABLED"):
+    for code in (
+        "SECRET_PASSPHRASE_INVALID",
+        "SECRET_REQUEST_PASSPHRASE_INVALID",
+        "SECRET_RATE_LIMITED",
+        "SECRET_REQUEST_CLOSED",
+        "SECRETS_DISABLED",
+    ):
         assert code in en and code in de

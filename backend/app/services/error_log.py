@@ -16,6 +16,7 @@ What qualifies (``should_log``):
 
 Everything is fail-open: a logging failure must never break the worker job.
 """
+
 from __future__ import annotations
 
 import logging
@@ -38,11 +39,7 @@ from . import settings_registry
 # `audit_log.target_id` was in right up until it did not (027fe08: clipped to
 # 255 against a String(64), so the clip did nothing). Deriving them means a
 # migration that narrows a column narrows the clip with it.
-_W = {
-    c.name: declared_width(c)
-    for c in ErrorLog.__table__.columns
-    if getattr(c.type, "length", None)
-}
+_W = {c.name: declared_width(c) for c in ErrorLog.__table__.columns if getattr(c.type, "length", None)}
 # `error_alert.signature()` produces the value for the `signature` column and
 # lives in another module; it reads this rather than repeating the number.
 SIGNATURE_MAX = _W["signature"]
@@ -196,7 +193,7 @@ def record(db: Session, event: dict[str, Any], *, signature: str) -> int | None:
             if v is None:
                 return None
             s = str(v)
-            return s[:_W[col]] if s else None
+            return s[: _W[col]] if s else None
 
         row = ErrorLog(
             created_at=created,
@@ -212,7 +209,7 @@ def record(db: Session, event: dict[str, Any], *, signature: str) -> int | None:
             request_id=_clip(event.get("request_id"), "request_id"),
             user_id=event.get("user_id"),
             auth_via=_clip(event.get("auth_via"), "auth_via"),
-            signature=signature[:_W['signature']],
+            signature=signature[: _W["signature"]],
             alerted=False,
         )
         db.add(row)
@@ -232,9 +229,7 @@ def mark_alerted(db: Session, row_id: int | None) -> None:
     if not row_id:
         return
     try:
-        db.query(ErrorLog).filter(ErrorLog.id == row_id).update(
-            {ErrorLog.alerted: True}, synchronize_session=False
-        )
+        db.query(ErrorLog).filter(ErrorLog.id == row_id).update({ErrorLog.alerted: True}, synchronize_session=False)
     except Exception:
         logger.exception("error_log.mark_alerted failed for id=%s", row_id)
 
@@ -285,15 +280,17 @@ def list_errors(
     page_size: int = 50,
 ) -> tuple[list[ErrorLog], int]:
     q = filtered_query(
-        db, code=code, status_code=status_code, source=source, ip=ip,
-        from_ts=from_ts, to_ts=to_ts,
+        db,
+        code=code,
+        status_code=status_code,
+        source=source,
+        ip=ip,
+        from_ts=from_ts,
+        to_ts=to_ts,
     )
     total = q.count()
     rows = (
-        q.order_by(ErrorLog.created_at.desc(), ErrorLog.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-        .all()
+        q.order_by(ErrorLog.created_at.desc(), ErrorLog.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
     )
     return rows, total
 

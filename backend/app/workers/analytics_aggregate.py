@@ -5,6 +5,7 @@ storage-growth trend has history that deletes can't erase. Every other
 analytic is computed live in the endpoint - this cron only feeds the trend.
 Idempotent: re-running overwrites today's row.
 """
+
 from __future__ import annotations
 
 import logging

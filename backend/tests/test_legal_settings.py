@@ -1,4 +1,5 @@
 """Legal pages: admin per-locale edit + anonymous sanitised content + config flags."""
+
 from __future__ import annotations
 
 import pytest
@@ -40,11 +41,7 @@ async def test_put_then_public_render_sanitised(make_user, db, client, login_as)
     # The script tag is escaped to text, never emitted as markup.
     assert "<script>" not in body["html_en"]
 
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.legal_changed.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.legal_changed.value).all()
     assert len(rows) == 1
 
 
@@ -81,7 +78,5 @@ async def test_disabled_kind_reports_false(client):
 async def test_admin_only(make_user, client, login_as):
     make_user(email="c@test.local", role=UserRole.client, password="Pass12345678!")
     token, _ = await login_as("c@test.local", "Pass12345678!")
-    r = await client.get(
-        "/api/admin/settings/legal", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/admin/settings/legal", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403

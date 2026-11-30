@@ -1,5 +1,6 @@
 """Encrypt a stored row in place, the way the lanes will - for tests of the
 read side, which must not depend on the lanes existing."""
+
 from __future__ import annotations
 
 import os

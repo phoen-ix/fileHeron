@@ -21,6 +21,7 @@ Three things were wrong with it:
 3. `/api/config-public` - anonymous by design - handed out `running_version`
    anyway, so the gate could be walked around by asking a different endpoint.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -115,9 +116,7 @@ async def test_an_operator_probe_gets_the_diagnostics(client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_the_pool_stats_are_withheld_from_an_anonymous_caller(
-    client, monkeypatch
-):
+async def test_the_pool_stats_are_withheld_from_an_anonymous_caller(client, monkeypatch):
     """The assertion above cannot fail on its own.
 
     `pool_stats()` returns None for anything that is not a QueuePool

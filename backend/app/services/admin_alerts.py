@@ -22,6 +22,7 @@ which reasons existed - and an admin chooses per reason whether it is mailed
 (services/notification_prefs). `tests/test_ops_alert_reasons.py` reads both
 sides.
 """
+
 from __future__ import annotations
 
 import logging
@@ -39,6 +40,7 @@ from . import alert_dedup
 from . import notification as notif_svc
 
 logger = logging.getLogger("fileheron.admin_alerts")
+
 
 @dataclass(frozen=True)
 class OpsReason:
@@ -101,11 +103,7 @@ class FanOut:
 
 
 def enabled_admins(db: Session) -> list[User]:
-    return (
-        db.query(User)
-        .filter(User.role == UserRole.admin, User.is_disabled.is_(False))
-        .all()
-    )
+    return db.query(User).filter(User.role == UserRole.admin, User.is_disabled.is_(False)).all()
 
 
 def notify_admins(
@@ -152,9 +150,7 @@ def notify_admins(
         except Exception as exc:
             failed += 1
             first_error = first_error or f"{type(exc).__name__}: {exc}"
-            logger.exception(
-                "%s dispatch to admin=%d failed", category.value, admin.id
-            )
+            logger.exception("%s dispatch to admin=%d failed", category.value, admin.id)
     return FanOut(sent=sent, failed=failed, first_error=first_error)
 
 

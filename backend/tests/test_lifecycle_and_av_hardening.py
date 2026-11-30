@@ -2,6 +2,7 @@
 
 Every test here is one finding, and each names the accounting it protects.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -176,9 +177,7 @@ async def test_the_erasure_receipt_survives_the_retention_prune(db, make_user):
 
     kinds = {r.event_type for r in db.query(AuditLog).all()}
     assert AuditEventType.user_erased.value in kinds, "the GDPR receipt was pruned"
-    assert AuditEventType.login_success.value not in kinds, (
-        "the control: ordinary rows past retention must still go"
-    )
+    assert AuditEventType.login_success.value not in kinds, "the control: ordinary rows past retention must still go"
 
 
 # --- the AV verdict ---------------------------------------------------------
@@ -208,9 +207,7 @@ def test_the_mid_scan_guard_reads_the_committed_row():
     assert "av_release.apply_verdict(" in release_src
     assert "encryption_lanes.hold_for_encryption(" in release_src
     assert "File.state == FileState.ready_unscanned" in inspect.getsource(av_release.apply_verdict)
-    assert "File.state == FileState.ready_unscanned" in inspect.getsource(
-        encryption_lanes.hold_for_encryption
-    )
+    assert "File.state == FileState.ready_unscanned" in inspect.getsource(encryption_lanes.hold_for_encryption)
     # The infected branch read the state with a plain SELECT, which under
     # REPEATABLE READ answers from the snapshot this transaction opened before
     # the scan started - so the guard could not fire at all.
@@ -329,18 +326,12 @@ def test_a_failed_purge_leaves_a_durable_record(db, one_file, monkeypatch):
     def _refuse(_self, _locator):
         raise OSError(30, "Read-only file system")
 
-    monkeypatch.setattr(
-        type(file_svc.get_storage_backend()), "delete", _refuse, raising=True
-    )
+    monkeypatch.setattr(type(file_svc.get_storage_backend()), "delete", _refuse, raising=True)
     failed = file_svc.purge_locators(db, [locator], reason="user_request")
 
     assert failed == [locator], "the caller cannot tell the bytes are still there"
     assert blob.exists(), "precondition: the unlink really did fail"
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == "file_purge_failed")
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == "file_purge_failed").all()
     assert len(rows) == 1, "no durable trace of bytes that are still on the volume"
     # The full locator lives in `extra`, which is JSON and unbounded - that is
     # the record's actual content, and it must be complete or an operator

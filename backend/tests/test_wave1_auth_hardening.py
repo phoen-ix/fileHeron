@@ -8,6 +8,7 @@
 - L30 (reversed 2026-11-19): an API token is NOT refused while its owner's
   password login is locked - only while the account is disabled.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -62,11 +63,7 @@ async def test_webauthn_begin_enforces_lockout_and_records_attempts(make_user, d
     assert honest.json()["details"]["locked_until"]
 
     # The bad attempts are now visible to the forensics pipeline (previously zero).
-    bad = (
-        db.query(LoginAttempt)
-        .filter(LoginAttempt.outcome == LoginOutcome.bad_password.value)
-        .count()
-    )
+    bad = db.query(LoginAttempt).filter(LoginAttempt.outcome == LoginOutcome.bad_password.value).count()
     assert bad >= 1
 
 
@@ -120,15 +117,11 @@ async def test_api_token_keeps_working_while_the_password_login_is_locked(make_u
     user.locked_until = utc_now() + timedelta(minutes=15)
     db.commit()
 
-    resp = await client.get(
-        "/api/account/me", headers={"Authorization": f"Bearer {plaintext}"}
-    )
+    resp = await client.get("/api/account/me", headers={"Authorization": f"Bearer {plaintext}"})
     assert resp.status_code == 200, resp.text
 
     user.is_disabled = True
     db.commit()
-    refused = await client.get(
-        "/api/account/me", headers={"Authorization": f"Bearer {plaintext}"}
-    )
+    refused = await client.get("/api/account/me", headers={"Authorization": f"Bearer {plaintext}"})
     assert refused.status_code == 403
     assert refused.json()["code"] == "ACCOUNT_DISABLED"

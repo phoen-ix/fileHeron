@@ -3,6 +3,7 @@
 Opt-in (no-op unless 4xx capture is on), per-IP rate-limited, enqueues a
 source="spa" 404 event into the error pipeline. Unauthenticated.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -25,6 +26,7 @@ async def test_beacon_enqueues_spa_event_when_capture_on(db, client, monkeypatch
     _enable_capture(db)
     calls: list = []
     from app.services import job_queue
+
     monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: calls.append((name, kw)))
 
     r = await client.post("/api/telemetry/page-404", json={"path": "/foobar?x=1"})
@@ -45,6 +47,7 @@ async def test_beacon_noop_when_capture_off(db, client, monkeypatch):
     error_log.reset_cache()
     calls: list = []
     from app.services import job_queue
+
     monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: calls.append((name, kw)))
 
     r = await client.post("/api/telemetry/page-404", json={"path": "/foobar"})
@@ -56,6 +59,7 @@ async def test_beacon_noop_when_capture_off(db, client, monkeypatch):
 async def test_beacon_rate_limited(db, client, monkeypatch):
     _enable_capture(db)
     from app.services import job_queue, rate_limit
+
     calls: list = []
     monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: calls.append((name, kw)))
     # Force the per-IP guard to deny.
@@ -70,9 +74,7 @@ async def test_beacon_rate_limited(db, client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_an_oversized_csp_report_is_refused_without_reading_the_body(
-    client, monkeypatch
-):
+async def test_an_oversized_csp_report_is_refused_without_reading_the_body(client, monkeypatch):
     """`await request.body()` materialises the whole body, so a length check
     AFTER it has already paid the cost it exists to avoid - and nginx allows
     1024m on /api/ for the direct-upload path. The edge now caps
@@ -102,9 +104,7 @@ async def test_an_oversized_csp_report_is_refused_without_reading_the_body(
         headers={"content-type": "application/csp-report"},
     )
     assert r.status_code == 204
-    assert read["called"] is False, (
-        "the oversized body was buffered before being rejected"
-    )
+    assert read["called"] is False, "the oversized body was buffered before being rejected"
 
 
 @pytest.mark.asyncio
@@ -129,8 +129,7 @@ async def test_a_normal_sized_report_is_still_read(client, monkeypatch):
     monkeypatch.setattr(Request, "body", _spy)
 
     payload = json.dumps(
-        {"csp-report": {"effective-directive": "script-src",
-                        "blocked-uri": "https://evil.test/x.js"}}
+        {"csp-report": {"effective-directive": "script-src", "blocked-uri": "https://evil.test/x.js"}}
     ).encode()
     r = await client.post(
         "/api/telemetry/csp-report",

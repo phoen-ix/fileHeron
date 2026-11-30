@@ -24,6 +24,7 @@ flow-selfupdate-10 `rollback_target.json` was written only on update, so after
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import json
@@ -53,11 +54,10 @@ def test_a_state_write_is_atomic(executor):
     assert json.loads(executor.STATE_FILE.read_text())["status"] == "pulling"
 
     src = Path(EXECUTOR).read_text(encoding="utf-8")
-    body = src[src.index("def _replace_file"): src.index("def _write_state_text")]
+    body = src[src.index("def _replace_file") : src.index("def _write_state_text")]
     assert "os.replace(" in body, "the state file is still truncated in place"
     assert "tempfile.mkstemp(dir=str(path.parent)" in body, (
-        "the temp file must be a sibling: /state is a bind mount and "
-        "os.replace across filesystems raises"
+        "the temp file must be a sibling: /state is a bind mount and os.replace across filesystems raises"
     )
 
 
@@ -93,8 +93,7 @@ def test_no_temp_file_is_left_behind(executor):
     executor.STATE_FILE.write_text(json.dumps({"status": "queued"}))
     executor.write_job_field(status="pulling")
     leftovers = [
-        p.name for p in executor.STATE_FILE.parent.iterdir()
-        if p.name.startswith(".") and p.name.endswith(".tmp")
+        p.name for p in executor.STATE_FILE.parent.iterdir() if p.name.startswith(".") and p.name.endswith(".tmp")
     ]
     assert not leftovers, leftovers
 
@@ -115,10 +114,8 @@ def test_a_rollback_updates_the_target_rather_than_leaving_it_stale():
     fled - was recorded nowhere."""
     src = EXECUTOR.read_text(encoding="utf-8")
     idx = src.index("rollback target recorded")
-    window = src[max(0, idx - 900): idx]
-    assert 'action == "update"' not in window, (
-        "the rollback target is still only written on update"
-    )
+    window = src[max(0, idx - 900) : idx]
+    assert 'action == "update"' not in window, "the rollback target is still only written on update"
     assert "previous_tag != target_tag" in window
 
 
@@ -127,7 +124,7 @@ def test_a_no_op_redeploy_does_not_rewrite_the_target():
     pointing somewhere useful, not at itself."""
     src = EXECUTOR.read_text(encoding="utf-8")
     idx = src.index("rollback target recorded")
-    window = src[max(0, idx - 900): idx]
+    window = src[max(0, idx - 900) : idx]
     assert "previous_tag != target_tag" in window
 
 
@@ -174,7 +171,7 @@ def test_the_shim_creates_its_temp_files_on_the_state_filesystem():
 def test_the_shim_still_chmods_before_the_rename():
     """A window where the file is 0600 and visible breaks the backend's read."""
     src = SHIM.read_text(encoding="utf-8")
-    body = src[src.index("install_state() {"):]
+    body = src[src.index("install_state() {") :]
     body = body[: body.index("}")]
     assert body.index("chmod 0644") < body.index("mv ")
 
@@ -217,12 +214,9 @@ def test_the_stuck_detector_can_parse_the_timestamps_the_updater_writes():
     under data/updater/ that no document mentions.
     """
     src = SHIM.read_text()
-    assert 'date -D "%Y-%m-%dT%H:%M:%S"' in src, (
-        "the detector parses with bare `date -d`, which busybox cannot do"
-    )
+    assert 'date -D "%Y-%m-%dT%H:%M:%S"' in src, "the detector parses with bare `date -d`, which busybox cannot do"
     assert "started_clean=${started_raw%%.*}" in src, (
-        "fractional seconds are not stripped; `alembic`-style isoformat() "
-        "timestamps carry microseconds"
+        "fractional seconds are not stripped; `alembic`-style isoformat() timestamps carry microseconds"
     )
 
 
@@ -252,9 +246,7 @@ def test_the_status_endpoint_says_whether_a_rollback_is_safe():
     assert '"rollback_alembic_head_known"' in src
 
     spa = (ROOT / "frontend" / "src" / "views" / "AdminSystem.vue").read_text()
-    assert "rollback_alembic_head_known === false" in spa, (
-        "the SPA offers the control without surfacing the risk"
-    )
+    assert "rollback_alembic_head_known === false" in spa, "the SPA offers the control without surfacing the risk"
 
 
 # --- validation inside the privileged boundary ------------------------------
@@ -270,13 +262,13 @@ def test_the_status_endpoint_says_whether_a_rollback_is_safe():
 @pytest.mark.parametrize(
     "value",
     [
-        "v1.2.3\nFOO=bar",   # the one that mattered: `write_current_tag`
-                             # interpolates the tag into the host .env as
-                             # `FH_TAG=<tag>`, so a newline is an extra env line
-        "v1.2.3\n",          # `$`-anchored regexes accept this; fullmatch does not
+        "v1.2.3\nFOO=bar",  # the one that mattered: `write_current_tag`
+        # interpolates the tag into the host .env as
+        # `FH_TAG=<tag>`, so a newline is an extra env line
+        "v1.2.3\n",  # `$`-anchored regexes accept this; fullmatch does not
         "\nv1.2.3",
-        "v1.2.3-rc1",        # RELEASE_TAG_RE's documented non-anchor trap
-        "client-v1.2.3",     # the desktop-client tag namespace
+        "v1.2.3-rc1",  # RELEASE_TAG_RE's documented non-anchor trap
+        "client-v1.2.3",  # the desktop-client tag namespace
         "v1.2.3@sha256:abcd",
         "v1.2",
         "latest",
@@ -319,12 +311,8 @@ def test_the_shim_rejects_a_tag_by_character_set_not_just_by_line():
     target_tag containing a newline. The `case` rejects every character outside
     [0-9.v] before the shape check ever runs."""
     src = SHIM.read_text(encoding="utf-8")
-    assert "*[!0-9.v]*) target_tag=\"\" ;;" in src, (
-        "the shim no longer rejects the tag by character set"
-    )
-    assert "grep -Eq '^v[0-9]+" not in src, (
-        "the line-oriented anchored grep is back"
-    )
+    assert '*[!0-9.v]*) target_tag="" ;;' in src, "the shim no longer rejects the tag by character set"
+    assert "grep -Eq '^v[0-9]+" not in src, "the line-oriented anchored grep is back"
 
 
 # --- audit 2026-09-24: action allowlist + auto-rollback from `latest` ---------
@@ -374,7 +362,8 @@ def test_a_failed_update_from_latest_rolls_back_to_the_resolved_version(executor
     monkeypatch.setattr(executor, "run_capture", fake_run_capture)
     # The restored stack reports the version `latest` stood for.
     monkeypatch.setattr(
-        executor.subprocess, "run",
+        executor.subprocess,
+        "run",
         lambda *a, **k: _Completed(json.dumps({"running_version": "v1.2.3"})),
     )
 
@@ -388,7 +377,8 @@ def test_an_unresolved_floating_tag_accepts_any_version_but_the_failed_one(execu
     monkeypatch.setattr(executor.time, "sleep", lambda _s: None)
     monkeypatch.setattr(executor, "HEALTH_TIMEOUT_SEC", 1)
     monkeypatch.setattr(
-        executor.subprocess, "run",
+        executor.subprocess,
+        "run",
         lambda *a, **k: _Completed(json.dumps({"running_version": "v1.2.3"})),
     )
     assert executor.wait_for_backend_health(None, not_tag="v1.2.4") is True
@@ -420,8 +410,11 @@ def _run(argv: list[str], env: dict[str, str]):
 
     # S603: absolute shells running this repo's own script text.
     return subprocess.run(  # noqa: S603
-        argv, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **env},
-        capture_output=True, text=True, timeout=30,
+        argv,
+        env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **env},
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
 
 
@@ -432,10 +425,7 @@ def test_the_heartbeat_promises_a_grace_or_a_blocking_window(tmp_path):
     bash = shutil.which("bash")
     assert bash
     hb = tmp_path / "hb"
-    script = (
-        "set -euo pipefail\n" + _heartbeat_fn()
-        + f"\nHEARTBEAT_FILE={hb}\nHEARTBEAT_GRACE_SEC=30\nheartbeat\n"
-    )
+    script = "set -euo pipefail\n" + _heartbeat_fn() + f"\nHEARTBEAT_FILE={hb}\nHEARTBEAT_GRACE_SEC=30\nheartbeat\n"
     assert _run([bash, "-c", script], {}).returncode == 0
     assert abs(int(hb.read_text()) - (time.time() + 30)) < 5
     assert _run([bash, "-c", script + "heartbeat 1200\n"], {}).returncode == 0
@@ -474,7 +464,7 @@ def test_every_blocking_step_extends_the_heartbeat_first():
 
     def preceded_by_long_heartbeat(marker: str) -> bool:
         idx = next(i for i, line in enumerate(lines) if marker in line)
-        window = lines[max(0, idx - 15):idx]
+        window = lines[max(0, idx - 15) : idx]
         return any('heartbeat "$STUCK_THRESHOLD_SEC"' in line for line in window)
 
     assert preceded_by_long_heartbeat('if verify_image "$executor_image"; then')
@@ -501,25 +491,23 @@ def _start_shim(tmp_path, *, executor_running: bool, cosign_blocks: bool = False
     fake.mkdir()
     started = tmp_path / ("verify-started" if cosign_blocks else "run-started")
     docker = fake / "docker"
-    docker.write_text(
-        '#!/bin/sh\ncase "$1" in\n  pull) exit 0 ;;\n'
-        f'  run) touch "{started}"; exec sleep 60 ;;\nesac\n'
-    )
+    docker.write_text(f'#!/bin/sh\ncase "$1" in\n  pull) exit 0 ;;\n  run) touch "{started}"; exec sleep 60 ;;\nesac\n')
     docker.chmod(0o755)
     cosign = fake / "cosign"
     cosign.write_text(
         "#!/bin/sh\n"
-        + (f'touch "{started}"; exec sleep 60\n' if cosign_blocks else
-           f'printf \'[{{"critical":{{"image":{{"docker-manifest-digest":"sha256:{_DIGEST_PLACEHOLDER}"}}}}}}]\\n\'\n')
+        + (
+            f'touch "{started}"; exec sleep 60\n'
+            if cosign_blocks
+            else f'printf \'[{{"critical":{{"image":{{"docker-manifest-digest":"sha256:{_DIGEST_PLACEHOLDER}"}}}}}}]\\n\'\n'
+        )
     )
     cosign.chmod(0o755)
     state = tmp_path / "state" / "current_job.json"
     if executor_running or cosign_blocks:
         assert shutil.which("jq"), "the shim needs jq to claim a job"
         state.parent.mkdir()
-        state.write_text(json.dumps(
-            {"id": "t", "status": "pending", "target_tag": "v9.9.9", "action": "update"}
-        ))
+        state.write_text(json.dumps({"id": "t", "status": "pending", "target_tag": "v9.9.9", "action": "update"}))
     env = {
         "PATH": f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}",
         "TMPDIR": str(tmp_path),
@@ -532,7 +520,11 @@ def _start_shim(tmp_path, *, executor_running: bool, cosign_blocks: bool = False
     out = (tmp_path / "shim.log").open("w")
     # S603: bash running this repo's own script.
     proc = subprocess.Popen(  # noqa: S603
-        [bash, str(SHIM)], env=env, stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
+        [bash, str(SHIM)],
+        env=env,
+        stdout=out,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
     )
     ready = started if (executor_running or cosign_blocks) else tmp_path / "hb"
     return proc, ready, tmp_path / "shim.log"
@@ -683,15 +675,19 @@ def test_no_executor_write_goes_through_a_path_the_backend_can_plant():
     exclusively under a random name in the target's directory."""
     src = EXECUTOR.read_text(encoding="utf-8")
     for forbidden in (
-        "STATE_FILE.write_text(", "ROLLBACK_FILE.write_text(", "tmp.write_text(",
-        "ENV_FILE.write_text(", "STATE_FILE.read_text(", "ROLLBACK_FILE.read_text(",
+        "STATE_FILE.write_text(",
+        "ROLLBACK_FILE.write_text(",
+        "tmp.write_text(",
+        "ENV_FILE.write_text(",
+        "STATE_FILE.read_text(",
+        "ROLLBACK_FILE.read_text(",
     ):
         assert forbidden not in src, forbidden
-    writer = src[src.index("def _replace_file"): src.index("def _write_state_text")]
+    writer = src[src.index("def _replace_file") : src.index("def _write_state_text")]
     assert "tempfile.mkstemp(dir=str(path.parent)" in writer
     assert "os.replace(" in writer
     assert ".write_text(" not in writer, "a fallback through the target path is back"
-    reader = src[src.index("def _read_json"): src.index("def read_job")]
+    reader = src[src.index("def _read_json") : src.index("def read_job")]
     assert "os.O_NOFOLLOW" in reader and "stat.S_ISREG" in reader
 
 
@@ -712,7 +708,7 @@ def test_the_env_rewrite_is_atomic_and_keeps_the_mode(executor):
     leftovers = [p.name for p in executor.WORKSPACE.iterdir() if p.name.startswith(".env.")]
     assert not leftovers, leftovers
     src = EXECUTOR.read_text(encoding="utf-8")
-    body = src[src.index("def write_current_tag"): src.index("def _compose_env")]
+    body = src[src.index("def write_current_tag") : src.index("def _compose_env")]
     assert "_replace_file(" in body and ".write_text(" not in body
 
 
@@ -742,12 +738,12 @@ def test_an_env_that_is_not_a_regular_file_is_refused(executor):
 
 def _pending_arm() -> str:
     src = SHIM.read_text(encoding="utf-8")
-    return src[src.index("        pending)"): src.index("        pulling|running|restarting|claiming|rolling_back)")]
+    return src[src.index("        pending)") : src.index("        pulling|running|restarting|claiming|rolling_back)")]
 
 
 def _shim_fn(name: str) -> str:
     src = SHIM.read_text(encoding="utf-8")
-    body = src[src.index(f"{name}() {{"):]
+    body = src[src.index(f"{name}() {{") :]
     return body[: body.index("\n}\n") + 3]
 
 
@@ -790,7 +786,7 @@ def test_the_shim_verifies_the_executor_image_and_runs_it_by_digest():
 def test_the_executor_container_sheds_capabilities():
     src = SHIM.read_text(encoding="utf-8")
     start = src.index("docker run --rm \\")
-    block = src[start: src.index('"$executor_image" &', start)]
+    block = src[start : src.index('"$executor_image" &', start)]
     assert "--security-opt no-new-privileges" in block
     assert "--cap-drop ALL" in block
     for cap in ("CHOWN", "DAC_OVERRIDE", "DAC_READ_SEARCH", "FOWNER", "SETUID", "SETGID"):
@@ -802,24 +798,39 @@ def test_the_executor_container_sheds_capabilities():
 
 @pytest.mark.parametrize(
     ("a", "b", "lt"),
-    [("v1.2.3", "v1.2.4", True), ("v1.9.9", "v2.0.0", True), ("v2.0.0", "v2.0.0", False),
-     ("v2.10.0", "v2.9.0", False), ("v10.0.0", "v9.9.9", False), ("v2.28.0", "v2.29.0", True)],
+    [
+        ("v1.2.3", "v1.2.4", True),
+        ("v1.9.9", "v2.0.0", True),
+        ("v2.0.0", "v2.0.0", False),
+        ("v2.10.0", "v2.9.0", False),
+        ("v10.0.0", "v9.9.9", False),
+        ("v2.28.0", "v2.29.0", True),
+    ],
 )
 def test_the_shims_version_compare_is_numeric(a, b, lt):
     import shutil
 
     bash = shutil.which("bash")
     assert bash
-    script = ("set -euo pipefail\n" + _shim_fn("version_lt")
-              + f'\nif version_lt {a} {b}; then echo lt; else echo ge; fi\n')
+    script = (
+        "set -euo pipefail\n" + _shim_fn("version_lt") + f"\nif version_lt {a} {b}; then echo lt; else echo ge; fi\n"
+    )
     assert _run([bash, "-c", script], {}).stdout.strip() == ("lt" if lt else "ge")
 
 
 _DIGEST = "ab" * 32
 
 
-def _shim_job(tmp_path, job: dict, *, running: str = "v2.0.0", cosign_ok: bool = True,
-              require_signature: str = "true", recorded: str | None = None, private: bool = True):
+def _shim_job(
+    tmp_path,
+    job: dict,
+    *,
+    running: str = "v2.0.0",
+    cosign_ok: bool = True,
+    require_signature: str = "true",
+    recorded: str | None = None,
+    private: bool = True,
+):
     """The real shim.sh against a fake `docker` (inspect answers the running
     backend's version label, pull succeeds, run records its argv and leaves the
     job healthy) and a fake `cosign` (ok or not). Returns the terminal state,
@@ -850,7 +861,7 @@ def _shim_job(tmp_path, job: dict, *, running: str = "v2.0.0", cosign_ok: bool =
         "#!/bin/sh\n"
         f'printf \'%s\\n\' "$*" >> "{calls}"\n'
         'case "$1" in\n'
-        '  inspect) printf \'%s\\n\' "$FAKE_RUNNING" ;;\n'
+        "  inspect) printf '%s\\n' \"$FAKE_RUNNING\" ;;\n"
         "  pull) exit 0 ;;\n"
         f'  run) jq \'. + {{status: "healthy"}}\' "{state}" > "{state}.new" && mv "{state}.new" "{state}" ;;\n'
         "esac\n"
@@ -881,7 +892,11 @@ def _shim_job(tmp_path, job: dict, *, running: str = "v2.0.0", cosign_ok: bool =
     out = log.open("w")
     # S603: bash running this repo's own script.
     proc = subprocess.Popen(  # noqa: S603
-        [bash, str(SHIM)], env=env, stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
+        [bash, str(SHIM)],
+        env=env,
+        stdout=out,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
     )
     try:
         deadline = time.monotonic() + 20
@@ -965,16 +980,16 @@ def test_the_signature_opt_out_runs_by_tag_and_says_so(tmp_path):
 
 
 def test_a_rollback_to_a_version_the_shim_did_not_record_is_refused(tmp_path):
-    r = _shim_job(tmp_path, {"action": "rollback", "target_tag": "v1.8.0"}, running="v2.0.0",
-                  recorded="v1.9.0")
+    r = _shim_job(tmp_path, {"action": "rollback", "target_tag": "v1.8.0"}, running="v2.0.0", recorded="v1.9.0")
     assert r.state["status"] == "failed"
     assert "rollback refused" in r.state["error"] and "v1.9.0" in r.state["error"]
     assert not _ran(r)
 
 
 def test_a_recorded_rollback_may_run_an_executor_that_predates_signing(tmp_path):
-    r = _shim_job(tmp_path, {"action": "rollback", "target_tag": "v1.9.0"}, running="v2.0.0",
-                  recorded="v1.9.0", cosign_ok=False)
+    r = _shim_job(
+        tmp_path, {"action": "rollback", "target_tag": "v1.9.0"}, running="v2.0.0", recorded="v1.9.0", cosign_ok=False
+    )
     assert r.state["status"] == "healthy", r.log
     assert "predates image signing" in r.log
     assert _ran(r)[0].endswith("ghcr.io/owner/fileheron-updater-executor:v1.9.0")
@@ -986,8 +1001,7 @@ def test_a_rollback_runs_the_running_releases_executor(tmp_path):
     """Audit 2026-11-19: the target's executor is OLDER and may predate the
     hand-over check, so the backend could rewrite the job while the shim
     blocked on cosign. A rollback to a signed release runs the running one's."""
-    r = _shim_job(tmp_path, {"action": "rollback", "target_tag": "v2.30.0"}, running="v2.31.0",
-                  recorded="v2.30.0")
+    r = _shim_job(tmp_path, {"action": "rollback", "target_tag": "v2.30.0"}, running="v2.31.0", recorded="v2.30.0")
     assert r.state["status"] == "healthy", r.log
     verified = [c for c in r.cosign if "fileheron-updater-executor" in c]
     assert verified and all(c.endswith("fileheron-updater-executor:v2.31.0") for c in verified), r.cosign
@@ -1016,8 +1030,7 @@ def test_an_unrecorded_rollback_is_warned_not_refused(tmp_path):
 
 
 def test_an_unrecorded_rollback_to_an_unsigned_image_is_still_refused(tmp_path):
-    r = _shim_job(tmp_path, {"action": "rollback", "target_tag": "v1.9.0"}, running="v2.0.0",
-                  cosign_ok=False)
+    r = _shim_job(tmp_path, {"action": "rollback", "target_tag": "v1.9.0"}, running="v2.0.0", cosign_ok=False)
     assert r.state["status"] == "failed"
     assert "no valid signature" in r.state["error"]
 
@@ -1058,19 +1071,18 @@ def test_the_shim_container_is_hardened_and_owns_the_private_dir():
     assert "SHIM_REQUIRE_SIGNATURE" in svc["environment"]
     assert any(v.endswith("/data/updater-private:/private") for v in svc["volumes"])
     others = [
-        name for name, s in compose["services"].items()
+        name
+        for name, s in compose["services"].items()
         if name != "updater-shim" and any("updater-private" in v for v in s.get("volumes", []))
     ]
     assert others == [], f"the private dir is the shim's alone, not {others}"
     # The dev file uses compose's `!override` tag, which PyYAML cannot load:
     # read the service block as text instead.
     dev = (ROOT / "docker-compose.dev.yml").read_text(encoding="utf-8")
-    block = dev[dev.index("\n  updater-shim:\n") + 1:]
+    block = dev[dev.index("\n  updater-shim:\n") + 1 :]
     block = block[: next((m.start() for m in re.finditer(r"^  [a-z][a-z-]*:\n", block[1:], re.M)), len(block)) + 1]
     keys = re.findall(r"^    ([a-z_]+):", block, re.M)
-    assert keys == ["build"], (
-        f"the dev override must inherit the hardening, not redefine the service: {keys}"
-    )
+    assert keys == ["build"], f"the dev override must inherit the hardening, not redefine the service: {keys}"
     gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "data/updater-private/" in gitignore
 

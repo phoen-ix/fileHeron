@@ -6,6 +6,7 @@ answers `mariadb-dump`, `redis-cli SAVE`, the size query and `docker cp` - the
 artifacts, manifest, modes and failure paths are then checked on disk, and the
 manifest with the real `sha256sum -c` a restore uses.
 """
+
 from __future__ import annotations
 
 import json
@@ -52,18 +53,28 @@ class FakeDocker:
         self.calls.append((cmd, kw))
         assert "mariadb-dump" in cmd
         kw["stdout"].write(self.dump)
-        return SimpleNamespace(returncode=self.dump_rc, communicate=lambda timeout=None: (None, b""),
-                               kill=lambda: None)
+        return SimpleNamespace(returncode=self.dump_rc, communicate=lambda timeout=None: (None, b""), kill=lambda: None)
 
 
 @pytest.fixture
 def docker(executor, monkeypatch):
     fake = FakeDocker()
     monkeypatch.setattr(executor, "subprocess", fake)
-    monkeypatch.setattr(executor, "_compose_config", lambda _f, _t: ({
-        "services": {"db": {"image": "mariadb:11.8.3", "environment": {
-            "MYSQL_ROOT_PASSWORD": PASSWORD, "MYSQL_DATABASE": "fileheron"}}}
-    }, ""))
+    monkeypatch.setattr(
+        executor,
+        "_compose_config",
+        lambda _f, _t: (
+            {
+                "services": {
+                    "db": {
+                        "image": "mariadb:11.8.3",
+                        "environment": {"MYSQL_ROOT_PASSWORD": PASSWORD, "MYSQL_DATABASE": "fileheron"},
+                    }
+                }
+            },
+            "",
+        ),
+    )
     monkeypatch.setattr(executor, "_container_id", lambda s: f"cid-{s}")
     monkeypatch.setattr(executor, "_inspect", lambda _c, _f: "mariadb:11.8.3")
 
@@ -90,8 +101,12 @@ def test_a_backup_holds_the_dump_the_snapshot_and_a_verifiable_manifest(executor
     assert sorted(p.name for p in d.iterdir()) == ["KIND", "db.sql", "manifest.txt", "redis.rdb"]
     assert (d / "db.sql").read_bytes() == DUMP and (d / "redis.rdb").read_bytes() == RDB
     # S603/S607: the same check restore.sh runs, on the test's own files.
-    check = subprocess.run(["sha256sum", "-c", "manifest.txt"], cwd=d,  # noqa: S607
-                           capture_output=True, text=True)
+    check = subprocess.run(
+        ["sha256sum", "-c", "manifest.txt"],  # noqa: S607
+        cwd=d,
+        capture_output=True,
+        text=True,
+    )
     assert check.returncode == 0, check.stdout + check.stderr
     kind = dict(line.split("=", 1) for line in (d / "KIND").read_text().splitlines())
     assert kind["kind"] == "pre-update" and kind["components"] == "db,redis"
@@ -157,7 +172,7 @@ def test_a_snapshot_with_neither_magic_fails(executor, docker):
 
 
 def test_too_little_disk_fails_before_dumping(executor, docker, monkeypatch):
-    monkeypatch.setattr(executor.shutil, "disk_usage", lambda _p: SimpleNamespace(free=10 * 1024 ** 2))
+    monkeypatch.setattr(executor.shutil, "disk_usage", lambda _p: SimpleNamespace(free=10 * 1024**2))
     assert _backup(executor) is None
     assert not any("mariadb-dump" in cmd for cmd, _ in docker.calls)
 

@@ -7,6 +7,7 @@ holds the URL - went live unreviewed, because the link row is created AFTER
 `is_approval_required` runs. And a link attached later to a live share that
 had never been held needed no one's approval either.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -35,9 +36,7 @@ def _enable_approval(db, *, scope: str = "outbound_to_clients") -> None:
 
 
 def _future_iso() -> str:
-    return (
-        datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(days=3)
-    ).isoformat()
+    return (datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(days=3)).isoformat()
 
 
 async def _hdr(login_as, email):
@@ -63,9 +62,7 @@ async def test_a_link_only_share_is_held(make_user, db, client, login_as):
     )
 
     assert resp.status_code == 201, resp.text
-    assert resp.json()["state"] == "pending_approval", (
-        "a share whose audience is a public link leaves the organisation"
-    )
+    assert resp.json()["state"] == "pending_approval", "a share whose audience is a public link leaves the organisation"
 
 
 @pytest.mark.asyncio

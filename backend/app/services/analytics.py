@@ -9,6 +9,7 @@ current state, so it's always fresh (no staleness, no cron dependency).
 Day-bucketing uses ``func.date(...)`` which is portable across SQLite (tests)
 and MariaDB (prod); ``str(row[0])[:10]`` normalises the bucket key on both.
 """
+
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
@@ -49,26 +50,16 @@ def snapshot_storage_today(db: Session) -> AnalyticsSnapshot:
     midnight landed on yesterday's bucket (audit 2026-11-08)."""
     today = _site_today(_site_tz(db))
     storage = int(
-        db.query(func.coalesce(func.sum(File.size_bytes), 0))
-        .filter(File.state.in_(_STORED_STATES))
-        .scalar()
-        or 0
+        db.query(func.coalesce(func.sum(File.size_bytes), 0)).filter(File.state.in_(_STORED_STATES)).scalar() or 0
     )
-    by_state = {
-        row[0]: row[1]
-        for row in db.query(File.state, func.count(File.id)).group_by(File.state).all()
-    }
+    by_state = {row[0]: row[1] for row in db.query(File.state, func.count(File.id)).group_by(File.state).all()}
 
     def _n(state: FileState) -> int:
         return int(by_state.get(state, 0) or 0)
 
     total = sum(int(v or 0) for k, v in by_state.items() if k != FileState.deleted)
 
-    row = (
-        db.query(AnalyticsSnapshot)
-        .filter(AnalyticsSnapshot.snapshot_date == today)
-        .one_or_none()
-    )
+    row = db.query(AnalyticsSnapshot).filter(AnalyticsSnapshot.snapshot_date == today).one_or_none()
     if row is None:
         row = AnalyticsSnapshot(snapshot_date=today)
         db.add(row)
@@ -82,6 +73,7 @@ def snapshot_storage_today(db: Session) -> AnalyticsSnapshot:
 
 def _site_tz(db) -> ZoneInfo:
     from . import site as site_svc
+
     try:
         return ZoneInfo(site_svc.get_site_timezone(db))
     except Exception:
@@ -160,12 +152,8 @@ def compute_analytics(db: Session, days: int = 30) -> dict:
     ]
 
     # Daily time-series (reconstructed live).
-    shares_created = _zero_filled(
-        _daily(db, Share.created_at, start_dt=start_dt, tz=tz), start_date, days
-    )
-    downloads = _zero_filled(
-        _daily(db, DownloadLog.accessed_at, start_dt=start_dt, tz=tz), start_date, days
-    )
+    shares_created = _zero_filled(_daily(db, Share.created_at, start_dt=start_dt, tz=tz), start_date, days)
+    downloads = _zero_filled(_daily(db, DownloadLog.accessed_at, start_dt=start_dt, tz=tz), start_date, days)
     av_quarantines = _zero_filled(
         _daily(
             db,

@@ -1,4 +1,5 @@
 """2FA enforcement policy + admin editor (post-Phase 10)."""
+
 from __future__ import annotations
 
 import json
@@ -55,6 +56,7 @@ def _make_group(db, name: str, created_by_id: int) -> Group:
 def _enable_totp(db, user_id: int):
     """Pretend the user already enrolled TOTP."""
     from datetime import datetime, timezone
+
     row = UserTOTP(
         user_id=user_id,
         secret_encrypted=b"dummy",
@@ -105,6 +107,7 @@ def test_default_inherits_env(make_user, db, monkeypatch):
 def test_kv_overrides_env(make_user, db, monkeypatch):
     """Once kv keys are set, env is ignored even if it's stricter."""
     from app.config import settings as app_settings
+
     monkeypatch.setattr(app_settings, "REQUIRE_2FA", "all")
 
     admin = make_user(email="a@test.local", role=UserRole.admin)
@@ -152,7 +155,7 @@ def test_group_membership_triggers_requirement(make_user, db):
 
     _set_kv_policy(db, roles=[], group_ids=[g.id])
 
-    assert twofa_policy_svc.is_2fa_required(db, client) is True   # member
+    assert twofa_policy_svc.is_2fa_required(db, client) is True  # member
     assert twofa_policy_svc.is_2fa_required(db, employee) is False  # not member
 
 
@@ -160,9 +163,7 @@ def test_group_membership_triggers_requirement(make_user, db):
 
 
 @pytest.mark.asyncio
-async def test_get_returns_resolved_shape(
-    make_user, db, client, login_as
-):
+async def test_get_returns_resolved_shape(make_user, db, client, login_as):
     admin = make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     # Admin needs TOTP enrolled to pass the gate before they can view
     # the policy editor - the editor UI warns about this when saving.
@@ -179,16 +180,12 @@ async def test_get_returns_resolved_shape(
     body = resp.json()
     assert body["required_roles"] == ["admin"]
     assert body["required_group_ids"] == [g.id]
-    assert body["required_groups"] == [
-        {"id": g.id, "name": "ops", "is_company_inbox": False}
-    ]
+    assert body["required_groups"] == [{"id": g.id, "name": "ops", "is_company_inbox": False}]
     assert body["is_kv_overridden"] is True
 
 
 @pytest.mark.asyncio
-async def test_put_validates_role_names(
-    make_user, db, client
-):
+async def test_put_validates_role_names(make_user, db, client):
     admin = make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     _enable_totp(db, admin.id)
     token = _issue_token(admin.id)
@@ -202,9 +199,7 @@ async def test_put_validates_role_names(
 
 
 @pytest.mark.asyncio
-async def test_put_validates_group_ids(
-    make_user, db, client
-):
+async def test_put_validates_group_ids(make_user, db, client):
     admin = make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     _enable_totp(db, admin.id)
     token = _issue_token(admin.id)
@@ -218,9 +213,7 @@ async def test_put_validates_group_ids(
 
 
 @pytest.mark.asyncio
-async def test_put_persists_and_audits(
-    make_user, db, client
-):
+async def test_put_persists_and_audits(make_user, db, client):
     admin = make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     _enable_totp(db, admin.id)
     g = _make_group(db, "auditors", created_by_id=admin.id)
@@ -239,11 +232,7 @@ async def test_put_persists_and_audits(
     assert group_ids == [g.id]
     assert is_kv_overridden is True
 
-    audit = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.twofa_policy_changed.value)
-        .one()
-    )
+    audit = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.twofa_policy_changed.value).one()
     # Counts only - no IDs leaked into the audit metadata.
     assert audit.extra == {"role_count": 2, "group_count": 1}
 
@@ -252,9 +241,7 @@ async def test_put_persists_and_audits(
 
 
 @pytest.mark.asyncio
-async def test_me_response_reflects_requirement(
-    make_user, db, client, login_as
-):
+async def test_me_response_reflects_requirement(make_user, db, client, login_as):
     """When the policy applies and user has no TOTP, /me.requires_2fa
     is true. After enrolling, it flips false on the next /me hit."""
     make_user(email="e@test.local", role=UserRole.employee, password="Pass12345678!")
@@ -269,11 +256,7 @@ async def test_me_response_reflects_requirement(
     assert resp.json()["requires_2fa"] is True
 
     # Simulate the user finishing setup - flip to false on next read.
-    user = (
-        db.query(__import__("app.models.user", fromlist=["User"]).User)
-        .filter_by(email="e@test.local")
-        .one()
-    )
+    user = db.query(__import__("app.models.user", fromlist=["User"]).User).filter_by(email="e@test.local").one()
     _enable_totp(db, user.id)
 
     resp = await client.get(
@@ -287,9 +270,7 @@ async def test_me_response_reflects_requirement(
 
 
 @pytest.mark.asyncio
-async def test_gate_blocks_protected_route(
-    make_user, db, client, login_as
-):
+async def test_gate_blocks_protected_route(make_user, db, client, login_as):
     """Admin route should refuse with TWOFA_SETUP_REQUIRED for an
     admin who hasn't enrolled when the policy requires admins."""
     make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
@@ -305,9 +286,7 @@ async def test_gate_blocks_protected_route(
 
 
 @pytest.mark.asyncio
-async def test_gate_does_not_block_account_2fa_setup(
-    make_user, db, client, login_as
-):
+async def test_gate_does_not_block_account_2fa_setup(make_user, db, client, login_as):
     """The user must be able to reach /api/account/2fa/* to actually
     enable TOTP and clear the requirement."""
     make_user(email="e@test.local", role=UserRole.employee, password="Pass12345678!")

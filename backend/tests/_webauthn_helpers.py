@@ -4,6 +4,7 @@ id hash, the user-presence and user-verification flags - instead of being
 monkeypatched away. Only the browser is missing, and these dicts are what it
 would send.
 """
+
 from __future__ import annotations
 
 import base64
@@ -65,9 +66,7 @@ class SoftPasskey:
 
     def cose_public_key(self) -> bytes:
         nums = self.key.public_key().public_numbers()
-        return cbor2.dumps(
-            {1: 2, 3: -7, -1: 1, -2: nums.x.to_bytes(32, "big"), -3: nums.y.to_bytes(32, "big")}
-        )
+        return cbor2.dumps({1: 2, 3: -7, -1: 1, -2: nums.x.to_bytes(32, "big"), -3: nums.y.to_bytes(32, "big")})
 
     def store(self, db, user_id: int, *, name: str = "soft key") -> UserWebAuthnCredential:
         """Insert the credential row directly, as a past registration left it."""
@@ -84,21 +83,16 @@ class SoftPasskey:
         return row
 
     def _client_data(self, kind: str, challenge: str) -> bytes:
-        return json.dumps(
-            {"type": kind, "challenge": challenge, "origin": self.origin, "crossOrigin": False}
-        ).encode("utf-8")
+        return json.dumps({"type": kind, "challenge": challenge, "origin": self.origin, "crossOrigin": False}).encode(
+            "utf-8"
+        )
 
     def attestation(self, options: dict, *, uv: bool = True, rk: bool | None = True) -> dict:
         """What navigator.credentials.create() returns for these options - a
         `none` attestation, and `credProps.rk` as the browser would report it
         (None: the browser reported nothing)."""
         flags = _UP | _AT | (_UV if uv else 0)
-        attested = (
-            bytes(16)
-            + struct.pack(">H", len(self.credential_id))
-            + self.credential_id
-            + self.cose_public_key()
-        )
+        attested = bytes(16) + struct.pack(">H", len(self.credential_id)) + self.credential_id + self.cose_public_key()
         auth_data = (
             hashlib.sha256(self.rp_id.encode()).digest()
             + bytes([flags])
@@ -111,9 +105,7 @@ class SoftPasskey:
             "type": "public-key",
             "response": {
                 "clientDataJSON": b64url(self._client_data("webauthn.create", options["challenge"])),
-                "attestationObject": b64url(
-                    cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": auth_data})
-                ),
+                "attestationObject": b64url(cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": auth_data})),
                 "transports": ["internal"],
             },
             "clientExtensionResults": {},
@@ -135,11 +127,7 @@ class SoftPasskey:
         assertion for this credential id)."""
         self.sign_count += 1
         flags = _UP | (_UV if uv else 0)
-        auth_data = (
-            hashlib.sha256(self.rp_id.encode()).digest()
-            + bytes([flags])
-            + struct.pack(">I", self.sign_count)
-        )
+        auth_data = hashlib.sha256(self.rp_id.encode()).digest() + bytes([flags]) + struct.pack(">I", self.sign_count)
         client_data = self._client_data("webauthn.get", options["challenge"])
         signature = (signer or self).key.sign(
             auth_data + hashlib.sha256(client_data).digest(), ec.ECDSA(hashes.SHA256())

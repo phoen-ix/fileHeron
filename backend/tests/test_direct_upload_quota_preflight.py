@@ -2,6 +2,7 @@
 read. /api/uploads/init had this pre-flight; /api/uploads/direct reserved only
 after the read, so an over-quota user streamed the whole file (up to the admin
 cap) to be told no (audit 2026-11-07)."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -15,9 +16,7 @@ from app.services import share as share_svc
 
 
 @pytest.mark.asyncio
-async def test_direct_upload_refuses_an_at_quota_user_before_reserving(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_direct_upload_refuses_an_at_quota_user_before_reserving(make_user, db, client, login_as, monkeypatch):
     sender = make_user(email="up@test.local", role=UserRole.admin, password="Pass12345678!")
     sender.quota_bytes = 1000
     db.commit()

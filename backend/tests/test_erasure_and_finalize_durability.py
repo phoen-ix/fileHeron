@@ -17,6 +17,7 @@ transaction, so a rollback took the locator with it and left the bytes exactly
 as orphaned as before, with the only other way to find them (the tusd working
 file) already consumed by the move.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -101,9 +102,7 @@ def test_the_events_themselves_are_kept(db, make_user):
     erasure.erase_user(db, target=victim, actor=admin)
     db.commit()
 
-    rows = db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.invite_created.value
-    ).all()
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.invite_created.value).all()
     assert len(rows) == 1
     assert rows[0].extra["target_role"] == "client", "non-PII context must survive"
     assert rows[0].extra["email"] == "[erased]"
@@ -128,9 +127,7 @@ def test_an_unrelated_persons_address_is_untouched(db, make_user):
     erasure.erase_user(db, target=victim, actor=admin)
     db.commit()
 
-    row = db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.invite_created.value
-    ).one()
+    row = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.invite_created.value).one()
     assert row.extra["email"] == "bystander@corp.example"
 
 

@@ -11,6 +11,7 @@ returns the DECRYPTED plaintext URL and a QR of it - an anonymous, password-free
 route to the file bytes. A token issued for metadata reading could therefore
 exfiltrate every file its owner had shared, without files:download.
 """
+
 from __future__ import annotations
 
 from app.services.api_token import SCOPES

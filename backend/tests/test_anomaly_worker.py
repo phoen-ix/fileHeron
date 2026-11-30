@@ -1,4 +1,5 @@
 """anomaly_check cron - flags, alerts, dedups, honours the kill switch."""
+
 from __future__ import annotations
 
 import pytest
@@ -37,9 +38,12 @@ def _real_user(db, user_id):
     if existing is not None:
         return existing.id
     u = User(
-        id=user_id, email=f"anomaly-{user_id}@test.local",
-        display_name=f"User {user_id}", role=UserRole.client,
-        password_hash="x", email_verified=True,
+        id=user_id,
+        email=f"anomaly-{user_id}@test.local",
+        display_name=f"User {user_id}",
+        role=UserRole.client,
+        password_hash="x",
+        email_verified=True,
     )
     db.add(u)
     db.flush()
@@ -60,8 +64,11 @@ def _real_file(db):
     owner = db.query(User).filter(User.role == UserRole.employee).first()
     if owner is None:
         owner = User(
-            email="anomaly-owner@test.local", display_name="Owner",
-            role=UserRole.employee, password_hash="x", email_verified=True,
+            email="anomaly-owner@test.local",
+            display_name="Owner",
+            role=UserRole.employee,
+            password_hash="x",
+            email_verified=True,
         )
         db.add(owner)
         db.flush()
@@ -75,9 +82,13 @@ def _real_file(db):
     db.add(sh)
     db.flush()
     f = File(
-        id="00000000-0000-0000-0000-0000000000an", share_id=sh.id,
-        original_filename="a.bin", mime_type="application/octet-stream",
-        size_bytes=1, storage_path=None, state=FileState.clean,
+        id="00000000-0000-0000-0000-0000000000an",
+        share_id=sh.id,
+        original_filename="a.bin",
+        mime_type="application/octet-stream",
+        size_bytes=1,
+        storage_path=None,
+        state=FileState.clean,
         uploaded_by_id=owner.id,
     )
     db.add(f)
@@ -89,10 +100,16 @@ def _seed_mass_download(db, user_id, n=5):
     file_id, share_id = _real_file(db)
     _real_user(db, user_id)
     for _ in range(n):
-        db.add(DownloadLog(
-            file_id=file_id, share_id=share_id, accessed_by_user_id=user_id, ip="1.1.1.1",
-            via=DownloadVia.auth, accessed_at=utc_now(),
-        ))
+        db.add(
+            DownloadLog(
+                file_id=file_id,
+                share_id=share_id,
+                accessed_by_user_id=user_id,
+                ip="1.1.1.1",
+                via=DownloadVia.auth,
+                accessed_at=utc_now(),
+            )
+        )
 
 
 @pytest.mark.asyncio
@@ -110,9 +127,7 @@ async def test_anomaly_check_flags_and_alerts(db, make_user, monkeypatch):
     res = await ac.anomaly_check(None)
     assert res["alerted"] >= 1
 
-    assert db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.anomaly_detected.value
-    ).count() >= 1
+    assert db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.anomaly_detected.value).count() >= 1
     assert db.query(Notification).filter(Notification.user_id == admin.id).count() >= 1
 
 

@@ -8,6 +8,7 @@ other session revoked). They now spend the same window as every step-up gate
 and write the same `step_up_failed` row - while keeping their 401
 `INVALID_CREDENTIALS`, which both clients already handle.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -84,7 +85,7 @@ async def test_wrong_current_passwords_are_throttled_per_user_and_recorded(
 
     codes = [(await submit(client, headers, WRONG)).status_code for _ in range(limit + 1)]
     assert codes[:limit] == [401] * limit, codes  # the clients' contract is unchanged
-    assert codes[-1] == 429, codes                 # the per-user window ran out
+    assert codes[-1] == 429, codes  # the per-user window ran out
 
     rows = (
         db.query(AuditLog)
@@ -103,9 +104,7 @@ async def test_wrong_current_passwords_are_throttled_per_user_and_recorded(
 
 
 @pytest.mark.asyncio
-async def test_a_correct_password_clears_the_window(
-    make_user, db, client, login_as, real_step_up_throttle
-):
+async def test_a_correct_password_clears_the_window(make_user, db, client, login_as, real_step_up_throttle):
     make_user(email="ok@test.local", role=UserRole.client, password=PW)
     access, _ = await login_as("ok@test.local", PW)
     headers = {"Authorization": f"Bearer {access}"}

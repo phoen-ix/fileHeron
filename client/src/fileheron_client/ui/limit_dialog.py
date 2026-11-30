@@ -8,6 +8,7 @@ v0.7.1. The caller invokes ``show_modal()`` which blocks and returns:
 
 Twin of ``expiry_dialog.py`` - same modal pattern, same return shape
 so ``share_detail_view._edit_limit`` can mirror ``_edit_expiry``."""
+
 from __future__ import annotations
 
 from typing import Optional, Tuple
@@ -24,19 +25,21 @@ class LimitDialog:
         self._result: Optional[Tuple[str, Optional[int]]] = None
 
         ctk.CTkLabel(
-            outer, text=t("limit_dialog.intro"),
-            wraplength=380, justify="left",
+            outer,
+            text=t("limit_dialog.intro"),
+            wraplength=380,
+            justify="left",
         ).pack(fill="x", pady=(0, 12))
 
         row = ctk.CTkFrame(outer, fg_color="transparent")
         row.pack(fill="x", pady=(0, 8))
         ctk.CTkLabel(row, text=t("limit_dialog.new_limit_label"), width=80, anchor="w").pack(side="left")
         # Pre-fill with the current value if set, else placeholder "e.g. 10".
-        self._limit_var = ctk.StringVar(
-            value="" if current is None else str(current)
-        )
+        self._limit_var = ctk.StringVar(value="" if current is None else str(current))
         self._limit_entry = ctk.CTkEntry(
-            row, textvariable=self._limit_var, width=120,
+            row,
+            textvariable=self._limit_var,
+            width=120,
             placeholder_text=t("limit_dialog.limit_placeholder"),
         )
         self._limit_entry.pack(side="left")
@@ -50,8 +53,11 @@ class LimitDialog:
         ).pack(anchor="w", pady=(8, 4))
 
         ctk.CTkLabel(
-            outer, text=t("limit_dialog.unlimited_help"),
-            wraplength=380, justify="left", text_color="gray",
+            outer,
+            text=t("limit_dialog.unlimited_help"),
+            wraplength=380,
+            justify="left",
+            text_color="gray",
         ).pack(fill="x", pady=(0, 12))
 
         ok_cancel_row(self._win, outer, self._on_ok)
@@ -61,9 +67,7 @@ class LimitDialog:
     def _on_unlimited_toggled(self) -> None:
         disabled = self._unlimited_var.get()
         try:
-            self._limit_entry.configure(
-                state="disabled" if disabled else "normal"
-            )
+            self._limit_entry.configure(state="disabled" if disabled else "normal")
         except Exception:
             pass
 
@@ -79,6 +83,7 @@ class LimitDialog:
                 raise ValueError
         except ValueError:
             from ._messagebox import warn
+
             warn(
                 self._win,
                 t("limit_dialog.err_invalid_title"),

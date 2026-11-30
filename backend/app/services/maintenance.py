@@ -9,6 +9,7 @@ This is the kv + gate layer only; the live "is anything transferring right now"
 counters live in `services/transfer_activity.py`, and the deferred-update
 orchestration in `workers/drain_pending_update.py`.
 """
+
 from __future__ import annotations
 
 import json
@@ -50,22 +51,18 @@ def set_enabled(
         key=settings_svc.Keys.MAINTENANCE_ENABLED,
         value="true" if enabled else "false",
         actor=actor,
-        )
+    )
     if message is not None:
         settings_svc.set_value(
             db,
             key=settings_svc.Keys.MAINTENANCE_MESSAGE,
             value=message.strip() or None,
             actor=actor,
-            )
+        )
     if audit:
         record_audit_event(
             db,
-            event_type=(
-                AuditEventType.maintenance_enabled
-                if enabled
-                else AuditEventType.maintenance_disabled
-            ),
+            event_type=(AuditEventType.maintenance_enabled if enabled else AuditEventType.maintenance_disabled),
             actor_user_id=actor.id if actor else None,
             target_type="settings",
             target_id="maintenance",
@@ -73,9 +70,7 @@ def set_enabled(
         )
 
 
-def refuse_if_maintenance(
-    db: Session, *, request=None, kind: str = "transfer", file_id: str | None = None
-) -> None:
+def refuse_if_maintenance(db: Session, *, request=None, kind: str = "transfer", file_id: str | None = None) -> None:
     """Raise 503 when maintenance mode blocks a NEW transfer.
 
     `kind="download"` lets a ranged continuation through - a resumed/ranged GET
@@ -128,12 +123,12 @@ def refuse_if_maintenance(
     raise AppError(
         503,
         "MAINTENANCE_MODE",
-        get_message(db)
-        or "The server is in maintenance mode; new transfers are paused. Please try again shortly.",
+        get_message(db) or "The server is in maintenance mode; new transfers are paused. Please try again shortly.",
     )
 
 
 # --- deferred (postponed) update record -----------------------------------
+
 
 def get_pending_update(db: Session) -> dict | None:
     raw = settings_svc.get(db, settings_svc.Keys.MAINTENANCE_PENDING_UPDATE)
@@ -284,10 +279,12 @@ def _outcome_detail(state: str, tag: str, origin: str) -> str:
     if state == "healthy":
         return f"{what} to {tag} finished; the new version is running."
     if state == "rolled_back":
-        return (f"{what} to {tag} failed and the previous version was restored automatically."
-                + (" It will not be retried automatically." if origin == "auto" else ""))
-    return (f"{what} to {tag} failed; check Status & updates."
-            + (" It will not be retried automatically." if origin == "auto" else ""))
+        return f"{what} to {tag} failed and the previous version was restored automatically." + (
+            " It will not be retried automatically." if origin == "auto" else ""
+        )
+    return f"{what} to {tag} failed; check Status & updates." + (
+        " It will not be retried automatically." if origin == "auto" else ""
+    )
 
 
 # How long a handed-off update may leave the gate shut before the drain worker
@@ -331,7 +328,7 @@ def handoff_age_sec(stamp: str | None) -> float | None:
 
     try:
         when = datetime.fromisoformat(stamp or "")
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if when.tzinfo is not None:
         from ..utils.timeutil import to_naive_utc
@@ -481,8 +478,7 @@ def apply_pending_update(
         actor_user_id=actor.id if actor else None,
         target_type="update_job",
         target_id=result["job_id"],
-        metadata={"target_tag": pending["target_tag"], "via": reason, "backup": backup,
-                  "origin": origin},
+        metadata={"target_tag": pending["target_tag"], "via": reason, "backup": backup, "origin": origin},
         request=request,
     )
     db.commit()

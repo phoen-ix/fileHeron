@@ -7,6 +7,7 @@ pushes were not. They now ride the same per-commit batch, published by
 `sse.publish_many` over one pipeline. These count connections, because that is
 what was wrong, and pin the batch semantics the email path already has.
 """
+
 from __future__ import annotations
 
 import asyncio

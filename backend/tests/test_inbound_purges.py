@@ -11,6 +11,7 @@ every other deferred purge keeps. Both now go through `file.purge_locators`,
 which writes a `file_purge_failed` audit row per failure - the same record
 `purge_expired_bytes` has left since v2.5.0.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -45,17 +46,27 @@ _UIDS = iter(range(1, 1000))
 
 def _message_with_attachments(db, keys, *, age_days=0):
     m = InboundMessage(
-        sender_email="x@example.com", subject="Hello", imap_uid=next(_UIDS), uidvalidity=1,
-        classification=MessageClass.normal, status=MessageStatus.new,
-        has_attachments=True, created_at=utc_now() - timedelta(days=age_days),
+        sender_email="x@example.com",
+        subject="Hello",
+        imap_uid=next(_UIDS),
+        uidvalidity=1,
+        classification=MessageClass.normal,
+        status=MessageStatus.new,
+        has_attachments=True,
+        created_at=utc_now() - timedelta(days=age_days),
     )
     db.add(m)
     db.flush()
     for i, key in enumerate(keys):
-        db.add(InboundAttachment(
-            message_id=m.id, filename=f"f{i}.pdf", size_bytes=3, storage_key=key,
-            av_state=AttachmentAVState.clean,
-        ))
+        db.add(
+            InboundAttachment(
+                message_id=m.id,
+                filename=f"f{i}.pdf",
+                size_bytes=3,
+                storage_key=key,
+                av_state=AttachmentAVState.clean,
+            )
+        )
     db.commit()
     return m
 

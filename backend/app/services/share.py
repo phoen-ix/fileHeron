@@ -22,6 +22,7 @@ Authorization to send (kind=inbound, client → employee(s)/inbox group):
 - The recipient employees must be connected to the sender
 - Group recipients must be company_inbox groups
 """
+
 from __future__ import annotations
 
 import logging
@@ -59,11 +60,7 @@ _REJECTION_REASON_MAX = 1000
 
 
 def _user_group_ids(db: Session, user_id: int) -> list[int]:
-    rows = (
-        db.query(GroupMember.group_id)
-        .filter(GroupMember.user_id == user_id)
-        .all()
-    )
+    rows = db.query(GroupMember.group_id).filter(GroupMember.user_id == user_id).all()
     return [r[0] for r in rows]
 
 
@@ -92,9 +89,7 @@ class RosterVisibility:
     someone rebuilding the recipient loop from scratch.
     """
 
-    def __init__(
-        self, db: Session, viewer: User | None, shares: Iterable[Share]
-    ) -> None:
+    def __init__(self, db: Session, viewer: User | None, shares: Iterable[Share]) -> None:
         self._db = db
         self._viewer = viewer
         self._shares: dict[str, Share] = {s.id: s for s in shares}
@@ -105,11 +100,7 @@ class RosterVisibility:
     @property
     def own_group_ids(self) -> set[int]:
         if self._own_group_ids is None:
-            self._own_group_ids = (
-                set(_user_group_ids(self._db, self._viewer.id))
-                if self._viewer is not None
-                else set()
-            )
+            self._own_group_ids = set(_user_group_ids(self._db, self._viewer.id)) if self._viewer is not None else set()
         return self._own_group_ids
 
     def may_see_full(self, share_id: str) -> bool:
@@ -142,14 +133,10 @@ class RosterVisibility:
         return self._decide(share)
 
     def allows_user(self, share_id: str, recipient_user_id: int) -> bool:
-        return self.may_see_full(share_id) or (
-            self._viewer is not None and recipient_user_id == self._viewer.id
-        )
+        return self.may_see_full(share_id) or (self._viewer is not None and recipient_user_id == self._viewer.id)
 
     def allows_group(self, share_id: str, recipient_group_id: int) -> bool:
-        return (
-            self.may_see_full(share_id) or recipient_group_id in self.own_group_ids
-        )
+        return self.may_see_full(share_id) or recipient_group_id in self.own_group_ids
 
 
 def _connected_client_ids_of(db: Session, employee_id: int) -> set[int]:
@@ -162,13 +149,9 @@ def _connected_client_ids_of(db: Session, employee_id: int) -> set[int]:
     return {r[0] for r in rows}
 
 
-def _validate_outbound_targets(
-    db: Session, sender: User, users: list[User], groups: list[Group]
-) -> None:
+def _validate_outbound_targets(db: Session, sender: User, users: list[User], groups: list[Group]) -> None:
     if sender.role == UserRole.client:
-        raise AppError(
-            403, "FORBIDDEN_KIND", "Clients cannot send outbound shares."
-        )
+        raise AppError(403, "FORBIDDEN_KIND", "Clients cannot send outbound shares.")
     # Admin: anything goes (within sanity).
     if sender.role == UserRole.admin:
         return
@@ -210,15 +193,12 @@ def _resolved_notify_flag(db: Session, notify_recipients: bool | None) -> bool:
     share_created (fired on approval) honours it."""
     if notify_recipients is None:
         from . import settings as settings_svc
-        return settings_svc.get_bool(
-            db, settings_svc.Keys.SHARE_NOTIFY_RECIPIENTS_DEFAULT, default=True
-        )
+
+        return settings_svc.get_bool(db, settings_svc.Keys.SHARE_NOTIFY_RECIPIENTS_DEFAULT, default=True)
     return notify_recipients
 
 
-def _recipient_notify_ids(
-    db: Session, share: Share, *, notify_recipients: bool
-) -> set[int]:
+def _recipient_notify_ids(db: Session, share: Share, *, notify_recipients: bool) -> set[int]:
     """User IDs to notify for a share_created event, resolved from the share's
     persisted recipient rows + kind. Sender excluded. Inbound notifies all
     non-disabled staff regardless of the flag."""
@@ -235,11 +215,7 @@ def _recipient_notify_ids(
     else:
         if not notify_recipients:
             return set()
-        recs = (
-            db.query(ShareRecipient)
-            .filter(ShareRecipient.share_id == share.id)
-            .all()
-        )
+        recs = db.query(ShareRecipient).filter(ShareRecipient.share_id == share.id).all()
         ids = {r.recipient_user_id for r in recs if r.recipient_user_id is not None}
         group_ids = [r.recipient_group_id for r in recs if r.recipient_group_id is not None]
         if group_ids:
@@ -269,9 +245,7 @@ def _start_expiry_clock(share: Share) -> None:
     share.expiring_notified_at = None
 
 
-def _dispatch_share_created(
-    db: Session, share: Share, *, notify_recipients: bool
-) -> None:
+def _dispatch_share_created(db: Session, share: Share, *, notify_recipients: bool) -> None:
     """Fan a share_created notification to the share's recipients. Used by the
     active-on-create path AND the approval path (deferred until approve)."""
     from ..models.file import FileState
@@ -292,9 +266,7 @@ def _dispatch_share_created(
         from . import external_recipients as external_svc
 
         external_svc.send_links(db, share)
-    notify_user_ids = _recipient_notify_ids(
-        db, share, notify_recipients=notify_recipients
-    )
+    notify_user_ids = _recipient_notify_ids(db, share, notify_recipients=notify_recipients)
     if not notify_user_ids:
         return
     base_url = site_svc.get_site_url(db)
@@ -355,9 +327,7 @@ def _notify_approvers_pending(db: Session, share: Share) -> None:
         )
 
 
-def _notify_share_decision(
-    db: Session, share: Share, *, category, reason: str | None
-) -> None:
+def _notify_share_decision(db: Session, share: Share, *, category, reason: str | None) -> None:
     """Tell the creator their share was approved / rejected."""
     from . import notification as notif_svc
     from . import site as site_svc
@@ -429,36 +399,22 @@ def create_share(
         # (e.g., the router did so because an inline public link is being
         # attached - the link is the access path).
         if not user_ids and not group_ids and not allow_no_recipients:
-            raise AppError(
-                400, "NO_RECIPIENTS", "At least one user or group recipient is required."
-            )
+            raise AppError(400, "NO_RECIPIENTS", "At least one user or group recipient is required.")
         # Bulk-load recipients (was one query per id), then validate in the
         # caller-supplied order so error messages still name the exact id.
-        users_by_id = (
-            {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()}
-            if user_ids
-            else {}
-        )
+        users_by_id = {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()} if user_ids else {}
         for uid in user_ids:
             u = users_by_id.get(uid)
             if u is None or u.is_disabled:
-                raise AppError(
-                    404, "RECIPIENT_NOT_FOUND", f"Recipient user {uid} is not available."
-                )
+                raise AppError(404, "RECIPIENT_NOT_FOUND", f"Recipient user {uid} is not available.")
             if u.id == created_by.id:
                 raise AppError(400, "SELF_SHARE", "Cannot share with yourself.")
             users.append(u)
-        groups_by_id = (
-            {g.id: g for g in db.query(Group).filter(Group.id.in_(group_ids)).all()}
-            if group_ids
-            else {}
-        )
+        groups_by_id = {g.id: g for g in db.query(Group).filter(Group.id.in_(group_ids)).all()} if group_ids else {}
         for gid in group_ids:
             g = groups_by_id.get(gid)
             if g is None:
-                raise AppError(
-                    404, "GROUP_NOT_FOUND", f"Recipient group {gid} is not available."
-                )
+                raise AppError(404, "GROUP_NOT_FOUND", f"Recipient group {gid} is not available.")
             groups.append(g)
         _validate_outbound_targets(db, created_by, users, groups)
 
@@ -491,11 +447,7 @@ def create_share(
     if kind == ShareKind.outbound and external_emails:
         from . import external_recipients as external_svc
 
-        external_count = len(
-            external_svc.add_to_share(
-                db, share, external_emails, send_link=email_external_link
-            )
-        )
+        external_count = len(external_svc.add_to_share(db, share, external_emails, send_link=email_external_link))
     db.flush()
 
     audit_meta: dict[str, object] = {
@@ -565,12 +517,7 @@ def create_share(
 def _still_uploading(db: Session, share: Share) -> bool:
     from ..models.file import File, FileState
 
-    return (
-        db.query(File.id)
-        .filter(File.share_id == share.id, File.state == FileState.uploading)
-        .first()
-        is not None
-    )
+    return db.query(File.id).filter(File.share_id == share.id, File.state == FileState.uploading).first() is not None
 
 
 def _awaiting_scan(db: Session, share: Share) -> bool:
@@ -579,10 +526,7 @@ def _awaiting_scan(db: Session, share: Share) -> bool:
     from ..models.file import File, FileState
 
     return (
-        db.query(File.id)
-        .filter(File.share_id == share.id, File.state == FileState.ready_unscanned)
-        .first()
-        is not None
+        db.query(File.id).filter(File.share_id == share.id, File.state == FileState.ready_unscanned).first() is not None
     )
 
 
@@ -590,12 +534,7 @@ def _has_downloadable_file(db: Session, share: Share) -> bool:
     """`clean` - scanned, or released unscanned above clamd's ceiling."""
     from ..models.file import File, FileState
 
-    return (
-        db.query(File.id)
-        .filter(File.share_id == share.id, File.state == FileState.clean)
-        .first()
-        is not None
-    )
+    return db.query(File.id).filter(File.share_id == share.id, File.state == FileState.clean).first() is not None
 
 
 def _ready_to_announce(db: Session, share: Share) -> bool:
@@ -606,11 +545,7 @@ def _ready_to_announce(db: Session, share: Share) -> bool:
     It used to be "a file has LANDED" - `ready_unscanned` counted - so the
     recipient was mailed a link that answered "scan in progress" until clamd
     finished (v2.23.0)."""
-    return (
-        not _still_uploading(db, share)
-        and not _awaiting_scan(db, share)
-        and _has_downloadable_file(db, share)
-    )
+    return not _still_uploading(db, share) and not _awaiting_scan(db, share) and _has_downloadable_file(db, share)
 
 
 # How long a share must have been quiet before the fallback sweep decides its
@@ -649,14 +584,8 @@ def announce_if_ready(db: Session, share_id: str, *, require_quiet: bool = False
     if not _ready_to_announce(db, share):
         return False
     if require_quiet:
-        newest = (
-            db.query(func.max(File.created_at))
-            .filter(File.share_id == share.id)
-            .scalar()
-        )
-        if newest is not None and newest > utc_now() - timedelta(
-            seconds=ANNOUNCE_QUIET_SECONDS
-        ):
+        newest = db.query(func.max(File.created_at)).filter(File.share_id == share.id).scalar()
+        if newest is not None and newest > utc_now() - timedelta(seconds=ANNOUNCE_QUIET_SECONDS):
             return False
 
     notify = bool(share.notify_on_activation)
@@ -675,9 +604,7 @@ def announce_if_ready(db: Session, share_id: str, *, require_quiet: bool = False
     return True
 
 
-def has_recent_archive_download(
-    db: Session, *, share_id: str, user_id: int, etag: str, within_hours: int
-) -> bool:
+def has_recent_archive_download(db: Session, *, share_id: str, user_id: int, etag: str, within_hours: int) -> bool:
     """Whether this user already paid for THIS EXACT archive recently.
 
     The durable half of the bulk-ZIP resume evidence. The Redis payment mark is
@@ -745,9 +672,7 @@ def is_authorized_to_download(db: Session, *, user: User, share: Share) -> bool:
     if share.kind == ShareKind.inbound:
         if user.role == UserRole.employee:
             return True
-        return user.role == UserRole.client and _shares_group(
-            db, user.id, share.created_by_id
-        )
+        return user.role == UserRole.client and _shares_group(db, user.id, share.created_by_id)
     user_group_ids = _user_group_ids(db, user.id)
     rec = (
         db.query(ShareRecipient)
@@ -755,11 +680,7 @@ def is_authorized_to_download(db: Session, *, user: User, share: Share) -> bool:
         .filter(
             or_(
                 ShareRecipient.recipient_user_id == user.id,
-                *(
-                    [ShareRecipient.recipient_group_id.in_(user_group_ids)]
-                    if user_group_ids
-                    else []
-                ),
+                *([ShareRecipient.recipient_group_id.in_(user_group_ids)] if user_group_ids else []),
             )
         )
         .first()
@@ -776,9 +697,8 @@ def is_authorized_to_view(db: Session, *, user: User, share: Share) -> bool:
     if user.role == UserRole.admin or share.created_by_id == user.id:
         return True
     from . import share_approval as approval_svc
-    if share.state == ShareState.pending_approval and approval_svc.can_approve(
-        db, user
-    ):
+
+    if share.state == ShareState.pending_approval and approval_svc.can_approve(db, user):
         return True
     if share.state in (ShareState.pending_approval, ShareState.rejected):
         return False
@@ -800,9 +720,7 @@ def is_authorized_to_view(db: Session, *, user: User, share: Share) -> bool:
     return is_authorized_to_download(db, user=user, share=share)
 
 
-def assert_share_file_access(
-    db: Session, *, user: User, share: Share, file=None
-) -> None:
+def assert_share_file_access(db: Session, *, user: User, share: Share, file=None) -> None:
     """Gate access to a share's file BYTES (download / preview / zip). An
     approver reviewing a pending share is allowed when content review is on;
     otherwise normal authorization + the active-lifecycle gate apply (so a
@@ -813,6 +731,7 @@ def assert_share_file_access(
     share-level checks above cannot see it. The bulk-ZIP routes pass no file
     because `file_svc.downloadable_files` filters the member list instead."""
     from . import share_approval as approval_svc
+
     if approval_svc.can_review_pending(db, user, share):
         return
     # DELIBERATELY NARROWER than `is_authorized_to_view`, which admits the same
@@ -917,21 +836,15 @@ def list_shares_for_user(
     # 50 shares per page, lazy-load would fire 50 extra queries per
     # list call.
     if box == "outbox":
-        base = db.query(Share).options(joinedload(Share.files)).filter(
-            Share.created_by_id == user.id
-        )
+        base = db.query(Share).options(joinedload(Share.files)).filter(Share.created_by_id == user.id)
         # Correlated EXISTS per filter (not a join): two joins on the same
         # ShareRecipient collided into a 500 when BOTH filters were passed, and a
         # join also row-fans-out a share with multiple matching recipients. .any()
         # is unambiguous and duplicate-free, and both filters compose (AND).
         if recipient_user_id is not None:
-            base = base.filter(
-                Share.recipients.any(ShareRecipient.recipient_user_id == recipient_user_id)
-            )
+            base = base.filter(Share.recipients.any(ShareRecipient.recipient_user_id == recipient_user_id))
         if recipient_group_id is not None:
-            base = base.filter(
-                Share.recipients.any(ShareRecipient.recipient_group_id == recipient_group_id)
-            )
+            base = base.filter(Share.recipients.any(ShareRecipient.recipient_group_id == recipient_group_id))
     elif box == "inbox":
         user_group_ids = _user_group_ids(db, user.id)
         # (a) Outbound shares addressed to me - direct, or via a group I'm in.
@@ -966,11 +879,7 @@ def list_shares_for_user(
                     Share.kind == ShareKind.inbound,
                     Share.created_by_id.in_(peer_ids),
                 )
-        visibility = (
-            recipient_match
-            if inbound_match is None
-            else or_(recipient_match, inbound_match)
-        )
+        visibility = recipient_match if inbound_match is None else or_(recipient_match, inbound_match)
         base = (
             db.query(Share)
             .options(joinedload(Share.files))
@@ -984,18 +893,12 @@ def list_shares_for_user(
             if via_group_id not in user_group_ids:
                 base = base.filter(false())
             else:
-                base = base.filter(
-                    ShareRecipient.recipient_group_id == via_group_id
-                )
+                base = base.filter(ShareRecipient.recipient_group_id == via_group_id)
         base = base.distinct()
         # Recipients never see a share that hasn't been approved (or was
         # rejected) - those aren't 'received'. The sender's outbox shows them;
         # approvers use the dedicated approval queue.
-        base = base.filter(
-            Share.state.notin_(
-                [ShareState.pending_approval, ShareState.rejected]
-            )
-        )
+        base = base.filter(Share.state.notin_([ShareState.pending_approval, ShareState.rejected]))
     else:
         raise AppError(400, "INVALID_BOX", "box must be 'outbox' or 'inbox'.")
 
@@ -1040,9 +943,7 @@ def list_shares_for_user(
         else base.order_by(order, tiebreak)
     )
 
-    rows = (
-        base.offset(max(0, (page - 1) * page_size)).limit(page_size).all()
-    )
+    rows = base.offset(max(0, (page - 1) * page_size)).limit(page_size).all()
     return rows, total
 
 
@@ -1081,6 +982,7 @@ def _assert_can_decide(db: Session, user: User, share: Share) -> None:
     """Common guard for approve/reject: an approver, not the creator (no
     self-approval ever), on a share that's still pending."""
     from . import share_approval as approval_svc
+
     if not approval_svc.can_approve(db, user):
         raise AppError(403, "FORBIDDEN", "You're not allowed to decide on shares.")
     if share.created_by_id == user.id:
@@ -1165,24 +1067,18 @@ def approve_share(
     # cross-check). If they are not there yet, the frozen flag stays set and
     # the batch signal or the announce sweep does it.
     if _ready_to_announce(db, share):
-        notify = (
-            share.notify_on_activation if share.notify_on_activation is not None else True
-        )
+        notify = share.notify_on_activation if share.notify_on_activation is not None else True
         _dispatch_share_created(db, share, notify_recipients=notify)
     elif share.notify_on_activation is None:
         # Never went through create_share's deferral (an older row): keep the
         # default so the sweep still announces it.
         share.notify_on_activation = True
         db.flush()
-    _notify_share_decision(
-        db, share, category=NotificationCategory.share_approved, reason=None
-    )
+    _notify_share_decision(db, share, category=NotificationCategory.share_approved, reason=None)
     return share
 
 
-def reject_share(
-    db: Session, *, user: User, share: Share, reason: str | None = None, request=None
-) -> Share:
+def reject_share(db: Session, *, user: User, share: Share, reason: str | None = None, request=None) -> Share:
     """Approver rejects a pending share → `rejected`. Bytes are kept (the owner
     can resubmit); the creator is notified with the reason."""
     from ..models.notification import NotificationCategory
@@ -1221,15 +1117,11 @@ def reject_share(
         metadata={"creator_id": share.created_by_id, "has_reason": reason is not None},
         request=request,
     )
-    _notify_share_decision(
-        db, share, category=NotificationCategory.share_rejected, reason=reason
-    )
+    _notify_share_decision(db, share, category=NotificationCategory.share_rejected, reason=reason)
     return share
 
 
-def _dispatch_files_added_after_approval(
-    db: Session, share: Share, *, file_ids: list[str]
-) -> None:
+def _dispatch_files_added_after_approval(db: Session, share: Share, *, file_ids: list[str]) -> None:
     """Files added to an approved share just became reachable - send the
     recipients the same `share_files_added` notice `register_files_added` sends
     for an ungated share. It was suppressed at upload time because the files
@@ -1242,14 +1134,10 @@ def _dispatch_files_added_after_approval(
     notify = share.notify_on_activation if share.notify_on_activation is not None else True
     if not notify:
         return
-    _notify_recipients_files_added(
-        db, share, actor=owner, added_count=len(file_ids)
-    )
+    _notify_recipients_files_added(db, share, actor=owner, added_count=len(file_ids))
 
 
-def _notify_added_files_decision(
-    db: Session, share: Share, *, approved: bool, reason: str | None
-) -> None:
+def _notify_added_files_decision(db: Session, share: Share, *, approved: bool, reason: str | None) -> None:
     """Tell the owner what happened to the files they appended. Reuses the
     share-level approved/rejected categories: from the sender's point of view it
     is the same event ("your content was reviewed"), and inventing a second
@@ -1259,11 +1147,7 @@ def _notify_added_files_decision(
     _notify_share_decision(
         db,
         share,
-        category=(
-            NotificationCategory.share_approved
-            if approved
-            else NotificationCategory.share_rejected
-        ),
+        category=(NotificationCategory.share_approved if approved else NotificationCategory.share_rejected),
         reason=reason,
     )
 
@@ -1395,9 +1279,7 @@ def decide_added_files(
             metadata={"creator_id": share.created_by_id, "file_ids": pending, "has_reason": reason is not None},
             request=request,
         )
-    _notify_added_files_decision(
-        db, share, approved=approve, reason=None if approve else reason
-    )
+    _notify_added_files_decision(db, share, approved=approve, reason=None if approve else reason)
     return share, to_purge
 
 
@@ -1407,9 +1289,7 @@ def resubmit_share(db: Session, *, user: User, share: Share, request=None) -> Sh
     if share.created_by_id != user.id:
         raise AppError(403, "FORBIDDEN", "Only the share owner can resubmit it.")
     if share.state != ShareState.rejected:
-        raise AppError(
-            409, "SHARE_NOT_REJECTED", "Only a rejected share can be resubmitted."
-        )
+        raise AppError(409, "SHARE_NOT_REJECTED", "Only a rejected share can be resubmitted.")
     result = db.execute(
         update(Share)
         .where(Share.id == share.id, Share.state == ShareState.rejected)
@@ -1421,9 +1301,7 @@ def resubmit_share(db: Session, *, user: User, share: Share, request=None) -> Sh
         )
     )
     if updated_rows(result) == 0:
-        raise AppError(
-            409, "SHARE_NOT_REJECTED", "Only a rejected share can be resubmitted."
-        )
+        raise AppError(409, "SHARE_NOT_REJECTED", "Only a rejected share can be resubmitted.")
     db.flush()
     db.refresh(share)
     record_audit_event(
@@ -1438,12 +1316,11 @@ def resubmit_share(db: Session, *, user: User, share: Share, request=None) -> Sh
     return share
 
 
-def list_pending_approvals(
-    db: Session, *, user: User, page: int = 1, page_size: int = 50
-) -> tuple[list[Share], int]:
+def list_pending_approvals(db: Session, *, user: User, page: int = 1, page_size: int = 50) -> tuple[list[Share], int]:
     """Shares awaiting approval that `user` may act on (approver, not own),
     oldest first. Empty when the user can't approve."""
     from . import share_approval as approval_svc
+
     if not approval_svc.can_approve(db, user):
         return [], 0
     # Active shares with files awaiting a post-approval decision belong here
@@ -1643,9 +1520,7 @@ def update_share_expiry(
     return share
 
 
-def expire_share_now(
-    db: Session, *, user: User, share: Share, request=None
-) -> tuple[Share, list[PurgeEntry]]:
+def expire_share_now(db: Session, *, user: User, share: Share, request=None) -> tuple[Share, list[PurgeEntry]]:
     """Owner-or-admin expires a share immediately: transitions state to
     `expired` and marks every file `deleted`, inside the caller's transaction.
 
@@ -1669,9 +1544,7 @@ def expire_share_now(
         .values(state=ShareState.expired, expires_at=now)
     )
     if updated_rows(result) == 0:
-        raise AppError(
-            409, "SHARE_NOT_ACTIVE", "Only active shares can be expired."
-        )
+        raise AppError(409, "SHARE_NOT_ACTIVE", "Only active shares can be expired.")
     db.flush()
     db.refresh(share)
 
@@ -1732,12 +1605,7 @@ def register_files_added(
     from ..models.file import File
 
     valid_ids = (
-        [
-            fid
-            for (fid,) in db.query(File.id)
-            .filter(File.share_id == share.id, File.id.in_(file_ids))
-            .all()
-        ]
+        [fid for (fid,) in db.query(File.id).filter(File.share_id == share.id, File.id.in_(file_ids)).all()]
         if file_ids
         else []
     )
@@ -1844,19 +1712,11 @@ def notify_if_downloadable(db: Session, share_id: str) -> bool:
     (2026-11-20)."""
     if db.in_transaction():
         db.commit()
-    share = (
-        db.query(Share)
-        .filter(Share.id == share_id)
-        .with_for_update()
-        .populate_existing()
-        .one_or_none()
-    )
+    share = db.query(Share).filter(Share.id == share_id).with_for_update().populate_existing().one_or_none()
     if share is None:
         return False
     if share.notify_on_activation is not None:
-        return announce_if_ready(
-            db, share_id, require_quiet=not share.upload_batch_done
-        )
+        return announce_if_ready(db, share_id, require_quiet=not share.upload_batch_done)
     return _deliver_pending_added_notice(db, share)
 
 
@@ -1877,9 +1737,7 @@ def notify_after_commit(db: Session, share_id: str | None) -> None:
         logger.exception("recipient notice for share %s failed", share_id)
 
 
-def _notify_recipients_files_added(
-    db: Session, share: Share, *, actor: User, added_count: int
-) -> None:
+def _notify_recipients_files_added(db: Session, share: Share, *, actor: User, added_count: int) -> None:
     """Tell a share's recipients that files were added to it. Extracted so the
     post-approval release path (`decide_added_files`) fires the same notice at
     the moment the files actually become reachable, rather than at upload time
@@ -1904,16 +1762,8 @@ def _notify_recipients_files_added(
         )
         notify_user_ids = {uid for (uid,) in staff_rows}
     else:
-        direct_ids = [
-            r.recipient_user_id
-            for r in share.recipients
-            if r.recipient_user_id is not None
-        ]
-        group_ids = [
-            r.recipient_group_id
-            for r in share.recipients
-            if r.recipient_group_id is not None
-        ]
+        direct_ids = [r.recipient_user_id for r in share.recipients if r.recipient_user_id is not None]
+        group_ids = [r.recipient_group_id for r in share.recipients if r.recipient_group_id is not None]
         notify_user_ids = set(direct_ids)
         if group_ids:
             member_rows = (
@@ -1952,9 +1802,7 @@ def _notify_recipients_files_added(
             )
 
 
-def invalidate_all_active_shares(
-    db: Session, *, actor: User | None = None, request=None
-) -> dict:
+def invalidate_all_active_shares(db: Session, *, actor: User | None = None, request=None) -> dict:
     """Expire every currently-active share and hard-delete its file bytes.
 
     Used by the config-restore flow: importing a configuration changes the
@@ -1971,12 +1819,7 @@ def invalidate_all_active_shares(
 
     from .file import mark_deleted_for_expiry
 
-    shares = (
-        db.query(Share)
-        .options(selectinload(Share.files))
-        .filter(Share.state == ShareState.active)
-        .all()
-    )
+    shares = db.query(Share).options(selectinload(Share.files)).filter(Share.state == ShareState.active).all()
     expired_shares = 0
     to_purge: list[PurgeEntry] = []
     for share in shares:
@@ -2001,7 +1844,8 @@ def invalidate_all_active_shares(
     db.flush()
     logger.info(
         "invalidate_all_active_shares: expired %d shares, marked %d files",
-        expired_shares, len(to_purge),
+        expired_shares,
+        len(to_purge),
     )
     return {
         "expired_shares": expired_shares,

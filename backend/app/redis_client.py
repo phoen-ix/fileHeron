@@ -5,6 +5,7 @@ Used by:
 - services/auth.py - (Phase 1b indirect) lockout cache misses fall back to Redis
 - Phase 4+: ARQ jobs.
 """
+
 from __future__ import annotations
 
 from collections.abc import Awaitable

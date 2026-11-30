@@ -9,6 +9,7 @@ passphrase throttle, the object-store variables, `SETUP_TOKEN` (audit
 Grouped rows are allowed: `` `ADMIN_BOOTSTRAP_EMAIL` / `_PASSWORD` `` documents
 both. The allowlist names what is deliberately kept out of the manual.
 """
+
 from __future__ import annotations
 
 import ast
@@ -58,9 +59,7 @@ def _documented_names(doc: str) -> set[str]:
 
 def test_every_settings_field_is_in_the_configuration_reference():
     documented = _documented_names(_DOC.read_text())
-    missing = [
-        f for f in _settings_fields() if f not in documented and f not in _NOT_FOR_THE_MANUAL
-    ]
+    missing = [f for f in _settings_fields() if f not in documented and f not in _NOT_FOR_THE_MANUAL]
     assert missing == [], f"add a row to docs/configuration.md for: {missing}"
 
 

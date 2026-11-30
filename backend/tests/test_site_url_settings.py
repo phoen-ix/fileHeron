@@ -1,4 +1,5 @@
 """Admin-editable site URL - kv override beats the APP_URL env."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -21,9 +22,7 @@ def _now_naive() -> datetime:
 
 @pytest.mark.asyncio
 async def test_get_returns_env_when_no_override(make_user, db, client, login_as):
-    make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("admin@test.local", "Pass12345678!")
     resp = await client.get(
         "/api/admin/settings/site",
@@ -38,9 +37,7 @@ async def test_get_returns_env_when_no_override(make_user, db, client, login_as)
 
 @pytest.mark.asyncio
 async def test_put_writes_kv_and_get_returns_it(make_user, db, client, login_as):
-    make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("admin@test.local", "Pass12345678!")
     resp = await client.put(
         "/api/admin/settings/site",
@@ -53,20 +50,14 @@ async def test_put_writes_kv_and_get_returns_it(make_user, db, client, login_as)
     assert body["has_db_override"] is True
 
     # Audit row exists with previous-effective + new-effective values.
-    audits = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.site_url_changed.value)
-        .all()
-    )
+    audits = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.site_url_changed.value).all()
     assert len(audits) == 1
     assert audits[0].extra["to"] == "https://files.example.com"
 
 
 @pytest.mark.asyncio
 async def test_put_null_clears_the_override(make_user, db, client, login_as):
-    make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("admin@test.local", "Pass12345678!")
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -89,9 +80,7 @@ async def test_put_null_clears_the_override(make_user, db, client, login_as):
 
 @pytest.mark.asyncio
 async def test_put_rejects_malformed_url(make_user, db, client, login_as):
-    make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("admin@test.local", "Pass12345678!")
     for bad in ["not-a-url", "ftp://files.example.com", "https://"]:
         resp = await client.put(
@@ -121,6 +110,7 @@ def test_share_notification_uses_kv_override_url(make_user, db):
     # Direct service call so the test stays fast (skip the full HTTP +
     # auth path covered by the route tests above).
     from app.services.share import create_share as _create
+
     share = _create(
         db,
         created_by=sender,

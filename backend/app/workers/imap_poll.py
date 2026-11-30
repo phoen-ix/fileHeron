@@ -5,6 +5,7 @@ since v1.28.0; ``run_poll`` only feature-gates on ``imap.enabled``. IMAP I/O is
 blocking stdlib ``imaplib`` → run it in a thread so the worker event loop stays
 free.
 """
+
 from __future__ import annotations
 
 import asyncio

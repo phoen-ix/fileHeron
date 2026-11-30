@@ -17,6 +17,7 @@ changed. Nothing on the host changes before that backup has succeeded, and
 anything that makes the infra step unsafe skips it with the manual command in
 the log while the app update proceeds as it always did.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -39,9 +40,7 @@ COMPOSE_FILE = WORKSPACE / "docker-compose.yml"
 ENV_FILE = WORKSPACE / ".env"
 ROLLBACK_FILE = STATE_FILE.parent / "rollback_target.json"
 GHCR_OWNER = os.environ.get("GHCR_OWNER", "phoen-ix")
-BACKEND_HEALTH_URL = os.environ.get(
-    "EXECUTOR_BACKEND_HEALTH_URL", "http://backend:8000/api/health"
-)
+BACKEND_HEALTH_URL = os.environ.get("EXECUTOR_BACKEND_HEALTH_URL", "http://backend:8000/api/health")
 HEALTH_TIMEOUT_SEC = int(os.environ.get("EXECUTOR_HEALTH_TIMEOUT_SEC", "90"))
 
 # Services compose recreates per update, in this order, while the job is
@@ -102,8 +101,10 @@ REPO_URL = os.environ.get("EXECUTOR_REPO_URL") or f"https://github.com/{GHCR_OWN
 # executor always passes -f, so it would recreate infra WITHOUT them while a
 # host `docker compose up` applies them - it refuses the infra step instead.
 _OVERRIDE_FILES = (
-    "docker-compose.override.yml", "docker-compose.override.yaml",
-    "compose.override.yml", "compose.override.yaml",
+    "docker-compose.override.yml",
+    "docker-compose.override.yaml",
+    "compose.override.yml",
+    "compose.override.yaml",
 )
 # Options the backend puts in the job. Missing (a backend older than this
 # executor - the update that INSTALLS this feature) or invalid values fall back
@@ -144,7 +145,7 @@ def _read_json(path: Path) -> dict | None:
         with os.fdopen(fd, encoding="utf-8") as f:
             fd = -1
             data = json.load(f)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     finally:
         if fd != -1:
@@ -328,12 +329,8 @@ def _compose_env(tag: str) -> dict[str, str]:
         env["COMPOSE_HOST_ROOT"] = host_root
         # Prefer an explicit value if a newer shim supplied one; otherwise
         # reconstruct it the same way docker-compose.yml's default does.
-        env["UPDATER_HOST_WORKSPACE"] = (
-            os.environ.get("UPDATER_HOST_WORKSPACE") or host_root
-        )
-        env["UPDATER_HOST_STATE"] = (
-            os.environ.get("UPDATER_HOST_STATE") or f"{host_root}/data/updater"
-        )
+        env["UPDATER_HOST_WORKSPACE"] = os.environ.get("UPDATER_HOST_WORKSPACE") or host_root
+        env["UPDATER_HOST_STATE"] = os.environ.get("UPDATER_HOST_STATE") or f"{host_root}/data/updater"
     return env
 
 
@@ -391,8 +388,7 @@ def _refused_by_the_shims_rules(action: str, target_tag: str) -> str | None:
     if action == "update":
         running = _daemon_backend_version()
         if running and _version_key(target_tag) < _version_key(running):
-            return (f"downgrade refused: {target_tag} is older than the running {running}; "
-                    "use Rollback to go back")
+            return f"downgrade refused: {target_tag} is older than the running {running}; use Rollback to go back"
         return None
     record = _read_json(PRIVATE_ROLLBACK_RECORD)
     if record is None or not record.get("tag"):
@@ -441,9 +437,11 @@ def capture_alembic_head() -> str | None:
     for attempt in (1, 2, 3):
         try:
             result = subprocess.run(
-                ["docker", "compose", "-f", str(COMPOSE_FILE),
-                 "exec", "-T", "backend", "alembic", "current"],
-                capture_output=True, text=True, cwd=str(WORKSPACE), timeout=60,
+                ["docker", "compose", "-f", str(COMPOSE_FILE), "exec", "-T", "backend", "alembic", "current"],
+                capture_output=True,
+                text=True,
+                cwd=str(WORKSPACE),
+                timeout=60,
             )
         except Exception as e:
             last = f"{type(e).__name__}: {e}"
@@ -459,8 +457,10 @@ def capture_alembic_head() -> str | None:
             return rev
         last = "no parseable revision"
         log_line(f"WARN alembic head capture attempt {attempt}/3: {last}")
-    log_line(f"WARN could not capture alembic head after 3 attempts ({last}) - "
-             "a rollback across a migration will need a manual `alembic stamp`")
+    log_line(
+        f"WARN could not capture alembic head after 3 attempts ({last}) - "
+        "a rollback across a migration will need a manual `alembic stamp`"
+    )
     return None
 
 
@@ -503,7 +503,9 @@ def _probe_backend_health() -> dict | None:
     this request twice (audit 2026-11-08)."""
     result = subprocess.run(
         ["curl", "-fsS", "--max-time", "5", BACKEND_HEALTH_URL],
-        capture_output=True, text=True, timeout=10,
+        capture_output=True,
+        text=True,
+        timeout=10,
     )
     if result.returncode == 0 and result.stdout:
         return json.loads(result.stdout)
@@ -523,9 +525,7 @@ def wait_for_backend_health(expected_tag: str | None, *, not_tag: str | None = N
             parsed = _probe_backend_health()
             if parsed is not None:
                 running = parsed.get("running_version")
-                if running == expected_tag or (
-                    expected_tag is None and running and running != not_tag
-                ):
+                if running == expected_tag or (expected_tag is None and running and running != not_tag):
                     log_line(f"backend reports running_version={running}")
                     return True
                 want = expected_tag or f"anything but {not_tag}"
@@ -570,32 +570,52 @@ def auto_rollback(
     # (i) Move the DB version pointer back. .env still holds target_tag here,
     # so this one-shot runs the NEW image (the superset tree).
     if previous_head:
-        if run_capture(
-            ["docker", "compose", "-f", str(COMPOSE_FILE), "run", "--rm",
-             "--no-deps", "--entrypoint", "alembic", "backend", "stamp", previous_head],
-            env=_compose_env(target_tag),
-        ) != 0:
+        if (
+            run_capture(
+                [
+                    "docker",
+                    "compose",
+                    "-f",
+                    str(COMPOSE_FILE),
+                    "run",
+                    "--rm",
+                    "--no-deps",
+                    "--entrypoint",
+                    "alembic",
+                    "backend",
+                    "stamp",
+                    previous_head,
+                ],
+                env=_compose_env(target_tag),
+            )
+            != 0
+        ):
             write_job_field(
                 status="failed",
                 error=f"auto-rollback FAILED: could not stamp DB back to {previous_head} "
-                      f"(update to {target_tag} had failed: {reason})",
+                f"(update to {target_tag} had failed: {reason})",
                 finished_at=utcnow_iso(),
             )
             return 10
     else:
-        log_line("WARN no pre-update alembic head captured - skipping DB stamp "
-                 "(rollback may hit the migration trap if a migration was applied)")
+        log_line(
+            "WARN no pre-update alembic head captured - skipping DB stamp "
+            "(rollback may hit the migration trap if a migration was applied)"
+        )
 
     # (ii) Restore the previous tag, then (iii) bring prod back up on it.
     write_current_tag(previous_tag)
-    if run_capture(
-        ["docker", "compose", "-f", str(COMPOSE_FILE), "up", "-d", "--no-deps"] + SERVICES,
-        env=_compose_env(previous_tag),
-    ) != 0:
+    if (
+        run_capture(
+            ["docker", "compose", "-f", str(COMPOSE_FILE), "up", "-d", "--no-deps"] + SERVICES,
+            env=_compose_env(previous_tag),
+        )
+        != 0
+    ):
         write_job_field(
             status="failed",
             error=f"auto-rollback FAILED: `compose up` on {previous_tag} failed "
-                  f"(update to {target_tag} had failed: {reason})",
+            f"(update to {target_tag} had failed: {reason})",
             finished_at=utcnow_iso(),
         )
         return 11
@@ -605,7 +625,7 @@ def auto_rollback(
         write_job_field(
             status="failed",
             error=f"auto-rollback FAILED: {previous_tag} did not become healthy "
-                  f"(update to {target_tag} had failed: {reason})",
+            f"(update to {target_tag} had failed: {reason})",
             finished_at=utcnow_iso(),
         )
         return 12
@@ -673,17 +693,24 @@ def _read_options(job: dict) -> dict[str, bool | int]:
 
 
 def _manual_command(tag: str) -> str:
-    return (f"git fetch --tags && git merge --ff-only {tag} && "
-            f"docker compose up -d --no-deps {' '.join(INFRA_SYNC_ORDER)}")
+    return (
+        f"git fetch --tags && git merge --ff-only {tag} && docker compose up -d --no-deps {' '.join(INFRA_SYNC_ORDER)}"
+    )
 
 
 def _pull(ref: str, *, quiet: bool = False) -> int:
     # EXECUTOR_PULL_MISSING_ONLY is for a local rehearsal with images that exist
     # only on this host (a tag that was never pushed cannot be pulled). The shim
     # passes an explicit env list, so no real update can set it.
-    if os.environ.get("EXECUTOR_PULL_MISSING_ONLY") == "1" and subprocess.run(
-        ["docker", "image", "inspect", ref], capture_output=True, timeout=60,
-    ).returncode == 0:
+    if (
+        os.environ.get("EXECUTOR_PULL_MISSING_ONLY") == "1"
+        and subprocess.run(
+            ["docker", "image", "inspect", ref],
+            capture_output=True,
+            timeout=60,
+        ).returncode
+        == 0
+    ):
         log_line(f"{ref} is present locally; not pulling (EXECUTOR_PULL_MISSING_ONLY)")
         return 0
     return run_capture(["docker", "pull", "-q", ref] if quiet else ["docker", "pull", ref])
@@ -726,9 +753,18 @@ def verify_image_signature(ref: str) -> str | None:
     verified even if the tag is re-pointed in between."""
     try:
         result = subprocess.run(
-            ["cosign", "verify", "--certificate-oidc-issuer", _OIDC_ISSUER,
-             "--certificate-identity-regexp", _signer_identity_re(), ref],
-            capture_output=True, text=True, timeout=300,
+            [
+                "cosign",
+                "verify",
+                "--certificate-oidc-issuer",
+                _OIDC_ISSUER,
+                "--certificate-identity-regexp",
+                _signer_identity_re(),
+                ref,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=300,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         log_line(f"ERROR signature verification of {ref} could not run: {type(e).__name__}: {e}")
@@ -740,7 +776,7 @@ def verify_image_signature(ref: str) -> str | None:
         return None
     try:
         digest = json.loads(result.stdout)[0]["critical"]["image"]["docker-manifest-digest"]
-    except (ValueError, LookupError, TypeError):
+    except ValueError, LookupError, TypeError:
         log_line(f"ERROR could not read the verified digest of {ref}")
         return None
     if not isinstance(digest, str) or not _DIGEST_RE.fullmatch(digest):
@@ -755,8 +791,9 @@ def pull_verified(ref: str) -> int:
     image locally, so the `compose up` below (pull policy `missing`) runs
     exactly the verified bytes. Non-zero = nothing may be deployed."""
     if not _signature_required():
-        log_line(f"WARN image signature verification is switched off (EXECUTOR_REQUIRE_SIGNATURE); "
-                 f"pulling {ref} by tag")
+        log_line(
+            f"WARN image signature verification is switched off (EXECUTOR_REQUIRE_SIGNATURE); pulling {ref} by tag"
+        )
         return _pull(ref, quiet=True)
     digest = verify_image_signature(ref)
     if digest is None:
@@ -795,12 +832,24 @@ def _compose_config(compose_file: Path, tag: str) -> tuple[dict | None, str]:
     one."""
     try:
         result = subprocess.run(
-            ["docker", "compose", "-f", str(compose_file), "--project-directory", str(WORKSPACE),
-             "config", "--format", "json"],
-            capture_output=True, text=True, cwd=str(WORKSPACE), timeout=60,
+            [
+                "docker",
+                "compose",
+                "-f",
+                str(compose_file),
+                "--project-directory",
+                str(WORKSPACE),
+                "config",
+                "--format",
+                "json",
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(WORKSPACE),
+            timeout=60,
             env={**os.environ, **_compose_env(tag)},
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError, subprocess.TimeoutExpired:
         return None, ""
     if result.returncode != 0:
         m = _MISSING_VAR_RE.search(result.stderr)
@@ -816,9 +865,12 @@ def _container_id(service: str) -> str | None:
     try:
         result = subprocess.run(
             ["docker", "compose", "-f", str(COMPOSE_FILE), "ps", "-a", "-q", service],
-            capture_output=True, text=True, cwd=str(WORKSPACE), timeout=60,
+            capture_output=True,
+            text=True,
+            cwd=str(WORKSPACE),
+            timeout=60,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError, subprocess.TimeoutExpired:
         return None
     lines = result.stdout.split()
     return lines[0] if result.returncode == 0 and lines else None
@@ -828,9 +880,11 @@ def _inspect(container: str, fmt: str) -> str | None:
     try:
         result = subprocess.run(
             ["docker", "inspect", "-f", fmt, container],
-            capture_output=True, text=True, timeout=60,
+            capture_output=True,
+            text=True,
+            timeout=60,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError, subprocess.TimeoutExpired:
         return None
     return result.stdout.strip() if result.returncode == 0 else None
 
@@ -841,7 +895,7 @@ def _normalize_image(ref: str) -> str:
     ref = ref.strip()
     for prefix in ("docker.io/", "index.docker.io/", "registry-1.docker.io/"):
         if ref.startswith(prefix):
-            ref = ref[len(prefix):]
+            ref = ref[len(prefix) :]
             break
     ref = ref.removeprefix("library/")
     if ref and "@" not in ref and ":" not in ref.rsplit("/", 1)[-1]:
@@ -855,9 +909,11 @@ def _image_repo_digests(image_id: str) -> list[str]:
     try:
         result = subprocess.run(
             ["docker", "image", "inspect", "--format", "{{json .RepoDigests}}", image_id],
-            capture_output=True, text=True, timeout=60,
+            capture_output=True,
+            text=True,
+            timeout=60,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError, subprocess.TimeoutExpired:
         return []
     if result.returncode != 0:
         return []
@@ -924,7 +980,7 @@ def _bind_files(svc_cfg: dict) -> set[str]:
         for root in roots:
             prefix = root.rstrip("/") + "/"
             if source.startswith(prefix):
-                found.add(source[len(prefix):])
+                found.add(source[len(prefix) :])
                 break
     return found
 
@@ -952,8 +1008,18 @@ def _git(args: list[str], owner: tuple[int, int], *, timeout: int = 120) -> subp
     can do nothing the owner could not already do; hooks are switched off
     anyway, and the global/system config (not the owner's, and unreachable here)
     is ignored."""
-    cmd = ["git", "-c", f"safe.directory={WORKSPACE}", "-c", "protocol.ext.allow=never",
-           "-c", "core.hooksPath=/dev/null", "-C", str(WORKSPACE), *args]
+    cmd = [
+        "git",
+        "-c",
+        f"safe.directory={WORKSPACE}",
+        "-c",
+        "protocol.ext.allow=never",
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-C",
+        str(WORKSPACE),
+        *args,
+    ]
     env = {
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
         "HOME": tempfile.gettempdir(),
@@ -964,10 +1030,18 @@ def _git(args: list[str], owner: tuple[int, int], *, timeout: int = 120) -> subp
     }
     try:
         if os.geteuid() == 0 and owner[0] != 0:
-            return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env,
-                                  cwd=str(WORKSPACE), user=owner[0], group=owner[1], extra_groups=[])
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env,
-                              cwd=str(WORKSPACE))
+            return subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                env=env,
+                cwd=str(WORKSPACE),
+                user=owner[0],
+                group=owner[1],
+                extra_groups=[],
+            )
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env, cwd=str(WORKSPACE))
     except (OSError, subprocess.SubprocessError) as e:
         return subprocess.CompletedProcess(cmd, 255, "", f"{type(e).__name__}: {e}")
 
@@ -1073,8 +1147,9 @@ class InfraPlan:
     """What plan_infra decided. A plain class rather than a dataclass: tests load
     this script by path, and @dataclass needs the module in sys.modules."""
 
-    def __init__(self, *, ff_commit: str | None = None, owner: tuple[int, int] | None = None,
-                 skip_reason: str | None = None) -> None:
+    def __init__(
+        self, *, ff_commit: str | None = None, owner: tuple[int, int] | None = None, skip_reason: str | None = None
+    ) -> None:
         self.services: list[str] = []
         self.images: dict[str, str] = {}
         self.reasons: dict[str, str] = {}
@@ -1085,8 +1160,10 @@ class InfraPlan:
 
 
 def _skip(reason: str, tag: str) -> InfraPlan:
-    add_warning(f"infra sync skipped: {reason}. The app update continues; to bring "
-                f"db/redis/clamav/tusd to {tag} by hand: {_manual_command(tag)}")
+    add_warning(
+        f"infra sync skipped: {reason}. The app update continues; to bring "
+        f"db/redis/clamav/tusd to {tag} by hand: {_manual_command(tag)}"
+    )
     return InfraPlan(skip_reason=reason)
 
 
@@ -1124,8 +1201,7 @@ def plan_infra(target_tag: str, opts: dict[str, bool | int], previous_tag: str) 
     if tag_commit is None:
         return _skip(f"{target_tag} could not be fetched", target_tag)
     if tag_commit != RELEASE_SHA:
-        return _skip(f"{target_tag} in the checkout is not the commit this release was built from",
-                     target_tag)
+        return _skip(f"{target_tag} in the checkout is not the commit this release was built from", target_tag)
     head_r = _git(["rev-parse", "HEAD"], owner)
     head = head_r.stdout.strip()
     if head_r.returncode != 0 or not _SHA_RE.fullmatch(head):
@@ -1135,8 +1211,14 @@ def plan_infra(target_tag: str, opts: dict[str, bool | int], previous_tag: str) 
     if current_cfg is None:
         return _skip("docker compose cannot read the current docker-compose.yml", target_tag)
     current_services = current_cfg.get("services") or {}
-    mounted = sorted({p for s in INFRA_SYNC_ORDER if isinstance(current_services.get(s), dict)
-                      for p in _bind_files(current_services[s])})
+    mounted = sorted(
+        {
+            p
+            for s in INFRA_SYNC_ORDER
+            if isinstance(current_services.get(s), dict)
+            for p in _bind_files(current_services[s])
+        }
+    )
 
     touched: set[str] = set()
     ff_commit: str | None = None
@@ -1152,8 +1234,9 @@ def plan_infra(target_tag: str, opts: dict[str, bool | int], previous_tag: str) 
         touched = set(changed)
         overlap = sorted(touched & dirty)
         if overlap:
-            return _skip("local changes to " + ", ".join(overlap[:5])
-                         + " would be overwritten by the release", target_tag)
+            return _skip(
+                "local changes to " + ", ".join(overlap[:5]) + " would be overwritten by the release", target_tag
+            )
         blocked = _unwritable_for_ff(written, owner)
         if blocked:
             return _skip(f"{blocked} is not writable by the checkout's owner", target_tag)
@@ -1166,8 +1249,11 @@ def plan_infra(target_tag: str, opts: dict[str, bool | int], previous_tag: str) 
                 desired_file.write_text(show.stdout)
                 desired_cfg, hint = _compose_config(desired_file, previous_tag)
             if desired_cfg is None:
-                return _skip(f"{target_tag}'s docker-compose.yml does not resolve against this "
-                             f"host's .env" + (f" ({hint})" if hint else ""), target_tag)
+                return _skip(
+                    f"{target_tag}'s docker-compose.yml does not resolve against this "
+                    f"host's .env" + (f" ({hint})" if hint else ""),
+                    target_tag,
+                )
         ff_commit = tag_commit
         log_line(f"checkout is behind {target_tag}; {len(touched)} file(s) change on fast-forward")
     elif _git(["merge-base", "--is-ancestor", tag_commit, head], owner).returncode == 0:
@@ -1177,8 +1263,7 @@ def plan_infra(target_tag: str, opts: dict[str, bool | int], previous_tag: str) 
         # updater would deploy unreleased infra.
         infra_diff = _git(["diff", "--quiet", tag_commit, head, "--", "docker-compose.yml", *mounted], owner)
         if infra_diff.returncode != 0:
-            return _skip(f"the checkout is ahead of {target_tag} and carries infra changes it does not",
-                         target_tag)
+            return _skip(f"the checkout is ahead of {target_tag} and carries infra changes it does not", target_tag)
         log_line(f"checkout is ahead of {target_tag} with the same infra definitions")
     else:
         return _skip(f"the checkout has diverged from {target_tag}", target_tag)
@@ -1279,8 +1364,10 @@ def fast_forward_checkout(plan: InfraPlan, target_tag: str) -> bool:
     if result.returncode == 0 and head == plan.ff_commit:
         log_line(f"checkout fast-forwarded to {target_tag}")
         return True
-    add_warning(f"the checkout could not be fast-forwarded to {target_tag} ({_git_error(result)}); "
-                f"infra was left alone. By hand: {_manual_command(target_tag)}")
+    add_warning(
+        f"the checkout could not be fast-forwarded to {target_tag} ({_git_error(result)}); "
+        f"infra was left alone. By hand: {_manual_command(target_tag)}"
+    )
     return False
 
 
@@ -1295,12 +1382,15 @@ def _redis_ready(deadline: float) -> bool:
         try:
             result = subprocess.run(
                 ["docker", "compose", "-f", str(COMPOSE_FILE), "exec", "-T", "redis", "redis-cli", "DBSIZE"],
-                capture_output=True, text=True, cwd=str(WORKSPACE), timeout=30,
+                capture_output=True,
+                text=True,
+                cwd=str(WORKSPACE),
+                timeout=30,
             )
             if result.returncode == 0 and result.stdout.strip().isdigit():
                 log_line(f"redis: dataset loaded ({result.stdout.strip()} keys)")
                 return True
-        except (OSError, subprocess.TimeoutExpired):
+        except OSError, subprocess.TimeoutExpired:
             pass
         time.sleep(3)
     log_line("TIMEOUT waiting for redis to load its dataset")
@@ -1320,13 +1410,22 @@ def wait_service_healthy(service: str, image: str, budget: int) -> bool:
     running_since: float | None = None
     while time.time() < deadline:
         cid = _container_id(service)
-        info = _inspect(cid, "{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}"
-                             "|{{.Config.Image}}|{{.RestartCount}}") if cid else None
+        info = (
+            _inspect(
+                cid,
+                "{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}"
+                "|{{.Config.Image}}|{{.RestartCount}}",
+            )
+            if cid
+            else None
+        )
         if info:
             status, health, running, restarts = (info.split("|") + ["", "", "", ""])[:4]
             if info != last:
-                log_line(f"{service}: {status}{'/' + health if health else ''} on {running}"
-                         + (f" (restarted {restarts}x)" if restarts not in ("", "0") else ""))
+                log_line(
+                    f"{service}: {status}{'/' + health if health else ''} on {running}"
+                    + (f" (restarted {restarts}x)" if restarts not in ("", "0") else "")
+                )
                 last = info
             if restarts.isdigit() and int(restarts) >= _CRASH_LOOP_RESTARTS:
                 log_line(f"{service} is crash-looping ({restarts} restarts); not waiting any longer")
@@ -1340,8 +1439,9 @@ def wait_service_healthy(service: str, image: str, budget: int) -> bool:
                 if service == "redis" and not _redis_ready(deadline):
                     return False
                 if service == "db":
-                    run_capture(["docker", "compose", "-f", str(COMPOSE_FILE), "exec", "-T", "db",
-                                 "mariadb", "--version"])
+                    run_capture(
+                        ["docker", "compose", "-f", str(COMPOSE_FILE), "exec", "-T", "db", "mariadb", "--version"]
+                    )
                 return True
         time.sleep(3)
     log_line(f"TIMEOUT waiting for {service} to become healthy ({budget}s)")
@@ -1356,14 +1456,24 @@ def _recreate_infra(svc: str, plan: InfraPlan, env: dict[str, str]) -> bool:
     # bind-mounted file (clamd.conf), so a changed one would not restart.
     # --pull never: the image was pulled before anything went down.
     rc = run_capture(
-        ["docker", "compose", "-f", str(COMPOSE_FILE), "up", "-d", "--no-deps",
-         "--force-recreate", "--pull", "never", svc],
+        [
+            "docker",
+            "compose",
+            "-f",
+            str(COMPOSE_FILE),
+            "up",
+            "-d",
+            "--no-deps",
+            "--force-recreate",
+            "--pull",
+            "never",
+            svc,
+        ],
         env=env,
     )
     if rc == 0 and wait_service_healthy(svc, plan.images[svc], plan.budgets[svc]):
         return True
-    run_capture(["docker", "compose", "-f", str(COMPOSE_FILE), "logs", "--no-color", "--tail", "50", svc],
-                env=env)
+    run_capture(["docker", "compose", "-f", str(COMPOSE_FILE), "logs", "--no-color", "--tail", "50", svc], env=env)
     return False
 
 
@@ -1390,12 +1500,13 @@ def sync_data_layer(plan: InfraPlan, previous_tag: str, backup_dir: str | None) 
         if stopped:
             log_line("starting the previous backend and worker again")
             run_capture(["docker", "start", *stopped])
-        where = (f"the pre-update backup is {backup_dir}" if backup_dir
-                 else "no pre-update backup was taken")
+        where = f"the pre-update backup is {backup_dir}" if backup_dir else "no pre-update backup was taken"
         write_job_field(
             status="failed",
-            error=(f"{svc} did not become healthy on {plan.images[svc]}; the app stays on {previous_tag} "
-                   f"and {where}. See README › Restoring a pre-update backup."),
+            error=(
+                f"{svc} did not become healthy on {plan.images[svc]}; the app stays on {previous_tag} "
+                f"and {where}. See README › Restoring a pre-update backup."
+            ),
             finished_at=utcnow_iso(),
         )
         return 20
@@ -1415,8 +1526,10 @@ def sync_remaining_infra(plan: InfraPlan, target_tag: str) -> None:
     for svc in plan.services:
         if svc in DATA_SERVICES or _recreate_infra(svc, plan, env):
             continue
-        add_warning(f"{svc} did not come up healthy on {plan.images[svc]}; the update continues - "
-                    f"check `docker compose logs {svc}`")
+        add_warning(
+            f"{svc} did not come up healthy on {plan.images[svc]}; the update continues - "
+            f"check `docker compose logs {svc}`"
+        )
 
 
 # --- pre-update backup ----------------------------------------------------------
@@ -1466,14 +1579,32 @@ def _du(path: Path) -> int:
 def _db_size_bytes(db_name: str, password: str) -> int | None:
     try:
         result = subprocess.run(
-            ["docker", "compose", "-f", str(COMPOSE_FILE), "exec", "-T", "-e", "MYSQL_PWD", "db",
-             "mariadb", "-uroot", "-N", "-B", "-e",
-             "SELECT COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables "
-             "WHERE table_schema = DATABASE()", db_name],
-            capture_output=True, text=True, cwd=str(WORKSPACE), timeout=120,
+            [
+                "docker",
+                "compose",
+                "-f",
+                str(COMPOSE_FILE),
+                "exec",
+                "-T",
+                "-e",
+                "MYSQL_PWD",
+                "db",
+                "mariadb",
+                "-uroot",
+                "-N",
+                "-B",
+                "-e",
+                "SELECT COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables "
+                "WHERE table_schema = DATABASE()",
+                db_name,
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(WORKSPACE),
+            timeout=120,
             env={**os.environ, "MYSQL_PWD": password},
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError, subprocess.TimeoutExpired:
         return None
     out = result.stdout.strip()
     return int(out) if result.returncode == 0 and out.isdigit() else None
@@ -1486,13 +1617,29 @@ def _safe_label(value: str) -> str:
 def _dump_database(dest: Path, db_name: str, password: str) -> bool:
     """mariadb-dump with the flags scripts/backup.sh uses. The password travels
     as MYSQL_PWD in the environment (`-e MYSQL_PWD` forwards it), never in argv."""
-    cmd = ["docker", "compose", "-f", str(COMPOSE_FILE), "exec", "-T", "-e", "MYSQL_PWD", "db",
-           "mariadb-dump", "-uroot", "--single-transaction", "--quick", "--lock-tables=false", db_name]
+    cmd = [
+        "docker",
+        "compose",
+        "-f",
+        str(COMPOSE_FILE),
+        "exec",
+        "-T",
+        "-e",
+        "MYSQL_PWD",
+        "db",
+        "mariadb-dump",
+        "-uroot",
+        "--single-transaction",
+        "--quick",
+        "--lock-tables=false",
+        db_name,
+    ]
     log_line("$ " + " ".join(shlex.quote(c) for c in cmd) + " > db.sql")
     deadline = time.time() + 2 * 3600
     with open(dest, "wb") as out:
-        proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.PIPE, cwd=str(WORKSPACE),
-                                env={**os.environ, "MYSQL_PWD": password})
+        proc = subprocess.Popen(
+            cmd, stdout=out, stderr=subprocess.PIPE, cwd=str(WORKSPACE), env={**os.environ, "MYSQL_PWD": password}
+        )
         while True:
             try:
                 _, err = proc.communicate(timeout=60)
@@ -1521,7 +1668,10 @@ def _snapshot_redis(dest: Path) -> bool:
     try:
         save = subprocess.run(
             ["docker", "compose", "-f", str(COMPOSE_FILE), "exec", "-T", "redis", "redis-cli", "SAVE"],
-            capture_output=True, text=True, cwd=str(WORKSPACE), timeout=600,
+            capture_output=True,
+            text=True,
+            cwd=str(WORKSPACE),
+            timeout=600,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         log_line(f"ERROR redis SAVE failed: {type(e).__name__}")
@@ -1560,9 +1710,11 @@ def take_pre_update_backup(previous_tag: str, target_tag: str, alembic_head: str
     backups = WORKSPACE / "backups"
     for path in (backups, BACKUP_ROOT):
         if path.is_symlink() and not path.exists():
-            log_line(f"ERROR backup: {path.relative_to(WORKSPACE)} is a symlink the updater cannot follow "
-                     "from inside its container; point it inside the checkout or turn off "
-                     "updates.backup_on_db_change and back up by hand")
+            log_line(
+                f"ERROR backup: {path.relative_to(WORKSPACE)} is a symlink the updater cannot follow "
+                "from inside its container; point it inside the checkout or turn off "
+                "updates.backup_on_db_change and back up by hand"
+            )
             return None
     owner = _owner_of(backups, WORKSPACE / ".git", WORKSPACE)
     created_backups = not backups.exists()
@@ -1586,11 +1738,11 @@ def take_pre_update_backup(previous_tag: str, target_tag: str, alembic_head: str
         redis_bytes = _du(WORKSPACE / "data" / "valkey")
         if db_bytes is None:
             log_line("WARN backup: could not size the database; requiring 1 GiB free")
-            needed = 1024 ** 3
+            needed = 1024**3
         else:
-            needed = int(db_bytes * 1.2) + redis_bytes + 1024 ** 3
+            needed = int(db_bytes * 1.2) + redis_bytes + 1024**3
         free = shutil.disk_usage(partial).free
-        log_line(f"backup: {free // 1024 ** 2} MiB free, {needed // 1024 ** 2} MiB required")
+        log_line(f"backup: {free // 1024**2} MiB free, {needed // 1024**2} MiB required")
         if free < needed:
             log_line("ERROR backup: not enough free disk space for the pre-update backup")
             return None
@@ -1626,7 +1778,7 @@ def take_pre_update_backup(previous_tag: str, target_tag: str, alembic_head: str
             shutil.rmtree(partial, ignore_errors=True)
     _secure_tree(final, owner)
     rel = f"backups/pre-update/{name}"
-    log_line(f"backup: wrote {rel} ({_du(final) // 1024 ** 2} MiB)")
+    log_line(f"backup: wrote {rel} ({_du(final) // 1024**2} MiB)")
     return rel
 
 
@@ -1639,10 +1791,16 @@ def prune_pre_update_backups(keep: int, max_age_days: int, protect: str | None =
         return
     now = datetime.now(timezone.utc)
     entries = sorted(
-        (p for p in BACKUP_ROOT.iterdir()
-         if p.is_dir() and not p.is_symlink() and _BACKUP_NAME_RE.fullmatch(p.name)
-         and (p / "manifest.txt").is_file()),
-        key=lambda p: p.name, reverse=True,
+        (
+            p
+            for p in BACKUP_ROOT.iterdir()
+            if p.is_dir()
+            and not p.is_symlink()
+            and _BACKUP_NAME_RE.fullmatch(p.name)
+            and (p / "manifest.txt").is_file()
+        ),
+        key=lambda p: p.name,
+        reverse=True,
     )
     for index, path in enumerate(entries):
         if index == 0 or path.name == protect:
@@ -1655,8 +1813,10 @@ def prune_pre_update_backups(keep: int, max_age_days: int, protect: str | None =
         too_old = max_age_days > 0 and now - created > timedelta(days=max_age_days)
         if too_many or too_old:
             shutil.rmtree(path, ignore_errors=True)
-            log_line(f"backup retention: removed backups/pre-update/{path.name}"
-                     f" ({'over the limit of ' + str(keep) if too_many else f'older than {max_age_days} days'})")
+            log_line(
+                f"backup retention: removed backups/pre-update/{path.name}"
+                f" ({'over the limit of ' + str(keep) if too_many else f'older than {max_age_days} days'})"
+            )
     for path in BACKUP_ROOT.glob(".partial-*"):
         try:
             stale = time.time() - path.lstat().st_mtime > _PARTIAL_MAX_AGE_SEC
@@ -1734,9 +1894,7 @@ def main() -> int:
         # Never interpolate the value into the message: it lands in the state
         # file the admin UI renders, and it is the untrusted thing here.
         log_line(f"ERROR target_tag is not a release tag (len={len(str(target_tag))})")
-        write_job_field(
-            status="failed", error="invalid target_tag", finished_at=utcnow_iso()
-        )
+        write_job_field(status="failed", error="invalid target_tag", finished_at=utcnow_iso())
         return 1
     refusal = _refused_by_the_shims_rules(action, target_tag)
     if refusal:
@@ -1815,8 +1973,7 @@ def main() -> int:
         forced = "db" in plan.services and bool(opts["backup_on_db_change"])
         if opts["backup"] or forced:
             if forced and not opts["backup"]:
-                log_line("the release changes the database service; backing up first "
-                         "(updates.backup_on_db_change)")
+                log_line("the release changes the database service; backing up first (updates.backup_on_db_change)")
             backup_dir = take_pre_update_backup(previous_tag, target_tag, previous_head)
             if backup_dir is None:
                 write_job_field(
@@ -1828,8 +1985,11 @@ def main() -> int:
             write_job_field(backup_dir=backup_dir)
         else:
             log_line("pre-update backup not requested")
-        prune_pre_update_backups(int(opts["backup_keep"]), int(opts["backup_max_age_days"]),
-                                 protect=backup_dir.rsplit("/", 1)[-1] if backup_dir else None)
+        prune_pre_update_backups(
+            int(opts["backup_keep"]),
+            int(opts["backup_max_age_days"]),
+            protect=backup_dir.rsplit("/", 1)[-1] if backup_dir else None,
+        )
         if plan.ff_commit:
             set_phase("syncing_checkout")
             if not fast_forward_checkout(plan, target_tag):
@@ -1852,17 +2012,33 @@ def main() -> int:
             return 5
         if rb_head:
             log_line(f"rollback: stamping DB back to {rb_head} using current image ({previous_tag})")
-            if run_capture(
-                ["docker", "compose", "-f", str(COMPOSE_FILE), "run", "--rm",
-                 "--no-deps", "--entrypoint", "alembic", "backend", "stamp", rb_head],
-                env=_compose_env(previous_tag),
-            ) != 0:
-                write_job_field(status="failed", error="rollback: alembic stamp failed",
-                                finished_at=utcnow_iso())
+            if (
+                run_capture(
+                    [
+                        "docker",
+                        "compose",
+                        "-f",
+                        str(COMPOSE_FILE),
+                        "run",
+                        "--rm",
+                        "--no-deps",
+                        "--entrypoint",
+                        "alembic",
+                        "backend",
+                        "stamp",
+                        rb_head,
+                    ],
+                    env=_compose_env(previous_tag),
+                )
+                != 0
+            ):
+                write_job_field(status="failed", error="rollback: alembic stamp failed", finished_at=utcnow_iso())
                 return 5
         else:
-            log_line("WARN rollback target has no alembic_head (legacy) - skipping stamp "
-                     "(pre-fix behavior; may hit the migration trap)")
+            log_line(
+                "WARN rollback target has no alembic_head (legacy) - skipping stamp "
+                "(pre-fix behavior; may hit the migration trap)"
+            )
 
     # The data layer before the app, so the new app is health-checked against
     # the release's db and redis. A failure returns here, BEFORE FH_TAG and the
@@ -1901,30 +2077,39 @@ def main() -> int:
     # against the HOST compose dir, not the executor's /workspace (omitting
     # it auto-creates shadow data dirs at /workspace/data/* and forks the
     # data layer).
-    if run_capture(
-        ["docker", "compose", "-f", str(COMPOSE_FILE), "up", "-d", "--no-deps"] + SERVICES,
-        env=_compose_env(target_tag),
-    ) != 0:
+    if (
+        run_capture(
+            ["docker", "compose", "-f", str(COMPOSE_FILE), "up", "-d", "--no-deps"] + SERVICES,
+            env=_compose_env(target_tag),
+        )
+        != 0
+    ):
         # An UPDATE that won't even start self-heals to the previous tag; a
         # ROLLBACK that won't start must NOT auto-forward to the version it's
         # fleeing - fail loudly for the operator (DB already stamped to the
         # target's head, .env left at the requested target).
         if action == "update":
-            return auto_rollback(previous_tag, previous_head, target_tag,
-                                 reason="docker compose up -d failed",
-                                 expected_version=restored_version)
-        write_job_field(status="failed", error="rollback: docker compose up -d failed",
-                        finished_at=utcnow_iso())
+            return auto_rollback(
+                previous_tag,
+                previous_head,
+                target_tag,
+                reason="docker compose up -d failed",
+                expected_version=restored_version,
+            )
+        write_job_field(status="failed", error="rollback: docker compose up -d failed", finished_at=utcnow_iso())
         return 3
 
     set_phase("verifying")
     if not wait_for_backend_health(expected_tag=target_tag):
         if action == "update":
-            return auto_rollback(previous_tag, previous_head, target_tag,
-                                 reason="backend health check timed out",
-                                 expected_version=restored_version)
-        write_job_field(status="failed", error="rollback: backend health check timed out",
-                        finished_at=utcnow_iso())
+            return auto_rollback(
+                previous_tag,
+                previous_head,
+                target_tag,
+                reason="backend health check timed out",
+                expected_version=restored_version,
+            )
+        write_job_field(status="failed", error="rollback: backend health check timed out", finished_at=utcnow_iso())
         return 4
 
     # Still `restarting`: the job is not done until these are, and a failed
@@ -1949,12 +2134,12 @@ def main() -> int:
     # here is logged, never fatal - the update itself has already succeeded.
     try:
         rc = run_capture(
-            ["docker", "compose", "-f", str(COMPOSE_FILE), "up", "-d", "--no-deps",
-             "updater-shim"],
+            ["docker", "compose", "-f", str(COMPOSE_FILE), "up", "-d", "--no-deps", "updater-shim"],
             env=_compose_env(target_tag),
         )
         log_line(
-            "updater-shim recreated" if rc == 0
+            "updater-shim recreated"
+            if rc == 0
             else f"WARN could not recreate updater-shim (exit {rc}); it stays on the old image"
         )
     except Exception as e:

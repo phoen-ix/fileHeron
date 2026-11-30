@@ -12,6 +12,7 @@ same file to a different path supersedes the first entry. Best-effort and
 crash-safe (atomic temp+rename); a corrupt file degrades to an empty registry
 rather than crashing the UI.
 """
+
 from __future__ import annotations
 
 import json
@@ -47,7 +48,7 @@ def _load_unlocked() -> dict[str, dict]:
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
-    except (OSError, json.JSONDecodeError):
+    except OSError, json.JSONDecodeError:
         return {}
 
 
@@ -141,9 +142,7 @@ def remove(file_id: str) -> None:
             _save_unlocked(reg)
 
 
-def effective_status(
-    entry: Optional[dict], *, in_flight: bool, partial_present: bool
-) -> Optional[str]:
+def effective_status(entry: Optional[dict], *, in_flight: bool, partial_present: bool) -> Optional[str]:
     """What the share view should treat a registry row as: ``PAUSED`` /
     ``INTERRUPTED`` (offer Resume), or None (nothing to resume - and, if the
     row exists, it is stale and should be removed).

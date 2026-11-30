@@ -1,4 +1,5 @@
 """Branding settings: logo upload/serve/delete + surfaces + link + config-public."""
+
 from __future__ import annotations
 
 import pytest
@@ -21,9 +22,7 @@ async def _admin_token(make_user, login_as):
 @pytest.mark.asyncio
 async def test_get_defaults(make_user, client, login_as):
     token = await _admin_token(make_user, login_as)
-    resp = await client.get(
-        "/api/admin/settings/branding", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/admin/settings/branding", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["logo"]["present"] is False
@@ -44,11 +43,7 @@ async def test_put_surfaces_and_link_audits(make_user, db, client, login_as):
     assert body["show_header"] is True
     assert body["show_email"] is True
     assert body["link_url"] == "https://acme.example"
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.branding_changed.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.branding_changed.value).all()
     assert len(rows) >= 1
 
 
@@ -86,9 +81,7 @@ async def test_upload_serve_delete(make_user, client, login_as, data, ctype):
     assert cfg.json()["branding"]["logo_url"] == "/api/branding/logo"
 
     # Delete clears it.
-    rem = await client.delete(
-        "/api/admin/settings/branding/logo", headers={"Authorization": f"Bearer {token}"}
-    )
+    rem = await client.delete("/api/admin/settings/branding/logo", headers={"Authorization": f"Bearer {token}"})
     assert rem.status_code == 200
     assert rem.json()["logo"]["present"] is False
     assert (await client.get("/api/branding/logo")).status_code == 404
@@ -115,9 +108,7 @@ async def test_logo_404_when_unset(client):
 async def test_admin_only(make_user, client, login_as):
     make_user(email="c@test.local", role=UserRole.client, password="Pass12345678!")
     token, _ = await login_as("c@test.local", "Pass12345678!")
-    r = await client.get(
-        "/api/admin/settings/branding", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/admin/settings/branding", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
 
 

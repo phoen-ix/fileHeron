@@ -11,6 +11,7 @@ file that is allowed one. The allowlist is the forms whose password is part of
 the form itself, not a confirmation of an action; each entry carries why, and
 must still exist.
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -32,8 +33,7 @@ ALLOWED: dict[str, tuple[int, str]] = {
     "views/Login.vue": (1, "signing in"),
     "views/Account.vue": (
         2,
-        "change password and change email: the current password is part of "
-        "the form, beside the new value",
+        "change password and change email: the current password is part of the form, beside the new value",
     ),
     "views/TwoFactorSetup.vue": (
         2,

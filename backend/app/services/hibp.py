@@ -13,6 +13,7 @@ The API never sees the password (or the full hash).
   service is down is worse UX than the (small) risk of a breached
   password slipping through during the outage.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -85,9 +86,7 @@ async def _fetch_range(prefix5: str) -> str | None:
             return None
 
         if resp.status_code != 200:
-            logger.warning(
-                "HIBP non-200 for prefix %s: %d", prefix5, resp.status_code
-            )
+            logger.warning("HIBP non-200 for prefix %s: %d", prefix5, resp.status_code)
             return None
 
         body = resp.text
@@ -113,6 +112,7 @@ async def is_password_breached(password: str, db=None) -> bool:
     overlay, env default); otherwise the env value is used."""
     if db is not None:
         from . import settings_registry
+
         enabled = settings_registry.effective(db, settings_registry.K.HIBP_ENABLED)
     else:
         enabled = getattr(settings, "HIBP_ENABLED", True)
@@ -160,6 +160,4 @@ async def assert_password_not_breached(db, password: str) -> None:
     path (register, reset, change, setup) routes through here so the code +
     message stay identical."""
     if await is_password_breached(password, db):
-        raise AppError(
-            422, "PASSWORD_BREACHED", "Chosen password has appeared in a breach. Pick another."
-        )
+        raise AppError(422, "PASSWORD_BREACHED", "Chosen password has appeared in a breach. Pick another.")

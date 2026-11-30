@@ -2,6 +2,7 @@
 
 POST /api/admin/users - the "skip invite" path of the admin invite form.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -54,11 +55,7 @@ async def test_create_user_direct_can_login_immediately(client, db, make_user, l
     )
     assert login.status_code == 200, login.text
 
-    audit = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.user_created_by_admin.value)
-        .one()
-    )
+    audit = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.user_created_by_admin.value).one()
     assert str(audit.target_id) == str(u.id)
 
 
@@ -103,9 +100,7 @@ async def test_create_user_direct_rejects_duplicate(client, db, make_user, login
 
 
 @pytest.mark.asyncio
-async def test_create_user_direct_rejects_breached_password(
-    client, db, make_user, login_as, monkeypatch
-):
+async def test_create_user_direct_rejects_breached_password(client, db, make_user, login_as, monkeypatch):
     from app.services import hibp as hibp_svc
 
     async def _breached(_pw, _db=None):
@@ -146,16 +141,12 @@ async def test_create_user_direct_rejects_missing_group(client, db, make_user, l
 
 
 @pytest.mark.asyncio
-async def test_create_user_direct_rejects_pending_invite(
-    client, db, make_user, login_as
-):
+async def test_create_user_direct_rejects_pending_invite(client, db, make_user, login_as):
     headers = await _admin_headers(make_user, login_as)
     admin = db.query(User).filter(User.email == "admin@test.local").one()
     from app.services import invite as invite_svc
 
-    invite_svc.create_invite(
-        db, email="pending@test.local", target_role=UserRole.client, created_by=admin
-    )
+    invite_svc.create_invite(db, email="pending@test.local", target_role=UserRole.client, created_by=admin)
     db.commit()
     r = await client.post(
         "/api/admin/users",

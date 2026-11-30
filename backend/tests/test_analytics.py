@@ -1,4 +1,5 @@
 """Admin analytics - storage snapshot, live aggregation, endpoint + CSV."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -20,7 +21,9 @@ def _now() -> datetime:
 
 def _share(db, owner_id) -> str:
     s = Share(
-        created_by_id=owner_id, kind=ShareKind.outbound, state=ShareState.active,
+        created_by_id=owner_id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
         expires_at=_now() + timedelta(days=1),
     )
     db.add(s)
@@ -29,11 +32,18 @@ def _share(db, owner_id) -> str:
 
 
 def _file(db, *, owner_id, share_id, fid, size, state=FileState.clean):
-    db.add(File(
-        id=fid, share_id=share_id, uploaded_by_id=owner_id,
-        original_filename=fid, mime_type="application/octet-stream",
-        size_bytes=size, storage_path=f"/{fid}", state=state,
-    ))
+    db.add(
+        File(
+            id=fid,
+            share_id=share_id,
+            uploaded_by_id=owner_id,
+            original_filename=fid,
+            mime_type="application/octet-stream",
+            size_bytes=size,
+            storage_path=f"/{fid}",
+            state=state,
+        )
+    )
     # Flush so a `download_log` row added next has a parent to reference. The
     # test engine enforces foreign keys since the 2026-07-30 audit; without the
     # flush the child insert can be ordered first and the FK check fails.
@@ -58,6 +68,7 @@ def test_snapshot_storage_today_idempotent(make_user, db):
 
     # Re-run overwrites today's row (idempotent) - still exactly one row.
     from app.models.analytics_snapshot import AnalyticsSnapshot
+
     analytics_svc.snapshot_storage_today(db)
     db.commit()
     assert db.query(AnalyticsSnapshot).count() == 1
@@ -74,6 +85,7 @@ def test_compute_analytics_daily_series_and_tops(make_user, db):
         db.add(DownloadLog(file_id="c-a", share_id=sid, accessed_by_user_id=admin.id, via=DownloadVia.auth))
     # a quarantine audit event today
     from app.services.audit import record_audit_event
+
     record_audit_event(db, event_type=AuditEventType.file_quarantined, target_type="file", target_id="c-a")
     db.commit()
 

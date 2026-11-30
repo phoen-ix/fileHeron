@@ -5,6 +5,7 @@ release-check cron polls. Fork operators point this at their own repo. Whether/
 how often the check runs is set on the Scheduled tasks page (cron 'release_check')
 as of v1.28.0.
 """
+
 from __future__ import annotations
 
 from typing import Literal
@@ -36,6 +37,7 @@ class UpdateAutoUpdateSettingsRequest(APIBaseModel):
     """Every field optional: None leaves it unchanged. `password` is required
     whenever the result is ON and something changed - an automatic update
     skips the password a manual one asks for."""
+
     enabled: bool | None = None
     scope: AutoUpdateScope | None = None
     min_age_hours: int | None = Field(default=None, ge=0, le=720)

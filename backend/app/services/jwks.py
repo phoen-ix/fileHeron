@@ -12,6 +12,7 @@ TTL bounds staleness when an IdP rotates without bumping kid.
 
 Tests reset the cache via `reset_cache()` (see conftest autouse).
 """
+
 from __future__ import annotations
 
 import logging
@@ -48,30 +49,23 @@ async def _fetch_jwks(jwks_uri: str) -> dict[str, jwt.PyJWK]:
     # SSRF guard (allow private LAN IdPs; block loopback/metadata) + a hard
     # byte cap streamed off the wire so a huge body can't exhaust memory.
     assert_public_http_url(
-        jwks_uri, allow_private=True,
+        jwks_uri,
+        allow_private=True,
         require_https=not settings.OIDC_ALLOW_INSECURE_HTTP,
     )
     try:
         doc = await fetch_json_capped("GET", jwks_uri, max_bytes=_JWKS_MAX_BYTES, http_timeout_sec=5.0)
     except ResponseTooLargeError as e:
-        raise AppError(
-            503, "OIDC_JWKS_TOO_LARGE", "Identity provider key set is too large."
-        ) from e
+        raise AppError(503, "OIDC_JWKS_TOO_LARGE", "Identity provider key set is too large.") from e
     except httpx.HTTPError as e:
         logger.warning("JWKS fetch failed uri=%s: %s", jwks_uri, e)
-        raise AppError(
-            503, "OIDC_JWKS_UNAVAILABLE", "Identity provider key set is unreachable."
-        ) from e
+        raise AppError(503, "OIDC_JWKS_UNAVAILABLE", "Identity provider key set is unreachable.") from e
     except ValueError as e:
         logger.warning("JWKS parse failed uri=%s: %s", jwks_uri, e)
-        raise AppError(
-            503, "OIDC_JWKS_UNAVAILABLE", "Identity provider key set is malformed."
-        ) from e
+        raise AppError(503, "OIDC_JWKS_UNAVAILABLE", "Identity provider key set is malformed.") from e
     if not isinstance(doc, dict):
         logger.warning("JWKS is not a JSON object uri=%s", jwks_uri)
-        raise AppError(
-            503, "OIDC_JWKS_UNAVAILABLE", "Identity provider key set is malformed."
-        )
+        raise AppError(503, "OIDC_JWKS_UNAVAILABLE", "Identity provider key set is malformed.")
 
     keys: dict[str, jwt.PyJWK] = {}
     for raw in doc.get("keys", []):
@@ -101,9 +95,7 @@ async def _load(provider: OIDCProvider) -> dict[str, jwt.PyJWK]:
     doc: dict[str, Any] = await oidc_svc.discovery(provider)
     jwks_uri = doc.get("jwks_uri")
     if not jwks_uri:
-        raise AppError(
-            503, "OIDC_BAD_DISCOVERY", "IdP discovery is missing jwks_uri."
-        )
+        raise AppError(503, "OIDC_BAD_DISCOVERY", "IdP discovery is missing jwks_uri.")
     keys = await _fetch_jwks(jwks_uri)
     _cache[provider.id] = (time.monotonic(), keys)
     logger.info("JWKS refreshed provider=%s key_count=%d", provider.id, len(keys))

@@ -8,6 +8,7 @@ one side would have made every sidebar toggle 400 with
 INVALID_ADMIN_NAV_CATEGORY, and nothing in CI would have said so. This reads
 both sides.
 """
+
 from __future__ import annotations
 
 import re
@@ -20,9 +21,7 @@ from app.services import account_prefs
 _REPO = Path(__file__).resolve().parents[2]
 _NAV_TS = _REPO / "frontend" / "src" / "config" / "adminNav.ts"
 
-pytestmark = pytest.mark.skipif(
-    not _NAV_TS.exists(), reason="frontend checkout not present beside backend/"
-)
+pytestmark = pytest.mark.skipif(not _NAV_TS.exists(), reason="frontend checkout not present beside backend/")
 
 
 def _frontend_category_keys() -> list[str]:
@@ -48,18 +47,14 @@ def test_the_backend_set_is_derived_from_its_own_order_tuple():
     """The two backend constants were independent literals; a key added to
     one and not the other would accept-but-never-normalise, or normalise a
     key the validator refuses."""
-    assert frozenset(account_prefs.ADMIN_NAV_CATEGORIES_ORDER) == (
-        account_prefs.ADMIN_NAV_CATEGORIES
-    )
-    assert len(account_prefs.ADMIN_NAV_CATEGORIES_ORDER) == len(
-        set(account_prefs.ADMIN_NAV_CATEGORIES_ORDER)
-    )
+    assert frozenset(account_prefs.ADMIN_NAV_CATEGORIES_ORDER) == (account_prefs.ADMIN_NAV_CATEGORIES)
+    assert len(account_prefs.ADMIN_NAV_CATEGORIES_ORDER) == len(set(account_prefs.ADMIN_NAV_CATEGORIES_ORDER))
 
 
 def test_the_frontend_taxonomy_uses_every_category_key_once():
     """Every key must head exactly one category block in ADMIN_NAV, in the
     canonical order - the order tuple is what the sidebar renders in."""
     src = _NAV_TS.read_text(encoding="utf-8")
-    nav = src[src.index("export const ADMIN_NAV"):]
+    nav = src[src.index("export const ADMIN_NAV") :]
     used = re.findall(r"^\s{4}key: '([a-z_]+)',$", nav, re.M)
     assert used == _frontend_category_keys()

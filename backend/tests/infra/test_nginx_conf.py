@@ -33,6 +33,7 @@ fe-xss-5  the SPA shipped with no CSP, justified in a comment by Element Plus -
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import re
@@ -134,8 +135,7 @@ def test_every_location_that_sets_a_header_resets_the_security_set(conf):
         if missing:
             offenders.append(f"{name}: missing {missing}")
     assert not offenders, (
-        "location blocks declare add_header and thereby drop the server-level "
-        "security headers: " + "; ".join(offenders)
+        "location blocks declare add_header and thereby drop the server-level security headers: " + "; ".join(offenders)
     )
 
 
@@ -267,8 +267,7 @@ def test_the_policy_has_somewhere_to_report_to(conf):
 
 @pytest.mark.parametrize(
     "directive",
-    ["script-src 'self'", "object-src 'none'", "frame-ancestors 'none'",
-     "base-uri 'self'", "form-action 'self'"],
+    ["script-src 'self'", "object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'"],
 )
 def test_the_policy_locks_down_the_directives_that_matter(conf, directive):
     assert directive in conf
@@ -286,10 +285,8 @@ def test_no_comment_still_blames_a_removed_library(conf):
     """The comment may reference Element Plus only to record that it USED to be
     the excuse - never as a live reason."""
     raw = CONF.read_text(encoding="utf-8")
-    for idx in [
-        m.start() for m in re.finditer(r"Element Plus", raw)
-    ]:
-        window = raw[max(0, idx - 200): idx + 200]
+    for idx in [m.start() for m in re.finditer(r"Element Plus", raw)]:
+        window = raw[max(0, idx - 200) : idx + 200]
         assert "was removed" in window or "removed two releases" in window, (
             "Element Plus is cited as a live constraint; it was removed in v1.14"
         )
@@ -308,9 +305,7 @@ def test_the_telemetry_beacons_are_capped_far_below_the_upload_path(conf):
     Pydantic body model, so FastAPI buffers and validates before any handler
     code - or dependency - runs."""
     blocks = _location_blocks(conf)
-    assert "/api/telemetry/" in blocks, (
-        "the telemetry beacons fell back to the /api/ block's 1024m cap"
-    )
+    assert "/api/telemetry/" in blocks, "the telemetry beacons fell back to the /api/ block's 1024m cap"
     body = blocks["/api/telemetry/"]
     m = re.search(r"client_max_body_size\s+(\d+)k;", body)
     assert m, f"expected a kilobyte-scale cap, got: {body}"

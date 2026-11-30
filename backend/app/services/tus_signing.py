@@ -12,6 +12,7 @@ Flow:
 The shared secret is `settings.TUS_HOOK_SECRET`. tusd does not see it.
 Forged envelopes from any party that doesn't know the secret are rejected.
 """
+
 from __future__ import annotations
 
 import base64
@@ -48,9 +49,7 @@ def sign_envelope(payload: UploadEnvelope) -> tuple[str, str]:
     return payload_b64, sig
 
 
-def verify_envelope(
-    payload_b64: str, sig_hex: str, *, enforce_exp: bool = True
-) -> UploadEnvelope:
+def verify_envelope(payload_b64: str, sig_hex: str, *, enforce_exp: bool = True) -> UploadEnvelope:
     """Re-decode and re-HMAC. Raises AppError on any mismatch.
 
     `enforce_exp` gates ONLY the wall-clock expiry check. The envelope's `exp`
@@ -108,6 +107,4 @@ def build_upload_metadata_header(payload_b64: str, sig_hex: str, filename: str) 
         ("fh_payload", payload_b64),
         ("fh_sig", sig_hex),
     ]
-    return ",".join(
-        f"{k} {base64.b64encode(v.encode('utf-8')).decode('ascii')}" for k, v in parts
-    )
+    return ",".join(f"{k} {base64.b64encode(v.encode('utf-8')).decode('ascii')}" for k, v in parts)

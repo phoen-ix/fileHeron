@@ -7,6 +7,7 @@ recipients are mailed only after the swap. Any failure releases it as
 plaintext with an audit row (`ready_unscanned` stays terminal); a worker
 shutdown leaves the verdict for the next run.
 """
+
 from __future__ import annotations
 
 import os
@@ -36,8 +37,9 @@ DATA = os.urandom(file_crypto.CHUNK_SIZE + 4321)
 
 
 def _enable(db, on: bool = True) -> None:
-    settings_svc.set_value(db, key=settings_svc.Keys.STORAGE_ENCRYPT_AT_REST,
-                           value="true" if on else "false", actor=None)
+    settings_svc.set_value(
+        db, key=settings_svc.Keys.STORAGE_ENCRYPT_AT_REST, value="true" if on else "false", actor=None
+    )
     db.commit()
 
 
@@ -53,9 +55,15 @@ def share(db, make_user):
 @pytest.fixture
 def new_file(db, share):
     def _make(data: bytes = DATA, name: str = "up.bin") -> File:
-        f = File(share_id=share.id, original_filename=name, size_bytes=len(data),
-                 uploaded_by_id=share.created_by_id, state=FileState.ready_unscanned,
-                 storage_path=store_plain(data, name=name), finalized_at=utc_now())
+        f = File(
+            share_id=share.id,
+            original_filename=name,
+            size_bytes=len(data),
+            uploaded_by_id=share.created_by_id,
+            state=FileState.ready_unscanned,
+            storage_path=store_plain(data, name=name),
+            finalized_at=utc_now(),
+        )
         db.add(f)
         db.commit()
         return f
@@ -122,8 +130,7 @@ async def test_with_encryption_off_the_scan_releases_as_before(db, new_file, cla
 
 
 @pytest.mark.asyncio
-async def test_a_clean_verdict_is_held_then_released_encrypted(db, share, new_file, clamd_clean, kicks,
-                                                               notices):
+async def test_a_clean_verdict_is_held_then_released_encrypted(db, share, new_file, clamd_clean, kicks, notices):
     _enable(db)
     f = new_file()
     plain = f.storage_path
@@ -145,8 +152,7 @@ async def test_a_clean_verdict_is_held_then_released_encrypted(db, share, new_fi
 
 
 @pytest.mark.asyncio
-async def test_an_unscanned_verdict_is_audited_once_at_release(db, new_file, clamd_clean, kicks, notices,
-                                                              monkeypatch):
+async def test_an_unscanned_verdict_is_audited_once_at_release(db, new_file, clamd_clean, kicks, notices, monkeypatch):
     monkeypatch.setattr(settings, "AV_MAX_SCAN_BYTES", 10)
     _enable(db)
     f = new_file()
@@ -186,8 +192,11 @@ def test_no_space_releases_as_plaintext_with_an_audit_row(db, new_file, notices,
     f = new_file()
     plain = f.storage_path
     _hold(db, f)
-    monkeypatch.setattr(storage, "get_disk_stats", lambda _p: {"free_bytes": 100, "total_bytes": 10**9,
-                                                               "used_bytes": 0, "percent_free": 0.1})
+    monkeypatch.setattr(
+        storage,
+        "get_disk_stats",
+        lambda _p: {"free_bytes": 100, "total_bytes": 10**9, "used_bytes": 0, "percent_free": 0.1},
+    )
     assert lanes.run_release_lane(db) == {"plaintext": 1}
     db.refresh(f)
     assert (f.state, f.enc_version, f.release_verdict, f.storage_path) == (FileState.clean, None, None, plain)
@@ -307,8 +316,7 @@ def test_files_go_oldest_first(db, new_file, monkeypatch):
     assert order == [a.id, b.id]
 
 
-def test_a_busy_lane_is_marked_and_the_holder_takes_the_new_file(db, new_file, monkeypatch,
-                                                                 _isolate_encryption_lanes):
+def test_a_busy_lane_is_marked_and_the_holder_takes_the_new_file(db, new_file, monkeypatch, _isolate_encryption_lanes):
     """A verdict that lands while the lane runs must not be left behind."""
     _enable(db)
     first, second = new_file(b"1" * 10, "1.bin"), new_file(b"2" * 10, "2.bin")

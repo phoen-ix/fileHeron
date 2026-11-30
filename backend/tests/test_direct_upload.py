@@ -3,6 +3,7 @@
 Covers the streamed-to-disk rewrite (audit M3: bounded memory) end to end, plus
 the size-cap 413, since this path previously had no dedicated test.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

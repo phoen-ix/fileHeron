@@ -1,4 +1,5 @@
 """Group membership - composite PK on (group_id, user_id)."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -21,15 +22,9 @@ if TYPE_CHECKING:
 class GroupMember(Base):
     __tablename__ = "group_members"
 
-    group_id: Mapped[int] = mapped_column(
-        _BigInt, ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True
-    )
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
-    joined_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now
-    )
+    group_id: Mapped[int] = mapped_column(_BigInt, ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)
 
     group: Mapped[Group] = relationship("Group", back_populates="members")
     user: Mapped[User] = relationship("User", foreign_keys=[user_id])

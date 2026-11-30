@@ -9,6 +9,7 @@ ARQ schedule, so an upgrade is behaviour-neutral until an admin edits something.
 This registry is also the allowlist for the on-demand "Run now" action (it replaced
 the old ``_KNOWN_CRONS`` list).
 """
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -42,68 +43,109 @@ class CronSpec:
 
 # Order here is the display order. Defaults mirror the previous worker.py cadence.
 REGISTRY: dict[str, CronSpec] = {
-    s.name: s for s in [
+    s.name: s
+    for s in [
         # Shares / files
-        CronSpec("expire_files", "shares",
-                 "Expire shares past their expiry and delete their files.", KIND_INTERVAL, 60),
-        CronSpec("share_expiring_24h_warning", "shares",
-                 "Warn recipients about shares expiring soon.", KIND_INTERVAL, 60),
-        CronSpec("quota_reconcile", "shares",
-                 "Reconcile per-user storage counters with the database.", KIND_INTERVAL, 60),
-        CronSpec("cleanup_stale_uploads", "shares",
-                 "Reap uploads stuck mid-transfer and fail empty shares.", KIND_INTERVAL, 60),
-        CronSpec("cleanup_abandoned_uploads", "shares",
-                 "Sweep abandoned TUS upload temp files.", KIND_INTERVAL, 60),
-        CronSpec("purge_old_quarantine", "shares",
-                 "Delete infected quarantined files past retention.", KIND_DAILY,
-                 default_daily_time="02:13"),
-        CronSpec("reclaim_orphaned_files", "shares",
-                 "Free bytes + quota from long-revoked/deleted shares.", KIND_DAILY,
-                 default_daily_time="02:51"),
-        CronSpec("encrypt_existing_files", "shares",
-                 "Encrypt stored files not yet encrypted (encryption at rest) and delete the copies they replace.",
-                 KIND_INTERVAL, 10),
+        CronSpec(
+            "expire_files", "shares", "Expire shares past their expiry and delete their files.", KIND_INTERVAL, 60
+        ),
+        CronSpec(
+            "share_expiring_24h_warning", "shares", "Warn recipients about shares expiring soon.", KIND_INTERVAL, 60
+        ),
+        CronSpec(
+            "quota_reconcile", "shares", "Reconcile per-user storage counters with the database.", KIND_INTERVAL, 60
+        ),
+        CronSpec(
+            "cleanup_stale_uploads",
+            "shares",
+            "Reap uploads stuck mid-transfer and fail empty shares.",
+            KIND_INTERVAL,
+            60,
+        ),
+        CronSpec("cleanup_abandoned_uploads", "shares", "Sweep abandoned TUS upload temp files.", KIND_INTERVAL, 60),
+        CronSpec(
+            "purge_old_quarantine",
+            "shares",
+            "Delete infected quarantined files past retention.",
+            KIND_DAILY,
+            default_daily_time="02:13",
+        ),
+        CronSpec(
+            "reclaim_orphaned_files",
+            "shares",
+            "Free bytes + quota from long-revoked/deleted shares.",
+            KIND_DAILY,
+            default_daily_time="02:51",
+        ),
+        CronSpec(
+            "encrypt_existing_files",
+            "shares",
+            "Encrypt stored files not yet encrypted (encryption at rest) and delete the copies they replace.",
+            KIND_INTERVAL,
+            10,
+        ),
         # Mail
-        CronSpec("imap_poll", "mail",
-                 "Fetch the inbound mailbox over IMAP.", KIND_INTERVAL, 5),
-        CronSpec("rescan_inbound_attachments", "mail",
-                 "Re-scan inbound attachments left unscanned (e.g. after a ClamAV outage).",
-                 KIND_INTERVAL, 60),
+        CronSpec("imap_poll", "mail", "Fetch the inbound mailbox over IMAP.", KIND_INTERVAL, 5),
+        CronSpec(
+            "rescan_inbound_attachments",
+            "mail",
+            "Re-scan inbound attachments left unscanned (e.g. after a ClamAV outage).",
+            KIND_INTERVAL,
+            60,
+        ),
         # Maintenance
-        CronSpec("cleanup_expired_tokens", "maintenance",
-                 "Revoke + delete expired auth tokens.", KIND_INTERVAL, 60),
-        CronSpec("cleanup_pending_invites", "maintenance",
-                 "Delete unused invites past retention.", KIND_DAILY,
-                 default_daily_time="02:15"),
-        CronSpec("cleanup_read_notifications", "maintenance",
-                 "Delete old read notifications.", KIND_DAILY, default_daily_time="02:29"),
-        CronSpec("prune_history", "maintenance",
-                 "Prune audit/download/email/login/inbound history past retention.",
-                 KIND_DAILY, default_daily_time="02:43"),
+        CronSpec("cleanup_expired_tokens", "maintenance", "Revoke + delete expired auth tokens.", KIND_INTERVAL, 60),
+        CronSpec(
+            "cleanup_pending_invites",
+            "maintenance",
+            "Delete unused invites past retention.",
+            KIND_DAILY,
+            default_daily_time="02:15",
+        ),
+        CronSpec(
+            "cleanup_read_notifications",
+            "maintenance",
+            "Delete old read notifications.",
+            KIND_DAILY,
+            default_daily_time="02:29",
+        ),
+        CronSpec(
+            "prune_history",
+            "maintenance",
+            "Prune audit/download/email/login/inbound history past retention.",
+            KIND_DAILY,
+            default_daily_time="02:43",
+        ),
         # Ops / system
-        CronSpec("ops_check", "ops",
-                 "Scan recent cron + service health and alert admins.", KIND_INTERVAL, 60),
-        CronSpec("disk_check", "ops",
-                 "Monitor free disk space and flip the low-storage flag.", KIND_INTERVAL, 60),
-        CronSpec("anomaly_check", "ops",
-                 "Heuristic anomaly scan (mass-download / stuffing).", KIND_INTERVAL, 60),
-        CronSpec("release_check", "ops",
-                 "Poll for new file:Heron releases.", KIND_INTERVAL, 1440),
-        CronSpec("drain_pending_update", "ops",
-                 "Apply a postponed update once in-flight transfers drain.",
-                 KIND_INTERVAL, 1),
-        CronSpec("auto_update", "ops",
-                 "Install a newer release automatically, if enabled on Status & updates.",
-                 KIND_DAILY, default_daily_time="03:30"),
-        CronSpec("announce_ready_shares", "shares",
-                 "Notify recipients once a share's uploads have finished.",
-                 KIND_INTERVAL, 1),
-        CronSpec("expire_secrets", "shares",
-                 "End expired secrets and destroy their content.",
-                 KIND_INTERVAL, 5),
-        CronSpec("analytics_aggregate", "ops",
-                 "Daily storage snapshot for the analytics trend.", KIND_DAILY,
-                 default_daily_time="02:05"),
+        CronSpec("ops_check", "ops", "Scan recent cron + service health and alert admins.", KIND_INTERVAL, 60),
+        CronSpec("disk_check", "ops", "Monitor free disk space and flip the low-storage flag.", KIND_INTERVAL, 60),
+        CronSpec("anomaly_check", "ops", "Heuristic anomaly scan (mass-download / stuffing).", KIND_INTERVAL, 60),
+        CronSpec("release_check", "ops", "Poll for new file:Heron releases.", KIND_INTERVAL, 1440),
+        CronSpec(
+            "drain_pending_update", "ops", "Apply a postponed update once in-flight transfers drain.", KIND_INTERVAL, 1
+        ),
+        CronSpec(
+            "auto_update",
+            "ops",
+            "Install a newer release automatically, if enabled on Status & updates.",
+            KIND_DAILY,
+            default_daily_time="03:30",
+        ),
+        CronSpec(
+            "announce_ready_shares",
+            "shares",
+            "Notify recipients once a share's uploads have finished.",
+            KIND_INTERVAL,
+            1,
+        ),
+        CronSpec("expire_secrets", "shares", "End expired secrets and destroy their content.", KIND_INTERVAL, 5),
+        CronSpec(
+            "analytics_aggregate",
+            "ops",
+            "Daily storage snapshot for the analytics trend.",
+            KIND_DAILY,
+            default_daily_time="02:05",
+        ),
     ]
 }
 
@@ -153,12 +195,15 @@ def _resolve(name: str, stored: Mapping[str, str], source_worker_default: bool) 
         settings_svc.parse_int(stored.get(_key(name, "interval_minutes")), spec.default_interval_min),
     )
     daily_time = stored.get(_key(name, "daily_time")) or spec.default_daily_time
-    alert_on_failure = settings_svc.parse_bool(
-        stored.get(_key(name, "alert_on_failure")), source_worker_default
-    )
+    alert_on_failure = settings_svc.parse_bool(stored.get(_key(name, "alert_on_failure")), source_worker_default)
     return ResolvedSchedule(
-        name=name, group=spec.group, description=spec.description,
-        enabled=enabled, kind=kind, interval_minutes=interval, daily_time=daily_time,
+        name=name,
+        group=spec.group,
+        description=spec.description,
+        enabled=enabled,
+        kind=kind,
+        interval_minutes=interval,
+        daily_time=daily_time,
         alert_on_failure=alert_on_failure,
     )
 
@@ -167,9 +212,7 @@ def effective(db: Session, name: str) -> ResolvedSchedule:
     """One task, two queries: its `cron.<name>.*` keys in one read (the trailing
     dot keeps `cron.foo.` from matching `cron.foo_bar.`) plus the global
     alerting default. It was six reads per task."""
-    return _resolve(
-        name, settings_svc.get_many(db, prefix=f"cron.{name}."), _source_worker_default(db)
-    )
+    return _resolve(name, settings_svc.get_many(db, prefix=f"cron.{name}."), _source_worker_default(db))
 
 
 def _parse_last_run(raw: str | None) -> datetime | None:
@@ -205,23 +248,21 @@ def snapshot(db: Session) -> ScheduleSnapshot:
 
 
 def mark_ran(db: Session, name: str, when: datetime | None = None) -> None:
-    settings_svc.set_value(
-        db, key=_key(name, "last_run_at"), value=(when or utc_now()).isoformat(), actor=None
-    )
+    settings_svc.set_value(db, key=_key(name, "last_run_at"), value=(when or utc_now()).isoformat(), actor=None)
 
 
 def _parse_hhmm(value: str) -> tuple[int, int]:
     try:
         h, m = value.split(":", 1)
         return max(0, min(23, int(h))), max(0, min(59, int(m)))
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         return 2, 0
 
 
 def _zone(tz_name: str) -> ZoneInfo:
     try:
         return ZoneInfo(tz_name or "UTC")
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         # Same widening as services/site.py: a path-shaped key raises
         # ValueError, and here it would kill the whole cron dispatcher rather
         # than one job.
@@ -263,11 +304,7 @@ def _daily_slot_utc(day: date, h: int, m: int, tz: ZoneInfo) -> datetime:
     `fold=0` (the default) makes an ambiguous time its FIRST occurrence and
     moves a nonexistent one forward by the gap (02:51 -> 03:51 local).
     """
-    return (
-        datetime.combine(day, time(h, m), tzinfo=tz)
-        .astimezone(timezone.utc)
-        .replace(tzinfo=None)
-    )
+    return datetime.combine(day, time(h, m), tzinfo=tz).astimezone(timezone.utc).replace(tzinfo=None)
 
 
 def is_due(res: ResolvedSchedule, last_run_at: datetime | None, now_utc: datetime, tz_name: str) -> bool:

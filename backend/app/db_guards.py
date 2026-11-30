@@ -15,6 +15,7 @@ every other one returns False (audit 2026-07-30).
 Nothing in here may grow app coupling: revisions outlive the code around them.
 Introspection only, no model imports, no behaviour changes.
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -25,8 +26,7 @@ def has_table(bind, table: str) -> bool:
     if bind.dialect.name == "mysql":
         row = bind.execute(
             sa.text(
-                "SELECT 1 FROM information_schema.tables "
-                "WHERE table_schema = DATABASE() AND table_name = :t LIMIT 1"
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = :t LIMIT 1"
             ),
             {"t": table},
         ).fetchone()
@@ -67,9 +67,7 @@ def has_index(bind, table: str, index: str) -> bool:
         ).fetchone()
         return row is not None
     row = bind.execute(
-        sa.text(
-            "SELECT 1 FROM sqlite_master WHERE type='index' AND name=:i AND tbl_name=:t"
-        ),
+        sa.text("SELECT 1 FROM sqlite_master WHERE type='index' AND name=:i AND tbl_name=:t"),
         {"i": index, "t": table},
     ).fetchone()
     return row is not None

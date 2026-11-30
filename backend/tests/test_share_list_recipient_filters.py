@@ -2,6 +2,7 @@
 recipient_group_id filters were passed (two unaliased joins on ShareRecipient
 collided). Correlated EXISTS per filter is unambiguous and composes (AND).
 """
+
 from __future__ import annotations
 
 from app.models.group import Group
@@ -35,8 +36,11 @@ def test_outbox_list_with_both_recipient_filters(make_user, db):
     _share(db, owner, user_rcpt=recipient.id)
 
     shares, total = share_svc.list_shares_for_user(
-        db, user=owner, box="outbox",
-        recipient_user_id=recipient.id, recipient_group_id=grp.id,
+        db,
+        user=owner,
+        box="outbox",
+        recipient_user_id=recipient.id,
+        recipient_group_id=grp.id,
     )
     # No 500, and only the share with BOTH a user- and a group-recipient matches.
     assert total == 1

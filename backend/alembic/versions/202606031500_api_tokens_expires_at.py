@@ -8,6 +8,7 @@ Revision ID: 202606031500
 Revises: 202605312000
 Create Date: 2026-06-03
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -24,9 +25,7 @@ depends_on = None
 def upgrade() -> None:
     bind = op.get_bind()
     if not _has_column(bind, "api_tokens", "expires_at"):
-        op.add_column(
-            "api_tokens", sa.Column("expires_at", sa.DateTime(), nullable=True)
-        )
+        op.add_column("api_tokens", sa.Column("expires_at", sa.DateTime(), nullable=True))
 
 
 def downgrade() -> None:

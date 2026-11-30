@@ -27,6 +27,7 @@ The full-chain roundtrip lives in test_alembic_roundtrip.py.
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import ast
@@ -42,11 +43,7 @@ VERSIONS = pathlib.Path(__file__).resolve().parents[1] / "alembic" / "versions"
 
 
 def _calls_in(node) -> set[str]:
-    return {
-        n.func.id
-        for n in ast.walk(node)
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-    }
+    return {n.func.id for n in ast.walk(node) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
 
 
 def _create_guards(test) -> set[str]:
@@ -68,9 +65,7 @@ _PROTECTING = {"_has_index", "_column_nullable"}
 _NESTABLE = {"create_index", "create_unique_constraint", "alter_column"}
 
 
-def _find_nested_ops(
-    node, *, creating: bool, protected: bool, out: list, where: str
-) -> None:
+def _find_nested_ops(node, *, creating: bool, protected: bool, out: list, where: str) -> None:
     if isinstance(node, ast.If):
         names = _calls_in(node.test)
         for sub in node.body:
@@ -82,9 +77,7 @@ def _find_nested_ops(
                 where=where,
             )
         for sub in node.orelse:
-            _find_nested_ops(
-                sub, creating=creating, protected=protected, out=out, where=where
-            )
+            _find_nested_ops(sub, creating=creating, protected=protected, out=out, where=where)
         return
     if (
         isinstance(node, ast.Call)
@@ -95,9 +88,7 @@ def _find_nested_ops(
     ):
         out.append(f"{where}:{node.lineno}::{node.func.attr}")
     for child in ast.iter_child_nodes(node):
-        _find_nested_ops(
-            child, creating=creating, protected=protected, out=out, where=where
-        )
+        _find_nested_ops(child, creating=creating, protected=protected, out=out, where=where)
 
 
 def test_no_revision_nests_an_index_or_not_null_inside_a_create_guard():
@@ -115,13 +106,10 @@ def test_no_revision_nests_an_index_or_not_null_inside_a_create_guard():
     offenders: list[str] = []
     for f in sorted(VERSIONS.glob("*.py")):
         tree = ast.parse(f.read_text(encoding="utf-8"))
-        _find_nested_ops(
-            tree, creating=False, protected=False, out=offenders, where=f.name
-        )
+        _find_nested_ops(tree, creating=False, protected=False, out=offenders, where=f.name)
 
     assert not offenders, (
-        "an op is nested inside a create guard, so a crash between the two "
-        f"skips it forever on the retry: {offenders}"
+        f"an op is nested inside a create guard, so a crash between the two skips it forever on the retry: {offenders}"
     )
 
 
@@ -134,13 +122,13 @@ def test_no_revision_defines_its_own_guard():
         tree = ast.parse(f.read_text(encoding="utf-8"))
         for node in tree.body:
             if isinstance(node, ast.FunctionDef) and node.name in (
-                "_has_table", "_has_column", "_has_index", "_column_nullable"
+                "_has_table",
+                "_has_column",
+                "_has_index",
+                "_column_nullable",
             ):
                 offenders.append(f"{f.name}::{node.name}")
-    assert not offenders, (
-        "local guard copies are back - they are what diverged into seven "
-        f"variants: {offenders}"
-    )
+    assert not offenders, f"local guard copies are back - they are what diverged into seven variants: {offenders}"
 
 
 def test_every_guard_user_imports_the_shared_module():
@@ -236,20 +224,16 @@ def _versions_importable(monkeypatch):
 
 _EMAIL_FRESH = [
     "CREATE TABLE users (id INTEGER PRIMARY KEY, email_hash TEXT, email_hint TEXT)",
-    "CREATE TABLE invite_tokens (id INTEGER PRIMARY KEY, email_hash TEXT, "
-    "email_hint TEXT)",
+    "CREATE TABLE invite_tokens (id INTEGER PRIMARY KEY, email_hash TEXT, email_hint TEXT)",
     "CREATE TABLE login_attempts (id INTEGER PRIMARY KEY, email_hash TEXT)",
 ]
 
 # The state a crash between add_column and the NOT NULL + UNIQUE tightening
 # leaves behind on MariaDB, where each DDL statement has already committed.
 _EMAIL_INTERRUPTED = [
-    "CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(254), "
-    "email_hash TEXT, email_hint TEXT)",
-    "CREATE TABLE invite_tokens (id INTEGER PRIMARY KEY, email VARCHAR(254), "
-    "email_hash TEXT, email_hint TEXT)",
-    "CREATE TABLE login_attempts (id INTEGER PRIMARY KEY, email VARCHAR(254), "
-    "email_hash TEXT)",
+    "CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(254), email_hash TEXT, email_hint TEXT)",
+    "CREATE TABLE invite_tokens (id INTEGER PRIMARY KEY, email VARCHAR(254), email_hash TEXT, email_hint TEXT)",
+    "CREATE TABLE login_attempts (id INTEGER PRIMARY KEY, email VARCHAR(254), email_hash TEXT)",
     "INSERT INTO users (id) VALUES (1)",
 ]
 
@@ -262,12 +246,8 @@ def test_a_resumed_email_migration_still_establishes_uniqueness():
     engine, conn = _apply("202605031600_email_plaintext", _EMAIL_INTERRUPTED, times=1)
     from app.db_guards import column_nullable, has_index
 
-    assert has_index(conn, "users", "ix_users_email"), (
-        "the UNIQUE index on users.email was never created"
-    )
-    assert column_nullable(conn, "users", "email") is False, (
-        "users.email is still nullable"
-    )
+    assert has_index(conn, "users", "ix_users_email"), "the UNIQUE index on users.email was never created"
+    assert column_nullable(conn, "users", "email") is False, "users.email is still nullable"
     assert has_index(conn, "invite_tokens", "ix_invite_tokens_email")
     assert has_index(conn, "login_attempts", "ix_login_attempts_email")
     conn.close()
@@ -279,14 +259,10 @@ def test_the_resumed_backfill_does_not_clobber_real_addresses():
     legacy-N@placeholder.invalid."""
     engine, conn = _apply(
         "202605031600_email_plaintext",
-        _EMAIL_INTERRUPTED + [
-            "UPDATE users SET email = 'real@person.example' WHERE id = 1"
-        ],
+        _EMAIL_INTERRUPTED + ["UPDATE users SET email = 'real@person.example' WHERE id = 1"],
         times=2,
     )
-    assert conn.execute(
-        sa.text("SELECT email FROM users WHERE id = 1")
-    ).scalar() == "real@person.example"
+    assert conn.execute(sa.text("SELECT email FROM users WHERE id = 1")).scalar() == "real@person.example"
     conn.close()
 
 
@@ -297,9 +273,7 @@ def test_the_email_migration_still_works_from_scratch():
 
     assert has_index(conn, "users", "ix_users_email")
     assert column_nullable(conn, "users", "email") is False
-    assert has_column(conn, "users", "email_hash") is False, (
-        "the legacy hash column should have been dropped"
-    )
+    assert has_column(conn, "users", "email_hash") is False, "the legacy hash column should have been dropped"
     conn.close()
 
 
@@ -328,7 +302,8 @@ _INDEX_CASES = [
 
 
 @pytest.mark.parametrize(
-    "module,table,indexes,create", _INDEX_CASES,
+    "module,table,indexes,create",
+    _INDEX_CASES,
     ids=[c[1] for c in _INDEX_CASES],
 )
 def test_a_resumed_run_creates_the_indexes_it_skipped(module, table, indexes, create):
@@ -339,14 +314,13 @@ def test_a_resumed_run_creates_the_indexes_it_skipped(module, table, indexes, cr
     from app.db_guards import has_index
 
     for ix in indexes:
-        assert has_index(conn, table, ix), (
-            f"{ix} was skipped because the table already existed"
-        )
+        assert has_index(conn, table, ix), f"{ix} was skipped because the table already existed"
     conn.close()
 
 
 @pytest.mark.parametrize(
-    "module,table,indexes,create", _INDEX_CASES,
+    "module,table,indexes,create",
+    _INDEX_CASES,
     ids=[c[1] for c in _INDEX_CASES],
 )
 def test_the_fresh_path_still_creates_both(module, table, indexes, create):
@@ -381,15 +355,12 @@ def test_legal_pages_are_not_escaped_by_a_second_conversion():
             "CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, "
             "is_encrypted INTEGER NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL, "
             "updated_by_id INTEGER)",
-            "CREATE TABLE email_template_override (id INTEGER PRIMARY KEY, "
-            "body_markdown TEXT NOT NULL)",
+            "CREATE TABLE email_template_override (id INTEGER PRIMARY KEY, body_markdown TEXT NOT NULL)",
             "INSERT INTO app_settings (key, value, updated_at) "
             "VALUES ('legal.imprint_en', '# Imprint', '2026-01-01 00:00:00')",
         ],
     )
-    value = conn.execute(
-        sa.text("SELECT value FROM app_settings WHERE key = 'legal.imprint_en'")
-    ).scalar()
+    value = conn.execute(sa.text("SELECT value FROM app_settings WHERE key = 'legal.imprint_en'")).scalar()
     assert "&lt;" not in value, f"the second pass escaped the HTML: {value!r}"
     assert "<h1>" in value
     conn.close()
@@ -402,13 +373,10 @@ def test_the_marker_records_that_the_conversion_ran():
             "CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, "
             "is_encrypted INTEGER NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL, "
             "updated_by_id INTEGER)",
-            "CREATE TABLE email_template_override (id INTEGER PRIMARY KEY, "
-            "body_markdown TEXT NOT NULL)",
+            "CREATE TABLE email_template_override (id INTEGER PRIMARY KEY, body_markdown TEXT NOT NULL)",
         ],
     )
-    assert conn.execute(
-        sa.text("SELECT value FROM app_settings WHERE key = 'legal.richtext_migrated'")
-    ).scalar() == "1"
+    assert conn.execute(sa.text("SELECT value FROM app_settings WHERE key = 'legal.richtext_migrated'")).scalar() == "1"
     conn.close()
 
 
@@ -422,23 +390,21 @@ def test_markdown_still_converts_on_the_first_pass():
 
     engine = sa.create_engine("sqlite://")
     conn = engine.connect()
-    conn.execute(sa.text(
-        "CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, "
-        "is_encrypted INTEGER NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL, "
-        "updated_by_id INTEGER)"
-    ))
-    conn.execute(sa.text(
-        "CREATE TABLE email_template_override (id INTEGER PRIMARY KEY, "
-        "body_markdown TEXT NOT NULL)"
-    ))
-    conn.execute(sa.text(
-        "INSERT INTO app_settings (key, value, updated_at) "
-        "VALUES ('legal.privacy_de', '**fett**', '2026-01-01 00:00:00')"
-    ))
-    conn.execute(sa.text(
-        "INSERT INTO email_template_override (id, body_markdown) "
-        "VALUES (1, 'Hello [RESET_URL]')"
-    ))
+    conn.execute(
+        sa.text(
+            "CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, "
+            "is_encrypted INTEGER NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL, "
+            "updated_by_id INTEGER)"
+        )
+    )
+    conn.execute(sa.text("CREATE TABLE email_template_override (id INTEGER PRIMARY KEY, body_markdown TEXT NOT NULL)"))
+    conn.execute(
+        sa.text(
+            "INSERT INTO app_settings (key, value, updated_at) "
+            "VALUES ('legal.privacy_de', '**fett**', '2026-01-01 00:00:00')"
+        )
+    )
+    conn.execute(sa.text("INSERT INTO email_template_override (id, body_markdown) VALUES (1, 'Hello [RESET_URL]')"))
     conn.commit()
 
     mod = importlib.import_module("alembic.versions.202606130001_richtext_html")
@@ -447,11 +413,10 @@ def test_markdown_still_converts_on_the_first_pass():
         mod.upgrade()
         conn.commit()
 
-    assert "<strong>fett</strong>" in conn.execute(
-        sa.text("SELECT value FROM app_settings WHERE key = 'legal.privacy_de'")
-    ).scalar()
-    body = conn.execute(
-        sa.text("SELECT body_html FROM email_template_override WHERE id = 1")
-    ).scalar()
+    assert (
+        "<strong>fett</strong>"
+        in conn.execute(sa.text("SELECT value FROM app_settings WHERE key = 'legal.privacy_de'")).scalar()
+    )
+    body = conn.execute(sa.text("SELECT body_html FROM email_template_override WHERE id = 1")).scalar()
     assert "[RESET_URL]" in body, "the placeholder token was mangled"
     conn.close()

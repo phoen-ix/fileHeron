@@ -1,4 +1,5 @@
 """Admin scheduled-tasks (cron) schemas (v1.28.0)."""
+
 from __future__ import annotations
 
 from pydantic import Field

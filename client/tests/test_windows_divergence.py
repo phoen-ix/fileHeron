@@ -7,6 +7,7 @@ there. These cover the rest of that family. Every one of them is written to run
 identically on both platforms - a test that skips on Windows is how the first
 one got through.
 """
+
 from __future__ import annotations
 
 import re
@@ -34,8 +35,7 @@ def _code(path: Path) -> str:
     """Source with comment lines removed - a comment must never be able to
     satisfy a structural assertion."""
     return "\n".join(
-        line for line in path.read_text(encoding="utf-8").splitlines()
-        if not line.lstrip().startswith("#")
+        line for line in path.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#")
     )
 
 
@@ -55,17 +55,13 @@ def test_a_naive_expiry_is_read_in_the_instance_timezone(vienna):
     """The whole point of client-v1.3.x. A wall-clock 17:00 typed against an
     instance on Europe/Vienna is 15:00 UTC in January, wherever the laptop is -
     and the dialog says so, so sending anything else makes the label a lie."""
-    assert _expiry_to_utc_iso(datetime(2026, 1, 15, 17, 0)) == (
-        "2026-01-15T16:00:00+00:00"
-    )
+    assert _expiry_to_utc_iso(datetime(2026, 1, 15, 17, 0)) == ("2026-01-15T16:00:00+00:00")
 
 
 def test_summer_time_is_the_instances_summer_time(vienna):
     """CEST, not CET: the offset has to come from the zone's rules on that
     date, which is what a fixed-offset shortcut would get wrong."""
-    assert _expiry_to_utc_iso(datetime(2026, 7, 15, 17, 0)) == (
-        "2026-07-15T15:00:00+00:00"
-    )
+    assert _expiry_to_utc_iso(datetime(2026, 7, 15, 17, 0)) == ("2026-07-15T15:00:00+00:00")
 
 
 def test_an_aware_expiry_is_left_alone(vienna):
@@ -208,9 +204,7 @@ def test_replace_retries_a_transient_sharing_violation(tmp_path, monkeypatch):
 
 def test_replace_still_raises_when_the_lock_never_clears(tmp_path, monkeypatch):
     """Retrying must not turn a real conflict into a silent success."""
-    monkeypatch.setattr(
-        "fileheron_client.api.download_checkpoint.os.replace", _LockedOnce(99)
-    )
+    monkeypatch.setattr("fileheron_client.api.download_checkpoint.os.replace", _LockedOnce(99))
     with pytest.raises(PermissionError):
         ckpt.replace_with_retry(tmp_path / "a.part", tmp_path / "a")
 
@@ -223,9 +217,7 @@ def test_discard_retries_the_locked_partial(tmp_path, monkeypatch):
 
 
 def test_discard_never_raises_into_a_cancel_path(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        Path, "unlink", lambda self, missing_ok=False: _LockedOnce(99)(self)
-    )
+    monkeypatch.setattr(Path, "unlink", lambda self, missing_ok=False: _LockedOnce(99)(self))
     ckpt.discard(tmp_path / "download.bin")  # must not raise
 
 
@@ -481,9 +473,7 @@ def test_the_tests_read_source_as_utf8_not_the_ansi_code_page():
     needle = ".read_text" + "()"
     offenders = []
     for test_file in (Path(__file__).parent).glob("test_*.py"):
-        for i, line in enumerate(
-            test_file.read_text(encoding="utf-8").splitlines(), 1
-        ):
+        for i, line in enumerate(test_file.read_text(encoding="utf-8").splitlines(), 1):
             if needle in line:
                 offenders.append(f"{test_file.name}:{i}")
     assert not offenders, f"bare read_text() decodes as cp1252 on Windows: {offenders}"
@@ -500,8 +490,7 @@ def test_the_source_files_that_break_cp1252_are_known():
         except UnicodeDecodeError:
             undecodable.append(path.name)
     assert undecodable, (
-        "no source file breaks cp1252 any more - the encoding guard is now "
-        "belt-and-braces rather than load-bearing"
+        "no source file breaks cp1252 any more - the encoding guard is now belt-and-braces rather than load-bearing"
     )
 
 
@@ -524,8 +513,14 @@ def test_every_module_compiles_and_names_resolve():
 
         # Implicit module globals, plus every builtin.
         defined = set(dir(builtins)) | {
-            "__file__", "__name__", "__doc__", "__package__", "__spec__",
-            "__loader__", "__builtins__", "__debug__",
+            "__file__",
+            "__name__",
+            "__doc__",
+            "__package__",
+            "__spec__",
+            "__loader__",
+            "__builtins__",
+            "__debug__",
         }
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -543,11 +538,7 @@ def test_every_module_compiles_and_names_resolve():
                 defined.update(node.names)
 
         for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Name)
-                and isinstance(node.ctx, ast.Load)
-                and node.id not in defined
-            ):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id not in defined:
                 problems.append(f"{path.name}:{node.lineno} uses {node.id!r}")
 
     assert not problems, "names referenced but never bound: " + "; ".join(problems)

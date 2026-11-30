@@ -1,4 +1,5 @@
 """PATCH /api/account/default-landing-page + effective-landing helper."""
+
 from __future__ import annotations
 
 import pytest
@@ -9,9 +10,7 @@ from app.services import settings as settings_svc
 
 @pytest.mark.asyncio
 async def test_set_and_clear(make_user, db, client, login_as):
-    user = make_user(
-        email="lp@test.local", role=UserRole.client, password="Pass12345678!"
-    )
+    user = make_user(email="lp@test.local", role=UserRole.client, password="Pass12345678!")
     token, _ = await login_as("lp@test.local", "Pass12345678!")
 
     resp = await client.patch(
@@ -62,9 +61,7 @@ async def test_rejects_admin_route(make_user, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_rejects_home_when_disabled(
-    make_user, db, client, login_as
-):
+async def test_rejects_home_when_disabled(make_user, db, client, login_as):
     admin = make_user(email="a@test.local", role=UserRole.admin)
     settings_svc.set_value(
         db,
@@ -85,14 +82,10 @@ async def test_rejects_home_when_disabled(
 
 
 @pytest.mark.asyncio
-async def test_me_response_carries_new_fields(
-    make_user, db, client, login_as
-):
+async def test_me_response_carries_new_fields(make_user, db, client, login_as):
     make_user(email="u@test.local", role=UserRole.client, password="Pass12345678!")
     token, _ = await login_as("u@test.local", "Pass12345678!")
-    resp = await client.get(
-        "/api/account/me", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/account/me", headers={"Authorization": f"Bearer {token}"})
     body = resp.json()
     assert "default_landing_page" in body
     assert body["default_landing_page"] is None

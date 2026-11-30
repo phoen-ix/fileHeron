@@ -8,6 +8,7 @@ axios interceptor) and no useful cookie (the refresh cookie is path-scoped to
 401s. The frontend now fetches these through axios (responseType blob); these
 tests guard that the endpoints stay admin-gated.
 """
+
 from __future__ import annotations
 
 import pytest

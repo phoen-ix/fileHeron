@@ -7,6 +7,7 @@ failures, stops on low space, and reports a run that got nothing done as a
 FAILED cron run. Every run also sweeps due purges and releases files the
 release lane left held - the backstop for a kick that never arrived.
 """
+
 from __future__ import annotations
 
 import os
@@ -36,8 +37,9 @@ DATA = os.urandom(file_crypto.CHUNK_SIZE + 77)
 
 
 def _enable(db, on: bool = True) -> None:
-    settings_svc.set_value(db, key=settings_svc.Keys.STORAGE_ENCRYPT_AT_REST,
-                           value="true" if on else "false", actor=None)
+    settings_svc.set_value(
+        db, key=settings_svc.Keys.STORAGE_ENCRYPT_AT_REST, value="true" if on else "false", actor=None
+    )
     db.commit()
 
 
@@ -53,9 +55,15 @@ def share(db, make_user):
 @pytest.fixture
 def stored(db, share):
     def _make(state=FileState.clean, data: bytes = DATA, name: str = "f") -> File:
-        f = File(share_id=share.id, original_filename=f"{name}.bin", size_bytes=len(data),
-                 uploaded_by_id=share.created_by_id, state=state,
-                 storage_path=store_plain(data, name=name), finalized_at=utc_now())
+        f = File(
+            share_id=share.id,
+            original_filename=f"{name}.bin",
+            size_bytes=len(data),
+            uploaded_by_id=share.created_by_id,
+            state=state,
+            storage_path=store_plain(data, name=name),
+            finalized_at=utc_now(),
+        )
         db.add(f)
         db.commit()
         return f
@@ -66,13 +74,24 @@ def stored(db, share):
 @pytest.fixture
 def attachment(db):
     def _make(data: bytes = DATA) -> InboundAttachment:
-        msg = InboundMessage(received_at=utc_now(), sender_email="a@b.c", subject="s",
-                             imap_uid=int.from_bytes(os.urandom(3), "big"), uidvalidity=1,
-                             classification=MessageClass.normal, has_attachments=True)
+        msg = InboundMessage(
+            received_at=utc_now(),
+            sender_email="a@b.c",
+            subject="s",
+            imap_uid=int.from_bytes(os.urandom(3), "big"),
+            uidvalidity=1,
+            classification=MessageClass.normal,
+            has_attachments=True,
+        )
         db.add(msg)
         db.flush()
-        a = InboundAttachment(message_id=msg.id, filename="x.pdf", size_bytes=len(data),
-                              storage_key=store_plain(data, name="att"), av_state=AttachmentAVState.clean)
+        a = InboundAttachment(
+            message_id=msg.id,
+            filename="x.pdf",
+            size_bytes=len(data),
+            storage_key=store_plain(data, name="att"),
+            av_state=AttachmentAVState.clean,
+        )
         db.add(a)
         db.commit()
         return a
@@ -96,8 +115,14 @@ def _last_run(db):
 def test_switched_off_it_encrypts_nothing_but_still_sweeps_and_releases(db, stored):
     f = stored()
     old = stored(name="gone")
-    db.add(StoragePurge(locator=old.storage_path, reason=PURGE_ENC_PLAINTEXT, ref=old.id,
-                        not_before=utc_now() - timedelta(seconds=1)))
+    db.add(
+        StoragePurge(
+            locator=old.storage_path,
+            reason=PURGE_ENC_PLAINTEXT,
+            ref=old.id,
+            not_before=utc_now() - timedelta(seconds=1),
+        )
+    )
     held = stored(state=FileState.ready_unscanned, name="held")
     held.release_verdict = "clean"
     db.commit()
@@ -114,8 +139,9 @@ def test_switched_off_it_encrypts_nothing_but_still_sweeps_and_releases(db, stor
 def test_it_encrypts_clean_and_quarantined_files_and_attachments(db, stored, attachment):
     _enable(db)
     clean, infected = stored(), stored(state=FileState.infected, name="inf")
-    untouched = [stored(state=s, name=s.value) for s in (FileState.deleted, FileState.ready_unscanned,
-                                                        FileState.uploading)]
+    untouched = [
+        stored(state=s, name=s.value) for s in (FileState.deleted, FileState.ready_unscanned, FileState.uploading)
+    ]
     att = attachment()
     plain = clean.storage_path
 
@@ -224,8 +250,11 @@ def test_low_space_stops_the_run_and_fails_it(db, stored, monkeypatch):
     _enable(db)
     stored(name="a")
     stored(name="b")
-    monkeypatch.setattr(storage, "get_disk_stats", lambda _p: {"free_bytes": 100, "total_bytes": 10**9,
-                                                               "used_bytes": 0, "percent_free": 0.1})
+    monkeypatch.setattr(
+        storage,
+        "get_disk_stats",
+        lambda _p: {"free_bytes": 100, "total_bytes": 10**9, "used_bytes": 0, "percent_free": 0.1},
+    )
     out = lanes.run_backfill(db)
     assert (out["encrypted"], out["stopped"], out["remaining"]) == (0, "insufficient_space", 2)
     assert out[CRON_FAILED_KEY] is True
@@ -305,13 +334,20 @@ def _ingest_one(db, content: bytes) -> InboundAttachment | None:
     from app.services import inbound_mail
     from app.services.inbound_parse import ParsedAttachment
 
-    msg = InboundMessage(received_at=utc_now(), sender_email="a@b.c", subject="s", imap_uid=9,
-                         uidvalidity=1, classification=MessageClass.normal, has_attachments=True)
+    msg = InboundMessage(
+        received_at=utc_now(),
+        sender_email="a@b.c",
+        subject="s",
+        imap_uid=9,
+        uidvalidity=1,
+        classification=MessageClass.normal,
+        has_attachments=True,
+    )
     db.add(msg)
     db.flush()
-    ok = inbound_mail._store_attachment(db, msg.id, ParsedAttachment(filename="c.pdf",
-                                                                   content_type="application/pdf",
-                                                                   content=content))
+    ok = inbound_mail._store_attachment(
+        db, msg.id, ParsedAttachment(filename="c.pdf", content_type="application/pdf", content=content)
+    )
     db.commit()
     return db.query(InboundAttachment).one_or_none() if ok else None
 
@@ -342,8 +378,7 @@ def test_an_attachment_is_stored_plain_with_the_switch_off(db, clamd_clean_strea
     assert att is not None and att.enc_version is None
 
 
-def test_an_attachment_that_cannot_be_encrypted_is_stored_plain_and_audited(db, clamd_clean_stream,
-                                                                             broken_writes):
+def test_an_attachment_that_cannot_be_encrypted_is_stored_plain_and_audited(db, clamd_clean_stream, broken_writes):
     _enable(db)
     att = _ingest_one(db, b"fallback")
     assert att is not None and att.enc_version is None
@@ -351,11 +386,13 @@ def test_an_attachment_that_cannot_be_encrypted_is_stored_plain_and_audited(db, 
         assert fh.read() == b"fallback"
     (row,) = _audit(db, AuditEventType.file_encryption_deferred)
     assert (row.target_type, row.target_id, row.extra) == (
-        "inbound_attachment", str(att.id), {"reason": "OSError", "lane": "ingest"})
+        "inbound_attachment",
+        str(att.id),
+        {"reason": "OSError", "lane": "ingest"},
+    )
 
 
-def test_an_attachment_that_cannot_be_stored_at_all_leaves_no_row(db, clamd_clean_stream, broken_writes,
-                                                                   monkeypatch):
+def test_an_attachment_that_cannot_be_stored_at_all_leaves_no_row(db, clamd_clean_stream, broken_writes, monkeypatch):
     _enable(db)
     backend = sb.get_storage_backend()
 

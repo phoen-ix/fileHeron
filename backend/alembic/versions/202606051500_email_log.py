@@ -14,6 +14,7 @@ Revision ID: 202606051500
 Revises: 202606051400
 Create Date: 2026-06-05
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -66,12 +67,8 @@ def upgrade() -> None:
             sa.Column("error_message", sa.String(500), nullable=True),
             sa.Column("job_id", sa.String(64), nullable=True),
             sa.Column("source_log_id", sa.BigInteger(), nullable=True),
-            sa.ForeignKeyConstraint(
-                ["recipient_user_id"], ["users.id"], ondelete="SET NULL"
-            ),
-            sa.ForeignKeyConstraint(
-                ["source_log_id"], ["email_log.id"], ondelete="SET NULL"
-            ),
+            sa.ForeignKeyConstraint(["recipient_user_id"], ["users.id"], ondelete="SET NULL"),
+            sa.ForeignKeyConstraint(["source_log_id"], ["email_log.id"], ondelete="SET NULL"),
         )
     for name, cols in _INDEXES:
         if not _has_index(bind, "email_log", name):

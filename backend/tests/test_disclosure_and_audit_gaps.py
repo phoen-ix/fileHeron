@@ -25,6 +25,7 @@ crypto-9  the backup KDF used scrypt n=2^14 - scrypt's original "interactive
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -67,9 +68,7 @@ def test_the_middleware_actually_uses_it():
     from app.middleware import errors
 
     src = inspect.getsource(errors._maybe_enqueue_error_event)
-    assert "_redact_path(request.url.path)" in src, (
-        "a live public-link token still reaches the browsable error log"
-    )
+    assert "_redact_path(request.url.path)" in src, "a live public-link token still reaches the browsable error log"
 
 
 # --- admin-4 ----------------------------------------------------------------
@@ -126,9 +125,7 @@ def test_the_new_default_survives_its_own_import_bound():
     """The export params travel in the envelope and come back through
     validate_scrypt_params on import. A default above its own ceiling would
     produce backups this instance refuses to read."""
-    crypto.validate_scrypt_params(
-        n=crypto.SCRYPT_N, r=crypto.SCRYPT_R, p=crypto.SCRYPT_P
-    )
+    crypto.validate_scrypt_params(n=crypto.SCRYPT_N, r=crypto.SCRYPT_R, p=crypto.SCRYPT_P)
 
 
 def test_old_backups_still_open():
@@ -143,12 +140,7 @@ def test_old_backups_still_open():
     old_key = crypto.derive_backup_key("correct horse battery", salt, n=2**14, r=8, p=1)
     token = Fernet(old_key).encrypt(b"payload").decode("ascii")
 
-    assert (
-        crypto.decrypt_with_passphrase(
-            token, "correct horse battery", salt, n=2**14, r=8, p=1
-        )
-        == b"payload"
-    )
+    assert crypto.decrypt_with_passphrase(token, "correct horse battery", salt, n=2**14, r=8, p=1) == b"payload"
 
 
 def test_a_new_backup_round_trips_at_the_new_cost():
@@ -157,8 +149,12 @@ def test_a_new_backup_round_trips_at_the_new_cost():
     token = crypto.encrypt_with_passphrase(b"payload", "correct horse battery", salt)
     assert (
         crypto.decrypt_with_passphrase(
-            token, "correct horse battery", salt,
-            n=crypto.SCRYPT_N, r=crypto.SCRYPT_R, p=crypto.SCRYPT_P,
+            token,
+            "correct horse battery",
+            salt,
+            n=crypto.SCRYPT_N,
+            r=crypto.SCRYPT_R,
+            p=crypto.SCRYPT_P,
         )
         == b"payload"
     )
@@ -182,15 +178,17 @@ def test_a_combined_demote_and_disable_records_both(db, make_user):
     assert other is not None  # keeps the last-admin guard satisfied
 
     user_management.update_user(
-        db, actor=admin, target=target, role=UserRole.employee, is_disabled=True,
-        display_name=None, quota_bytes=None,
+        db,
+        actor=admin,
+        target=target,
+        role=UserRole.employee,
+        is_disabled=True,
+        display_name=None,
+        quota_bytes=None,
     )
     db.commit()
 
-    kinds = {
-        r.event_type
-        for r in db.query(AuditLog).filter(AuditLog.target_id == str(target.id)).all()
-    }
+    kinds = {r.event_type for r in db.query(AuditLog).filter(AuditLog.target_id == str(target.id)).all()}
     assert AuditEventType.role_changed.value in kinds
     assert AuditEventType.user_disabled.value in kinds
 
@@ -206,15 +204,17 @@ def test_a_quota_edit_is_no_longer_recorded_as_a_registration(db, make_user):
     target = make_user(email="t@test.local", role=UserRole.employee)
 
     user_management.update_user(
-        db, actor=admin, target=target, quota_bytes=1024,
-        role=None, is_disabled=None, display_name=None,
+        db,
+        actor=admin,
+        target=target,
+        quota_bytes=1024,
+        role=None,
+        is_disabled=None,
+        display_name=None,
     )
     db.commit()
 
-    kinds = {
-        r.event_type
-        for r in db.query(AuditLog).filter(AuditLog.target_id == str(target.id)).all()
-    }
+    kinds = {r.event_type for r in db.query(AuditLog).filter(AuditLog.target_id == str(target.id)).all()}
     assert AuditEventType.user_updated.value in kinds
     assert AuditEventType.user_registered.value not in kinds
 

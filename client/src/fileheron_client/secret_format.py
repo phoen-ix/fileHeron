@@ -3,6 +3,7 @@
 The list panel and the detail views share these, and the Linux test leg can
 reach them. Mirrors the web app's SecretList / SecretDetail wording.
 """
+
 from __future__ import annotations
 
 from typing import Optional
@@ -117,15 +118,18 @@ def answer_terms_text(max_views: Optional[int], lifetime_sec: Optional[int]) -> 
     """How the answer to a request may be read, e.g. "1 view · for 7 days"."""
     parts: list[str] = []
     if max_views is not None:
-        parts.append(t("secrets.request.terms_view_one") if max_views == 1
-                     else t("secrets.request.terms_views", n=max_views))
+        parts.append(
+            t("secrets.request.terms_view_one") if max_views == 1 else t("secrets.request.terms_views", n=max_views)
+        )
     if lifetime_sec is not None:
         days = lifetime_sec / 86400
         if days >= 1 and float(days).is_integer():
-            parts.append(t("secrets.request.terms_day_one") if days == 1
-                         else t("secrets.request.terms_days", n=int(days)))
+            parts.append(
+                t("secrets.request.terms_day_one") if days == 1 else t("secrets.request.terms_days", n=int(days))
+            )
         else:
             hours = max(1, round(lifetime_sec / 3600))
-            parts.append(t("secrets.request.terms_hour_one") if hours == 1
-                         else t("secrets.request.terms_hours", n=hours))
+            parts.append(
+                t("secrets.request.terms_hour_one") if hours == 1 else t("secrets.request.terms_hours", n=hours)
+            )
     return " · ".join(parts) or t("secrets.views.unlimited")

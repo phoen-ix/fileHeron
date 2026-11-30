@@ -14,6 +14,7 @@ that walks `files` could ever find it again. This table is where it waits.
 - `enc_plaintext` - the plaintext a committed swap replaced, purged once
   `not_before` passes (a grace that lets a download already streaming it end).
 """
+
 from __future__ import annotations
 
 from datetime import datetime

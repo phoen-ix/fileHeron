@@ -1,4 +1,5 @@
 """API token CRUD + verification."""
+
 from __future__ import annotations
 
 import pytest
@@ -93,9 +94,7 @@ async def test_last_used_persists_on_get_request(make_user, db, client):
     db.commit()
     assert record.last_used_at is None
 
-    resp = await client.get(
-        "/api/account/me", headers={"Authorization": f"Bearer {plaintext}"}
-    )
+    resp = await client.get("/api/account/me", headers={"Authorization": f"Bearer {plaintext}"})
     assert resp.status_code == 200, resp.text
 
     db.expire_all()
@@ -106,9 +105,7 @@ async def test_last_used_persists_on_get_request(make_user, db, client):
 @pytest.mark.asyncio
 async def test_create_via_api(make_user, client, db):
     make_user(email="alice@test.local", password="LongCorrectHorse123!", role=UserRole.employee)
-    login = await client.post(
-        "/api/auth/login", json={"email": "alice@test.local", "password": "LongCorrectHorse123!"}
-    )
+    login = await client.post("/api/auth/login", json={"email": "alice@test.local", "password": "LongCorrectHorse123!"})
     access = login.json()["access_token"]
     resp = await client.post(
         "/api/account/api-tokens",

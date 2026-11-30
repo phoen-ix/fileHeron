@@ -7,6 +7,7 @@ froze until the transfer finished. run_with_progress now keeps only the latest
 the pending flag never clears, so exactly ONE progress flush is enqueued - and it
 carries the LAST value.
 """
+
 from __future__ import annotations
 
 import queue
@@ -34,7 +35,8 @@ def test_progress_is_coalesced_to_latest():
         return "ok"
 
     t = _async.run_with_progress(
-        None, fn,
+        None,
+        fn,
         on_progress=lambda d, total: progress.append((d, total)),
         on_done=lambda r: done_results.append(r),
     )

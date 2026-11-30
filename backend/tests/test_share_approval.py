@@ -6,6 +6,7 @@ guards (recipient blocked while pending, approver content-review, owner upload t
 a pending share, no self-approval), notifications, the queue, and the admin policy
 endpoint.
 """
+
 from __future__ import annotations
 
 import json
@@ -43,9 +44,7 @@ def _enable(
     settings_svc.set_value(db, key=k.SHARE_APPROVAL_ENABLED, value="true", actor=None)
     settings_svc.set_value(db, key=k.SHARE_APPROVAL_APPROVER_MODE, value=mode, actor=None)
     settings_svc.set_value(db, key=k.SHARE_APPROVAL_SCOPE, value=scope, actor=None)
-    settings_svc.set_value(
-        db, key=k.SHARE_APPROVAL_EXEMPT_APPROVERS, value="true" if exempt else "false", actor=None
-    )
+    settings_svc.set_value(db, key=k.SHARE_APPROVAL_EXEMPT_APPROVERS, value="true" if exempt else "false", actor=None)
     settings_svc.set_value(
         db,
         key=k.SHARE_APPROVAL_ALLOW_CONTENT_REVIEW,
@@ -53,13 +52,9 @@ def _enable(
         actor=None,
     )
     if user_ids:
-        settings_svc.set_value(
-            db, key=k.SHARE_APPROVAL_APPROVER_USERS, value=json.dumps(user_ids), actor=None
-        )
+        settings_svc.set_value(db, key=k.SHARE_APPROVAL_APPROVER_USERS, value=json.dumps(user_ids), actor=None)
     if group_ids:
-        settings_svc.set_value(
-            db, key=k.SHARE_APPROVAL_APPROVER_GROUPS, value=json.dumps(group_ids), actor=None
-        )
+        settings_svc.set_value(db, key=k.SHARE_APPROVAL_APPROVER_GROUPS, value=json.dumps(group_ids), actor=None)
     db.commit()
 
 
@@ -69,9 +64,7 @@ def _future():
 
 def _attach_clean_file(db, monkeypatch, share, uploader_id, *, mime="text/plain"):
     storage_dir = tempfile.mkdtemp(prefix="fh-test-approval-")
-    monkeypatch.setattr(
-        __import__("app.config", fromlist=["settings"]).settings, "STORAGE_ROOT", storage_dir
-    )
+    monkeypatch.setattr(__import__("app.config", fromlist=["settings"]).settings, "STORAGE_ROOT", storage_dir)
     p = Path(storage_dir) / "f.bin"
     p.write_bytes(b"approval test bytes")
     f = File(
@@ -158,10 +151,7 @@ def test_required_lands_pending_and_notifies_approvers(make_user, db):
     )
     # Audit records submission, not creation.
     assert (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.share_submitted_for_approval.value)
-        .count()
-        == 1
+        db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.share_submitted_for_approval.value).count() == 1
     )
 
 
@@ -233,9 +223,7 @@ def test_a_client_never_approves_even_when_listed_or_in_a_listed_group(make_user
     other_emp = make_user(email="emp3@test.local", role=UserRole.employee)
     listed_client = make_user(email="cli@test.local", role=UserRole.client)
     grouped_client = make_user(email="cli2@test.local", role=UserRole.client)
-    reviewers = group_svc.create_group(
-        db, actor=admin, name="Reviewers", description=None, is_company_inbox=False
-    )
+    reviewers = group_svc.create_group(db, actor=admin, name="Reviewers", description=None, is_company_inbox=False)
     group_svc.add_member(db, actor=admin, group=reviewers, user=grouped_emp)
     group_svc.add_member(db, actor=admin, group=reviewers, user=grouped_client)
     _enable(
@@ -299,9 +287,7 @@ def test_disabled_means_no_one_but_an_admin_approves(make_user, db):
     assert approval_svc.can_approve(db, client) is False
 
 
-def test_the_approvals_view_stays_hidden_when_there_is_nothing_to_decide(
-    make_user, db
-):
+def test_the_approvals_view_stays_hidden_when_there_is_nothing_to_decide(make_user, db):
     """`can_approve` answers "may you decide", which is now True for an admin
     even with the feature off - that alone would pin an Approvals link into the
     nav of every instance that never uses approvals."""
@@ -500,9 +486,7 @@ async def test_an_approvers_preview_is_one_review_row_however_many_range_request
 
     def review_rows():
         return (
-            db.query(AuditLog)
-            .filter(AuditLog.target_id == file_row.id, AuditLog.event_type == "file_downloaded")
-            .all()
+            db.query(AuditLog).filter(AuditLog.target_id == file_row.id, AuditLog.event_type == "file_downloaded").all()
         )
 
     url = (await client.get(f"/api/files/{file_row.id}/preview-url", headers=h)).json()["url"]
@@ -557,17 +541,13 @@ async def test_pending_queue_scoped_to_approvers(make_user, db, client, login_as
     db.commit()
 
     admin_token, _ = await login_as("admin@test.local", PW)
-    r = await client.get(
-        "/api/shares/pending-approval", headers={"Authorization": f"Bearer {admin_token}"}
-    )
+    r = await client.get("/api/shares/pending-approval", headers={"Authorization": f"Bearer {admin_token}"})
     assert r.status_code == 200, r.text
     assert any(it["id"] == share.id for it in r.json()["items"])
 
     # A non-approver employee sees an empty queue.
     emp_token, _ = await login_as("emp@test.local", PW)
-    r = await client.get(
-        "/api/shares/pending-approval", headers={"Authorization": f"Bearer {emp_token}"}
-    )
+    r = await client.get("/api/shares/pending-approval", headers={"Authorization": f"Bearer {emp_token}"})
     assert r.status_code == 200
     assert r.json()["total"] == 0
 
@@ -605,15 +585,11 @@ async def test_admin_policy_get_put_and_me(make_user, db, client, login_as):
 
     # The employee approver now sees can_approve_shares=true on /me.
     emp_token, _ = await login_as("emp@test.local", PW)
-    r = await client.get(
-        "/api/account/me", headers={"Authorization": f"Bearer {emp_token}"}
-    )
+    r = await client.get("/api/account/me", headers={"Authorization": f"Bearer {emp_token}"})
     assert r.json()["can_approve_shares"] is True
 
     assert (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.share_approval_policy_changed.value)
-        .count()
+        db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.share_approval_policy_changed.value).count()
         >= 1
     )
 

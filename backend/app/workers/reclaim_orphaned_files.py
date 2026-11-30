@@ -22,6 +22,7 @@ Grace is aged off ``shares.terminated_at``. Terminal shares missing that stamp
 first sighting so they get a full grace window from now rather than being
 reclaimed instantly.
 """
+
 from __future__ import annotations
 
 import logging
@@ -51,8 +52,7 @@ def _notify_admins(db, *, count: int, bytes_freed: int, days: int) -> admin_aler
     payload = {
         "reason": "orphaned_files_reclaimed",
         "detail": (
-            f"Reclaimed {count} orphaned file(s) ({mb:.1f} MB) from shares "
-            f"revoked/deleted at least {days} day(s) ago."
+            f"Reclaimed {count} orphaned file(s) ({mb:.1f} MB) from shares revoked/deleted at least {days} day(s) ago."
         ),
         "at": utc_now().isoformat(),
     }
@@ -108,10 +108,7 @@ async def reclaim_orphaned_files(_ctx) -> dict:
                 # (audit M16, TOCTOU). The lock makes the reactivate-vs-reclaim
                 # race serialize; if the share is no longer terminal, skip.
                 f2 = (
-                    db.query(File)
-                    .filter(File.id == f.id, File.state.in_(_RECLAIMABLE))
-                    .with_for_update()
-                    .one_or_none()
+                    db.query(File).filter(File.id == f.id, File.state.in_(_RECLAIMABLE)).with_for_update().one_or_none()
                 )
                 if f2 is None:
                     db.rollback()
@@ -133,9 +130,7 @@ async def reclaim_orphaned_files(_ctx) -> dict:
                 # timeout - after which the row is back to `clean` pointing at
                 # nothing and the next run releases the same bytes again
                 # (audit #2 cross-check).
-                locator = file_svc.hard_delete(
-                    db, file=f2, reason="orphan_reclaim", purge=False
-                )
+                locator = file_svc.hard_delete(db, file=f2, reason="orphan_reclaim", purge=False)
                 db.commit()
                 # Count what was actually FREED. A failed unlink used to
                 # increment both counters anyway, so the run reported success,
@@ -162,7 +157,10 @@ async def reclaim_orphaned_files(_ctx) -> dict:
             db.commit()
             logger.info(
                 "reclaim_orphaned_files: reclaimed=%d bytes=%d failed=%d (grace=%dd)",
-                reclaimed, bytes_freed, failed, days,
+                reclaimed,
+                bytes_freed,
+                failed,
+                days,
             )
         out = {
             "reclaimed": reclaimed,

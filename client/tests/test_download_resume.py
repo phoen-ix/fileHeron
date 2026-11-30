@@ -1,4 +1,5 @@
 """Resumable + pausable download orchestrator (download_file_resumable)."""
+
 from __future__ import annotations
 
 import threading
@@ -21,7 +22,8 @@ def _handler(request: httpx.Request) -> httpx.Response:
     rng = request.headers.get("range")
     if not rng:
         return httpx.Response(
-            200, content=DATA,
+            200,
+            content=DATA,
             headers={
                 "Content-Length": str(len(DATA)),
                 "ETag": ETAG,
@@ -35,7 +37,8 @@ def _handler(request: httpx.Request) -> httpx.Response:
     b = min(b, len(DATA) - 1)
     chunk = DATA[a : b + 1]
     return httpx.Response(
-        206, content=chunk,
+        206,
+        content=chunk,
         headers={
             "Content-Range": f"bytes {a}-{b}/{len(DATA)}",
             "Accept-Ranges": "bytes",
@@ -60,7 +63,8 @@ def test_probe_uses_offset_range_not_byte_zero():
     def _capture(request: httpx.Request) -> httpx.Response:
         seen["range"] = request.headers.get("range")
         return httpx.Response(
-            206, content=b"x",
+            206,
+            content=b"x",
             headers={"Content-Range": f"bytes 1-1/{len(DATA)}", "ETag": ETAG},
         )
 
@@ -94,10 +98,17 @@ def test_resume_segmented_skips_completed_segments(tmp_path, monkeypatch):
     buf[0:10] = DATA[0:10]
     buf[20:30] = DATA[20:30]
     ck.part_path(dest).write_bytes(bytes(buf))
-    ck.write(dest, ck.Checkpoint(
-        file_id="fid", total=50, etag=ETAG, mode="segmented",
-        segment_size=10, completed=[0, 2],
-    ))
+    ck.write(
+        dest,
+        ck.Checkpoint(
+            file_id="fid",
+            total=50,
+            etag=ETAG,
+            mode="segmented",
+            segment_size=10,
+            completed=[0, 2],
+        ),
+    )
 
     out = dr.download_file_resumable(_api(), "fid", dest=dest, connections=4)
     assert out == dest
@@ -127,8 +138,12 @@ def test_pause_then_resume_single_stream(tmp_path, monkeypatch):
 
     with pytest.raises(DownloadPaused):
         dr.download_file_resumable(
-            _api(), "fid", dest=dest, connections=1,
-            on_progress=_on_progress, pause=pause,
+            _api(),
+            "fid",
+            dest=dest,
+            connections=1,
+            on_progress=_on_progress,
+            pause=pause,
         )
 
     # Partial + checkpoint KEPT (not discarded).

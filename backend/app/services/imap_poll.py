@@ -5,6 +5,7 @@ feature guard. ``run_poll()`` also powers the admin "Fetch now" button.
 Sync (stdlib IMAP + DB); the worker runs it via ``asyncio.to_thread``. The IMAP
 session is injectable (``session_opener``) so tests drive it with a fake.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -80,7 +81,7 @@ def _int_setting(db: Session, key: str) -> int:
     raw = settings_svc.get(db, key)
     try:
         return int(raw) if raw is not None else 0
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return 0
 
 
@@ -129,11 +130,19 @@ def _release_poll_lock(token: str) -> None:
 # TLS fault or a bad mailbox name is not going to fix itself. EAI_AGAIN is the
 # resolver's "temporary failure"; a name that does not exist (EAI_NONAME) is a
 # configuration error and alerts at once.
-_TRANSIENT_ERRNOS = frozenset({
-    errno.ENETUNREACH, errno.ENETDOWN, errno.EHOSTUNREACH, errno.EHOSTDOWN,
-    errno.ECONNREFUSED, errno.ECONNRESET, errno.ECONNABORTED, errno.ETIMEDOUT,
-    socket.EAI_AGAIN,
-})
+_TRANSIENT_ERRNOS = frozenset(
+    {
+        errno.ENETUNREACH,
+        errno.ENETDOWN,
+        errno.EHOSTUNREACH,
+        errno.EHOSTDOWN,
+        errno.ECONNREFUSED,
+        errno.ECONNRESET,
+        errno.ECONNABORTED,
+        errno.ETIMEDOUT,
+        socket.EAI_AGAIN,
+    }
+)
 
 # How long a mailbox may be unreachable before it is an outage worth an alert:
 # three five-minute cycles.
@@ -244,7 +253,8 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
             if backlog:
                 logger.info(
                     "imap poll: %d messages pending, handling %d this run",
-                    len(pending), MAX_MESSAGES_PER_RUN,
+                    len(pending),
+                    MAX_MESSAGES_PER_RUN,
                 )
             for uid in pending[:MAX_MESSAGES_PER_RUN]:
                 # Per-message boundary. Without it, one message that parse() or
@@ -277,7 +287,9 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
                         logger.warning(
                             "imap poll: uid %s is %d bytes (limit %d); skipping "
                             "without fetching (message left on the server)",
-                            uid, size, MAX_MESSAGE_BYTES,
+                            uid,
+                            size,
+                            MAX_MESSAGE_BYTES,
                         )
                         last_uid = max(last_uid, uid)
                         continue
@@ -291,20 +303,14 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
                     ):
                         refused += 1
                         last_uid = max(last_uid, uid)
-                        settings_svc.set_value(
-                            db, key=K.IMAP_LAST_UID, value=str(last_uid), actor=None
-                        )
+                        settings_svc.set_value(db, key=K.IMAP_LAST_UID, value=str(last_uid), actor=None)
                         db.commit()
                         continue
                     # An unknown size used to fall through to an UNBOUNDED
                     # download - which is the one thing this guard exists to
                     # prevent, and `fetch_size` returns None whenever the server
                     # declines RFC822.SIZE. Ask for a bounded body instead.
-                    raw = (
-                        sess.fetch_raw(uid)
-                        if size is not None
-                        else sess.fetch_raw(uid, max_bytes=MAX_MESSAGE_BYTES)
-                    )
+                    raw = sess.fetch_raw(uid) if size is not None else sess.fetch_raw(uid, max_bytes=MAX_MESSAGE_BYTES)
                     if raw is None:
                         # Advance past it. The `continue` used to skip the
                         # highwater update, so a UID whose FETCH returns nothing
@@ -319,9 +325,10 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
                     if len(raw) > MAX_MESSAGE_BYTES:
                         skipped += 1
                         logger.warning(
-                            "imap poll: uid %s fetched %d bytes, over the %d limit; "
-                            "skipping",
-                            uid, len(raw), MAX_MESSAGE_BYTES,
+                            "imap poll: uid %s fetched %d bytes, over the %d limit; skipping",
+                            uid,
+                            len(raw),
+                            MAX_MESSAGE_BYTES,
                         )
                         last_uid = max(last_uid, uid)
                         continue
@@ -350,7 +357,10 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
                             "imap poll: uid %s declares %d MIME parts (limit %d) "
                             "in %d bytes; skipping without parsing (message left "
                             "on the server)",
-                            uid, parts, MAX_MESSAGE_PARTS, len(raw),
+                            uid,
+                            parts,
+                            MAX_MESSAGE_PARTS,
+                            len(raw),
                         )
                         last_uid = max(last_uid, uid)
                         continue
@@ -358,16 +368,12 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
                     # during parse must not re-select the same message forever;
                     # losing one message to a skip is recoverable, an endless
                     # crash loop is not.
-                    settings_svc.set_value(
-                        db, key=K.IMAP_LAST_UID, value=str(max(last_uid, uid)), actor=None
-                    )
+                    settings_svc.set_value(db, key=K.IMAP_LAST_UID, value=str(max(last_uid, uid)), actor=None)
                     db.commit()
                     fetched += 1
                     parsed = inbound_parse.parse(raw)
                     try:
-                        msg = inbound_mail.ingest(
-                            db, parsed, uid=uid, uidvalidity=uidvalidity
-                        )
+                        msg = inbound_mail.ingest(db, parsed, uid=uid, uidvalidity=uidvalidity)
                     except inbound_mail.UnknownSenderError:
                         # Nothing was stored. Skip it and leave it on the server
                         # so an admin can still see it in the mailbox and, if it
@@ -400,8 +406,7 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
                 incomplete = bool(msg is not None and getattr(msg, "_fh_incomplete", False))
                 if incomplete:
                     logger.warning(
-                        "imap poll: uid %s stored with missing attachment bytes; "
-                        "leaving the message on the server",
+                        "imap poll: uid %s stored with missing attachment bytes; leaving the message on the server",
                         uid,
                     )
                 if not incomplete:
@@ -423,9 +428,7 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
                 # had already been ingested (audit 2026-07-30). Written after
                 # the server-side action so the highwater never runs ahead of a
                 # message we have not finished handling.
-                settings_svc.set_value(
-                    db, key=K.IMAP_LAST_UID, value=str(last_uid), actor=None
-                )
+                settings_svc.set_value(db, key=K.IMAP_LAST_UID, value=str(last_uid), actor=None)
                 db.commit()
 
         now_iso = utc_now().isoformat()
@@ -438,9 +441,15 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
         settings_svc.set_value(db, key=K.IMAP_LAST_SUCCESS_AT, value=now_iso, actor=None)
         db.commit()
         logger.info(
-            "imap poll: mailbox=%s total=%d fetched=%d ingested=%d skipped=%d "
-            "refused=%d backlog=%d last_uid=%d",
-            cfg.mailbox, total, fetched, ingested, skipped, refused, backlog, last_uid,
+            "imap poll: mailbox=%s total=%d fetched=%d ingested=%d skipped=%d refused=%d backlog=%d last_uid=%d",
+            cfg.mailbox,
+            total,
+            fetched,
+            ingested,
+            skipped,
+            refused,
+            backlog,
+            last_uid,
         )
         # The count goes out as `skipped_messages`, never `skipped`: that key is
         # the REASON a whole poll did not run ("disabled", "already_running"),
@@ -448,16 +457,19 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
         # "Fetch now" answer 500 on every successful poll - its response model
         # types `skipped` as a string (error_log, 2026-09-19).
         return {
-            "ok": True, "fetched": fetched, "ingested": ingested,
-            "skipped_messages": skipped, "refused_unknown_sender": refused,
+            "ok": True,
+            "fetched": fetched,
+            "ingested": ingested,
+            "skipped_messages": skipped,
+            "refused_unknown_sender": refused,
             "backlog": backlog,
-            "last_uid": last_uid, "mailbox": cfg.mailbox, "total": total,
+            "last_uid": last_uid,
+            "mailbox": cfg.mailbox,
+            "total": total,
         }
     except Exception as exc:  # surface to caller/cron tracker
         with contextlib.suppress(Exception):
-            settings_svc.set_value(
-                db, key=K.IMAP_LAST_POLL_AT, value=utc_now().isoformat(), actor=None
-            )
+            settings_svc.set_value(db, key=K.IMAP_LAST_POLL_AT, value=utc_now().isoformat(), actor=None)
             db.commit()
         logger.exception("imap poll failed")
         return {

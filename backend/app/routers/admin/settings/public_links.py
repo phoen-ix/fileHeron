@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 import json
@@ -34,20 +35,14 @@ router = APIRouter()
 # ---- Public link policy ----------------------------------------------------
 
 
-@router.get(
-    "/settings/public-links/policy", response_model=PublicLinkPolicyResponse
-)
+@router.get("/settings/public-links/policy", response_model=PublicLinkPolicyResponse)
 def get_public_link_policy(
     db: Session = Depends(get_db),
     _admin: User = Depends(get_current_admin),
 ) -> PublicLinkPolicyResponse:
     mode, user_ids, group_ids = public_link_svc.resolve_policy(db)
-    users = (
-        db.query(User).filter(User.id.in_(user_ids)).all() if user_ids else []
-    )
-    groups = (
-        db.query(Group).filter(Group.id.in_(group_ids)).all() if group_ids else []
-    )
+    users = db.query(User).filter(User.id.in_(user_ids)).all() if user_ids else []
+    groups = db.query(Group).filter(Group.id.in_(group_ids)).all() if group_ids else []
     return PublicLinkPolicyResponse(
         mode=mode,  # type: ignore[arg-type]
         allowed_user_ids=user_ids,
@@ -61,26 +56,20 @@ def get_public_link_policy(
             )
             for u in users
         ],
-        allowed_groups=[
-            PublicLinkAllowedGroup(id=g.id, name=g.name) for g in groups
-        ],
+        allowed_groups=[PublicLinkAllowedGroup(id=g.id, name=g.name) for g in groups],
         external_recipients_enabled=external_svc.is_enabled(db),
         external_recipients_offer_invite=external_svc.offers_invite(db),
     )
 
 
-@router.put(
-    "/settings/public-links/policy", response_model=PublicLinkPolicyResponse
-)
+@router.put("/settings/public-links/policy", response_model=PublicLinkPolicyResponse)
 def update_public_link_policy(
     payload: UpdatePublicLinkPolicyRequest,
     request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> PublicLinkPolicyResponse:
-    policy_gate.assert_ids_exist(
-        db, user_ids=payload.allowed_user_ids, group_ids=payload.allowed_group_ids
-    )
+    policy_gate.assert_ids_exist(db, user_ids=payload.allowed_user_ids, group_ids=payload.allowed_group_ids)
 
     settings_svc.set_value(
         db,
@@ -118,9 +107,7 @@ def update_public_link_policy(
     ):
         if field is None:
             continue
-        settings_svc.set_value(
-            db, key=key, value="true" if field else "false", actor=admin
-        )
+        settings_svc.set_value(db, key=key, value="true" if field else "false", actor=admin)
         written.append(key)
     if written:
         metadata["keys"] = written

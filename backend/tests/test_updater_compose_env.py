@@ -16,6 +16,7 @@ So every SUCCESSFUL update broke the one after it. Observed in production going
 v2.9.0 -> v2.10.0. There is no other test over this file, and the failure is
 invisible until an operator is already mid-upgrade, so it gets one here.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -23,9 +24,7 @@ from pathlib import Path
 
 import pytest
 
-_RUN_PY = (
-    Path(__file__).resolve().parents[2] / "docker" / "updater-executor" / "run.py"
-)
+_RUN_PY = Path(__file__).resolve().parents[2] / "docker" / "updater-executor" / "run.py"
 
 
 @pytest.fixture(scope="module")
@@ -85,9 +84,7 @@ def test_the_shim_forwards_the_paths_it_already_knows():
     """Belt and braces on the other side of the same bug: the shim holds the
     real host paths, so it should hand them over rather than let the executor
     reconstruct them."""
-    shim = (
-        Path(__file__).resolve().parents[2] / "docker" / "updater-shim" / "shim.sh"
-    ).read_text()
+    shim = (Path(__file__).resolve().parents[2] / "docker" / "updater-shim" / "shim.sh").read_text()
     assert '-e "UPDATER_HOST_WORKSPACE=$HOST_WORKSPACE"' in shim
     assert '-e "UPDATER_HOST_STATE=$HOST_STATE"' in shim
 
@@ -114,6 +111,5 @@ def test_every_compose_up_passes_no_deps():
     assert ups, "no `docker compose up` found in the executor"
     for line in ups:
         assert "--no-deps" in line, (
-            f"compose up without --no-deps recreates db/redis under a live "
-            f"backend: {line.strip()}"
+            f"compose up without --no-deps recreates db/redis under a live backend: {line.strip()}"
         )

@@ -7,6 +7,7 @@ different networks differ.
 
 Does not require maxminddb or any external DB.
 """
+
 from __future__ import annotations
 
 import hashlib

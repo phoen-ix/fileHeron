@@ -12,6 +12,7 @@ Burn now. Nobody but a recipient ever receives the text.
 
 A wrong passphrase is a 403 that spends no view; it shows under the field.
 """
+
 from __future__ import annotations
 
 from typing import Callable, Optional
@@ -103,7 +104,9 @@ class SecretDetailView(DetailViewBase):
         self._card.pack(fill="x")
         self.title_var = ctk.StringVar(value=t("common.loading"))
         ctk.CTkLabel(
-            self._head_box, textvariable=self.title_var, anchor="w",
+            self._head_box,
+            textvariable=self.title_var,
+            anchor="w",
             font=ctk.CTkFont(size=16, weight="bold"),
         ).pack(fill="x")
         self._head_box.grid()
@@ -169,7 +172,8 @@ class SecretDetailView(DetailViewBase):
         if s.has_passphrase:
             bits.append(
                 t("secrets.detail.passphrase_burn", n=s.burn_after_failures)
-                if s.burn_after_failures else t("secrets.detail.passphrase_yes")
+                if s.burn_after_failures
+                else t("secrets.detail.passphrase_yes")
             )
         if s.ended_at is not None:
             bits.append(t("secrets.detail.ended_line", d=format_datetime(s.ended_at)))
@@ -196,7 +200,9 @@ class SecretDetailView(DetailViewBase):
         if s.is_answer and s.request_id:
             rid = s.request_id
             ctk.CTkButton(
-                row, text=t("secrets.detail.see_request"), width=150,
+                row,
+                text=t("secrets.detail.see_request"),
+                width=150,
                 command=lambda: self._nav.open_request(rid),
             ).pack(side="right")
         self._show(box, True)
@@ -235,7 +241,8 @@ class SecretDetailView(DetailViewBase):
             return
         if s.my_views_left == 1:
             help_label(box, t("secrets.reveal.last_view_warning"), text_color=("#92400e", "#fcd34d")).pack(
-                fill="x", pady=(0, 6),
+                fill="x",
+                pady=(0, 6),
             )
         if s.has_request_passphrase:
             ctk.CTkLabel(box, text=t("secrets.reveal.request_passphrase_label"), anchor="w").pack(fill="x")
@@ -254,10 +261,10 @@ class SecretDetailView(DetailViewBase):
             else:
                 hint = t("secrets.reveal.passphrase_help")
             help_label(box, hint).pack(fill="x", pady=(0, 6))
-        ctk.CTkLabel(box, textvariable=self.reveal_error_var, anchor="w", text_color=ERROR,
-                     justify="left", wraplength=640).pack(fill="x")
-        self._reveal_btn = ctk.CTkButton(box, text=t("secrets.reveal.button"), width=160,
-                                         command=self._reveal)
+        ctk.CTkLabel(
+            box, textvariable=self.reveal_error_var, anchor="w", text_color=ERROR, justify="left", wraplength=640
+        ).pack(fill="x")
+        self._reveal_btn = ctk.CTkButton(box, text=t("secrets.reveal.button"), width=160, command=self._reveal)
         self._reveal_btn.pack(anchor="w", pady=(4, 0))
         self._show(box, True)
 
@@ -271,16 +278,20 @@ class SecretDetailView(DetailViewBase):
         table.pack(fill="x")
         for col, weight in enumerate((4, 2, 3)):
             table.grid_columnconfigure(col, weight=weight, uniform="rcp")
-        for col, key in enumerate(("secrets.detail.col_recipient", "secrets.detail.col_views",
-                                   "secrets.detail.col_status")):
-            ctk.CTkLabel(table, text=t(key), anchor="w", text_color=MUTED,
-                         font=ctk.CTkFont(size=11, weight="bold")).grid(row=0, column=col, sticky="ew", padx=4)
+        for col, key in enumerate(
+            ("secrets.detail.col_recipient", "secrets.detail.col_views", "secrets.detail.col_status")
+        ):
+            ctk.CTkLabel(
+                table, text=t(key), anchor="w", text_color=MUTED, font=ctk.CTkFont(size=11, weight="bold")
+            ).grid(row=0, column=col, sticky="ew", padx=4)
         row = 1
         for r in s.recipients:
-            for col, text in enumerate((self._recipient_name(r), self._recipient_views(r),
-                                        self._recipient_status(r))):
+            for col, text in enumerate((self._recipient_name(r), self._recipient_views(r), self._recipient_status(r))):
                 ctk.CTkLabel(table, text=text, anchor="w", justify="left").grid(
-                    row=row, column=col, sticky="ew", padx=4,
+                    row=row,
+                    column=col,
+                    sticky="ew",
+                    padx=4,
                 )
             row += 1
             for m in r.members:
@@ -290,7 +301,10 @@ class SecretDetailView(DetailViewBase):
                 status = t("secrets.detail.status_burned") if m.burned else ""
                 for col, text in enumerate((name, t("secrets.detail.views_used", n=m.views_used), status)):
                     ctk.CTkLabel(table, text=text, anchor="w", text_color=MUTED).grid(
-                        row=row, column=col, sticky="ew", padx=4,
+                        row=row,
+                        column=col,
+                        sticky="ew",
+                        padx=4,
                     )
                 row += 1
 
@@ -302,15 +316,24 @@ class SecretDetailView(DetailViewBase):
             log.pack(fill="x")
             for col, weight in enumerate((2, 2, 3, 2)):
                 log.grid_columnconfigure(col, weight=weight, uniform="act")
-            for col, key in enumerate(("secrets.detail.col_when", "secrets.detail.col_what",
-                                       "secrets.detail.col_who", "secrets.detail.col_ip")):
-                ctk.CTkLabel(log, text=t(key), anchor="w", text_color=MUTED,
-                             font=ctk.CTkFont(size=11, weight="bold")).grid(row=0, column=col, sticky="ew", padx=4)
+            for col, key in enumerate(
+                (
+                    "secrets.detail.col_when",
+                    "secrets.detail.col_what",
+                    "secrets.detail.col_who",
+                    "secrets.detail.col_ip",
+                )
+            ):
+                ctk.CTkLabel(
+                    log, text=t(key), anchor="w", text_color=MUTED, font=ctk.CTkFont(size=11, weight="bold")
+                ).grid(row=0, column=col, sticky="ew", padx=4)
             for i, ev in enumerate(s.events, start=1):
-                who = (ev.user.display_name if ev.user else ev.email
-                       or (t("secrets.detail.the_link") if ev.kind == "link" else "-"))
-                for col, text in enumerate((format_datetime(ev.at), self._outcome(ev.outcome),
-                                            who, ev.ip or "-")):
+                who = (
+                    ev.user.display_name
+                    if ev.user
+                    else ev.email or (t("secrets.detail.the_link") if ev.kind == "link" else "-")
+                )
+                for col, text in enumerate((format_datetime(ev.at), self._outcome(ev.outcome), who, ev.ip or "-")):
                     ctk.CTkLabel(log, text=text, anchor="w").grid(row=i, column=col, sticky="ew", padx=4)
 
         if s.viewer_role == "sender" and any(r.kind in ("email", "link") for r in s.recipients):
@@ -318,8 +341,9 @@ class SecretDetailView(DetailViewBase):
             help_label(box, t("secrets.detail.links_help")).pack(fill="x")
             self._links_host = ctk.CTkFrame(box, fg_color="transparent")
             self._links_host.pack(fill="x", pady=(4, 0))
-            ctk.CTkButton(self._links_host, text=t("secrets.detail.show_links"), width=150,
-                          command=self._show_links).pack(anchor="w")
+            ctk.CTkButton(
+                self._links_host, text=t("secrets.detail.show_links"), width=150, command=self._show_links
+            ).pack(anchor="w")
         self._show(box, True)
 
     @staticmethod
@@ -357,14 +381,15 @@ class SecretDetailView(DetailViewBase):
         if r.locked_until is not None:
             return t("secrets.detail.status_locked", d=format_datetime(r.locked_until))
         if r.kind == "email":
-            return (t("secrets.detail.status_emailed", d=format_datetime(r.emailed_at))
-                    if r.emailed_at else t("secrets.detail.status_not_emailed"))
+            return (
+                t("secrets.detail.status_emailed", d=format_datetime(r.emailed_at))
+                if r.emailed_at
+                else t("secrets.detail.status_not_emailed")
+            )
         return ""
 
     def _show_links(self) -> None:
-        self._render_links(
-            self._links_host, lambda: api_pkg.get_secret_links(self._api, self._secret_id)
-        )
+        self._render_links(self._links_host, lambda: api_pkg.get_secret_links(self._api, self._secret_id))
 
     # ---- actions -------------------------------------------------------------
 
@@ -372,8 +397,7 @@ class SecretDetailView(DetailViewBase):
         box = self._actions_box
         self._clear(box)
         if s.can_burn and s.state == "active":
-            text = (t("secrets.detail.burn_answer") if s.is_answer and self._is_reader()
-                    else t("secrets.detail.burn"))
+            text = t("secrets.detail.burn_answer") if s.is_answer and self._is_reader() else t("secrets.detail.burn")
             danger_button(box, text, self._burn, width=180).pack(anchor="w")
             self._show(box, True)
         else:
@@ -392,8 +416,10 @@ class SecretDetailView(DetailViewBase):
 
         def _fetch():
             return api_pkg.reveal_secret(
-                self._api, self._secret_id,
-                passphrase=passphrase, request_passphrase=request_passphrase,
+                self._api,
+                self._secret_id,
+                passphrase=passphrase,
+                request_passphrase=request_passphrase,
             )
 
         def _done(resp):

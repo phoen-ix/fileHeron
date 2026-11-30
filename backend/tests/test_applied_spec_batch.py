@@ -20,6 +20,7 @@ injection-6   the CSP relaxation was justified by a library removed releases ago
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -82,10 +83,7 @@ def test_liveness_is_still_public():
 
 def test_the_group_recipient_column_is_a_real_foreign_key():
     fks = list(ShareRecipient.__table__.c.recipient_group_id.foreign_keys)
-    assert fks, (
-        "the model still declares a bare BigInteger, so the test schema cannot "
-        "reproduce production's cascade"
-    )
+    assert fks, "the model still declares a bare BigInteger, so the test schema cannot reproduce production's cascade"
     assert fks[0].ondelete == "CASCADE"
 
 
@@ -100,8 +98,10 @@ def test_deleting_a_group_cascades_its_recipient_rows(fk_db):
     # `make_user` is bound to the `db` fixture and would write to the wrong
     # session, so build the row against the FK-enforcing one.
     owner = User(
-        email=normalize_email("own@test.local"), password_hash=argon2_hash("x"),
-        display_name="Owner", role=UserRole.employee,
+        email=normalize_email("own@test.local"),
+        password_hash=argon2_hash("x"),
+        display_name="Owner",
+        role=UserRole.employee,
     )
     fk_db.add(owner)
     fk_db.commit()
@@ -122,9 +122,7 @@ def test_deleting_a_group_cascades_its_recipient_rows(fk_db):
 # --- injection-4: header sanitisation ---------------------------------------
 
 
-@pytest.mark.parametrize(
-    "raw", ["Bob\nEvil", "Bob\rEvil", "Bob\x85Evil", "Bob Evil", "Bob Evil"]
-)
+@pytest.mark.parametrize("raw", ["Bob\nEvil", "Bob\rEvil", "Bob\x85Evil", "Bob Evil", "Bob Evil"])
 def test_header_values_lose_every_line_break_form(raw):
     """A newline in a display name reaches the Subject of mail sent to OTHER
     users. The original guard covered C0 and DEL but not U+0085 / U+2028 /

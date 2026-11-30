@@ -14,6 +14,7 @@ reach would just be unmaintained ballast.
 en and de are checked as a pair, so a code can never be added to one locale
 only.
 """
+
 from __future__ import annotations
 
 import json
@@ -53,10 +54,20 @@ def _user_reachable() -> set[str]:
     """Codes a non-admin can plausibly see: raised outside routers/admin/ and
     outside the admin-only services."""
     admin_services = (
-        "config_backup", "quarantine_admin", "oidc_admin", "user_management",
-        "erasure", "file_admin", "settings_registry", "cron_schedule",
-        "release_apply", "email_placeholders", "imap_config", "webhook",
-        "anomaly", "analytics",
+        "config_backup",
+        "quarantine_admin",
+        "oidc_admin",
+        "user_management",
+        "erasure",
+        "file_admin",
+        "settings_registry",
+        "cron_schedule",
+        "release_apply",
+        "email_placeholders",
+        "imap_config",
+        "webhook",
+        "anomaly",
+        "analytics",
     )
     by_file = _codes_by_file()
     reachable: set[str] = set()
@@ -66,9 +77,7 @@ def _user_reachable() -> set[str]:
         if any(svc in path for svc in admin_services):
             continue
         reachable |= codes
-    return reachable - ALLOWLIST - {
-        c for c in reachable if c.startswith(ALLOWLIST_PREFIXES)
-    }
+    return reachable - ALLOWLIST - {c for c in reachable if c.startswith(ALLOWLIST_PREFIXES)}
 
 
 def _locale(name: str) -> dict:
@@ -118,9 +127,7 @@ def test_no_translations_for_codes_the_backend_cannot_emit():
     emitted: set[str] = set()
     for p in BACKEND_APP.rglob("*.py"):
         s = p.read_text(encoding="utf-8", errors="replace")
-        emitted |= set(
-            re.findall(r'AppError\(\s*\n?\s*[0-9]{3}\s*,\s*\n?\s*"([A-Z][A-Z_0-9]+)"', s)
-        )
+        emitted |= set(re.findall(r'AppError\(\s*\n?\s*[0-9]{3}\s*,\s*\n?\s*"([A-Z][A-Z_0-9]+)"', s))
         # Codes set via a `code=` kwarg (the error middleware's INTERNAL_ERROR,
         # bulk-operation per-item failures) never appear as AppError literals.
         emitted |= set(re.findall(r'code\s*=\s*"([A-Z][A-Z_0-9]+)"', s))
@@ -135,9 +142,7 @@ def test_every_client_only_code_is_actually_used_by_the_spa():
 
     src_dir = _p.Path(__file__).resolve().parents[2] / "frontend" / "src"
     blob = "\n".join(
-        f.read_text(encoding="utf-8", errors="replace")
-        for f in src_dir.rglob("*")
-        if f.suffix in {".ts", ".vue"}
+        f.read_text(encoding="utf-8", errors="replace") for f in src_dir.rglob("*") if f.suffix in {".ts", ".vue"}
     )
     unused = sorted(c for c in _CLIENT_ONLY_CODES if c not in blob)
     assert not unused, f"exempted but unused: {unused}"

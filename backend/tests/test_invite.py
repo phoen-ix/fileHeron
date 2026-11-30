@@ -1,4 +1,5 @@
 """Invite token lifecycle: create / consume / expiry / single-use."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

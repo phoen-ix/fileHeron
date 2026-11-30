@@ -6,6 +6,7 @@
 - Behavioural (respx): ``logout`` accepts a per-call timeout; the
   ``get_current_api_token`` helper parses a 200 and tolerates 404/400.
 """
+
 from __future__ import annotations
 
 import ast
@@ -47,8 +48,7 @@ def _class(tree: ast.Module, name: str) -> ast.ClassDef:
 def test_controller_registers_wm_delete_handler() -> None:
     src = CONTROLLER.read_text(encoding="utf-8")
     assert "WM_DELETE_WINDOW" in src, (
-        "AppController.start() must bind a WM_DELETE_WINDOW handler so a "
-        "normal close can revoke the session"
+        "AppController.start() must bind a WM_DELETE_WINDOW handler so a normal close can revoke the session"
     )
 
 
@@ -60,8 +60,7 @@ def test_on_root_close_revokes_password_session_only() -> None:
     # and still destroys the root.
     assert "logout" in body, "_on_root_close must call logout()"
     assert "api_token" in body, (
-        "_on_root_close must guard on api_token so it never revokes a "
-        "persistent API token on close"
+        "_on_root_close must guard on api_token so it never revokes a persistent API token on close"
     )
     assert "destroy" in body, "_on_root_close must still destroy the root"
 
@@ -71,9 +70,7 @@ def test_on_root_close_revokes_password_session_only() -> None:
 
 @respx.mock
 def test_logout_accepts_timeout_and_clears_token() -> None:
-    route = respx.post(f"{SERVER}/api/auth/logout").mock(
-        return_value=httpx.Response(204)
-    )
+    route = respx.post(f"{SERVER}/api/auth/logout").mock(return_value=httpx.Response(204))
     api = ApiClient(SERVER, access_token="ACCESS")
     auth_api.logout(api, timeout=3.0)
     assert route.call_count == 1

@@ -1,4 +1,5 @@
 """Site admin settings - URL + display timezone. See ``services/site.py``."""
+
 from __future__ import annotations
 
 from urllib.parse import urlparse
@@ -8,10 +9,10 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class SiteSettingsResponse(BaseModel):
-    site_url: str          # current effective value (kv → env fallback)
+    site_url: str  # current effective value (kv → env fallback)
     has_db_override: bool  # whether the value comes from kv (url)
-    env_app_url: str       # the env value (so the UI can show "fallback to:")
-    site_timezone: str     # IANA name, e.g. "Europe/Vienna" or "UTC"
+    env_app_url: str  # the env value (so the UI can show "fallback to:")
+    site_timezone: str  # IANA name, e.g. "Europe/Vienna" or "UTC"
 
 
 class UpdateSiteSettingsRequest(BaseModel):
@@ -26,6 +27,7 @@ class UpdateSiteSettingsRequest(BaseModel):
     (leave alone) from "field present" (write). Pydantic v2 with
     ``extra="forbid"`` rejects unknown fields.
     """
+
     model_config = ConfigDict(extra="forbid")
 
     site_url: str | None = None
@@ -57,7 +59,5 @@ class UpdateSiteSettingsRequest(BaseModel):
         try:
             ZoneInfo(v)
         except ZoneInfoNotFoundError as e:
-            raise ValueError(
-                f"Unknown timezone {v!r} - must be an IANA name like 'Europe/Vienna' or 'UTC'."
-            ) from e
+            raise ValueError(f"Unknown timezone {v!r} - must be an IANA name like 'Europe/Vienna' or 'UTC'.") from e
         return v

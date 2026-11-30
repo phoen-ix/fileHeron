@@ -9,6 +9,7 @@ Both helpers block (``wait_window``) and return the user's choice
 (True/False for confirm, None for info). Call from the Tk main thread
 only - the threading primitive in ``_async.py`` already marshals
 worker results back onto the main thread before any UI code runs."""
+
 from __future__ import annotations
 
 from typing import Optional
@@ -32,7 +33,9 @@ def confirm(
     button labels resolve through i18n at call time so the active
     locale is honoured (v0.8.0)."""
     return _modal(
-        parent, title, body,
+        parent,
+        title,
+        body,
         kind="confirm",
         ok_text=ok_text or t("common.ok"),
         cancel_text=cancel_text or t("common.cancel"),
@@ -71,9 +74,7 @@ def _modal(
     container = ctk.CTkFrame(win, fg_color="transparent")
     container.pack(fill="both", expand=True, padx=20, pady=20)
 
-    label = ctk.CTkLabel(
-        container, text=body, wraplength=380, justify="left", anchor="w"
-    )
+    label = ctk.CTkLabel(container, text=body, wraplength=380, justify="left", anchor="w")
     label.pack(fill="both", expand=True)
 
     btn_row = ctk.CTkFrame(container, fg_color="transparent")
@@ -91,8 +92,11 @@ def _modal(
 
     if kind == "confirm":
         cancel_btn = ctk.CTkButton(
-            btn_row, text=cancel_text or t("common.cancel"),
-            command=_on_cancel, width=100, fg_color="gray",
+            btn_row,
+            text=cancel_text or t("common.cancel"),
+            command=_on_cancel,
+            width=100,
+            fg_color="gray",
         )
         cancel_btn.pack(side="right", padx=(8, 0))
     ok_btn = ctk.CTkButton(btn_row, text=ok_text, command=_on_ok, width=100)

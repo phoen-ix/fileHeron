@@ -18,6 +18,7 @@ whole email plus a live credential to container stdout.
 
 All three found in the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import logging
@@ -102,9 +103,7 @@ def test_enable_with_an_undecryptable_secret_fails_cleanly(db, user_with_broken_
     user_with_broken_totp.totp.enabled_at = None
     db.commit()
     with pytest.raises(AppError) as exc:
-        totp_svc.confirm_enable(
-            db, user=user_with_broken_totp, code="123456", request=None
-        )
+        totp_svc.confirm_enable(db, user=user_with_broken_totp, code="123456", request=None)
     assert exc.value.code == "TOTP_SECRET_UNAVAILABLE"
 
 
@@ -185,11 +184,7 @@ def test_no_call_site_still_logs_raw_args():
     def leaked(node) -> set[str]:
         """Names this expression would put into a string. `_redact(...)` is the
         sanctioned exit, so its subtree is pruned rather than walked."""
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "_redact"
-        ):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_redact":
             return set()
         found = set()
         if isinstance(node, ast.Name) and node.id in secret_bearing:
@@ -202,24 +197,14 @@ def test_no_call_site_still_logs_raw_args():
     # `_redact` is the redactor: touching args is its whole job, and the two
     # tests above assert on what it actually produces. Scanning its body here
     # would only flag `len(args)` - the arity, which is the safe part.
-    body = [
-        n
-        for n in tree.body
-        if not (isinstance(n, ast.FunctionDef) and n.name == "_redact")
-    ]
+    body = [n for n in tree.body if not (isinstance(n, ast.FunctionDef) and n.name == "_redact")]
     for node in [x for n in body for x in ast.walk(n)]:
         # Anything interpolated into a string is a log line waiting to happen.
         if isinstance(node, ast.JoinedStr):
             assert not leaked(node), "an f-string interpolates raw enqueue args"
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr in log_methods
-        ):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in log_methods:
             for arg in node.args:
-                assert not leaked(arg), (
-                    f"logger.{node.func.attr} receives raw enqueue args"
-                )
+                assert not leaked(arg), f"logger.{node.func.attr} receives raw enqueue args"
 
     # And the sanctioned exit must actually be in use - a module that stopped
     # logging failures altogether would pass everything above.

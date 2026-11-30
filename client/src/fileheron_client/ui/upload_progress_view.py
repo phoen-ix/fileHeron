@@ -11,6 +11,7 @@ Uploads run here: ``start_uploads()`` kicks off one worker per file and the
 matching row. When everything settles the screen STAYS and reveals the action
 buttons - the form is restored only when the user picks "New share"
 (``on_new_share``)."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -33,8 +34,12 @@ _FAILED_FG = ("#991b1b", "#fecaca")
 
 class UploadProgressView(ctk.CTkFrame):
     def __init__(
-        self, master, root: ctk.CTk, api: ApiClient,
-        share: ShareResponse, files: list[Path],
+        self,
+        master,
+        root: ctk.CTk,
+        api: ApiClient,
+        share: ShareResponse,
+        files: list[Path],
         *,
         on_new_share: Callable[[], None],
         on_view_outbox: Optional[Callable[[], None]] = None,
@@ -83,16 +88,18 @@ class UploadProgressView(ctk.CTkFrame):
         header = ctk.CTkFrame(outer, fg_color="transparent")
         header.pack(fill="x")
         ctk.CTkLabel(
-            header, text=t("upload_progress.title"), anchor="w",
+            header,
+            text=t("upload_progress.title"),
+            anchor="w",
             font=ctk.CTkFont(size=16, weight="bold"),
         ).pack(side="left")
 
         self._status_var = ctk.StringVar(
-            value=t("upload.status_uploading",
-                    short_id=self._share.id[:8], n=len(self._files)),
+            value=t("upload.status_uploading", short_id=self._share.id[:8], n=len(self._files)),
         )
         ctk.CTkLabel(outer, textvariable=self._status_var, anchor="w").pack(
-            fill="x", pady=(2, 8),
+            fill="x",
+            pady=(2, 8),
         )
 
         url = self._extract_pl_url()
@@ -101,7 +108,9 @@ class UploadProgressView(ctk.CTkFrame):
 
         ctk.CTkLabel(outer, text=t("upload_progress.files_heading"), anchor="w").pack(fill="x")
         self._file_scroll = ctk.CTkScrollableFrame(
-            outer, fg_color=("gray90", "gray20"), height=160,
+            outer,
+            fg_color=("gray90", "gray20"),
+            height=160,
         )
         self._file_scroll.pack(fill="both", expand=True, pady=(2, 8))
         self._file_scroll.grid_columnconfigure(0, weight=1)
@@ -115,13 +124,16 @@ class UploadProgressView(ctk.CTkFrame):
         # Built now, revealed by _check_all_complete once nothing's in flight.
         self._actions = ctk.CTkFrame(outer, fg_color="transparent")
         ctk.CTkButton(
-            self._actions, text=t("upload_progress.new_share_btn"),
+            self._actions,
+            text=t("upload_progress.new_share_btn"),
             command=self._on_new_share,
         ).pack(side="left")
         if self._on_view_outbox is not None:
             ctk.CTkButton(
-                self._actions, text=t("upload_progress.view_outbox_btn"),
-                command=self._on_view_outbox, fg_color="gray",
+                self._actions,
+                text=t("upload_progress.view_outbox_btn"),
+                command=self._on_view_outbox,
+                fg_color="gray",
             ).pack(side="left", padx=(8, 0))
 
     def _build_pl_card(self, parent, url: str) -> None:
@@ -130,24 +142,38 @@ class UploadProgressView(ctk.CTkFrame):
         inner = ctk.CTkFrame(card, fg_color="transparent")
         inner.pack(fill="x", padx=8, pady=8)
         ctk.CTkLabel(
-            inner, text=t("upload.public_link_result_note"), anchor="w",
-            text_color=_DONE_FG, wraplength=560,
+            inner,
+            text=t("upload.public_link_result_note"),
+            anchor="w",
+            text_color=_DONE_FG,
+            wraplength=560,
         ).pack(fill="x", pady=(0, 6))
         url_row = ctk.CTkFrame(inner, fg_color="transparent")
         url_row.pack(fill="x")
         self._pl_url_var = ctk.StringVar(value=url)
         ctk.CTkEntry(url_row, textvariable=self._pl_url_var, state="readonly").pack(
-            side="left", fill="x", expand=True,
+            side="left",
+            fill="x",
+            expand=True,
         )
         ctk.CTkButton(
-            url_row, text=t("share_detail.pl_copy"), width=80, command=self._copy_url,
+            url_row,
+            text=t("share_detail.pl_copy"),
+            width=80,
+            command=self._copy_url,
         ).pack(side="left", padx=(8, 0))
         ctk.CTkButton(
-            url_row, text=t("share_detail.pl_open"), width=80, command=self._open_url,
+            url_row,
+            text=t("share_detail.pl_open"),
+            width=80,
+            command=self._open_url,
         ).pack(side="left", padx=(4, 0))
         self._pl_copied_var = ctk.StringVar(value="")
         ctk.CTkLabel(
-            inner, textvariable=self._pl_copied_var, anchor="w", text_color=_DONE_FG,
+            inner,
+            textvariable=self._pl_copied_var,
+            anchor="w",
+            text_color=_DONE_FG,
         ).pack(fill="x", pady=(4, 0))
 
     def _build_file_row(self, r: int, p: Path) -> None:
@@ -161,13 +187,20 @@ class UploadProgressView(ctk.CTkFrame):
         row.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(row, text=p.name, anchor="w").grid(row=0, column=0, sticky="ew")
         ctk.CTkLabel(
-            row, text=human_size(size), anchor="e", text_color="gray", width=80,
+            row,
+            text=human_size(size),
+            anchor="e",
+            text_color="gray",
+            width=80,
         ).grid(row=0, column=1, padx=(8, 8))
         bar = ctk.CTkProgressBar(row, width=160)
         bar.set(0)
         bar.grid(row=0, column=2, padx=(0, 8))
         status = ctk.CTkLabel(
-            row, text=t("upload_progress.state_pending"), width=90, anchor="w",
+            row,
+            text=t("upload_progress.state_pending"),
+            width=90,
+            anchor="w",
         )
         status.grid(row=0, column=3, sticky="w")
         self._rows[ps] = {"bar": bar, "status": status, "size": size}
@@ -177,7 +210,8 @@ class UploadProgressView(ctk.CTkFrame):
 
     def _copy_url(self) -> None:
         copy_to_clipboard_with_feedback(
-            self, self._pl_url_var.get(),
+            self,
+            self._pl_url_var.get(),
             feedback_var=self._pl_copied_var,
             on_fail=lambda: self._toast(t("share_detail.copy_failed_body"), kind="error"),
         )
@@ -209,7 +243,8 @@ class UploadProgressView(ctk.CTkFrame):
         for p in self._files:
             self._log_event(t("upload_progress.log_started", name=p.name))
             start_upload(
-                self._app_root, self._api,
+                self._app_root,
+                self._api,
                 share_id=self._share.id,
                 file_path=p,
                 on_progress=self._on_chunk_progress,
@@ -243,7 +278,8 @@ class UploadProgressView(ctk.CTkFrame):
             try:
                 row["bar"].set(1.0)
                 row["status"].configure(
-                    text=t("upload_progress.state_done"), text_color=_DONE_FG,
+                    text=t("upload_progress.state_done"),
+                    text_color=_DONE_FG,
                 )
             except Exception:
                 pass
@@ -258,7 +294,8 @@ class UploadProgressView(ctk.CTkFrame):
         if row is not None:
             try:
                 row["status"].configure(
-                    text=t("upload_progress.state_failed"), text_color=_FAILED_FG,
+                    text=t("upload_progress.state_failed"),
+                    text_color=_FAILED_FG,
                 )
             except Exception:
                 pass
@@ -280,8 +317,7 @@ class UploadProgressView(ctk.CTkFrame):
             self._status_var.set(t("upload_progress.status_all_done", n=len(self._files)))
         else:
             self._status_var.set(
-                t("upload_progress.status_partial",
-                  failed=self._failed_count, total=len(self._files)),
+                t("upload_progress.status_partial", failed=self._failed_count, total=len(self._files)),
             )
         try:
             self._actions.pack(fill="x", pady=(12, 0))

@@ -24,6 +24,7 @@ Only STATIC keys are checked. ``t(`errors.${code}`)`` cannot be resolved here;
 those are covered from the other side by `test_error_code_i18n_coverage.py`,
 which walks every AppError code the backend can emit.
 """
+
 from __future__ import annotations
 
 import json
@@ -36,9 +37,7 @@ _REPO = pathlib.Path(__file__).resolve().parents[2]
 _SRC = _REPO / "frontend" / "src"
 _LOCALES = _SRC / "i18n" / "locales"
 
-pytestmark = pytest.mark.skipif(
-    not _SRC.is_dir(), reason="frontend/ is not present in this checkout"
-)
+pytestmark = pytest.mark.skipif(not _SRC.is_dir(), reason="frontend/ is not present in this checkout")
 
 # `t('a.b')` / `$t("a.b")` / `i18n.global.t('a.b')`, static keys only.
 #
@@ -47,9 +46,7 @@ pytestmark = pytest.mark.skipif(
 # reported as missing forever. Requiring the quoted string to be a complete
 # argument - closed by `)`, or followed by `,` for an interpolation object -
 # keeps `t('x.y', { n })` in scope while dropping what cannot be resolved.
-_CALL = re.compile(
-    r"""(?<![A-Za-z0-9_$])\$?t\(\s*(['"])([A-Za-z0-9_][A-Za-z0-9_.]*)\1\s*(?=[),])"""
-)
+_CALL = re.compile(r"""(?<![A-Za-z0-9_$])\$?t\(\s*(['"])([A-Za-z0-9_][A-Za-z0-9_.]*)\1\s*(?=[),])""")
 
 
 def _used() -> dict[str, set[str]]:
@@ -97,15 +94,8 @@ def test_the_matcher_ignores_an_identifier_ending_in_t():
 @pytest.mark.parametrize("locale", ["en", "de"])
 def test_every_static_key_exists(locale):
     messages = json.loads((_LOCALES / f"{locale}.json").read_text(encoding="utf-8"))
-    missing = sorted(
-        f"{key} ({', '.join(sorted(files))})"
-        for key, files in _used().items()
-        if not _has(messages, key)
-    )
-    assert not missing, (
-        f"these render as the raw key string in the {locale} UI:\n  "
-        + "\n  ".join(missing)
-    )
+    missing = sorted(f"{key} ({', '.join(sorted(files))})" for key, files in _used().items() if not _has(messages, key))
+    assert not missing, f"these render as the raw key string in the {locale} UI:\n  " + "\n  ".join(missing)
 
 
 # --- the other direction: every DEFINED key is reachable ----------------------
@@ -130,80 +120,80 @@ _LITERAL = re.compile(r"""['"`]([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)['"`]""")
 # therefore never appear as a full literal. Confirm the producing expression
 # before adding to this list - it is what lets a key hide.
 DYNAMIC_PREFIXES = (
-    "errors.",                              # useApiError: `errors.${env.code}`
-    "page_title.",                          # router meta titleKey
-    "admin_advanced.keys.",                 # AdminSettingsAdvanced: per tunable
+    "errors.",  # useApiError: `errors.${env.code}`
+    "page_title.",  # router meta titleKey
+    "admin_advanced.keys.",  # AdminSettingsAdvanced: per tunable
     "admin_advanced.help.",
     "admin_advanced.groups.",
-    "admin_email_templates.template.",      # per slug
+    "admin_email_templates.template.",  # per slug
     "admin_email_templates.group.",
     "admin_email_templates.locale.",
-    "notif_bell.cat.",                      # per NotificationCategory
+    "notif_bell.cat.",  # per NotificationCategory
     "notif_bell.headline.",
-    "notif_prefs.topic.",                   # NotificationPreferencesTable: per category + topic
-    "notif_prefs.group.",                   # ... and the heading of a topic's group
-    "admin_webhooks.event.",                # per event id (dots -> underscores)
-    "api_tokens.scopes.",                   # utils/tokenScopes scopeLabelKey
+    "notif_prefs.topic.",  # NotificationPreferencesTable: per category + topic
+    "notif_prefs.group.",  # ... and the heading of a topic's group
+    "admin_webhooks.event.",  # per event id (dots -> underscores)
+    "api_tokens.scopes.",  # utils/tokenScopes scopeLabelKey
     "api_tokens.scope_group_",
-    "expiry.presets.",                      # ExpiryPicker presets
-    "admin_imap.action_",                   # per post-fetch action
+    "expiry.presets.",  # ExpiryPicker presets
+    "admin_imap.action_",  # per post-fetch action
     "admin_imap.notify_",
-    "files.state.",                         # per FileState
-    "upload.state.",                        # per UploadState
-    "share_state.",                         # per ShareState
-    "share_kind.",                          # per ShareKind
-    "public_share.errors.",                 # per public-link error code
-    "admin_backup.cat.",                    # per backup category
+    "files.state.",  # per FileState
+    "upload.state.",  # per UploadState
+    "share_state.",  # per ShareState
+    "share_kind.",  # per ShareKind
+    "public_share.errors.",  # per public-link error code
+    "admin_backup.cat.",  # per backup category
     "admin_backup.cat_help.",
     "admin_backup.secret.",
     "admin_backup.secret_help.",
-    "admin_ip_blocks.duration.",            # per preset minutes
+    "admin_ip_blocks.duration.",  # per preset minutes
     "admin_ip_blocks.reason.",
     "admin_ip_blocks.status.",
-    "admin_system.update.job.",             # per updater job state
-    "admin_system.update.phase.",           # per updater job phase (AdminSystem phaseLabel)
-    "admin_system.update.auto.scope.",      # automatic-update scope on the update card (autoUpdateLine)
-    "admin_auto_update.scope.",             # scope <option>s in AutoUpdateSection
-    "share_create.progress.log.",           # useUpload log kinds
-    "share_create.intro.",                  # per share kind
+    "admin_system.update.job.",  # per updater job state
+    "admin_system.update.phase.",  # per updater job phase (AdminSystem phaseLabel)
+    "admin_system.update.auto.scope.",  # automatic-update scope on the update card (autoUpdateLine)
+    "admin_auto_update.scope.",  # scope <option>s in AutoUpdateSection
+    "share_create.progress.log.",  # useUpload log kinds
+    "share_create.intro.",  # per share kind
     "share_detail.eyebrow.",
-    "share_list.empty.",                    # per box
+    "share_list.empty.",  # per box
     "share_list.eyebrow.",
     "share_list.title.",
     "share_list.filter.party_any.",
     "share_list.filter.party_group.",
     "share_list.filter.party_user.",
-    "admin_error_log.source.",              # per error source
-    "admin_mail.status.",                   # per mail status
-    "admin_scheduled_tasks.group.",         # per cron group
-    "notif_prefs.channel.",                 # per channel
-    "password_strength.",                   # per strength label
-    "admin_inbox.tag_",                     # per classification
-    "admin_inbox.av_",                      # per attachment AV state
-    "admin_settings_email_change.mode.",    # per verification mode
+    "admin_error_log.source.",  # per error source
+    "admin_mail.status.",  # per mail status
+    "admin_scheduled_tasks.group.",  # per cron group
+    "notif_prefs.channel.",  # per channel
+    "password_strength.",  # per strength label
+    "admin_inbox.tag_",  # per classification
+    "admin_inbox.av_",  # per attachment AV state
+    "admin_settings_email_change.mode.",  # per verification mode
     "admin_settings_email_change.mode_help.",
     "admin_settings_email_change.oidc.",
     "admin_settings_email_change.oidc_help.",
-    "manage_notifications.errors.",         # per error code
-    "admin_branding.legal.",                # per legal doc / language
-    "admin_scan_guard.notify.",             # per notify mode
+    "manage_notifications.errors.",  # per error code
+    "admin_branding.legal.",  # per legal doc / language
+    "admin_scan_guard.notify.",  # per notify mode
     "admin_scan_guard.notify_help.",
-    "admin_users.invites.state.",           # per invite state
-    "legal.",                               # per legal page kind
+    "admin_users.invites.state.",  # per invite state
+    "legal.",  # per legal page kind
     # Secrets (v2.24.0)
-    "secret_state.",                        # per SecretState
-    "secrets.scope.",                       # per view scope (+ _help)
-    "secrets.kind.",                        # per recipient kind
-    "secrets.outcome.",                     # per access-event outcome
-    "secrets.empty.",                       # per box
-    "secrets.detail.ended.",                # per ended state
-    "secrets.detail.limit.",                # per view scope
-    "secrets.generator.class.",             # per character class
-    "admin_settings_secrets.mode.",         # per policy mode (+ _help)
-    "secret_request_state.",                # per SecretRequestState
-    "secret_requests.empty.",               # per box (mine / asked)
-    "secret_requests.closed.",              # per closed reason
-    "admin_settings_secrets.failure.",      # per wrong-passphrase mode (+ _help)
+    "secret_state.",  # per SecretState
+    "secrets.scope.",  # per view scope (+ _help)
+    "secrets.kind.",  # per recipient kind
+    "secrets.outcome.",  # per access-event outcome
+    "secrets.empty.",  # per box
+    "secrets.detail.ended.",  # per ended state
+    "secrets.detail.limit.",  # per view scope
+    "secrets.generator.class.",  # per character class
+    "admin_settings_secrets.mode.",  # per policy mode (+ _help)
+    "secret_request_state.",  # per SecretRequestState
+    "secret_requests.empty.",  # per box (mine / asked)
+    "secret_requests.closed.",  # per closed reason
+    "admin_settings_secrets.failure.",  # per wrong-passphrase mode (+ _help)
 )
 
 
@@ -238,10 +228,7 @@ def test_every_defined_key_is_reachable():
             f"DYNAMIC_PREFIXES names {prefix!r}, which covers no key any more - drop it"
         )
 
-    unused = sorted(
-        k for k in leaves
-        if k not in referenced and not k.startswith(DYNAMIC_PREFIXES)
-    )
+    unused = sorted(k for k in leaves if k not in referenced and not k.startswith(DYNAMIC_PREFIXES))
     assert not unused, (
         "defined in en.json (and de.json) but nothing in src/ can render them - "
         "delete them, or if a new dynamic lookup produces them, declare its "

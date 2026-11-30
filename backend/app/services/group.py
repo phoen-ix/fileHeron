@@ -6,6 +6,7 @@ two callers can't race-create groups whose names differ only by case.
 Adding/removing a member calls into the connection service to keep the
 shared_group connection rows in sync.
 """
+
 from __future__ import annotations
 
 from sqlalchemy.orm import Session
@@ -85,15 +86,9 @@ def update_group(
     if name is not None:
         new_norm = _normalize(name)
         if new_norm != group.name_normalized:
-            collision = (
-                db.query(Group)
-                .filter(Group.name_normalized == new_norm, Group.id != group.id)
-                .one_or_none()
-            )
+            collision = db.query(Group).filter(Group.name_normalized == new_norm, Group.id != group.id).one_or_none()
             if collision is not None:
-                raise AppError(
-                    409, "GROUP_NAME_TAKEN", "A group with that name already exists."
-                )
+                raise AppError(409, "GROUP_NAME_TAKEN", "A group with that name already exists.")
             group.name = name.strip()
             group.name_normalized = new_norm
     if description is not None:
@@ -112,9 +107,7 @@ def update_group(
     return group
 
 
-def delete_group(
-    db: Session, *, actor: User, group: Group, request=None
-) -> None:
+def delete_group(db: Session, *, actor: User, group: Group, request=None) -> None:
     """Block deletion if the group is currently a recipient of a live share -
     admin must revoke those first. Default per Phase 4 policy."""
     # pending_approval counts as live. share_recipients.recipient_group_id
@@ -162,15 +155,11 @@ def delete_group(
         recompute_shared_group_connections_for_user(db, user=u)
 
 
-def add_member(
-    db: Session, *, actor: User, group: Group, user: User, request=None
-) -> GroupMember:
+def add_member(db: Session, *, actor: User, group: Group, user: User, request=None) -> GroupMember:
     if user.is_disabled:
         raise AppError(409, "USER_DISABLED", "Cannot add a disabled user.")
     existing = (
-        db.query(GroupMember)
-        .filter(GroupMember.group_id == group.id, GroupMember.user_id == user.id)
-        .one_or_none()
+        db.query(GroupMember).filter(GroupMember.group_id == group.id, GroupMember.user_id == user.id).one_or_none()
     )
     if existing is not None:
         return existing
@@ -190,14 +179,8 @@ def add_member(
     return m
 
 
-def remove_member(
-    db: Session, *, actor: User, group: Group, user: User, request=None
-) -> None:
-    m = (
-        db.query(GroupMember)
-        .filter(GroupMember.group_id == group.id, GroupMember.user_id == user.id)
-        .one_or_none()
-    )
+def remove_member(db: Session, *, actor: User, group: Group, user: User, request=None) -> None:
+    m = db.query(GroupMember).filter(GroupMember.group_id == group.id, GroupMember.user_id == user.id).one_or_none()
     if m is None:
         raise AppError(404, "MEMBER_NOT_FOUND", "User is not a member of this group.")
     db.delete(m)

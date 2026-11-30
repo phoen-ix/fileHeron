@@ -20,6 +20,7 @@ for any other reason. A missing mark leaves the file exactly as it was before
 this module existed, so failing loudly would trade a real download for a
 defence-in-depth measure.
 """
+
 from __future__ import annotations
 
 import logging

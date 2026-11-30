@@ -26,6 +26,7 @@ authn-8             the oidc_connect docstring described a Bearer + actor
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -52,7 +53,9 @@ def test_superseding_cancels_every_live_pending_change(db, user):
     for addr, tok in (("a@test.local", "t1"), ("b@test.local", "t2")):
         db.add(
             EmailChangeToken(
-                user_id=user.id, new_email=addr, new_token_hash=sha256_hex(tok),
+                user_id=user.id,
+                new_email=addr,
+                new_token_hash=sha256_hex(tok),
                 cancel_token_hash=sha256_hex(tok + "c"),
                 expires_at=utc_now() + ec.EMAIL_CHANGE_TTL,
             )
@@ -87,7 +90,9 @@ def test_supersede_leaves_other_users_alone(db, user, make_user):
     other = make_user(email="sam@test.local", role=UserRole.employee)
     db.add(
         EmailChangeToken(
-            user_id=other.id, new_email="x@test.local", new_token_hash=sha256_hex("o"),
+            user_id=other.id,
+            new_email="x@test.local",
+            new_token_hash=sha256_hex("o"),
             expires_at=utc_now() + ec.EMAIL_CHANGE_TTL,
         )
     )
@@ -96,8 +101,7 @@ def test_supersede_leaves_other_users_alone(db, user, make_user):
     db.commit()
     assert (
         db.query(EmailChangeToken)
-        .filter(EmailChangeToken.user_id == other.id,
-                EmailChangeToken.cancelled_at.is_(None))
+        .filter(EmailChangeToken.user_id == other.id, EmailChangeToken.cancelled_at.is_(None))
         .count()
         == 1
     )
@@ -111,7 +115,9 @@ def test_cancelling_an_already_settled_change_is_refused(db, user):
     applied, so the user was told their account was safe when it was not."""
     tok = "cancel-me"
     row = EmailChangeToken(
-        user_id=user.id, new_email="new@test.local", new_token_hash=sha256_hex("n"),
+        user_id=user.id,
+        new_email="new@test.local",
+        new_token_hash=sha256_hex("n"),
         cancel_token_hash=sha256_hex(tok),
         expires_at=utc_now() + ec.EMAIL_CHANGE_TTL,
         used_at=utc_now(),  # already applied
@@ -134,7 +140,9 @@ def test_cancelling_a_live_change_still_works(db, user):
     tok = "cancel-me"
     db.add(
         EmailChangeToken(
-            user_id=user.id, new_email="new@test.local", new_token_hash=sha256_hex("n"),
+            user_id=user.id,
+            new_email="new@test.local",
+            new_token_hash=sha256_hex("n"),
             cancel_token_hash=sha256_hex(tok),
             expires_at=utc_now() + ec.EMAIL_CHANGE_TTL,
         )
@@ -180,9 +188,7 @@ def test_json_parsing_is_inside_the_failure_contract(fn):
     from app.services import oidc
 
     src = inspect.getsource(getattr(oidc, fn))
-    assert "JSONDecodeError" in src or "ValueError" in src, (
-        f"{fn} still parses JSON outside its except arms"
-    )
+    assert "JSONDecodeError" in src or "ValueError" in src, f"{fn} still parses JSON outside its except arms"
 
 
 # --- authn-8 ----------------------------------------------------------------

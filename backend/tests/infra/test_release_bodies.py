@@ -6,6 +6,7 @@ release body, so every page listed every release ever made (v2.31.0's body was
 under "Assets" below all of it. `scripts/release_section.sh` cuts the newest
 section; the workflows publish that plus the download links.
 """
+
 from __future__ import annotations
 
 import shutil

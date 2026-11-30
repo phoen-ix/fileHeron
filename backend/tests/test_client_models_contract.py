@@ -16,6 +16,7 @@ Two kinds of drift ARE harmful and nothing pinned either:
 AST-based, so it reads the client without importing it (the client is a
 separate package with its own interpreter).
 """
+
 from __future__ import annotations
 
 import ast
@@ -27,9 +28,7 @@ _REPO = pathlib.Path(__file__).resolve().parents[2]
 _CLIENT_MODELS = _REPO / "client" / "src" / "fileheron_client" / "models.py"
 _SCHEMAS = _REPO / "backend" / "app" / "schemas"
 
-pytestmark = pytest.mark.skipif(
-    not _CLIENT_MODELS.is_file(), reason="client/ is not present in this checkout"
-)
+pytestmark = pytest.mark.skipif(not _CLIENT_MODELS.is_file(), reason="client/ is not present in this checkout")
 
 # Client class -> backend class, where the names differ. Every other client
 # class must exist under the SAME name in app/schemas.
@@ -70,11 +69,7 @@ def _backend_classes() -> dict[str, tuple[pathlib.Path, dict[str, tuple[bool, st
 
 
 def _client_classes() -> dict[str, dict[str, tuple[bool, str]]]:
-    return {
-        name: _fields(node)
-        for name, node in _classes(_CLIENT_MODELS).items()
-        if not name.startswith("_")
-    }
+    return {name: _fields(node) for name, node in _classes(_CLIENT_MODELS).items() if not name.startswith("_")}
 
 
 def test_the_scan_is_not_vacuous():
@@ -85,13 +80,9 @@ def test_the_scan_is_not_vacuous():
 
 def test_every_client_model_has_a_backend_schema():
     backend = _backend_classes()
-    missing = [
-        name for name in _client_classes()
-        if _ALIASES.get(name, name) not in backend
-    ]
+    missing = [name for name in _client_classes() if _ALIASES.get(name, name) not in backend]
     assert not missing, (
-        f"no backend schema class for {missing}; add the pair to _ALIASES if "
-        "the names legitimately differ"
+        f"no backend schema class for {missing}; add the pair to _ALIASES if the names legitimately differ"
     )
 
 
@@ -127,7 +118,4 @@ def test_a_field_the_backend_may_null_is_optional_on_the_client():
             _breq, bann = bfields[field]
             if "None" in bann and "None" not in ann:
                 drift.append(f"{name}.{field}: client {ann!r}, backend {bann!r}")
-    assert not drift, (
-        "a null from the server would fail client-side validation for: "
-        f"{drift}"
-    )
+    assert not drift, f"a null from the server would fail client-side validation for: {drift}"

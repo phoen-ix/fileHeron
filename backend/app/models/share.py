@@ -7,6 +7,7 @@ client→company inbox group pattern.
 A share has a strict expiry. The hourly ARQ cleanup job (Phase 4) walks
 shares whose expires_at has passed and hard-deletes the underlying files.
 """
+
 from __future__ import annotations
 
 import enum
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 class ShareKind(str, enum.Enum):
     """outbound = employee/admin → client(s)/group(s).
     inbound  = client → employee(s)/inbox group."""
+
     outbound = "outbound"
     inbound = "inbound"
 
@@ -71,9 +73,7 @@ class Share(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
-    kind: Mapped[ShareKind] = mapped_column(
-        SAEnum(ShareKind, native_enum=False, length=10), nullable=False
-    )
+    kind: Mapped[ShareKind] = mapped_column(SAEnum(ShareKind, native_enum=False, length=10), nullable=False)
 
     subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -95,9 +95,7 @@ class Share(Base):
     # Set by the share_expiring_24h_warning cron when it has fired the
     # expiring-soon notification for this share - flag is what makes the
     # job idempotent across re-runs in the same hour.
-    expiring_notified_at: Mapped[datetime | None] = mapped_column(
-        DateTime(), nullable=True
-    )
+    expiring_notified_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
     # Set when the share transitions to a terminal state (revoked / deleted).
     # The orphan-reclaim cron ages its grace window off this so a deliberately
     # revoked share keeps its bytes for a recovery margin before cleanup.
@@ -124,9 +122,7 @@ class Share(Base):
     # `is_approval_required` at upload time would answer for TODAY'S settings
     # about a share approved under yesterday's - silently un-gating shares when
     # an admin narrows the scope, and retro-gating shares that never queued.
-    approval_was_required: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default="0"
-    )
+    approval_was_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
 
     approval_decided_by_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
@@ -147,14 +143,10 @@ class Share(Base):
     # (`register_files_added`). Lets the post-scan trigger announce at once
     # instead of waiting out ANNOUNCE_QUIET_SECONDS, which only exists to guess
     # the end of a batch for clients that never say so.
-    upload_batch_done: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default="0"
-    )
+    upload_batch_done: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
 
     created_by: Mapped[User] = relationship("User", foreign_keys=[created_by_id])
-    files: Mapped[list[File]] = relationship(
-        "File", back_populates="share", cascade="all, delete-orphan"
-    )
+    files: Mapped[list[File]] = relationship("File", back_populates="share", cascade="all, delete-orphan")
     recipients: Mapped[list[ShareRecipient]] = relationship(
         "ShareRecipient", back_populates="share", cascade="all, delete-orphan"
     )

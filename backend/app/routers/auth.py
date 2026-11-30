@@ -3,6 +3,7 @@
 The refresh token lives in an httpOnly cookie scoped to /api/auth so it is
 NEVER attached to other API routes (uploads, downloads, etc.).
 """
+
 from __future__ import annotations
 
 import logging
@@ -161,7 +162,8 @@ async def complete_second_factor(
     """
     ip = get_client_ip(request) or ""
     if not rate_limit_svc.check_ip_allowed(
-        "twofa_complete", ip,
+        "twofa_complete",
+        ip,
         settings_registry.effective(db, settings_registry.K.RATE_LIMIT_LOGIN),
     ):
         raise AppError(429, "RATE_LIMITED", "Too many attempts; try again shortly.")
@@ -216,8 +218,13 @@ def logout(
 
 
 async def _send_password_reset_detached(
-    *, to: str, locale, display_name: str, token: str,
-    app_url: str, site_timezone: str,
+    *,
+    to: str,
+    locale,
+    display_name: str,
+    token: str,
+    app_url: str,
+    site_timezone: str,
 ) -> None:
     """Runs after the response is on the wire, so the request-scoped session is
     already closed and this opens its own. A send failure must not escape: the
@@ -228,8 +235,13 @@ async def _send_password_reset_detached(
     db = SessionLocal()
     try:
         await email_svc.send_password_reset_email(
-            to=to, locale=locale, display_name=display_name, token=token,
-            app_url=app_url, site_timezone=site_timezone, db=db,
+            to=to,
+            locale=locale,
+            display_name=display_name,
+            token=token,
+            app_url=app_url,
+            site_timezone=site_timezone,
+            db=db,
         )
     except Exception:
         logger.warning("password-reset email send failed", exc_info=True)
@@ -332,9 +344,7 @@ async def confirm_email_change(
         "verify", ip, settings_registry.effective(db, settings_registry.K.RATE_LIMIT_REGISTER)
     ):
         raise AppError(429, "RATE_LIMITED", "Too many attempts; try again shortly.")
-    outcome = email_change_svc.confirm_email_change(
-        db, token=payload.token, request=request
-    )
+    outcome = email_change_svc.confirm_email_change(db, token=payload.token, request=request)
     db.commit()
     if outcome.applied:
         _clear_refresh_cookie(response)
@@ -441,11 +451,7 @@ def revoke_session(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
-    row = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.id == session_id, RefreshToken.user_id == user.id)
-        .one_or_none()
-    )
+    row = db.query(RefreshToken).filter(RefreshToken.id == session_id, RefreshToken.user_id == user.id).one_or_none()
     if row is None:
         raise AppError(404, "SESSION_NOT_FOUND", "Session not found.")
     if row.revoked_at is None:

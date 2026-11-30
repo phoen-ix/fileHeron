@@ -1,4 +1,5 @@
 """API token schemas."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -27,6 +28,7 @@ class CreateApiTokenRequest(APIBaseModel):
 
 class CreateApiTokenResponse(APIBaseModel):
     """Plaintext shown ONCE - server only stores the SHA-256 hash."""
+
     id: int
     name: str
     last4: str
@@ -74,6 +76,7 @@ class CurrentApiTokenResponse(APIBaseModel):
     """Metadata for the API token authenticating the current request, so a
     programmatic client can show the user which token it's running on and
     where to revoke it."""
+
     id: int
     name: str
     last4: str

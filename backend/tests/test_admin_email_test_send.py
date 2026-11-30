@@ -1,5 +1,6 @@
 """POST /api/admin/settings/email/test - synchronous SMTP smoke
 that returns structured diagnostics."""
+
 from __future__ import annotations
 
 import pytest
@@ -18,9 +19,7 @@ def test_smtp_test_template_renders_in_site_timezone_24h():
     # Afternoon so 12h vs 24h is distinguishable: 12:28 UTC → 14:28 CEST.
     dt = datetime(2026, 6, 5, 12, 28, 42, tzinfo=timezone.utc)
     for locale in ("en", "de"):
-        out = email_svc.render(
-            locale, "smtp_test", "txt", {"now": dt}, site_timezone="Europe/Vienna"
-        )
+        out = email_svc.render(locale, "smtp_test", "txt", {"now": dt}, site_timezone="Europe/Vienna")
         assert "(Europe/Vienna)" in out
         assert "14:28:42" in out  # 24-hour
         assert "PM" not in out  # not 12-hour AM/PM
@@ -28,9 +27,7 @@ def test_smtp_test_template_renders_in_site_timezone_24h():
 
 
 @pytest.mark.asyncio
-async def test_test_send_returns_logs_fallback_when_unconfigured(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_test_send_returns_logs_fallback_when_unconfigured(make_user, db, client, login_as, monkeypatch):
     monkeypatch.setattr("app.config.settings.SMTP_HOST", "")
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("admin@test.local", "Pass12345678!")
@@ -47,9 +44,7 @@ async def test_test_send_returns_logs_fallback_when_unconfigured(
 
 
 @pytest.mark.asyncio
-async def test_test_send_success_path(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_test_send_success_path(make_user, db, client, login_as, monkeypatch):
     """Mock aiosmtplib.send to a no-op; expect ok=True back."""
     monkeypatch.setattr("app.config.settings.SMTP_HOST", "smtp.example.com")
     monkeypatch.setattr("app.config.settings.SMTP_FROM_EMAIL", "files@firma.example")
@@ -76,9 +71,7 @@ async def test_test_send_success_path(
 
 
 @pytest.mark.asyncio
-async def test_test_send_surfaces_smtp_exception_class_and_message(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_test_send_surfaces_smtp_exception_class_and_message(make_user, db, client, login_as, monkeypatch):
     monkeypatch.setattr("app.config.settings.SMTP_HOST", "smtp.example.com")
     monkeypatch.setattr("app.config.settings.SMTP_FROM_EMAIL", "files@firma.example")
     from aiosmtplib.errors import SMTPAuthenticationError
@@ -109,9 +102,7 @@ async def test_test_send_surfaces_smtp_exception_class_and_message(
 
 
 @pytest.mark.asyncio
-async def test_test_send_refuses_the_shipped_placeholder_sender(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_test_send_refuses_the_shipped_placeholder_sender(make_user, db, client, login_as, monkeypatch):
     monkeypatch.setattr("app.config.settings.SMTP_HOST", "smtp.example.com")
     monkeypatch.setattr("app.config.settings.SMTP_FROM_EMAIL", "noreply@fileheron.local")
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
@@ -128,9 +119,7 @@ async def test_test_send_refuses_the_shipped_placeholder_sender(
 
 
 @pytest.mark.asyncio
-async def test_test_send_uses_override_without_persisting(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_test_send_uses_override_without_persisting(make_user, db, client, login_as, monkeypatch):
     """If `override` is supplied, those values are used for the test -
     persisted settings are not touched."""
     monkeypatch.setattr("app.config.settings.SMTP_HOST", "")  # would log-fallback

@@ -5,6 +5,7 @@ Runs on the Linux leg: nothing here imports a Tk widget. UI-side rules are
 either factored into tkinter-free helpers (``downloads_registry.effective_status``,
 ``upload_worker.set_direct_upload_limit``) or checked structurally.
 """
+
 from __future__ import annotations
 
 import ast
@@ -36,10 +37,7 @@ def test_an_active_row_with_no_live_worker_is_an_interrupted_download():
     ``active`` and the partial sits on disk with no Resume button until the
     next launch's reconcile promotes it."""
     entry = {"status": dlreg.ACTIVE, "dest": "/tmp/x.bin"}
-    assert (
-        dlreg.effective_status(entry, in_flight=False, partial_present=True)
-        == dlreg.INTERRUPTED
-    )
+    assert dlreg.effective_status(entry, in_flight=False, partial_present=True) == dlreg.INTERRUPTED
 
 
 def test_an_active_row_with_a_live_worker_is_left_alone():
@@ -64,7 +62,7 @@ def test_the_share_view_uses_the_rule_and_teardown_pauses_workers():
     assert "dlreg.effective_status(" in detail
     assert "def pause_all_in_flight" in detail
     main = (SRC / "ui" / "main_window.py").read_text(encoding="utf-8")
-    teardown = main[main.index("def teardown("):]
+    teardown = main[main.index("def teardown(") :]
     assert "pause_all_in_flight()" in teardown
 
 
@@ -123,7 +121,7 @@ def test_the_direct_upload_limit_adopts_the_instance_value():
 
 def test_the_worker_decides_on_the_live_limit_not_the_constant():
     src = (SRC / "ui" / "upload_worker.py").read_text(encoding="utf-8")
-    body = src[src.index("def _do("):]
+    body = src[src.index("def _do(") :]
     assert "direct_upload_limit()" in body
     assert "size <= DIRECT_LIMIT_BYTES" not in body
     ctrl = (SRC / "ui" / "controller.py").read_text(encoding="utf-8")
@@ -136,7 +134,7 @@ def test_the_public_config_is_fetched_by_the_sign_in_worker_not_the_tk_thread():
     login = (SRC / "ui" / "login_window.py").read_text(encoding="utf-8")
     assert login.count("public_config(api)") == 3, "each _attempt returns it"
     ctrl = (SRC / "ui" / "controller.py").read_text(encoding="utf-8")
-    signed_in = ctrl[ctrl.index("def _on_signed_in("):ctrl.index("def logout(")]
+    signed_in = ctrl[ctrl.index("def _on_signed_in(") : ctrl.index("def logout(")]
     assert "public_config(" not in signed_in, "no fetch on the Tk thread, not even as a fallback"
 
 
@@ -154,21 +152,15 @@ def test_a_direct_upload_refreshes_on_401_and_replays(tmp_path):
         if len(seen_tokens) == 1:
             return httpx.Response(401, json={"code": "TOKEN_EXPIRED", "error": "expired"})
         assert b"hello world" in request.content, "the replay must carry the bytes"
-        return httpx.Response(
-            201, json={"file_id": "f1", "size_bytes": 11, "sha256_hex": None}
-        )
+        return httpx.Response(201, json={"file_id": "f1", "size_bytes": 11, "sha256_hex": None})
 
     respx.post(f"{SERVER}/api/uploads/direct").mock(side_effect=_direct)
     refresh = respx.post(f"{SERVER}/api/auth/refresh").mock(
-        return_value=httpx.Response(
-            200, json={"access_token": "fresh", "expires_in_seconds": 900}
-        )
+        return_value=httpx.Response(200, json={"access_token": "fresh", "expires_in_seconds": 900})
     )
     api = ApiClient(SERVER, access_token="stale")
     progress: list[tuple[int, int]] = []
-    out = uploads_api.upload_direct(
-        api, share_id="s1", file_path=f, on_progress=lambda d, t: progress.append((d, t))
-    )
+    out = uploads_api.upload_direct(api, share_id="s1", file_path=f, on_progress=lambda d, t: progress.append((d, t)))
     assert out.file_id == "f1" and out.sha256_hex is None
     assert refresh.call_count == 1
     assert seen_tokens == ["Bearer stale", "Bearer fresh"]
@@ -188,9 +180,7 @@ def test_a_direct_upload_reply_without_a_digest_still_parses():
 @respx.mock
 def test_a_401_on_an_api_token_session_is_a_dead_session_with_the_servers_reason():
     respx.get(f"{SERVER}/api/shares").mock(
-        return_value=httpx.Response(
-            401, json={"code": "INVALID_TOKEN", "error": "Token revoked."}
-        )
+        return_value=httpx.Response(401, json={"code": "INVALID_TOKEN", "error": "Token revoked."})
     )
     refresh = respx.post(f"{SERVER}/api/auth/refresh")
     api = ApiClient(SERVER, api_token="fh_deadbeef_" + "x" * 43)
@@ -269,13 +259,8 @@ def test_a_handled_dead_session_does_not_also_reach_on_failed():
 def test_the_controller_reports_whether_it_bounced():
     src = (SRC / "ui" / "controller.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
-    fn = next(
-        n for n in ast.walk(tree)
-        if isinstance(n, ast.FunctionDef) and n.name == "session_expired"
-    )
-    returned = {
-        ast.unparse(n.value) for n in ast.walk(fn) if isinstance(n, ast.Return) and n.value
-    }
+    fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "session_expired")
+    returned = {ast.unparse(n.value) for n in ast.walk(fn) if isinstance(n, ast.Return) and n.value}
     assert returned == {"False", "True"}, returned
     assert 'clear_secret("refresh"' not in src, "no refresh secret is ever stored"
 
@@ -325,7 +310,9 @@ def test_tus_does_not_sleep_after_its_final_transport_failure(tmp_path, monkeypa
     monkeypatch.setattr(tus.time, "sleep", naps.append)
     with pytest.raises(tus.TusError):
         tus.upload_tus(
-            server_url=SERVER, tus_endpoint="/uploads/", upload_metadata_header="k v",
+            server_url=SERVER,
+            tus_endpoint="/uploads/",
+            upload_metadata_header="k v",
             file_path=f,
         )
     assert len(naps) == tus.MAX_RETRIES - 1, naps
@@ -337,7 +324,7 @@ def test_tus_does_not_sleep_after_its_final_transport_failure(tmp_path, monkeypa
 def test_the_new_share_form_hides_the_public_link_when_policy_denies_it():
     src = (SRC / "ui" / "upload_panel.py").read_text(encoding="utf-8")
     assert "can_create_public_link" in src
-    build = src[src.index("def _build(self)"):src.index("def _build_expiry_section")]
+    build = src[src.index("def _build(self)") : src.index("def _build_expiry_section")]
     assert "if self._public_link_allowed:" in build
     # And the collector distinguishes "no link wanted" from "bad input".
     assert "-> tuple[Optional[dict], bool]" in src

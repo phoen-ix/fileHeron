@@ -15,6 +15,7 @@ says a third-party package ships no types, not that our code is exempt. Prefer
 a real stub package (see the `types-*` / `*-stubs` entries in the dev extra)
 and reach for the override only when none exists.
 """
+
 from __future__ import annotations
 
 import tomllib
@@ -50,8 +51,7 @@ def test_errors_are_not_disabled_globally_either():
     mypy = _mypy_config()
     assert not mypy.get("ignore_errors"), "[tool.mypy] ignore_errors disables the whole gate"
     assert not mypy.get("disable_error_code"), (
-        "[tool.mypy] disable_error_code silently drops an entire error class; "
-        f"found {mypy.get('disable_error_code')}"
+        f"[tool.mypy] disable_error_code silently drops an entire error class; found {mypy.get('disable_error_code')}"
     )
 
 
@@ -71,6 +71,4 @@ def test_mypy_is_pinned_like_ruff():
     dev = cfg["dependency-groups"]["dev"]
     mypy_specs = [d for d in dev if d.replace(" ", "").startswith("mypy")]
     assert mypy_specs, "mypy is not in the dev dependency group at all"
-    assert all("==" in s for s in mypy_specs), (
-        f"mypy must be pinned exactly, as ruff is: {mypy_specs}"
-    )
+    assert all("==" in s for s in mypy_specs), f"mypy must be pinned exactly, as ruff is: {mypy_specs}"

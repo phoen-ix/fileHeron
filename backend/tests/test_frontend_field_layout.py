@@ -19,6 +19,7 @@ the label's own box or on its help text - for a wrapping label of any class. The
 frontend/tests/utils/fieldLabels.test.ts and, with a real mouse on every
 page, by the e2e route sweeps (`expectPreciseFieldLabels`).
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -92,9 +93,7 @@ def test_a_field_label_is_as_wide_as_its_words():
 
 
 def test_no_view_stretches_a_field_label_again():
-    offenders = [
-        str(p.relative_to(FRONTEND)) for p in VUE if _label_sizing_overrides(p.read_text())
-    ]
+    offenders = [str(p.relative_to(FRONTEND)) for p in VUE if _label_sizing_overrides(p.read_text())]
     assert offenders == []
     labels = sum(p.read_text().count("fh-field-label") for p in VUE)
     assert labels >= 100, f"found only {labels} labels - is the glob still finding the views?"

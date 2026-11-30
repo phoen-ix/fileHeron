@@ -11,6 +11,7 @@ Failures during dispatch are caught + logged so a single bad recipient
 doesn't poison the whole batch - and the column is only marked once
 the per-share dispatch loop completes (best-effort but bounded).
 """
+
 from __future__ import annotations
 
 import logging
@@ -45,6 +46,7 @@ async def share_expiring_24h_warning(_ctx) -> dict:
         # so no share slips through the band between runs (v1.28.0: cadence is
         # admin-tunable). expiring_notified_at still prevents double-notifying.
         from ..services import cron_schedule as cron_sched
+
         width = max(60, cron_sched.effective_cadence_minutes(db, "share_expiring_24h_warning"))
         lower = now + timedelta(hours=24)
         upper = now + timedelta(hours=24, minutes=width)
@@ -64,28 +66,22 @@ async def share_expiring_24h_warning(_ctx) -> dict:
         share_ids = [s.id for s in shares]
         recipients_by_share: dict[str, list[int]] = {}
         if share_ids:
-            for r in (
-                db.query(ShareRecipient)
-                .filter(ShareRecipient.share_id.in_(share_ids))
-                .all()
-            ):
+            for r in db.query(ShareRecipient).filter(ShareRecipient.share_id.in_(share_ids)).all():
                 # Group recipients are deliberately NOT fanned out here -
                 # 50-member groups would generate 50 emails and the
                 # group-share recipient sees the share in their inbox anyway.
                 if r.recipient_user_id is not None:
-                    recipients_by_share.setdefault(r.share_id, []).append(
-                        r.recipient_user_id
-                    )
+                    recipients_by_share.setdefault(r.share_id, []).append(r.recipient_user_id)
 
         all_user_ids = {s.created_by_id for s in shares}
         for ids in recipients_by_share.values():
             all_user_ids.update(ids)
-        users_by_id: dict[int, User] = {
-            u.id: u
-            for u in db.query(User).filter(User.id.in_(all_user_ids)).all()
-        } if all_user_ids else {}
+        users_by_id: dict[int, User] = (
+            {u.id: u for u in db.query(User).filter(User.id.in_(all_user_ids)).all()} if all_user_ids else {}
+        )
 
         from ..services import site as site_svc
+
         site_url = site_svc.get_site_url(db)
 
         for share in shares:
@@ -133,9 +129,7 @@ async def share_expiring_24h_warning(_ctx) -> dict:
                 db.rollback()
                 commit_failures += 1
                 first_error = first_error or exc_summary(exc)
-                logger.exception(
-                    "share_expiring commit failed for share=%s", share.id
-                )
+                logger.exception("share_expiring commit failed for share=%s", share.id)
 
         if notified_shares:
             logger.info(
@@ -150,8 +144,7 @@ async def share_expiring_24h_warning(_ctx) -> dict:
         if dispatch_failures or commit_failures:
             return mark_failed(
                 out,
-                f"{dispatch_failures} warning(s) not dispatched, {commit_failures} "
-                f"commit(s) failed: {first_error}",
+                f"{dispatch_failures} warning(s) not dispatched, {commit_failures} commit(s) failed: {first_error}",
             )
         return out
     finally:

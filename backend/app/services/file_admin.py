@@ -6,6 +6,7 @@ share, the uploader, and aggregated download stats from
 `download_log`. Designed to be paginated, sortable, and filterable
 without N+1 queries.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -134,9 +135,7 @@ def list_all_files(
         filters.append(File.created_at <= to_ts)
 
     def _joined(query):
-        query = query.join(Share, Share.id == File.share_id).join(
-            User, User.id == File.uploaded_by_id
-        )
+        query = query.join(Share, Share.id == File.share_id).join(User, User.id == File.uploaded_by_id)
         for f in filters:
             query = query.filter(f)
         return query
@@ -145,9 +144,7 @@ def list_all_files(
     # contributes nothing to how many files match.
     total = _joined(db.query(func.count(File.id))).scalar() or 0
 
-    base = _joined(
-        db.query(File, Share, User, dl.c.last_dl, dl.c.dl_count)
-    ).outerjoin(dl, dl.c.file_id == File.id)
+    base = _joined(db.query(File, Share, User, dl.c.last_dl, dl.c.dl_count)).outerjoin(dl, dl.c.file_id == File.id)
 
     sort_col = sort if sort in VALID_SORT_COLUMNS else "uploaded_at"
     direction = direction if direction in ("asc", "desc") else "desc"
@@ -170,13 +167,7 @@ def list_all_files(
 
     # Bulk-load recipients for the page in one query.
     share_ids = [r[1].id for r in rows]
-    recipient_rows = (
-        db.query(ShareRecipient)
-        .filter(ShareRecipient.share_id.in_(share_ids))
-        .all()
-        if share_ids
-        else []
-    )
+    recipient_rows = db.query(ShareRecipient).filter(ShareRecipient.share_id.in_(share_ids)).all() if share_ids else []
     rec_user_ids: set[int] = set()
     rec_group_ids: set[int] = set()
     for rr in recipient_rows:
@@ -184,19 +175,9 @@ def list_all_files(
             rec_user_ids.add(rr.recipient_user_id)
         if rr.recipient_group_id is not None:
             rec_group_ids.add(rr.recipient_group_id)
-    users_by_id = (
-        {u.id: u for u in db.query(User).filter(User.id.in_(rec_user_ids)).all()}
-        if rec_user_ids
-        else {}
-    )
-    groups_by_id = (
-        {g.id: g for g in db.query(Group).filter(Group.id.in_(rec_group_ids)).all()}
-        if rec_group_ids
-        else {}
-    )
-    recips_by_share: dict[str, tuple[list[User], list[Group]]] = {
-        sid: ([], []) for sid in share_ids
-    }
+    users_by_id = {u.id: u for u in db.query(User).filter(User.id.in_(rec_user_ids)).all()} if rec_user_ids else {}
+    groups_by_id = {g.id: g for g in db.query(Group).filter(Group.id.in_(rec_group_ids)).all()} if rec_group_ids else {}
+    recips_by_share: dict[str, tuple[list[User], list[Group]]] = {sid: ([], []) for sid in share_ids}
     for rr in recipient_rows:
         if rr.recipient_user_id is not None:
             u = users_by_id.get(rr.recipient_user_id)

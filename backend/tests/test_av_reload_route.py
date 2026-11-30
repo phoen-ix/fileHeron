@@ -4,6 +4,7 @@ clamd is faked at the socket, so the reply parsing in
 `av_scan.reload_signatures` runs for real. Every outcome leaves an
 `av_reload_triggered` audit row: the trail records failed attempts too.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -61,10 +62,7 @@ async def _headers(make_user, login_as, role=UserRole.admin):
 def _audit_rows(db) -> list[dict]:
     db.expire_all()
     rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.av_reload_triggered)
-        .order_by(AuditLog.id)
-        .all()
+        db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.av_reload_triggered).order_by(AuditLog.id).all()
     )
     return [r.extra for r in rows]
 
@@ -89,8 +87,7 @@ async def test_a_reply_other_than_reloading_is_a_503(client, db, make_user, logi
 
 
 @pytest.mark.asyncio
-async def test_av_skip_is_a_503_and_never_calls_clamd(client, db, make_user, login_as, clamd,
-                                                     monkeypatch):
+async def test_av_skip_is_a_503_and_never_calls_clamd(client, db, make_user, login_as, clamd, monkeypatch):
     monkeypatch.setattr(av_scan.settings, "AV_SKIP", True)
     h = await _headers(make_user, login_as)
     r = await client.post(URL, headers=h)
@@ -100,8 +97,7 @@ async def test_av_skip_is_a_503_and_never_calls_clamd(client, db, make_user, log
 
 
 @pytest.mark.asyncio
-async def test_unreachable_clamd_is_a_503_and_audited(client, db, make_user, login_as,
-                                                      monkeypatch):
+async def test_unreachable_clamd_is_a_503_and_audited(client, db, make_user, login_as, monkeypatch):
     monkeypatch.setattr(av_scan.settings, "AV_SKIP", False)
 
     def _down(*_a, **_kw):
@@ -112,9 +108,7 @@ async def test_unreachable_clamd_is_a_503_and_audited(client, db, make_user, log
     r = await client.post(URL, headers=h)
     assert r.status_code == 503 and r.json()["code"] == "AV_UNAVAILABLE"
     assert "unreachable" in r.json()["error"]
-    assert _audit_rows(db) == [
-        {"ok": False, "av_skip": False, "error": "cannot connect to clamav:3310: refused"}
-    ]
+    assert _audit_rows(db) == [{"ok": False, "av_skip": False, "error": "cannot connect to clamav:3310: refused"}]
 
 
 @pytest.mark.asyncio

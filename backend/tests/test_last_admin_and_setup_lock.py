@@ -14,6 +14,7 @@ internet could then create themselves an admin on a live instance
 Both halves are fixed: the guard re-checks after applying the change, and setup
 completion is now a sticky one-way flag so the wizard cannot re-open at all.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -31,9 +32,7 @@ def test_setup_is_incomplete_on_a_virgin_instance(db):
 
 def test_setup_completion_survives_losing_every_admin(db, make_user):
     """The core property: once complete, always complete."""
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SETUP_COMPLETED_AT, value="2026-07-30T00:00:00", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.SETUP_COMPLETED_AT, value="2026-07-30T00:00:00", actor=None)
     db.commit()
     # No admin exists at all, yet the wizard must stay shut.
     assert db.query(setup_svc.User).filter(setup_svc.User.role == UserRole.admin).count() == 0
@@ -53,8 +52,13 @@ def test_last_admin_demotion_is_refused(db, make_user):
     boss = make_user(email="boss@test.local", role=UserRole.admin)
     with pytest.raises(AppError) as exc:
         user_management.update_user(
-            db, actor=boss, target=boss, role=UserRole.employee,
-            display_name=None, is_disabled=None, quota_bytes=None,
+            db,
+            actor=boss,
+            target=boss,
+            role=UserRole.employee,
+            display_name=None,
+            is_disabled=None,
+            quota_bytes=None,
         )
     assert exc.value.code == "LAST_ADMIN"
 
@@ -63,8 +67,13 @@ def test_last_admin_disable_is_refused(db, make_user):
     boss = make_user(email="boss@test.local", role=UserRole.admin)
     with pytest.raises(AppError) as exc:
         user_management.update_user(
-            db, actor=boss, target=boss, is_disabled=True,
-            display_name=None, role=None, quota_bytes=None,
+            db,
+            actor=boss,
+            target=boss,
+            is_disabled=True,
+            display_name=None,
+            role=None,
+            quota_bytes=None,
         )
     assert exc.value.code == "LAST_ADMIN"
 
@@ -75,8 +84,13 @@ def test_demoting_one_of_two_admins_is_allowed(db, make_user):
     boss = make_user(email="boss@test.local", role=UserRole.admin)
     other = make_user(email="other@test.local", role=UserRole.admin)
     user_management.update_user(
-        db, actor=boss, target=other, role=UserRole.employee,
-        display_name=None, is_disabled=None, quota_bytes=None,
+        db,
+        actor=boss,
+        target=other,
+        role=UserRole.employee,
+        display_name=None,
+        is_disabled=None,
+        quota_bytes=None,
     )
     db.commit()
     assert other.role == UserRole.employee

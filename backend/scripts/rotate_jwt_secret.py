@@ -69,6 +69,7 @@ SAFETY
 - ``--dry-run`` performs all the decrypt+re-encrypt work in memory but
   rolls back. Verify the row counts before committing.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -216,7 +217,9 @@ def main() -> int:
             db.query(UserTOTP).all(),
             lambda r: r.secret_encrypted,
             lambda r, v: setattr(r, "secret_encrypted", v),
-            is_bytes=True, old=old_f, new=new_f,
+            is_bytes=True,
+            old=old_f,
+            new=new_f,
         )
         total_errors += s.errors
 
@@ -226,7 +229,9 @@ def main() -> int:
             db.query(OIDCProvider).all(),
             lambda r: r.client_secret_encrypted,
             lambda r, v: setattr(r, "client_secret_encrypted", v),
-            is_bytes=False, old=old_f, new=new_f,
+            is_bytes=False,
+            old=old_f,
+            new=new_f,
         )
         total_errors += s.errors
 
@@ -236,7 +241,9 @@ def main() -> int:
             db.query(PublicLink).all(),
             lambda r: r.token_encrypted,
             lambda r, v: setattr(r, "token_encrypted", v),
-            is_bytes=False, old=old_f, new=new_f,
+            is_bytes=False,
+            old=old_f,
+            new=new_f,
         )
         total_errors += s.errors
 
@@ -246,7 +253,9 @@ def main() -> int:
             db.query(AppSetting).filter(AppSetting.is_encrypted.is_(True)).all(),
             lambda r: r.value,
             lambda r, v: setattr(r, "value", v),
-            is_bytes=False, old=old_f, new=new_f,
+            is_bytes=False,
+            old=old_f,
+            new=new_f,
         )
         total_errors += s.errors
 
@@ -257,7 +266,9 @@ def main() -> int:
             db.query(Webhook).all(),
             lambda r: r.secret_encrypted,
             lambda r, v: setattr(r, "secret_encrypted", v),
-            is_bytes=False, old=old_f, new=new_f,
+            is_bytes=False,
+            old=old_f,
+            new=new_f,
         )
         total_errors += s.errors
 
@@ -268,7 +279,9 @@ def main() -> int:
             db.query(Secret).all(),
             lambda r: r.key_encrypted,
             lambda r, v: setattr(r, "key_encrypted", v),
-            is_bytes=False, old=old_f, new=new_f,
+            is_bytes=False,
+            old=old_f,
+            new=new_f,
         )
         total_errors += s.errors
 
@@ -279,7 +292,9 @@ def main() -> int:
             db.query(SecretRecipient).all(),
             lambda r: r.token_encrypted,
             lambda r, v: setattr(r, "token_encrypted", v),
-            is_bytes=False, old=old_f, new=new_f,
+            is_bytes=False,
+            old=old_f,
+            new=new_f,
         )
         total_errors += s.errors
 
@@ -290,7 +305,9 @@ def main() -> int:
             db.query(SecretRequestTarget).all(),
             lambda r: r.token_encrypted,
             lambda r, v: setattr(r, "token_encrypted", v),
-            is_bytes=False, old=old_f, new=new_f,
+            is_bytes=False,
+            old=old_f,
+            new=new_f,
         )
         total_errors += s.errors
 
@@ -302,7 +319,9 @@ def main() -> int:
             db.query(File).filter(File.key_encrypted.isnot(None)).all(),
             lambda r: r.key_encrypted,
             lambda r, v: setattr(r, "key_encrypted", v),
-            is_bytes=False, old=old_f, new=new_f,
+            is_bytes=False,
+            old=old_f,
+            new=new_f,
         )
         total_errors += s.errors
         s = rotate_table(
@@ -310,7 +329,9 @@ def main() -> int:
             db.query(InboundAttachment).filter(InboundAttachment.key_encrypted.isnot(None)).all(),
             lambda r: r.key_encrypted,
             lambda r, v: setattr(r, "key_encrypted", v),
-            is_bytes=False, old=old_f, new=new_f,
+            is_bytes=False,
+            old=old_f,
+            new=new_f,
         )
         total_errors += s.errors
 

@@ -28,6 +28,7 @@ being handed a bare token with no link (2026-11-21). A use-case spec therefore
 reaches the server only through somebody's browser; the background facts it is
 not about come from `given` in its `lib.ts`, the one file that calls the API.
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -37,11 +38,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 E2E = ROOT / "e2e"
 UNIT = ROOT / "frontend" / "tests"
 
-E2E_FILES = sorted(
-    p
-    for p in E2E.rglob("*.ts")
-    if "node_modules" not in p.parts and p.suffixes[-2:] != [".d", ".ts"]
-)
+E2E_FILES = sorted(p for p in E2E.rglob("*.ts") if "node_modules" not in p.parts and p.suffixes[-2:] != [".d", ".ts"])
 UNIT_FILES = sorted(UNIT.rglob("*.ts"))
 # The one place that may move the focus: it moves the REAL one.
 USER_HELPER = UNIT / "helpers" / "user.ts"
@@ -167,9 +164,7 @@ def test_the_scan_catches_what_it_is_for():
         "blur": 1,
         "wait": 1,
     }
-    assert _unit_findings("await input.trigger('focus')\nawait input.setValue(text)") == {
-        "focus-event": 1
-    }
+    assert _unit_findings("await input.trigger('focus')\nawait input.setValue(text)") == {"focus-event": 1}
     assert _unit_findings("el.dispatchEvent(new FocusEvent('blur'))") == {"focus-ctor": 1}
     assert _e2e_findings("await row.click({ force: true })") == {"force": 1}
     left_at_once = "  await page.getByRole('button', { name: 'Save' }).click()\n  await page.reload()\n"

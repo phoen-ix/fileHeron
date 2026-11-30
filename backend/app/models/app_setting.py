@@ -10,6 +10,7 @@ falls back to `config.settings` (env) when no DB row exists. So
 existing env-driven deployments keep working without writing any
 rows.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -32,12 +33,8 @@ class AppSetting(Base):
     # `value` holds either cleartext (is_encrypted=False) or the Fernet
     # ciphertext (is_encrypted=True, the value is then ASCII-only).
     value: Mapped[str] = mapped_column(Text, nullable=False)
-    is_encrypted: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now
-    )
+    is_encrypted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)
     updated_by_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

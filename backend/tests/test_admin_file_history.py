@@ -1,4 +1,5 @@
 """Admin file history endpoint (post-Phase 10)."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -41,9 +42,7 @@ def _make_file(
 
 @pytest.mark.asyncio
 async def test_admin_can_list_files(make_user, db, client, login_as):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = share_svc.create_share(
         db,
@@ -78,12 +77,8 @@ async def test_admin_can_list_files(make_user, db, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_admin_files_aggregates_download_log(
-    make_user, db, client, login_as
-):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_admin_files_aggregates_download_log(make_user, db, client, login_as):
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = share_svc.create_share(
         db,
@@ -124,9 +119,7 @@ async def test_admin_files_aggregates_download_log(
 
 @pytest.mark.asyncio
 async def test_admin_files_includes_deleted(make_user, db, client, login_as):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = share_svc.create_share(
         db,
@@ -156,9 +149,7 @@ async def test_admin_files_includes_deleted(make_user, db, client, login_as):
 
 @pytest.mark.asyncio
 async def test_admin_files_filter_by_uploader(make_user, db, client, login_as):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     other = make_user(email="other@test.local", role=UserRole.employee)
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = share_svc.create_share(
@@ -188,9 +179,7 @@ async def test_admin_files_filter_by_uploader(make_user, db, client, login_as):
 
 @pytest.mark.asyncio
 async def test_admin_files_search_q(make_user, db, client, login_as):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = share_svc.create_share(
         db,
@@ -218,24 +207,32 @@ async def test_admin_files_search_q(make_user, db, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_admin_files_default_hides_deleted_and_abandoned(
-    make_user, db, client, login_as
-):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_admin_files_default_hides_deleted_and_abandoned(make_user, db, client, login_as):
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     live = share_svc.create_share(
-        db, created_by=admin, kind=ShareKind.outbound, recipient_user_ids=[rec.id],
-        recipient_group_ids=[], expires_at=_future(), subject="live", message=None,
+        db,
+        created_by=admin,
+        kind=ShareKind.outbound,
+        recipient_user_ids=[rec.id],
+        recipient_group_ids=[],
+        expires_at=_future(),
+        subject="live",
+        message=None,
     )
     _make_file(db, share=live, uploader=admin, name="live.bin")
     # A deleted file (still on an active share).
     _make_file(db, share=live, uploader=admin, name="gone.bin", state=FileState.deleted)
     # An abandoned upload: file on a failed share.
     failed = share_svc.create_share(
-        db, created_by=admin, kind=ShareKind.outbound, recipient_user_ids=[rec.id],
-        recipient_group_ids=[], expires_at=_future(), subject="failed", message=None,
+        db,
+        created_by=admin,
+        kind=ShareKind.outbound,
+        recipient_user_ids=[rec.id],
+        recipient_group_ids=[],
+        expires_at=_future(),
+        subject="failed",
+        message=None,
     )
     failed.state = ShareState.failed
     _make_file(db, share=failed, uploader=admin, name="abandoned.bin")
@@ -261,13 +258,17 @@ async def test_admin_files_default_hides_deleted_and_abandoned(
 async def test_admin_delete_file(make_user, db, client, login_as):
     from app.models.audit_log import AuditEventType, AuditLog
 
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = share_svc.create_share(
-        db, created_by=admin, kind=ShareKind.outbound, recipient_user_ids=[rec.id],
-        recipient_group_ids=[], expires_at=_future(), subject="x", message=None,
+        db,
+        created_by=admin,
+        kind=ShareKind.outbound,
+        recipient_user_ids=[rec.id],
+        recipient_group_ids=[],
+        expires_at=_future(),
+        subject="x",
+        message=None,
     )
     f = _make_file(db, share=share, uploader=rec, name="del.bin")
     db.commit()
@@ -282,8 +283,7 @@ async def test_admin_delete_file(make_user, db, client, login_as):
     # Audit records the ADMIN as actor (not the uploader) with reason.
     audit = (
         db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.file_deleted.value,
-                AuditLog.target_id == f.id)
+        .filter(AuditLog.event_type == AuditEventType.file_deleted.value, AuditLog.target_id == f.id)
         .one()
     )
     assert audit.actor_user_id == admin.id
@@ -303,15 +303,19 @@ async def test_admin_delete_file_non_admin_forbidden(make_user, db, client, logi
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     client_u = make_user(email="c@test.local", role=UserRole.client, password="Pass12345678!")
     share = share_svc.create_share(
-        db, created_by=admin, kind=ShareKind.outbound, recipient_user_ids=[client_u.id],
-        recipient_group_ids=[], expires_at=_future(), subject="x", message=None,
+        db,
+        created_by=admin,
+        kind=ShareKind.outbound,
+        recipient_user_ids=[client_u.id],
+        recipient_group_ids=[],
+        expires_at=_future(),
+        subject="x",
+        message=None,
     )
     f = _make_file(db, share=share, uploader=admin, name="x.bin")
     db.commit()
     token, _ = await login_as("c@test.local", "Pass12345678!")
-    resp = await client.delete(
-        f"/api/admin/files/{f.id}", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.delete(f"/api/admin/files/{f.id}", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 403
 
 
@@ -328,9 +332,7 @@ async def test_admin_files_admin_only(make_user, client, login_as):
 
 @pytest.mark.asyncio
 async def test_admin_files_pagination(make_user, db, client, login_as):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share = share_svc.create_share(
         db,

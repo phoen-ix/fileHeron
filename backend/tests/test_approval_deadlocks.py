@@ -18,6 +18,7 @@ flow-approval-6  `approve_share` refuses a share whose expiry has already
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -35,8 +36,10 @@ from app.utils.timeutil import utc_now
 def pending(db, make_user):
     owner = make_user(email="owner@test.local", role=UserRole.employee)
     sh = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound,
-        state=ShareState.pending_approval, expires_at=utc_now() + timedelta(days=1),
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.pending_approval,
+        expires_at=utc_now() + timedelta(days=1),
     )
     db.add(sh)
     db.commit()
@@ -48,24 +51,18 @@ def pending(db, make_user):
 
 def test_the_batch_signal_is_accepted_on_a_pending_share(db, pending):
     sh, owner = pending
-    share_svc.register_files_added(
-        db, user=owner, share=sh, file_ids=[], notify=False
-    )
+    share_svc.register_files_added(db, user=owner, share=sh, file_ids=[], notify=False)
     db.commit()
 
 
 def test_a_terminal_share_is_still_refused(db, make_user):
     """Control: this must not become a way to mutate a revoked share."""
     owner = make_user(email="owner@test.local", role=UserRole.employee)
-    sh = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.revoked
-    )
+    sh = Share(created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.revoked)
     db.add(sh)
     db.commit()
     with pytest.raises(AppError) as exc:
-        share_svc.register_files_added(
-            db, user=owner, share=sh, file_ids=[], notify=False
-        )
+        share_svc.register_files_added(db, user=owner, share=sh, file_ids=[], notify=False)
     assert exc.value.code == "SHARE_NOT_ACTIVE"
 
 
@@ -84,9 +81,7 @@ def test_recipients_are_not_notified_about_a_share_they_cannot_see(db, pending):
 def test_the_sender_can_extend_a_pending_share(db, pending):
     """This is what the approval error instructs them to do."""
     sh, owner = pending
-    share_svc.update_share_expiry(
-        db, user=owner, share=sh, new_expires_at=utc_now() + timedelta(days=7)
-    )
+    share_svc.update_share_expiry(db, user=owner, share=sh, new_expires_at=utc_now() + timedelta(days=7))
     db.commit()
     assert sh.expires_at > utc_now()
 
@@ -109,7 +104,5 @@ def test_a_revoked_share_still_cannot_be_extended(db, make_user):
     db.add(sh)
     db.commit()
     with pytest.raises(AppError) as exc:
-        share_svc.update_share_expiry(
-            db, user=owner, share=sh, new_expires_at=utc_now() + timedelta(days=1)
-        )
+        share_svc.update_share_expiry(db, user=owner, share=sh, new_expires_at=utc_now() + timedelta(days=1))
     assert exc.value.code == "SHARE_NOT_ACTIVE"

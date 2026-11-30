@@ -1,4 +1,5 @@
 """Group CRUD + uniqueness + membership wiring."""
+
 from __future__ import annotations
 
 import pytest
@@ -54,9 +55,7 @@ async def test_create_group_persists_and_normalizes(make_user, db):
 @pytest.mark.asyncio
 async def test_group_name_case_insensitive_unique(make_user, db):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
-    group_svc.create_group(
-        db, actor=admin, name="ACME Corp", description=None, is_company_inbox=False
-    )
+    group_svc.create_group(db, actor=admin, name="ACME Corp", description=None, is_company_inbox=False)
     db.commit()
     with pytest.raises(AppError) as exc:
         group_svc.create_group(
@@ -75,9 +74,7 @@ async def test_add_member_creates_shared_group_connection(make_user, db):
     employee = make_user(email="emp@test.local", role=UserRole.employee)
     client_user = make_user(email="cli@test.local", role=UserRole.client)
 
-    g = group_svc.create_group(
-        db, actor=admin, name="Team-A", description=None, is_company_inbox=False
-    )
+    g = group_svc.create_group(db, actor=admin, name="Team-A", description=None, is_company_inbox=False)
     db.commit()
 
     group_svc.add_member(db, actor=admin, group=g, user=employee)
@@ -102,12 +99,8 @@ async def test_remove_member_drops_shared_group_only_when_no_other(make_user, db
     employee = make_user(email="emp@test.local", role=UserRole.employee)
     client_user = make_user(email="cli@test.local", role=UserRole.client)
 
-    g1 = group_svc.create_group(
-        db, actor=admin, name="A", description=None, is_company_inbox=False
-    )
-    g2 = group_svc.create_group(
-        db, actor=admin, name="B", description=None, is_company_inbox=False
-    )
+    g1 = group_svc.create_group(db, actor=admin, name="A", description=None, is_company_inbox=False)
+    g2 = group_svc.create_group(db, actor=admin, name="B", description=None, is_company_inbox=False)
     db.commit()
     for g in (g1, g2):
         group_svc.add_member(db, actor=admin, group=g, user=employee)
@@ -144,9 +137,7 @@ async def test_remove_member_drops_shared_group_only_when_no_other(make_user, db
 
 
 @pytest.mark.asyncio
-async def test_delete_group_blocks_when_active_share_targets_it(
-    make_user, db
-):
+async def test_delete_group_blocks_when_active_share_targets_it(make_user, db):
     from datetime import datetime, timedelta, timezone
 
     from app.models.share import ShareKind
@@ -155,9 +146,7 @@ async def test_delete_group_blocks_when_active_share_targets_it(
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     member = make_user(email="member@test.local", role=UserRole.client)
 
-    g = group_svc.create_group(
-        db, actor=admin, name="inbox-clients", description=None, is_company_inbox=True
-    )
+    g = group_svc.create_group(db, actor=admin, name="inbox-clients", description=None, is_company_inbox=True)
     db.commit()
 
     future = (datetime.now(tz=timezone.utc) + timedelta(hours=1)).replace(tzinfo=None)
@@ -182,16 +171,9 @@ async def test_delete_group_blocks_when_active_share_targets_it(
 async def test_member_idempotent_re_add(make_user, db):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     user = make_user(email="x@test.local", role=UserRole.client)
-    g = group_svc.create_group(
-        db, actor=admin, name="grp", description=None, is_company_inbox=False
-    )
+    g = group_svc.create_group(db, actor=admin, name="grp", description=None, is_company_inbox=False)
     db.commit()
     group_svc.add_member(db, actor=admin, group=g, user=user)
     group_svc.add_member(db, actor=admin, group=g, user=user)  # no-op
     db.commit()
-    assert (
-        db.query(GroupMember)
-        .filter(GroupMember.group_id == g.id, GroupMember.user_id == user.id)
-        .count()
-        == 1
-    )
+    assert db.query(GroupMember).filter(GroupMember.group_id == g.id, GroupMember.user_id == user.id).count() == 1

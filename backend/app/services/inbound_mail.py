@@ -8,6 +8,7 @@ Attachment bytes are stored via the pluggable storage backend and ClamAV-scanned
 inline (``scan_stream``; ``AV_SKIP`` short-circuits clean in dev/CI). New mail
 optionally notifies admins per ``imap.notify_mode``.
 """
+
 from __future__ import annotations
 
 import io
@@ -89,12 +90,7 @@ def message_id_seen_before(db: Session, *, message_id: str | None) -> bool:
     drop the message on the strength of it. See `ingested_by_uid`."""
     if not message_id:
         return False
-    return (
-        db.query(InboundMessage.id)
-        .filter(InboundMessage.message_id == message_id)
-        .first()
-        is not None
-    )
+    return db.query(InboundMessage.id).filter(InboundMessage.message_id == message_id).first() is not None
 
 
 def sender_is_accepted(db: Session, raw_headers: bytes | None) -> bool:
@@ -122,8 +118,7 @@ def sender_is_accepted(db: Session, raw_headers: bytes | None) -> bool:
     known = user_lookup.user_id_by_email(db, parsed.sender_email, enabled_only=True)
     if known is None:
         logger.info(
-            "inbound: refusing mail from unknown sender %r before fetching the body "
-            "(imap.require_known_sender)",
+            "inbound: refusing mail from unknown sender %r before fetching the body (imap.require_known_sender)",
             parsed.sender_email,
         )
         return False
@@ -191,8 +186,9 @@ def _store_attachment(db: Session, message_id_pk: int, att: ParsedAttachment) ->
             row.key_encrypted = values["key_encrypted"]
             stored = True
         except Exception as exc:
-            logger.warning("could not store inbound attachment %s encrypted; storing it as plaintext",
-                           att.filename, exc_info=True)
+            logger.warning(
+                "could not store inbound attachment %s encrypted; storing it as plaintext", att.filename, exc_info=True
+            )
             try:
                 backend.delete(locator)
             except Exception:
@@ -257,14 +253,10 @@ def _notify_admins(db: Session, msg: InboundMessage) -> None:
         "classification": msg.classification.value,
     }
     link = f"{base}/admin/inbox/{msg.id}"
-    admin_alerts.notify_admins(
-        db, payload=payload, link_url=link, category=NotificationCategory.inbound_message
-    )
+    admin_alerts.notify_admins(db, payload=payload, link_url=link, category=NotificationCategory.inbound_message)
 
 
-def ingest(
-    db: Session, parsed: ParsedMessage, *, uid: int, uidvalidity: int
-) -> InboundMessage | None:
+def ingest(db: Session, parsed: ParsedMessage, *, uid: int, uidvalidity: int) -> InboundMessage | None:
     """Store one message + its attachments. Returns the row, or None if it was a
     duplicate. Caller commits."""
     # A Message-ID collision with a DIFFERENT server message is not a duplicate
@@ -273,9 +265,11 @@ def ingest(
     # that it existed. Message-IDs are client-generated and not guaranteed
     # unique; a misconfigured sender can reuse one across genuinely different
     # mails. Log it loudly so an operator can see the reuse (audit 2026-07-30).
-    if parsed.message_id and not ingested_by_uid(
-        db, uidvalidity=uidvalidity, uid=uid
-    ) and message_id_seen_before(db, message_id=parsed.message_id):
+    if (
+        parsed.message_id
+        and not ingested_by_uid(db, uidvalidity=uidvalidity, uid=uid)
+        and message_id_seen_before(db, message_id=parsed.message_id)
+    ):
         # Recorded, NOT acted on. This used to drop the message, which handed a
         # forgeable header the power to delete mail silently; it is now advisory
         # (audit #2, N-15). A duplicate row is recoverable, a missing one is not.
@@ -284,16 +278,16 @@ def ingest(
             "been ingested before. Both are kept - a repeated Message-ID is "
             "normal for bulk senders and forwarding loops, and is forgeable, so "
             "it does not decide whether mail is dropped.",
-            uid, uidvalidity, parsed.message_id,
+            uid,
+            uidvalidity,
+            parsed.message_id,
         )
     if ingested_by_uid(db, uidvalidity=uidvalidity, uid=uid):
         return None
 
     sender_user_id = None
     if parsed.sender_email:
-        sender_user_id = user_lookup.user_id_by_email(
-            db, parsed.sender_email, enabled_only=True
-        )
+        sender_user_id = user_lookup.user_id_by_email(db, parsed.sender_email, enabled_only=True)
     if sender_user_id is None and imap_config.require_known_sender(db):
         # Refused BEFORE anything is stored, and the caller leaves the mail on
         # the server: nothing is written to the storage backend for a sender
@@ -302,9 +296,9 @@ def ingest(
         # is handled by only binding `sender_user_id` for a sender that matches
         # a real, enabled account.
         logger.info(
-            "inbound: refusing uid=%s from unknown sender %r "
-            "(imap.require_known_sender)",
-            uid, parsed.sender_email,
+            "inbound: refusing uid=%s from unknown sender %r (imap.require_known_sender)",
+            uid,
+            parsed.sender_email,
         )
         raise UnknownSenderError(parsed.sender_email or "")
 
@@ -357,7 +351,9 @@ def ingest(
         msg._fh_incomplete = True  # noqa: SLF001 - see above
         logger.warning(
             "inbound uid=%s declares %d attachments; stored the first %d",
-            uid, len(parsed.attachments), MAX_ATTACHMENTS_PER_MESSAGE,
+            uid,
+            len(parsed.attachments),
+            MAX_ATTACHMENTS_PER_MESSAGE,
         )
 
     # `has_attachments` used to be set from the PARSED message, so a paperclip

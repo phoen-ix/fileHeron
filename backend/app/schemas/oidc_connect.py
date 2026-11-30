@@ -1,4 +1,5 @@
 """Schemas for the authed OIDC connect flow (Phase 10)."""
+
 from __future__ import annotations
 
 from ..models.oidc_provider import OIDCPreset
@@ -19,4 +20,5 @@ class OIDCLinkItem(APIBaseModel):
 class OIDCLinkResponse(APIBaseModel):
     """Returned by GET /api/account/oidc/links - at most one link per
     user, reflecting the locked single-provider-per-user design."""
+
     link: OIDCLinkItem | None

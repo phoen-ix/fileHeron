@@ -1,4 +1,5 @@
 """FastAPI dependencies: DB session, current-user resolution, role gates."""
+
 from __future__ import annotations
 
 from collections.abc import Generator

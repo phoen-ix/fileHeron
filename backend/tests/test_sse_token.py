@@ -1,4 +1,5 @@
 """Signed SSE token: round-trip, default TTL, and rejection paths."""
+
 from __future__ import annotations
 
 import pytest

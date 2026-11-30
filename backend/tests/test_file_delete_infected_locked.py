@@ -9,6 +9,7 @@ plain `file_deleted` row. Right-to-erasure keeps its opt-in
 (`allow_quarantined=True`), and that path must still NOT release quota a
 second time: quarantine_file already released the bytes.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -58,12 +59,8 @@ def _seed_infected_file(db, sender, recipient, tmp_path) -> tuple[Share, File]:
 
 
 @pytest.mark.asyncio
-async def test_owner_cannot_delete_infected_file(
-    make_user, db, client, login_as, tmp_path
-):
-    sender = make_user(
-        email="up@test.local", role=UserRole.employee, password="Pass12345678!"
-    )
+async def test_owner_cannot_delete_infected_file(make_user, db, client, login_as, tmp_path):
+    sender = make_user(email="up@test.local", role=UserRole.employee, password="Pass12345678!")
     recipient = make_user(email="r@test.local", role=UserRole.client)
     share, file = _seed_infected_file(db, sender, recipient, tmp_path)
     token, _ = await login_as("up@test.local", "Pass12345678!")
@@ -83,17 +80,13 @@ async def test_owner_cannot_delete_infected_file(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("path", ["/api/files/{id}", "/api/admin/files/{id}"])
-async def test_admin_delete_of_infected_file_is_refused(
-    make_user, db, client, login_as, tmp_path, path
-):
+async def test_admin_delete_of_infected_file_is_refused(make_user, db, client, login_as, tmp_path, path):
     """Both interactive admin deletes - the share page's route and the file
     history's - refuse a quarantined file and leave the quarantine copy where
     it is. The Quarantine page is the only place it is released or purged."""
     sender = make_user(email="up@test.local", role=UserRole.employee)
     recipient = make_user(email="r@test.local", role=UserRole.client)
-    make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     share, file = _seed_infected_file(db, sender, recipient, tmp_path)
     token, _ = await login_as("admin@test.local", "Pass12345678!")
 
@@ -111,9 +104,7 @@ async def test_admin_delete_of_infected_file_is_refused(
     assert (tmp_path / "infected.bin").exists(), "the quarantine copy must survive"
 
 
-def test_hard_delete_refuses_quarantined_unless_opted_in(
-    make_user, db, tmp_path
-):
+def test_hard_delete_refuses_quarantined_unless_opted_in(make_user, db, tmp_path):
     """The guard lives in the helper, not only in the routes, so a future
     caller cannot reach the quarantine copy by accident."""
     from app.middleware.errors import AppError
@@ -131,9 +122,7 @@ def test_hard_delete_refuses_quarantined_unless_opted_in(
     assert db.query(File).filter(File.id == file.id).one().state == FileState.infected
 
 
-def test_erasure_path_destroys_quarantined_bytes_without_releasing_quota_again(
-    make_user, db, tmp_path, monkeypatch
-):
+def test_erasure_path_destroys_quarantined_bytes_without_releasing_quota_again(make_user, db, tmp_path, monkeypatch):
     """Right-to-erasure opts in (`allow_quarantined=True`) because the
     subject's data must go whatever the AV made of it. quarantine_file already
     released the bytes when it moved the file, so this must NOT release again -
@@ -151,9 +140,7 @@ def test_erasure_path_destroys_quarantined_bytes_without_releasing_quota_again(
         lambda *, user_id, bytes_to_free: calls.append((user_id, bytes_to_free)),
     )
 
-    file_svc.hard_delete(
-        db, file=file, reason="user_erased", allow_quarantined=True
-    )
+    file_svc.hard_delete(db, file=file, reason="user_erased", allow_quarantined=True)
     db.commit()
 
     assert not (tmp_path / "infected.bin").exists()
@@ -166,17 +153,13 @@ def test_erasure_path_destroys_quarantined_bytes_without_releasing_quota_again(
 
 
 @pytest.mark.asyncio
-async def test_clean_file_delete_still_releases_quota_normally(
-    make_user, db, client, login_as, tmp_path, monkeypatch
-):
+async def test_clean_file_delete_still_releases_quota_normally(make_user, db, client, login_as, tmp_path, monkeypatch):
     """Sanity: the no-double-release fix only suppresses the call when
     the file was infected. Normal user deletes of clean files still
     release quota."""
     from app.services import file as file_svc
 
-    sender = make_user(
-        email="up@test.local", role=UserRole.employee, password="Pass12345678!"
-    )
+    sender = make_user(email="up@test.local", role=UserRole.employee, password="Pass12345678!")
     recipient = make_user(email="r@test.local", role=UserRole.client)
     share = Share(
         created_by_id=sender.id,

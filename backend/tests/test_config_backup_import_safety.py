@@ -22,6 +22,7 @@ schema-4           `groups.created_by_id` is ON DELETE CASCADE, so purging a
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 from sqlalchemy import create_engine
@@ -58,8 +59,11 @@ def _fresh(*, enforce_fks: bool = False):
 
 def _admin(db, email="admin@test.local", *, verified=True) -> User:
     u = User(
-        email=normalize_email(email), password_hash=argon2_hash("real-password"),
-        display_name="Admin", role=UserRole.admin, email_verified=verified,
+        email=normalize_email(email),
+        password_hash=argon2_hash("real-password"),
+        display_name="Admin",
+        role=UserRole.admin,
+        email_verified=verified,
     )
     db.add(u)
     db.commit()
@@ -67,8 +71,7 @@ def _admin(db, email="admin@test.local", *, verified=True) -> User:
 
 
 def _apply(raw, tgt, actor):
-    return cb.apply_backup(tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=actor,
-                           request=None)
+    return cb.apply_backup(tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=actor, request=None)
 
 
 # --- flow-selfupdate-6 ------------------------------------------------------
@@ -80,8 +83,11 @@ def test_a_backup_cannot_plant_a_pending_update():
     src = _fresh()
     _admin(src)
     raw = cb.build_backup(
-        src, categories=["settings_branding"], secret_mode="exclude",
-        passphrase=None, include_env=False,
+        src,
+        categories=["settings_branding"],
+        secret_mode="exclude",
+        passphrase=None,
+        include_env=False,
     )
     import json
 
@@ -103,9 +109,7 @@ def test_a_backup_cannot_plant_a_pending_update():
     assert settings_svc.get(tgt, settings_svc.Keys.MAINTENANCE_PENDING_UPDATE) is None, (
         "a crafted backup planted a pending self-update"
     )
-    assert any("transient" in w for w in summary.warnings), (
-        "the skip must be reported, not silent"
-    )
+    assert any("transient" in w for w in summary.warnings), "the skip must be reported, not silent"
 
 
 def test_ordinary_settings_still_import():
@@ -115,8 +119,11 @@ def test_ordinary_settings_still_import():
     settings_svc.set_value(src, key=settings_svc.Keys.SITE_URL, value="https://x.test", actor=None)
     src.commit()
     raw = cb.build_backup(
-        src, categories=["settings_branding"], secret_mode="exclude",
-        passphrase=None, include_env=False,
+        src,
+        categories=["settings_branding"],
+        secret_mode="exclude",
+        passphrase=None,
+        include_env=False,
     )
     tgt = _fresh()
     actor = _admin(tgt)
@@ -137,7 +144,11 @@ def test_the_importing_admin_can_still_log_in_afterwards():
     stale.password_hash = argon2_hash("some-other-password")
     src.commit()
     raw = cb.build_backup(
-        src, categories=["users"], secret_mode="exclude", passphrase=None, include_env=False,
+        src,
+        categories=["users"],
+        secret_mode="exclude",
+        passphrase=None,
+        include_env=False,
     )
 
     tgt = _fresh()
@@ -170,15 +181,20 @@ def test_a_restored_group_survives_the_purge_of_its_creator():
     src.add(Group(name="Finance", name_normalized="finance", created_by_id=src_admin.id))
     src.commit()
     raw = cb.build_backup(
-        src, categories=["users", "groups"], secret_mode="exclude",
-        passphrase=None, include_env=False,
+        src,
+        categories=["users", "groups"],
+        secret_mode="exclude",
+        passphrase=None,
+        include_env=False,
     )
 
     tgt = _fresh(enforce_fks=True)
     actor = _admin(tgt)
     doomed = User(
-        email=normalize_email("leaving@test.local"), password_hash=argon2_hash("x"),
-        display_name="Leaving", role=UserRole.employee,
+        email=normalize_email("leaving@test.local"),
+        password_hash=argon2_hash("x"),
+        display_name="Leaving",
+        role=UserRole.employee,
     )
     tgt.add(doomed)
     tgt.commit()

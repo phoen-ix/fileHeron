@@ -6,6 +6,7 @@ stored with "Saved" and refused on the next release check (audit 2026-11-08).
 A host that does not resolve at save time is kept: it is re-checked at use, and
 an internal mirror may simply be unreachable from where the admin saves.
 """
+
 from __future__ import annotations
 
 import socket

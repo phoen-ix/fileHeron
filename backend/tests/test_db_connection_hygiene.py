@@ -7,6 +7,7 @@ no process disposed its SQLAlchemy engine, so each pooled connection was dropped
 at exit ("Got an error reading communication packets"). The probe now logs in
 and closes; uvicorn, the arq worker and the bootstrap scripts dispose the engine.
 """
+
 from __future__ import annotations
 
 import pathlib

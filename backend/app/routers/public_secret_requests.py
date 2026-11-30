@@ -8,6 +8,7 @@ explicit submit) does. One answer per request; every token closes with it.
 
 Mounted under `/api/public/`, which the scan guard never counts.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -35,9 +36,7 @@ _PUBLIC_WINDOW_SEC = 60
 
 def _throttle(request: Request) -> None:
     ip = get_client_ip(request)
-    if not rate_limit_svc.check_ip_allowed(
-        "secret_request_public", ip or "unknown", _PUBLIC_LIMIT, _PUBLIC_WINDOW_SEC
-    ):
+    if not rate_limit_svc.check_ip_allowed("secret_request_public", ip or "unknown", _PUBLIC_LIMIT, _PUBLIC_WINDOW_SEC):
         raise AppError(429, "RATE_LIMITED", "Too many requests; try again shortly.")
 
 
@@ -86,6 +85,4 @@ def answer(
     db.commit()
     req = request_svc.get_or_404(db, target.request_id)
     _no_store(response)
-    return AnswerSecretRequestResponse(
-        ok=True, requester_name=req.requester.display_name if req.requester else None
-    )
+    return AnswerSecretRequestResponse(ok=True, requester_name=req.requester.display_name if req.requester else None)

@@ -1,4 +1,5 @@
 """Recipient picker backend: /api/users/search + /api/groups/recipient-targets."""
+
 from __future__ import annotations
 
 import httpx
@@ -22,7 +23,7 @@ def test_search_users_passes_q_param():
             json={
                 "items": [
                     {"user_id": 1, "display_name": "Alice", "email": "a@b.c", "role": "employee"},
-                    {"user_id": 2, "display_name": "Bob",   "email": "b@b.c", "role": "client"},
+                    {"user_id": 2, "display_name": "Bob", "email": "b@b.c", "role": "client"},
                 ]
             },
         )
@@ -44,7 +45,8 @@ def test_list_recipient_groups_returns_items():
             json={
                 "items": [
                     {
-                        "id": 1, "name": "Marketing",
+                        "id": 1,
+                        "name": "Marketing",
                         "description": "comms team",
                         "is_company_inbox": False,
                         "created_at": "2026-01-01T00:00:00",
@@ -52,7 +54,8 @@ def test_list_recipient_groups_returns_items():
                         "member_count": 4,
                     },
                     {
-                        "id": 2, "name": "Inbox",
+                        "id": 2,
+                        "name": "Inbox",
                         "description": None,
                         "is_company_inbox": True,
                         "created_at": "2026-01-01T00:00:00",

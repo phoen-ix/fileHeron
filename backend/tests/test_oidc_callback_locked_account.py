@@ -4,6 +4,7 @@ The password, recovery and passkey doors all refuse `users.locked_until`;
 the OIDC callback did not, so it wrote `last_login_at`, a refresh token and a
 login audit row for an account every other door was turning away.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta

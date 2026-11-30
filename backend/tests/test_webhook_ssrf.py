@@ -1,4 +1,5 @@
 """M2/M9: webhook URLs are SSRF-guarded at create AND at delivery time."""
+
 from __future__ import annotations
 
 import pytest

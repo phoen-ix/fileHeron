@@ -7,6 +7,7 @@ from an address someone else supplied - a login form, a From header, an IdP
 claim, a mail recipient - goes through here, and re-checks the match in Python,
 so the answer does not depend on which collation the column happens to carry.
 """
+
 from __future__ import annotations
 
 from sqlalchemy.orm import Session

@@ -7,6 +7,7 @@ its bytes are gone and the past can't be recomputed. So we keep a tiny org-level
 row per day (written by the `analytics_aggregate` cron) purely for the
 storage-growth trend; everything else the endpoint computes on the fly.
 """
+
 from __future__ import annotations
 
 from datetime import date, datetime

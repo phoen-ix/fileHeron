@@ -12,6 +12,7 @@ Mimecast) open links before the recipient does, and some run the page's script;
 Mounted under `/api/public/`, which the scan guard never counts: a revoked link
 answering 404 to a gateway's egress pool is not a scan.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -40,9 +41,7 @@ _PUBLIC_WINDOW_SEC = 60
 
 def _throttle(request: Request) -> str | None:
     ip = get_client_ip(request)
-    if not rate_limit_svc.check_ip_allowed(
-        "secret_public", ip or "unknown", _PUBLIC_LIMIT, _PUBLIC_WINDOW_SEC
-    ):
+    if not rate_limit_svc.check_ip_allowed("secret_public", ip or "unknown", _PUBLIC_LIMIT, _PUBLIC_WINDOW_SEC):
         raise AppError(429, "RATE_LIMITED", "Too many requests; try again shortly.")
     return ip
 
@@ -80,6 +79,4 @@ def reveal(
         db, token=payload.token, passphrase=payload.passphrase, ip=ip, request=request
     )
     _no_store(response)
-    return RevealSecretResponse(
-        content=result.content, views_left=result.views_left, ended=result.ended
-    )
+    return RevealSecretResponse(content=result.content, views_left=result.views_left, ended=result.ended)

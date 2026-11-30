@@ -1,4 +1,5 @@
 """/api/notifications/* endpoints - list / unread / mark / read-all."""
+
 from __future__ import annotations
 
 import pytest
@@ -34,9 +35,7 @@ async def test_list_returns_paginated_with_unread_count(make_user, db, client, l
     token, _ = await login_as("u@test.local", "Pass12345678!")
     # Phase 7 fires a login_alert notification on every login (the test
     # always presents a "new" device). Account for it in the totals.
-    resp = await client.get(
-        "/api/notifications", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/notifications", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["total"] == 6  # 5 seeded + 1 login_alert
@@ -72,9 +71,7 @@ async def test_delete_one_hard_deletes_row(make_user, db, client, login_as):
     assert resp.status_code == 200, resp.text
     # The row is GONE from the DB (hard delete, no soft-delete residue).
     db.expire_all()
-    assert (
-        db.query(Notification).filter(Notification.id == n_id).count() == 0
-    )
+    assert db.query(Notification).filter(Notification.id == n_id).count() == 0
 
 
 @pytest.mark.asyncio
@@ -114,9 +111,7 @@ async def test_delete_other_users_notification_returns_404(make_user, db, client
 
 
 @pytest.mark.asyncio
-async def test_preferences_hide_admin_only_categories_from_non_admin(
-    make_user, client, login_as
-):
+async def test_preferences_hide_admin_only_categories_from_non_admin(make_user, client, login_as):
     make_user(email="u@test.local", role=UserRole.client, password="Pass12345678!")
     token, _ = await login_as("u@test.local", "Pass12345678!")
     resp = await client.get(
@@ -131,9 +126,7 @@ async def test_preferences_hide_admin_only_categories_from_non_admin(
 
 
 @pytest.mark.asyncio
-async def test_preferences_include_admin_only_categories_for_admin(
-    make_user, client, login_as
-):
+async def test_preferences_include_admin_only_categories_for_admin(make_user, client, login_as):
     make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("a@test.local", "Pass12345678!")
     resp = await client.get(
@@ -146,9 +139,7 @@ async def test_preferences_include_admin_only_categories_for_admin(
 
 
 @pytest.mark.asyncio
-async def test_non_admin_cannot_set_admin_only_preference(
-    make_user, client, login_as
-):
+async def test_non_admin_cannot_set_admin_only_preference(make_user, client, login_as):
     make_user(email="u@test.local", role=UserRole.client, password="Pass12345678!")
     token, _ = await login_as("u@test.local", "Pass12345678!")
     resp = await client.put(
@@ -170,9 +161,7 @@ async def test_admin_can_set_admin_only_preference(make_user, client, login_as):
         json={"preferences": {"release_available": "in_app"}},
     )
     assert resp.status_code == 200, resp.text
-    chan = {
-        it["category"]: it["channel"] for it in resp.json()["items"]
-    }["release_available"]
+    chan = {it["category"]: it["channel"] for it in resp.json()["items"]}["release_available"]
     assert chan == "in_app"
 
 
@@ -197,9 +186,7 @@ async def test_oidc_linked_hidden_when_no_sso_provider(make_user, client, login_
 
 
 @pytest.mark.asyncio
-async def test_oidc_linked_shown_when_sso_enabled(
-    make_user, make_provider, client, login_as
-):
+async def test_oidc_linked_shown_when_sso_enabled(make_user, make_provider, client, login_as):
     make_user(email="u@test.local", role=UserRole.client, password="Pass12345678!")
     make_provider()  # enabled OIDC provider (conftest default)
     token, _ = await login_as("u@test.local", "Pass12345678!")

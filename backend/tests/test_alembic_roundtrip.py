@@ -14,6 +14,7 @@ the SQLite test harness can't run) and rewrites a whole schema. This is the only
 thing that exercises the downgrade() paths - which otherwise sit untested until
 an operator (or a rollback) needs them.
 """
+
 from __future__ import annotations
 
 import os
@@ -108,19 +109,11 @@ def test_a_data_migration_runs_against_rows_that_exist():
         # 202607300001 adds files.av_unscanned; 202607310001 backfills it.
         downgrade(cfg, "202607300001")
         with engine.begin() as conn:
-            conn.execute(
-                sa.text(
-                    "UPDATE files SET av_unscanned = 0 WHERE id = "
-                    "'00000000-0000-0000-0000-0000000rt002'"
-                )
-            )
+            conn.execute(sa.text("UPDATE files SET av_unscanned = 0 WHERE id = '00000000-0000-0000-0000-0000000rt002'"))
         upgrade(cfg, "head")
         with engine.connect() as conn:
             flagged = conn.execute(
-                sa.text(
-                    "SELECT av_unscanned FROM files WHERE id = "
-                    "'00000000-0000-0000-0000-0000000rt002'"
-                )
+                sa.text("SELECT av_unscanned FROM files WHERE id = '00000000-0000-0000-0000-0000000rt002'")
             ).scalar()
         assert flagged == 1, (
             "a 3 GB clean file came through the backfill unflagged - the UPDATE "
@@ -128,15 +121,9 @@ def test_a_data_migration_runs_against_rows_that_exist():
         )
     finally:
         with engine.begin() as conn:
-            conn.execute(
-                sa.text("DELETE FROM files WHERE id = '00000000-0000-0000-0000-0000000rt002'")
-            )
-            conn.execute(
-                sa.text("DELETE FROM shares WHERE id = '00000000-0000-0000-0000-0000000rt001'")
-            )
-            conn.execute(
-                sa.text("DELETE FROM users WHERE email = 'roundtrip@test.invalid'")
-            )
+            conn.execute(sa.text("DELETE FROM files WHERE id = '00000000-0000-0000-0000-0000000rt002'"))
+            conn.execute(sa.text("DELETE FROM shares WHERE id = '00000000-0000-0000-0000-0000000rt001'"))
+            conn.execute(sa.text("DELETE FROM users WHERE email = 'roundtrip@test.invalid'"))
         engine.dispose()
 
 
@@ -170,9 +157,7 @@ def test_the_email_collation_migration_lowercases_before_it_goes_binary():
             )
         upgrade(cfg, "head")
         with engine.connect() as conn:
-            stored = conn.execute(
-                sa.text("SELECT email FROM users WHERE display_name = 'Legacy'")
-            ).scalar()
+            stored = conn.execute(sa.text("SELECT email FROM users WHERE display_name = 'Legacy'")).scalar()
             collation = conn.execute(
                 sa.text(
                     "SELECT collation_name FROM information_schema.columns "
@@ -238,8 +223,8 @@ def test_models_match_the_migrated_schema():
                 conn,
                 opts={
                     "compare_type": False,  # MariaDB type reflection is noisy
-                    "include_name": lambda name, type_, _parent: not (
-                        type_ == "table" and name in _IGNORED_TABLES | {"alembic_version"}
+                    "include_name": lambda name, type_, _parent: (
+                        not (type_ == "table" and name in _IGNORED_TABLES | {"alembic_version"})
                     ),
                 },
             )
@@ -250,8 +235,7 @@ def test_models_match_the_migrated_schema():
     structural = [e for e in _flatten(diff) if e and e[0] in _STRUCTURAL_OPS]
     assert not structural, (
         "the models and the migrated schema disagree on tables/columns - a "
-        "model change is missing a migration (or vice versa):\n"
-        + "\n".join(f"  {_describe(e)}" for e in structural)
+        "model change is missing a migration (or vice versa):\n" + "\n".join(f"  {_describe(e)}" for e in structural)
     )
 
 
@@ -275,7 +259,8 @@ def test_the_comparison_would_actually_catch_a_missing_column():
 
     model_md = MetaData()
     Table(
-        "widget", model_md,
+        "widget",
+        model_md,
         Column("id", Integer, primary_key=True),
         Column("colour", String(16)),  # the column somebody forgot to migrate
     )
@@ -366,8 +351,7 @@ def test_model_string_widths_match_the_migrated_schema():
                 compared += 1
                 if live_len != declared:
                     mismatches.append(
-                        f"{table.name}.{col.name}: model String({declared}), "
-                        f"migrated schema {live['type']}"
+                        f"{table.name}.{col.name}: model String({declared}), migrated schema {live['type']}"
                     )
     finally:
         engine.dispose()
@@ -375,11 +359,9 @@ def test_model_string_widths_match_the_migrated_schema():
     # Anti-vacuity: reflection returning nothing useful, or every column being
     # skipped, would leave this green while checking nothing.
     assert compared > 50, (
-        f"only {compared} bounded String columns were compared - the width "
-        "check has stopped examining the schema"
+        f"only {compared} bounded String columns were compared - the width check has stopped examining the schema"
     )
     assert not mismatches, (
         "the models and the migrated schema disagree on VARCHAR widths, so any "
-        "clip derived from the model is computed against the wrong number:\n  "
-        + "\n  ".join(mismatches)
+        "clip derived from the model is computed against the wrong number:\n  " + "\n  ".join(mismatches)
     )

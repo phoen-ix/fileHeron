@@ -17,6 +17,7 @@ Plus: run_poll catches everything and returns {"ok": False}, but @track_cron
 only records a failure when the job RAISES - so a broken poll was logged as a
 clean success every five minutes.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -120,9 +121,7 @@ def imap_enabled(db, monkeypatch):
         is_configured = True
         mailbox = "INBOX"
 
-    monkeypatch.setattr(
-        imap_poll_svc.imap_config, "resolve_imap_config", lambda _db: _Cfg()
-    )
+    monkeypatch.setattr(imap_poll_svc.imap_config, "resolve_imap_config", lambda _db: _Cfg())
     monkeypatch.setattr(imap_poll_svc.imap_config, "post_fetch_action", lambda _db: "none")
     monkeypatch.setattr(imap_poll_svc.imap_config, "move_folder", lambda _db: "")
 
@@ -140,17 +139,11 @@ def test_one_bad_message_does_not_stop_the_poll(db, imap_enabled, monkeypatch):
         return real_parse(raw)
 
     monkeypatch.setattr(imap_poll_svc.inbound_parse, "parse", _explode)
-    monkeypatch.setattr(
-        imap_poll_svc.inbound_mail, "ingest", lambda *a, **k: object()
-    )
-    monkeypatch.setattr(
-        imap_poll_svc.inbound_mail, "ingested_by_uid", lambda *a, **k: False
-    )
+    monkeypatch.setattr(imap_poll_svc.inbound_mail, "ingest", lambda *a, **k: object())
+    monkeypatch.setattr(imap_poll_svc.inbound_mail, "ingested_by_uid", lambda *a, **k: False)
 
     session = _FakeSession({1: POISON_DATE, 2: GOOD})
-    result = imap_poll_svc.run_poll(
-        db=db, session_opener=lambda _cfg: session
-    )
+    result = imap_poll_svc.run_poll(db=db, session_opener=lambda _cfg: session)
 
     assert result["ok"] is True
     assert result["skipped_messages"] == 1
@@ -168,9 +161,7 @@ def test_highwater_advances_past_an_uningestable_message(db, imap_enabled, monke
     )
 
     session = _FakeSession({7: POISON_DATE, 8: POISON_8BIT})
-    result = imap_poll_svc.run_poll(
-        db=db, session_opener=lambda _cfg: session
-    )
+    result = imap_poll_svc.run_poll(db=db, session_opener=lambda _cfg: session)
 
     assert result["ok"] is True
     assert result["skipped_messages"] == 2
@@ -197,9 +188,7 @@ async def test_not_configured_is_not_an_error(monkeypatch):
     on it would train operators to ignore this job."""
     from app.workers import imap_poll as worker
 
-    monkeypatch.setattr(
-        worker.imap_poll_svc, "run_poll", lambda **_kw: {"ok": False, "error": "not_configured"}
-    )
+    monkeypatch.setattr(worker.imap_poll_svc, "run_poll", lambda **_kw: {"ok": False, "error": "not_configured"})
     with contextlib.suppress(AttributeError):
         result = await worker.imap_poll.__wrapped__(None)
         assert result["error"] == "not_configured"

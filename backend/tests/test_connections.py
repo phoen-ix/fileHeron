@@ -1,4 +1,5 @@
 """Client ↔ employee connection auto-population."""
+
 from __future__ import annotations
 
 import pytest
@@ -16,9 +17,7 @@ from app.services import group as group_svc
 async def test_invite_records_sticky_connection(make_user, db):
     employee = make_user(email="emp@test.local", role=UserRole.employee)
     client_user = make_user(email="cli@test.local", role=UserRole.client)
-    connection_svc.record_invite_connection(
-        db, inviter=employee, invitee=client_user
-    )
+    connection_svc.record_invite_connection(db, inviter=employee, invitee=client_user)
     db.commit()
     rows = (
         db.query(ClientEmployeeConnection)
@@ -40,9 +39,7 @@ async def test_invite_idempotent(make_user, db):
     connection_svc.record_invite_connection(db, inviter=employee, invitee=client_user)
     db.commit()
     assert (
-        db.query(ClientEmployeeConnection)
-        .filter(ClientEmployeeConnection.source == ConnectionSource.invite)
-        .count()
+        db.query(ClientEmployeeConnection).filter(ClientEmployeeConnection.source == ConnectionSource.invite).count()
         == 1
     )
 
@@ -66,9 +63,7 @@ async def test_invite_source_persists_after_shared_group_loss(make_user, db):
 
     # Seed both: invite + shared_group via a temporary group.
     connection_svc.record_invite_connection(db, inviter=employee, invitee=client_user)
-    g = group_svc.create_group(
-        db, actor=admin, name="tmp", description=None, is_company_inbox=False
-    )
+    g = group_svc.create_group(db, actor=admin, name="tmp", description=None, is_company_inbox=False)
     db.commit()
     group_svc.add_member(db, actor=admin, group=g, user=employee)
     group_svc.add_member(db, actor=admin, group=g, user=client_user)

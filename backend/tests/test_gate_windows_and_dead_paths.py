@@ -27,6 +27,7 @@ deps-15   `fastapi[standard]` dragged a commercial cloud CLI, the Sentry SDK and
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -41,26 +42,20 @@ from app.services import maintenance as maintenance_svc
 @pytest.fixture
 def pending(db):
     maintenance_svc.set_enabled(db, True, actor=None)
-    maintenance_svc.set_pending_update(
-        db, {"target_tag": "v9.9.9", "deadline_iso": "2999-01-01T00:00:00"}, actor=None
-    )
+    maintenance_svc.set_pending_update(db, {"target_tag": "v9.9.9", "deadline_iso": "2999-01-01T00:00:00"}, actor=None)
     db.commit()
 
 
 def _stub_apply(monkeypatch):
     from app.services import release_apply
 
-    monkeypatch.setattr(
-        release_apply, "apply", lambda **_kw: {"job_id": "job-1"}
-    )
+    monkeypatch.setattr(release_apply, "apply", lambda **_kw: {"job_id": "job-1"})
 
 
 def test_the_gate_stays_shut_across_the_hand_off(db, pending, monkeypatch):
     _stub_apply(monkeypatch)
     maintenance_svc.apply_pending_update(db, reason="drain")
-    assert maintenance_svc.is_enabled(db) is True, (
-        "transfers re-opened for the whole image-pull window"
-    )
+    assert maintenance_svc.is_enabled(db) is True, "transfers re-opened for the whole image-pull window"
     assert maintenance_svc.get_pending_update(db) is None, (
         "the drain worker would fire the same update again next minute"
     )
@@ -91,9 +86,7 @@ def test_the_backend_lifts_it_on_startup():
 
 
 @pytest.mark.asyncio
-async def test_a_handoff_that_never_lands_does_not_wedge_the_instance(
-    db, pending, monkeypatch
-):
+async def test_a_handoff_that_never_lands_does_not_wedge_the_instance(db, pending, monkeypatch):
     """If the executor dies or the pull fails, no new container ever boots - so
     something else has to open the gate again."""
     from datetime import timedelta
@@ -183,12 +176,8 @@ def test_a_replayed_reservation_is_charged_once(db, make_user, monkeypatch):
     monkeypatch.setattr(quota_svc, "get_redis", lambda: fake)
     user = make_user(email="up@test.local", role=UserRole.employee)
 
-    first = quota_svc.reserve_bytes_once(
-        db, user=user, additional_bytes=1000, file_id="file-a"
-    )
-    second = quota_svc.reserve_bytes_once(
-        db, user=user, additional_bytes=1000, file_id="file-a"
-    )
+    first = quota_svc.reserve_bytes_once(db, user=user, additional_bytes=1000, file_id="file-a")
+    second = quota_svc.reserve_bytes_once(db, user=user, additional_bytes=1000, file_id="file-a")
     assert first == 1000
     assert second is None, "the replay charged the uploader a second time"
     assert int(fake.store[quota_svc._key(user.id)]) == 1000
@@ -220,9 +209,7 @@ def test_releasing_lets_a_genuine_retry_reserve_again(db, make_user, monkeypatch
     quota_svc.reserve_bytes_once(db, user=user, additional_bytes=1000, file_id="a")
     quota_svc.release_bytes(user_id=user.id, bytes_to_free=1000)
     quota_svc.clear_reserve_marker("a")
-    assert quota_svc.reserve_bytes_once(
-        db, user=user, additional_bytes=1000, file_id="a"
-    ) == 1000
+    assert quota_svc.reserve_bytes_once(db, user=user, additional_bytes=1000, file_id="a") == 1000
 
 
 def test_redis_being_down_does_not_refuse_the_upload(db, make_user, monkeypatch):
@@ -236,9 +223,7 @@ def test_redis_being_down_does_not_refuse_the_upload(db, make_user, monkeypatch)
 
     monkeypatch.setattr(quota_svc, "get_redis", _boom)
     user = make_user(email="up@test.local", role=UserRole.employee)
-    assert quota_svc.reserve_bytes_once(
-        db, user=user, additional_bytes=1000, file_id="a"
-    ) == 1000
+    assert quota_svc.reserve_bytes_once(db, user=user, additional_bytes=1000, file_id="a") == 1000
 
 
 def test_the_hook_uses_the_once_variant_and_clears_on_terminate():
@@ -270,25 +255,36 @@ def test_the_receipt_counts_work_from_an_earlier_attempt(db, make_user, tmp_path
     # A file the FIRST attempt already destroyed: row marked deleted, audit row
     # written, bytes gone.
     gone = File(
-        id="00000000-0000-0000-0000-0000000000e1", share_id=sh.id,
-        original_filename="[erased]", mime_type="application/octet-stream",
-        size_bytes=4096, storage_path=None, state=FileState.deleted,
+        id="00000000-0000-0000-0000-0000000000e1",
+        share_id=sh.id,
+        original_filename="[erased]",
+        mime_type="application/octet-stream",
+        size_bytes=4096,
+        storage_path=None,
+        state=FileState.deleted,
         uploaded_by_id=victim.id,
     )
     db.add(gone)
     db.flush()
     record_audit_event(
-        db, event_type=AuditEventType.file_deleted, actor_user_id=admin.id,
-        target_type="file", target_id=gone.id,
+        db,
+        event_type=AuditEventType.file_deleted,
+        actor_user_id=admin.id,
+        target_type="file",
+        target_id=gone.id,
         metadata={"reason": "user_erased", "size_bytes": 4096},
     )
     # ...and one this attempt will destroy.
     path = tmp_path / "still.bin"
     path.write_bytes(b"x" * 100)
     left = File(
-        id="00000000-0000-0000-0000-0000000000e2", share_id=sh.id,
-        original_filename="still.bin", mime_type="application/octet-stream",
-        size_bytes=100, storage_path=str(path), state=FileState.clean,
+        id="00000000-0000-0000-0000-0000000000e2",
+        share_id=sh.id,
+        original_filename="still.bin",
+        mime_type="application/octet-stream",
+        size_bytes=100,
+        storage_path=str(path),
+        state=FileState.clean,
         uploaded_by_id=victim.id,
     )
     db.add(left)
@@ -297,9 +293,7 @@ def test_the_receipt_counts_work_from_an_earlier_attempt(db, make_user, tmp_path
     result = erasure.erase_user(db, actor=admin, target=victim)
     db.commit()
 
-    assert result["deleted_files"] == 2, (
-        "the receipt under-reports what the earlier attempt destroyed"
-    )
+    assert result["deleted_files"] == 2, "the receipt under-reports what the earlier attempt destroyed"
     assert result["deleted_bytes"] == 4196
 
 
@@ -317,12 +311,18 @@ def test_a_first_pass_erasure_still_reports_its_own_work(db, make_user, tmp_path
     db.flush()
     path = tmp_path / "one.bin"
     path.write_bytes(b"y" * 7)
-    db.add(File(
-        id="00000000-0000-0000-0000-0000000000e3", share_id=sh.id,
-        original_filename="one.bin", mime_type="application/octet-stream",
-        size_bytes=7, storage_path=str(path), state=FileState.clean,
-        uploaded_by_id=victim.id,
-    ))
+    db.add(
+        File(
+            id="00000000-0000-0000-0000-0000000000e3",
+            share_id=sh.id,
+            original_filename="one.bin",
+            mime_type="application/octet-stream",
+            size_bytes=7,
+            storage_path=str(path),
+            state=FileState.clean,
+            uploaded_by_id=victim.id,
+        )
+    )
     db.commit()
 
     result = erasure.erase_user(db, actor=admin, target=victim)
@@ -346,16 +346,23 @@ def test_another_users_deletions_are_not_counted(db, make_user, tmp_path):
     db.add(sh)
     db.flush()
     theirs = File(
-        id="00000000-0000-0000-0000-0000000000e4", share_id=sh.id,
-        original_filename="[erased]", mime_type="application/octet-stream",
-        size_bytes=9999, storage_path=None, state=FileState.deleted,
+        id="00000000-0000-0000-0000-0000000000e4",
+        share_id=sh.id,
+        original_filename="[erased]",
+        mime_type="application/octet-stream",
+        size_bytes=9999,
+        storage_path=None,
+        state=FileState.deleted,
         uploaded_by_id=other.id,
     )
     db.add(theirs)
     db.flush()
     record_audit_event(
-        db, event_type=AuditEventType.file_deleted, actor_user_id=admin.id,
-        target_type="file", target_id=theirs.id,
+        db,
+        event_type=AuditEventType.file_deleted,
+        actor_user_id=admin.id,
+        target_type="file",
+        target_id=theirs.id,
         metadata={"reason": "user_erased", "size_bytes": 9999},
     )
     db.commit()
@@ -392,8 +399,12 @@ def test_cancelling_settles_the_pending_row(db, make_user):
     user = make_user(email="me@test.local", role=UserRole.employee)
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     outcome = email_change_svc.request_email_change(
-        db, target=user, new_email="new@test.local", initiated_by=admin,
-        request=None, skip_verification=False,
+        db,
+        target=user,
+        new_email="new@test.local",
+        initiated_by=admin,
+        request=None,
+        skip_verification=False,
     )
     db.commit()
     assert outcome.applied is False
@@ -413,13 +424,9 @@ def test_no_module_imports_a_markdown_renderer_at_runtime():
 
     app_dir = pathlib.Path(__file__).resolve().parents[1] / "app"
     offenders = [
-        str(f.relative_to(app_dir))
-        for f in app_dir.rglob("*.py")
-        if "markdown_it" in f.read_text(encoding="utf-8")
+        str(f.relative_to(app_dir)) for f in app_dir.rglob("*.py") if "markdown_it" in f.read_text(encoding="utf-8")
     ]
-    assert not offenders, (
-        f"the app authors HTML, not Markdown, since v1.50: {offenders}"
-    )
+    assert not offenders, f"the app authors HTML, not Markdown, since v1.50: {offenders}"
 
 
 def test_the_migration_that_does_need_it_still_has_it():
@@ -427,15 +434,10 @@ def test_the_migration_that_does_need_it_still_has_it():
     for anyone still on a pre-v1.50 release."""
     import pathlib
 
-    rev = (
-        pathlib.Path(__file__).resolve().parents[1]
-        / "alembic/versions/202606130001_richtext_html.py"
-    )
+    rev = pathlib.Path(__file__).resolve().parents[1] / "alembic/versions/202606130001_richtext_html.py"
     assert "from markdown_it import MarkdownIt" in rev.read_text(encoding="utf-8")
 
-    pyproject = (
-        pathlib.Path(__file__).resolve().parents[1] / "pyproject.toml"
-    ).read_text(encoding="utf-8")
+    pyproject = (pathlib.Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
     assert "markdown-it-py" in pyproject
 
 

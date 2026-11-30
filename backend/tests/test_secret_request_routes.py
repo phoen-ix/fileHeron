@@ -1,6 +1,7 @@
 """The secret-request API (v2.24.0): scopes, what each role sees, the
 requester's links, the anonymous answer page and the admin surfaces.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -60,14 +61,10 @@ async def test_asking_needs_the_request_scope_and_answering_the_send_scope(db, p
     rid = created.json()["id"]
 
     request_only = _api_token(db, ben, ["secrets:request"])
-    resp = await client.post(
-        f"/api/secret-requests/{rid}/answer", json={"content": ANSWER}, headers=h(request_only)
-    )
+    resp = await client.post(f"/api/secret-requests/{rid}/answer", json={"content": ANSWER}, headers=h(request_only))
     assert resp.status_code == 403 and resp.json()["code"] == "INSUFFICIENT_SCOPE"
     sender = _api_token(db, ben, ["secrets:send"])
-    ok = await client.post(
-        f"/api/secret-requests/{rid}/answer", json={"content": ANSWER}, headers=h(sender)
-    )
+    ok = await client.post(f"/api/secret-requests/{rid}/answer", json={"content": ANSWER}, headers=h(sender))
     assert ok.status_code == 200 and ok.json() == {"ok": True, "requester_name": "Ann"}
     assert ANSWER not in ok.text
 
@@ -100,9 +97,7 @@ async def test_each_role_sees_what_it_may(db, people, make_user, client, login_a
 
 
 @pytest.mark.asyncio
-async def test_only_the_requester_reads_links_back_and_each_read_is_audited(
-    db, people, client, login_as
-):
+async def test_only_the_requester_reads_links_back_and_each_read_is_audited(db, people, client, login_as):
     enable(db)
     ann, _, admin = people
     created = ask(db, ann, link=True)
@@ -113,9 +108,7 @@ async def test_only_the_requester_reads_links_back_and_each_read_is_audited(
     assert resp.headers["cache-control"].startswith("no-store")
     (item,) = resp.json()["items"]
     assert item["url"].endswith("/r#" + created.link_token)
-    assert (
-        db.query(AuditLog).filter(AuditLog.event_type == "secret_request_link_shown").count() == 1
-    )
+    assert db.query(AuditLog).filter(AuditLog.event_type == "secret_request_link_shown").count() == 1
     tadm, _ = await login_as(admin.email, PW)
     resp = await client.get(f"/api/secret-requests/{rid}/links", headers=h(tadm))
     assert resp.status_code == 403
@@ -136,19 +129,13 @@ async def test_the_answer_page_peeks_for_free_and_answers_once(db, people, clien
     # Peeking twice changes nothing.
     assert (await client.post("/api/public/secret-requests/peek", json={"token": token})).status_code == 200
 
-    ok = await client.post(
-        "/api/public/secret-requests/answer", json={"token": token, "content": ANSWER}
-    )
+    ok = await client.post("/api/public/secret-requests/answer", json={"token": token, "content": ANSWER})
     assert ok.status_code == 200 and ok.json()["requester_name"] == "Ann"
-    again = await client.post(
-        "/api/public/secret-requests/answer", json={"token": token, "content": "second"}
-    )
+    again = await client.post("/api/public/secret-requests/answer", json={"token": token, "content": "second"})
     assert again.status_code == 410 and again.json()["code"] == "SECRET_REQUEST_CLOSED"
     closed = await client.post("/api/public/secret-requests/peek", json={"token": token})
     assert closed.status_code == 410 and closed.json()["details"] == {"reason": "fulfilled"}
-    unknown = await client.post(
-        "/api/public/secret-requests/peek", json={"token": "x" * 43}
-    )
+    unknown = await client.post("/api/public/secret-requests/peek", json={"token": "x" * 43})
     assert unknown.status_code == 404
 
 
@@ -229,9 +216,7 @@ def _answered(db, people):
     enable(db)
     ann, ben, _ = people
     req = ask(db, ann, users=(ben,), passphrase=REQUEST_PASSPHRASE).request
-    answer = request_svc.answer_request(
-        db, request_id=req.id, content=ANSWER, passphrase=None, by_user=ben
-    )
+    answer = request_svc.answer_request(db, request_id=req.id, content=ANSWER, passphrase=None, by_user=ben)
     db.commit()
     return ben, answer
 

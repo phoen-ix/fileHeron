@@ -27,6 +27,7 @@ Files UNDER the limit self-healed within 30 minutes, and every existing test
 used `size_bytes=1024`, which is why this shipped: the working path was the only
 one exercised.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -170,9 +171,7 @@ async def test_rescanning_it_is_idempotent(db, oversize_file, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_a_file_deleted_mid_scan_is_not_resurrected(
-    db, scannable_file, monkeypatch
-):
+async def test_a_file_deleted_mid_scan_is_not_resurrected(db, scannable_file, monkeypatch):
     """Share expiry can commit `deleted` and unlink the bytes WHILE the scan
     runs. Flipping the row back to `clean` afterwards would advertise a file
     whose bytes are gone.
@@ -196,14 +195,9 @@ async def test_a_file_deleted_mid_scan_is_not_resurrected(
     monkeypatch.setattr(av_scan_svc, "scan_path", _scan_then_delete)
 
     result = await av_scan_file({}, scannable_file.id)
-    assert result["state"] == "superseded", (
-        "the guard did not fire; a deleted file was flipped back to clean"
-    )
+    assert result["state"] == "superseded", "the guard did not fire; a deleted file was flipped back to clean"
     db.expire_all()
-    assert (
-        db.query(File).filter(File.id == scannable_file.id).one().state
-        == FileState.deleted
-    )
+    assert db.query(File).filter(File.id == scannable_file.id).one().state == FileState.deleted
 
 
 # --- the sweep must pick them up --------------------------------------------
@@ -225,23 +219,19 @@ def test_the_recovery_sweep_has_no_size_filter():
     # expression, or a subquery all passed (audit #2, F2 - my own test).
     tree = ast.parse(src)
     fn = next(
-        n for n in ast.walk(tree)
-        if isinstance(n, ast.AsyncFunctionDef | ast.FunctionDef)
-        and n.name == "cleanup_stale_uploads"
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.AsyncFunctionDef | ast.FunctionDef) and n.name == "cleanup_stale_uploads"
     )
+
     # Scoped to COMPARISONS. The defect was a filter predicate
     # (`File.size_bytes <= settings.AV_MAX_SCAN_BYTES`); a plain reference is
     # not - line 121 puts `f.size_bytes` in an audit-event metadata dict, which
     # is legitimate and which the first draft of this assertion wrongly flagged.
     def _mentions_size(node) -> bool:
-        return any(
-            isinstance(n, ast.Attribute) and n.attr == "size_bytes"
-            for n in ast.walk(node)
-        )
+        return any(isinstance(n, ast.Attribute) and n.attr == "size_bytes" for n in ast.walk(node))
 
-    size_comparisons = [
-        n for n in ast.walk(fn) if isinstance(n, ast.Compare) and _mentions_size(n)
-    ]
+    size_comparisons = [n for n in ast.walk(fn) if isinstance(n, ast.Compare) and _mentions_size(n)]
     assert not size_comparisons, (
         "the stuck-file rescan sweep compares on size_bytes again; excluding a "
         "class of file from the only automated recovery makes ready_unscanned "
@@ -258,9 +248,7 @@ async def test_an_oversize_stuck_file_is_re_enqueued(db, oversize_file, monkeypa
     from app.workers import cleanup_stale_uploads
 
     f, sh, owner = oversize_file
-    db.query(File).filter(File.id == f.id).update(
-        {File.finalized_at: utc_now() - timedelta(hours=2)}
-    )
+    db.query(File).filter(File.id == f.id).update({File.finalized_at: utc_now() - timedelta(hours=2)})
     db.commit()
 
     enqueued: list = []
@@ -271,18 +259,14 @@ async def test_an_oversize_stuck_file_is_re_enqueued(db, oversize_file, monkeypa
     monkeypatch.setattr(cleanup_stale_uploads.job_queue, "aenqueue_many", _fake)
     out = await cleanup_stale_uploads.cleanup_stale_uploads({})
     assert out["rescans_requeued"] >= 1
-    assert ("av_scan_file", (f.id,), {}) in enqueued, (
-        "the sweep must push one batch, not one pool per stuck file"
-    )
+    assert ("av_scan_file", (f.id,), {}) in enqueued, "the sweep must push one batch, not one pool per stuck file"
 
 
 # --- the retry budget -------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_the_retry_backoff_outlasts_a_clamav_cold_start(
-    db, scannable_file, monkeypatch
-):
+async def test_the_retry_backoff_outlasts_a_clamav_cold_start(db, scannable_file, monkeypatch):
     """The trigger. `min(60, 5 * attempt)` gave 5+10+15+20 = 50 seconds across
     the four retries `max_tries=5` allows, against a clamav healthcheck that is
     allowed 180 seconds to come up (and a first freshclam sync far longer than
@@ -370,9 +354,7 @@ def test_a_lower_limit_does_not_disable_scanning():
 
 
 @pytest.mark.asyncio
-async def test_an_infected_file_above_a_lowered_limit_is_still_quarantined(
-    db, make_user, tmp_path, monkeypatch
-):
+async def test_an_infected_file_above_a_lowered_limit_is_still_quarantined(db, make_user, tmp_path, monkeypatch):
     """The behavioural half. With a lowered trust threshold, a file above it
     must still be SCANNED - and an infection still quarantined and the share
     revoked - even though its clean verdict would not have been trusted."""

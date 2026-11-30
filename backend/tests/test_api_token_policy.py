@@ -3,6 +3,7 @@
 `is_allowed_to_create` matrix across modes × roles × allowlists +
 the route-level 403 surfacing through `POST /api/account/api-tokens`.
 """
+
 from __future__ import annotations
 
 import json
@@ -24,9 +25,7 @@ def _set_policy(
     group_ids: list[int] | None = None,
     actor=None,
 ):
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.API_TOKEN_POLICY_MODE, value=mode, actor=actor
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.API_TOKEN_POLICY_MODE, value=mode, actor=actor)
     settings_svc.set_value(
         db,
         key=settings_svc.Keys.API_TOKEN_ALLOWED_USERS,
@@ -133,9 +132,7 @@ def test_group_allowlist_via_membership(make_user, db):
 
 
 @pytest.mark.asyncio
-async def test_route_returns_403_when_policy_blocks(
-    make_user, db, client, login_as
-):
+async def test_route_returns_403_when_policy_blocks(make_user, db, client, login_as):
     make_user(email="c@test.local", role=UserRole.client, password="Pass12345678!")
     _set_policy(db, mode="admins_only")
     token, _ = await login_as("c@test.local", "Pass12345678!")
@@ -150,9 +147,7 @@ async def test_route_returns_403_when_policy_blocks(
 
 
 @pytest.mark.asyncio
-async def test_list_response_includes_can_create(
-    make_user, db, client, login_as
-):
+async def test_list_response_includes_can_create(make_user, db, client, login_as):
     make_user(email="c@test.local", role=UserRole.client, password="Pass12345678!")
     _set_policy(db, mode="admins_only")
     token, _ = await login_as("c@test.local", "Pass12345678!")

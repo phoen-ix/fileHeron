@@ -1,4 +1,5 @@
 """GET /api/admin/audit-log/settings-changes - the Overview's panel feed."""
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -20,8 +21,12 @@ async def _admin(make_user, login_as):
 
 def _row(db, event, *, target_type="settings", target_id=None, at=None, actor=None, extra=None):
     row = AuditLog(
-        event_type=event.value, target_type=target_type, target_id=target_id,
-        actor_user_id=actor, extra=extra, created_at=at or utc_now(),
+        event_type=event.value,
+        target_type=target_type,
+        target_id=target_id,
+        actor_user_id=actor,
+        extra=extra,
+        created_at=at or utc_now(),
     )
     db.add(row)
     db.flush()
@@ -35,8 +40,13 @@ async def test_lists_settings_changes_newest_first_with_the_actor(db, make_user,
     _row(db, AuditEventType.smtp_config_changed, target_id="smtp", at=now - timedelta(minutes=5), actor=admin.id)
     first = _row(db, AuditEventType.legal_changed, target_id="legal", at=now, actor=admin.id)
     second = _row(db, AuditEventType.twofa_policy_changed, target_id="twofa_policy", at=now)
-    _row(db, AuditEventType.cron_schedule_changed, target_type="cron", target_id="imap_poll",
-         at=now - timedelta(minutes=1))
+    _row(
+        db,
+        AuditEventType.cron_schedule_changed,
+        target_type="cron",
+        target_id="imap_poll",
+        at=now - timedelta(minutes=1),
+    )
     _row(db, AuditEventType.smtp_test_foreign_target, target_id="smtp", at=now)
     _row(db, AuditEventType.login_success, target_type="user", target_id="1", at=now)
     db.commit()
@@ -45,7 +55,10 @@ async def test_lists_settings_changes_newest_first_with_the_actor(db, make_user,
     assert r.status_code == 200, r.text
     items = r.json()["items"]
     assert [i["event_type"] for i in items] == [
-        "twofa_policy_changed", "legal_changed", "cron_schedule_changed", "smtp_config_changed",
+        "twofa_policy_changed",
+        "legal_changed",
+        "cron_schedule_changed",
+        "smtp_config_changed",
     ]
     assert items[0]["id"] == second.id and items[1]["id"] == first.id  # same second: id decides
     assert items[1]["actor_display_name"] is not None
@@ -67,7 +80,5 @@ async def test_the_limit_is_honoured_and_bounded(db, make_user, login_as, client
 async def test_admins_only(make_user, login_as, client):
     make_user(email="emp@test.local", role=UserRole.employee, password=PW)
     token, _ = await login_as("emp@test.local", PW)
-    r = await client.get(
-        "/api/admin/audit-log/settings-changes", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/admin/audit-log/settings-changes", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403

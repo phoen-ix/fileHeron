@@ -2,6 +2,7 @@
 successful login; Phase 7 fires "login from new device" emails when a
 (ua_fingerprint_hash, ip_geohash) pair is missing.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -27,6 +28,4 @@ class KnownDevice(Base):
     first_seen: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)
     last_seen: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)
 
-    __table_args__ = (
-        UniqueConstraint("user_id", "ua_fingerprint_hash", "ip_geohash", name="uq_known_device"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "ua_fingerprint_hash", "ip_geohash", name="uq_known_device"),)

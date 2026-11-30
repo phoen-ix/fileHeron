@@ -1,4 +1,5 @@
 """share_expiring_24h_warning worker - window correctness + idempotency."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -32,9 +33,7 @@ def _make_share(db, sender, recipient_id: int, expires_at: datetime) -> Share:
 
 
 @pytest.mark.asyncio
-async def test_marks_expiring_notified_at_and_dispatches(
-    make_user, db, monkeypatch
-):
+async def test_marks_expiring_notified_at_and_dispatches(make_user, db, monkeypatch):
     sender = make_user(email="hr@test.local", role=UserRole.admin)
     recipient = make_user(email="cli@test.local", role=UserRole.client)
     share = _make_share(db, sender, recipient.id, _now() + timedelta(hours=24, minutes=15))
@@ -44,9 +43,7 @@ async def test_marks_expiring_notified_at_and_dispatches(
         "app.services.notification.dispatch",
         lambda db, **kw: dispatched.append(kw) or None,
     )
-    monkeypatch.setattr(
-        "app.workers.share_expiring.SessionLocal", lambda: db
-    )
+    monkeypatch.setattr("app.workers.share_expiring.SessionLocal", lambda: db)
 
     result = await share_expiring_24h_warning(None)
     assert result["notified_shares"] == 1
@@ -68,9 +65,7 @@ async def test_idempotent_via_expiring_notified_at(make_user, db, monkeypatch):
         "app.services.notification.dispatch",
         lambda db, **kw: None,
     )
-    monkeypatch.setattr(
-        "app.workers.share_expiring.SessionLocal", lambda: db
-    )
+    monkeypatch.setattr("app.workers.share_expiring.SessionLocal", lambda: db)
     r1 = await share_expiring_24h_warning(None)
     r2 = await share_expiring_24h_warning(None)
     assert r1["notified_shares"] == 1
@@ -88,9 +83,7 @@ async def test_outside_window_skipped(make_user, db, monkeypatch):
         "app.services.notification.dispatch",
         lambda db, **kw: None,
     )
-    monkeypatch.setattr(
-        "app.workers.share_expiring.SessionLocal", lambda: db
-    )
+    monkeypatch.setattr("app.workers.share_expiring.SessionLocal", lambda: db)
     r = await share_expiring_24h_warning(None)
     assert r["notified_shares"] == 0
 
@@ -107,9 +100,7 @@ async def test_revoked_shares_skipped(make_user, db, monkeypatch):
         "app.services.notification.dispatch",
         lambda db, **kw: None,
     )
-    monkeypatch.setattr(
-        "app.workers.share_expiring.SessionLocal", lambda: db
-    )
+    monkeypatch.setattr("app.workers.share_expiring.SessionLocal", lambda: db)
     r = await share_expiring_24h_warning(None)
     assert r["notified_shares"] == 0
 
@@ -130,9 +121,7 @@ async def test_extending_the_expiry_rearms_the_warning(make_user, db, monkeypatc
         "app.services.notification.dispatch",
         lambda db, **kw: None,
     )
-    monkeypatch.setattr(
-        "app.workers.share_expiring.SessionLocal", lambda: db
-    )
+    monkeypatch.setattr("app.workers.share_expiring.SessionLocal", lambda: db)
     assert (await share_expiring_24h_warning(None))["notified_shares"] == 1
 
     # The worker closes the session it was handed, which detaches `share`;
@@ -141,16 +130,12 @@ async def test_extending_the_expiry_rearms_the_warning(make_user, db, monkeypatc
 
     # The owner extends by a month: the warning that fired was about a date
     # that no longer exists.
-    share_svc.update_share_expiry(
-        db, user=sender, share=share, new_expires_at=_now() + timedelta(days=30)
-    )
+    share_svc.update_share_expiry(db, user=sender, share=share, new_expires_at=_now() + timedelta(days=30))
     db.commit()
     db.expire_all()
     assert db.query(Share).filter(Share.id == share.id).one().expiring_notified_at is None
 
     # ...and when the NEW expiry comes within the window it is warned about.
-    share_svc.update_share_expiry(
-        db, user=sender, share=share, new_expires_at=_now() + timedelta(hours=24, minutes=15)
-    )
+    share_svc.update_share_expiry(db, user=sender, share=share, new_expires_at=_now() + timedelta(hours=24, minutes=15))
     db.commit()
     assert (await share_expiring_24h_warning(None))["notified_shares"] == 1

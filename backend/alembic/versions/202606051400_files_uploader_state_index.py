@@ -8,6 +8,7 @@ Revision ID: 202606051400
 Revises: 202606051300
 Create Date: 2026-06-05
 """
+
 from __future__ import annotations
 
 from alembic import op

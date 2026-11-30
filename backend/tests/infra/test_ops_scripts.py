@@ -30,6 +30,7 @@ quietly stopped matching passes forever and pins nothing - the failure this
 repo already recorded for `test_wrong_secret_routes.py`, whose first version
 sliced a file backwards and examined an empty string.
 """
+
 from __future__ import annotations
 
 import re
@@ -53,10 +54,7 @@ def _shell_sources() -> list[Path]:
 def _detached_runs(text: str) -> list[str]:
     """Every `docker run -d …` invocation, flattened onto one line each."""
     joined = re.sub(r"\\\s*\n\s*", " ", text)
-    return [
-        m.group(0)
-        for m in re.finditer(r"docker run\b[^\n]*?\s-d\b[^\n]*", joined)
-    ]
+    return [m.group(0) for m in re.finditer(r"docker run\b[^\n]*?\s-d\b[^\n]*", joined)]
 
 
 def test_the_scan_finds_the_detached_runs_it_is_meant_to_police() -> None:
@@ -140,7 +138,7 @@ def test_restore_and_the_drill_agree_on_redis_readiness() -> None:
         )
         assert re.search(r"redis-cli DBSIZE", text), f"{name}: no DBSIZE readiness poll"
         assert "CONFIG SET appendonly yes" in text
-        assert 'redis-cli CONFIG SET appendonly yes > /dev/null' not in text, (
+        assert "redis-cli CONFIG SET appendonly yes > /dev/null" not in text, (
             f"{name}: discards CONFIG SET's reply - redis-cli exits 0 on an error reply"
         )
     assert "trap loader_down EXIT" in restore, (
@@ -186,9 +184,7 @@ def test_contributing_e2e_recipe_cannot_recreate_the_live_stack() -> None:
     COOKIE_SECURE=false and two seeded accounts with published credentials.
     """
     text = (_ROOT / "CONTRIBUTING.md").read_text()
-    block = re.search(
-        r"### End-to-end.*?(?=\n## )", text, re.S
-    )
+    block = re.search(r"### End-to-end.*?(?=\n## )", text, re.S)
     assert block, "the e2e section of CONTRIBUTING.md moved; re-point this test"
     body = block.group(0)
     assert "docker-compose.e2e.yml" in body, "vacuity guard: matched the wrong block"
@@ -211,8 +207,8 @@ def _offsite_section(dest: Path) -> str:
     """The real text of backup.sh's offsite push plus its closing verdict, run
     under bash with a stub `restic` - behaviour, not a grep."""
     src = (_ROOT / "scripts" / "backup.sh").read_text(encoding="utf-8")
-    push = src[src.index("# 6. Optional restic push"):src.index("# 7. Restic forget")]
-    verdict = src[src.index('echo "[backup] done - $DEST"'):]
+    push = src[src.index("# 6. Optional restic push") : src.index("# 7. Restic forget")]
+    verdict = src[src.index('echo "[backup] done - $DEST"') :]
     return f"set -euo pipefail\nDEST={dest}\nSTAMP=stamp\n" + push + verdict
 
 
@@ -237,7 +233,9 @@ def _run_offsite(tmp_path: Path, env: dict[str, str], restic_exit: int | None):
     return subprocess.run(  # noqa: S603
         [bash, "-c", _offsite_section(dest)],
         env={"PATH": f"{bindir}:{os.environ.get('PATH', '/usr/bin:/bin')}", **env},
-        capture_output=True, text=True, timeout=30,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
 
 
@@ -297,8 +295,8 @@ def test_a_backup_is_written_owner_only(tmp_path: Path) -> None:
 
     src = (_ROOT / "scripts" / "backup.sh").read_text(encoding="utf-8")
     trap = "trap 'rm -rf \"$DEST\"' EXIT\n"
-    head = src[:src.index(trap) + len(trap)]
-    assert "umask" not in src[len(head):], "a later umask would loosen what the head sets"
+    head = src[: src.index(trap) + len(trap)]
+    assert "umask" not in src[len(head) :], "a later umask would loosen what the head sets"
     probe = tmp_path / "scripts" / "backup_head.sh"
     probe.parent.mkdir()
     probe.write_text(head + ': > "$DEST/db.sql"\nstat -c %a "$ROOT/backups" "$DEST" "$DEST/db.sql"\n')
@@ -308,7 +306,9 @@ def test_a_backup_is_written_owner_only(tmp_path: Path) -> None:
     r = subprocess.run(  # noqa: S603
         [bash, str(probe)],
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "DB_ROOT_PASSWORD": "x"},
-        capture_output=True, text=True, timeout=30,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.split() == ["700", "700", "600"]
@@ -326,7 +326,7 @@ def _drill_env_section() -> str:
     return (
         'set -euo pipefail\nlog() { echo "[drill] $*"; }\n'
         + src[start:end]
-        + 'bash -c \'echo "CHILD_SEES=${FH_TAG-unset}"\'\n'
+        + "bash -c 'echo \"CHILD_SEES=${FH_TAG-unset}\"'\n"
     )
 
 
@@ -344,7 +344,9 @@ def _run_drill_env(tmp_path: Path, dotenv: str, env: dict[str, str]):
         [bash, "-c", _drill_env_section()],
         cwd=tmp_path,
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **env},
-        capture_output=True, text=True, timeout=30,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert r.returncode == 0, r.stderr
     return r.stdout
@@ -430,7 +432,11 @@ def _run_restore(root: Path, backup: Path, env: dict[str, str]):
 
     return subprocess.run(  # noqa: S603 - this repo's own script, stub docker on PATH
         ["/bin/bash", str(root / "scripts" / "restore.sh"), str(backup)],
-        input="restore\n", env=env, capture_output=True, text=True, timeout=60,
+        input="restore\n",
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
 
 
@@ -448,11 +454,14 @@ def _tarball(tmp_path: Path, tree: str, member: str) -> bytes:
 
 
 def test_a_database_backup_restores_without_touching_the_files(tmp_path: Path) -> None:
-    root, backup, env = _restore_fixture(tmp_path, {
-        "db.sql": b"-- dump\n-- Dump completed\n",
-        "redis.rdb": b"REDIS0012",
-        "KIND": b"kind=pre-update\ncomponents=db,redis\n",
-    })
+    root, backup, env = _restore_fixture(
+        tmp_path,
+        {
+            "db.sql": b"-- dump\n-- Dump completed\n",
+            "redis.rdb": b"REDIS0012",
+            "KIND": b"kind=pre-update\ncomponents=db,redis\n",
+        },
+    )
     r = _run_restore(root, backup, env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert (root / "data" / "files" / "sentinel.bin").read_text() == "an upload\n"
@@ -464,12 +473,15 @@ def test_a_database_backup_restores_without_touching_the_files(tmp_path: Path) -
 
 
 def test_a_full_backup_still_replaces_the_files(tmp_path: Path) -> None:
-    root, backup, env = _restore_fixture(tmp_path, {
-        "db.sql": b"-- dump\n",
-        "files.tar.gz": _tarball(tmp_path, "files", "2026/09/a.bin"),
-        "quarantine.tar.gz": _tarball(tmp_path, "quarantine", "q.bin"),
-        "redis.rdb": b"REDIS0012",
-    })
+    root, backup, env = _restore_fixture(
+        tmp_path,
+        {
+            "db.sql": b"-- dump\n",
+            "files.tar.gz": _tarball(tmp_path, "files", "2026/09/a.bin"),
+            "quarantine.tar.gz": _tarball(tmp_path, "quarantine", "q.bin"),
+            "redis.rdb": b"REDIS0012",
+        },
+    )
     r = _run_restore(root, backup, env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert not (root / "data" / "files" / "sentinel.bin").exists()
@@ -477,10 +489,13 @@ def test_a_full_backup_still_replaces_the_files(tmp_path: Path) -> None:
 
 
 def test_a_backup_of_neither_shape_changes_nothing(tmp_path: Path) -> None:
-    root, backup, env = _restore_fixture(tmp_path, {
-        "db.sql": b"-- dump\n",
-        "files.tar.gz": _tarball(tmp_path, "files", "a.bin"),
-    })
+    root, backup, env = _restore_fixture(
+        tmp_path,
+        {
+            "db.sql": b"-- dump\n",
+            "files.tar.gz": _tarball(tmp_path, "files", "a.bin"),
+        },
+    )
     r = _run_restore(root, backup, env)
     assert r.returncode == 2, r.stdout + r.stderr
     assert Path(env["DOCKER_LOG"]).read_text() == "", "nothing may run before the shape is known"

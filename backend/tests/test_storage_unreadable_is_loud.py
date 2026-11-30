@@ -18,6 +18,7 @@ The trigger is not hypothetical: a missing bind-mount source coming back
 root-owned is a documented recurring failure on this deployment, and the worker
 runs as UID 1000.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -37,9 +38,7 @@ def statvfs_broken(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_the_cron_fails_loudly_instead_of_reporting_success(
-    db, make_user, statvfs_broken, monkeypatch
-):
+async def test_the_cron_fails_loudly_instead_of_reporting_success(db, make_user, statvfs_broken, monkeypatch):
     from app.workers import disk_check as dc
 
     make_user(email="admin@test.local", role=UserRole.admin)
@@ -93,13 +92,15 @@ def test_metrics_publishes_no_disk_series_it_cannot_measure(db, statvfs_broken):
     # (audit #2 cross-check, MUT-2).
     body = metrics_router._render(db)
     published = [
-        line for line in body.splitlines()
+        line
+        for line in body.splitlines()
         if not line.startswith("#")
-        and line.split("{")[0].split(" ")[0] in (
-            "fileheron_storage_free_bytes", "fileheron_storage_total_bytes",
+        and line.split("{")[0].split(" ")[0]
+        in (
+            "fileheron_storage_free_bytes",
+            "fileheron_storage_total_bytes",
         )
     ]
     assert not published, (
-        "the gauges are emitted from zeroed stats, publishing a measurement "
-        f"that was never taken: {published}"
+        f"the gauges are emitted from zeroed stats, publishing a measurement that was never taken: {published}"
     )

@@ -1,4 +1,5 @@
 """User account preferences (post-login destination, etc.)."""
+
 from __future__ import annotations
 
 # Allowed values for `users.default_landing_page`. Single source of
@@ -9,9 +10,7 @@ from __future__ import annotations
 # Only non-admin routes are exposed (per the user's design choice).
 # Admin users still navigate to admin pages after landing - they just
 # don't auto-go-there.
-ALLOWED_LANDING_ROUTES = frozenset(
-    {"home", "outbox", "inbox", "share-create", "account"}
-)
+ALLOWED_LANDING_ROUTES = frozenset({"home", "outbox", "inbox", "share-create", "account"})
 
 # Admin sidebar collapse behaviour for `users.admin_nav_collapse_mode`.
 # NULL on the column means "system default" (accordion); these are the

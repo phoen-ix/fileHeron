@@ -22,6 +22,7 @@ schema-7    the OIDC binding uniqueness has lived in the Phase 10 migration
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import io
@@ -88,9 +89,7 @@ def test_a_real_timezone_is_honoured(db):
     """Control: this is an admin-set display preference and must still work."""
     from app.services import settings as settings_svc
 
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.SITE_TIMEZONE, value="Europe/Vienna", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.SITE_TIMEZONE, value="Europe/Vienna", actor=None)
     db.commit()
     assert get_site_timezone(db) == "Europe/Vienna"
 
@@ -107,9 +106,7 @@ def test_the_cron_dispatcher_survives_the_same_input():
 
 
 def test_the_oidc_binding_uniqueness_is_declared_on_the_model():
-    constraints = {
-        c.name for c in User.__table__.constraints if getattr(c, "name", None)
-    }
+    constraints = {c.name for c in User.__table__.constraints if getattr(c, "name", None)}
     assert "uq_users_provider_subject" in constraints, (
         "the test schema has no uniqueness on (provider, subject), so a "
         "duplicate binding passes every test and 1062s on the live callback"
@@ -119,10 +116,7 @@ def test_the_oidc_binding_uniqueness_is_declared_on_the_model():
 def test_it_covers_the_pair_not_either_column_alone():
     """Each provider assigns its own subject namespace, so uniqueness on
     subject alone would refuse legitimate users of two IdPs."""
-    con = next(
-        c for c in User.__table__.constraints
-        if getattr(c, "name", None) == "uq_users_provider_subject"
-    )
+    con = next(c for c in User.__table__.constraints if getattr(c, "name", None) == "uq_users_provider_subject")
     assert {c.name for c in con.columns} == {"oidc_provider_id", "oidc_subject"}
 
 

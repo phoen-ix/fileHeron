@@ -6,6 +6,7 @@
 - A server that refuses STARTTLS raises `imaplib.IMAP4.error`, not an OSError,
   and the plaintext socket was left open behind it.
 """
+
 from __future__ import annotations
 
 import imaplib
@@ -49,8 +50,13 @@ def test_a_refused_starttls_closes_the_socket(monkeypatch):
 
     monkeypatch.setattr(imap_client.imaplib, "IMAP4", _Conn)
     cfg = imap_config.ImapConfig(
-        host="imap.example", port=143, user="u", password="p",
-        tls_mode="starttls", mailbox="INBOX", tls_insecure=False,
+        host="imap.example",
+        port=143,
+        user="u",
+        password="p",
+        tls_mode="starttls",
+        mailbox="INBOX",
+        tls_insecure=False,
     )
 
     with pytest.raises(imap_error), imap_client.open_session(cfg):

@@ -5,6 +5,7 @@ hash to the same value. Phase 7's new-device alert uses (UA-fingerprint, IP-
 geohash) as the device identifier; without this normalization, every Chrome
 auto-update would fire an alert.
 """
+
 from __future__ import annotations
 
 import hashlib

@@ -23,6 +23,7 @@ match them by IP - an IP does not identify a person on shared NAT, and matching
 would delete a third party's record. Bounded instead by the `ip_block` retention
 window in `workers/prune_history.py`.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -56,34 +57,24 @@ class IpBlock(Base):
     # Computed with `ipaddress`, never string surgery - `utils/geohash.py`
     # documents why splitting a textual IPv6 mishandles `::`.
     network: Mapped[str] = mapped_column(String(64), nullable=False)
-    is_network: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default="0"
-    )
+    is_network: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
 
     # Signal name ("probe_path" | "api_404" | "auth_failure"), "network", or "manual".
     reason: Mapped[str] = mapped_column(String(32), nullable=False)
     # "auto" | "manual" - a manual block must never be extended by the escalation
     # ladder or swept by the strike counter.
-    source: Mapped[str] = mapped_column(
-        String(8), nullable=False, default="auto", server_default="auto"
-    )
+    source: Mapped[str] = mapped_column(String(8), nullable=False, default="auto", server_default="auto")
 
     # Offending requests that produced or extended this block.
-    hit_count: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=0, server_default="0"
-    )
+    hit_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # Nth block for this subject inside the lookback - drives the duration ladder
     # and lets the admin page say "3rd offence" without a second query.
-    strikes: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=1, server_default="1"
-    )
+    strikes: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     # One REDACTED sample path (middleware.errors._redact_path), so the evidence an
     # admin needs is present and a live public-link or reset token never is.
     last_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)
     expires_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False)
 
     # Set when an admin releases early; the row is kept as history.

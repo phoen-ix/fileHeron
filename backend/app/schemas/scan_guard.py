@@ -1,4 +1,5 @@
 """Admin schemas for the scan guard (/api/admin/scan-guard)."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -106,6 +107,7 @@ class CreateIpBlockRequest(APIBaseModel):
     """Manual block. `minutes` is bounded by the same ceiling the automatic
     ladder is: there is deliberately no permanent block anywhere in this
     feature, so every mistake self-heals unattended."""
+
     subject: str = Field(min_length=3, max_length=64)
     minutes: int = Field(default=60, ge=1, le=43200)
     note: str | None = Field(default=None, max_length=255)
@@ -115,6 +117,7 @@ class AllowlistResponse(APIBaseModel):
     """`invalid` holds stored entries the guard cannot parse and therefore never
     enforces. They are reported rather than hidden: an admin must not believe an
     entry protects an address when it does nothing."""
+
     entries: list[str]
     invalid: list[str]
 
@@ -144,6 +147,7 @@ class WatchlistResponse(APIBaseModel):
     """`available` is False when Redis could not answer. The page renders a
     notice and keeps working: the DB-backed block table is the load-bearing
     half, so a watchlist outage must never fail the whole request."""
+
     available: bool
     enabled: bool
     window_sec: int

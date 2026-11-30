@@ -1,4 +1,5 @@
 """Public-link responses carry an inline SVG QR of the public URL."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

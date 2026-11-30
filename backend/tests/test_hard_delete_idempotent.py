@@ -1,5 +1,6 @@
 """Regression: hard_delete is idempotent - a second call on an already
 deleted file must NOT release quota again (finding L11)."""
+
 from __future__ import annotations
 
 import tempfile
@@ -36,9 +37,7 @@ def _make_clean_file(make_user, db):
 
 def test_hard_delete_releases_quota_once(make_user, db, monkeypatch):
     calls: list[int] = []
-    monkeypatch.setattr(
-        file_svc, "release_bytes", lambda *, user_id, bytes_to_free: calls.append(bytes_to_free)
-    )
+    monkeypatch.setattr(file_svc, "release_bytes", lambda *, user_id, bytes_to_free: calls.append(bytes_to_free))
     f = _make_clean_file(make_user, db)
 
     file_svc.hard_delete(db, file=f, reason="user_request")

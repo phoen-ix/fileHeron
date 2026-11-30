@@ -4,6 +4,7 @@ Replaces the v0.3.x ``UploadWorker(QThread)`` with a plain function
 that wraps the existing ``run_with_progress`` async helper. The
 direct-multipart vs TUS-resumable split is the same as before;
 threading + UI marshalling lives in ``ui/_async.py``."""
+
 from __future__ import annotations
 
 import mimetypes
@@ -37,13 +38,14 @@ def set_direct_upload_limit(value: Optional[int]) -> None:
     global _direct_limit_bytes
     try:
         n = int(value) if value is not None else 0
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         n = 0
     _direct_limit_bytes = n if n > 0 else DIRECT_LIMIT_BYTES
 
 
 def direct_upload_limit() -> int:
     return _direct_limit_bytes
+
 
 # A private database rather than the module-level `mimetypes.guess_type`.
 #
@@ -118,11 +120,12 @@ def start_upload(
         on_done(path_str, file_id)
 
     def _on_failed(exc):
-        msg = (exc.localized() if hasattr(exc, "localized") else str(exc))
+        msg = exc.localized() if hasattr(exc, "localized") else str(exc)
         on_failed(path_str, msg)
 
     return run_with_progress(
-        root, _do,
+        root,
+        _do,
         on_progress=_on_tick,
         on_done=_on_done,
         on_failed=_on_failed,

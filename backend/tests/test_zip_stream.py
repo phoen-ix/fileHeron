@@ -1,4 +1,5 @@
 """Streaming ZIP builder: arcname sanitization + sized round-trip."""
+
 from __future__ import annotations
 
 import io

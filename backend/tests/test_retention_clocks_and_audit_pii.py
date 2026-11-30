@@ -18,6 +18,7 @@ flow-emailchange-3  `audit_log` is deliberately retained through erasure, and
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -49,9 +50,14 @@ def _infected(db, share, owner, tmp_path, *, uploaded_days_ago: int, fid: str):
     p = tmp_path / f"{fid}.bin"
     p.write_bytes(b"malware")
     f = File(
-        id=fid, share_id=share.id, original_filename="bad.exe",
-        mime_type="application/octet-stream", size_bytes=7, storage_path=str(p),
-        state=FileState.infected, uploaded_by_id=owner.id,
+        id=fid,
+        share_id=share.id,
+        original_filename="bad.exe",
+        mime_type="application/octet-stream",
+        size_bytes=7,
+        storage_path=str(p),
+        state=FileState.infected,
+        uploaded_by_id=owner.id,
         finalized_at=utc_now() - timedelta(days=uploaded_days_ago),
     )
     db.add(f)
@@ -68,12 +74,20 @@ def test_a_recently_quarantined_old_upload_is_not_purged(db, share, owner, tmp_p
     from app.workers import purge_old_quarantine as pq
 
     f, path = _infected(
-        db, share, owner, tmp_path, uploaded_days_ago=180,
+        db,
+        share,
+        owner,
+        tmp_path,
+        uploaded_days_ago=180,
         fid="00000000-0000-0000-0000-00000000q001",
     )
     record_audit_event(
-        db, event_type=AuditEventType.file_quarantined, actor_user_id=None,
-        target_type="file", target_id=f.id, metadata={},
+        db,
+        event_type=AuditEventType.file_quarantined,
+        actor_user_id=None,
+        target_type="file",
+        target_id=f.id,
+        metadata={},
     )
     db.commit()
 
@@ -86,9 +100,7 @@ def test_a_recently_quarantined_old_upload_is_not_purged(db, share, owner, tmp_p
 
     asyncio.run(pq.purge_old_quarantine(None))
     db.expire_all()
-    assert db.query(File).one().storage_path is not None, (
-        "evidence destroyed the night it was quarantined"
-    )
+    assert db.query(File).one().storage_path is not None, "evidence destroyed the night it was quarantined"
 
 
 def test_a_long_quarantined_file_is_still_purged(db, share, owner, tmp_path, monkeypatch):
@@ -96,18 +108,24 @@ def test_a_long_quarantined_file_is_still_purged(db, share, owner, tmp_path, mon
     from app.workers import purge_old_quarantine as pq
 
     f, path = _infected(
-        db, share, owner, tmp_path, uploaded_days_ago=400,
+        db,
+        share,
+        owner,
+        tmp_path,
+        uploaded_days_ago=400,
         fid="00000000-0000-0000-0000-00000000q002",
     )
     row = record_audit_event(
-        db, event_type=AuditEventType.file_quarantined, actor_user_id=None,
-        target_type="file", target_id=f.id, metadata={},
+        db,
+        event_type=AuditEventType.file_quarantined,
+        actor_user_id=None,
+        target_type="file",
+        target_id=f.id,
+        metadata={},
     )
     db.commit()
     # Backdate the quarantine event well past the window.
-    db.query(AuditLog).filter(AuditLog.id == row.id).update(
-        {"created_at": utc_now() - timedelta(days=365)}
-    )
+    db.query(AuditLog).filter(AuditLog.id == row.id).update({"created_at": utc_now() - timedelta(days=365)})
     db.commit()
 
     deleted = []
@@ -128,7 +146,11 @@ def test_a_file_with_no_quarantine_event_falls_back(db, share, owner, tmp_path, 
     from app.workers import purge_old_quarantine as pq
 
     _infected(
-        db, share, owner, tmp_path, uploaded_days_ago=400,
+        db,
+        share,
+        owner,
+        tmp_path,
+        uploaded_days_ago=400,
         fid="00000000-0000-0000-0000-00000000q003",
     )
     deleted = []
@@ -152,8 +174,11 @@ def test_erasure_scrubs_addresses_from_retained_audit_rows(db, make_user):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     victim = make_user(email="now@test.local", role=UserRole.client)
     record_audit_event(
-        db, event_type=AuditEventType.email_changed, actor_user_id=admin.id,
-        target_type="user", target_id=str(victim.id),
+        db,
+        event_type=AuditEventType.email_changed,
+        actor_user_id=admin.id,
+        target_type="user",
+        target_id=str(victim.id),
         metadata={"old_email": "before@test.local", "new_email": "now@test.local"},
     )
     db.commit()
@@ -161,11 +186,7 @@ def test_erasure_scrubs_addresses_from_retained_audit_rows(db, make_user):
     result = erasure.erase_user(db, actor=admin, target=victim)
     db.commit()
 
-    row = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.email_changed.value)
-        .one()
-    )
+    row = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.email_changed.value).one()
     assert row.extra["old_email"] == "[erased]"
     assert row.extra["new_email"] == "[erased]"
     assert result["pii_purged"]["audit_log_scrubbed"] == 1
@@ -179,17 +200,16 @@ def test_the_audit_event_itself_survives(db, make_user):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     victim = make_user(email="now@test.local", role=UserRole.client)
     record_audit_event(
-        db, event_type=AuditEventType.email_changed, actor_user_id=admin.id,
-        target_type="user", target_id=str(victim.id),
+        db,
+        event_type=AuditEventType.email_changed,
+        actor_user_id=admin.id,
+        target_type="user",
+        target_id=str(victim.id),
         metadata={"old_email": "a@test.local", "new_email": "now@test.local", "via": "admin"},
     )
     db.commit()
     erasure.erase_user(db, actor=admin, target=victim)
     db.commit()
 
-    row = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.email_changed.value)
-        .one()
-    )
+    row = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.email_changed.value).one()
     assert row.extra["via"] == "admin", "non-PII metadata was collateral damage"

@@ -11,6 +11,7 @@ gracefully. We retry up to `_MAX_TRIES` times on transient SMTP errors
 the worker finalizes the mail-log row as `failed` + audits `email_undeliverable`
 so it never lingers `queued`.
 """
+
 from __future__ import annotations
 
 import logging
@@ -115,21 +116,29 @@ def _record_undeliverable_audit(to: str, subject: str, smtp_code: int | None, me
 
 
 def _fail_if_last_attempt(
-    *, email_log_id: int | None, attempt: int, to: str, subject: str,
-    smtp_code: int | None, error_class: str, error_message: str,
+    *,
+    email_log_id: int | None,
+    attempt: int,
+    to: str,
+    subject: str,
+    smtp_code: int | None,
+    error_class: str,
+    error_message: str,
 ) -> bool:
     """On the final retry, finalize the row as `failed` + audit undeliverable so it
     doesn't linger `queued`. Returns True if this was the last attempt (caller then
     returns instead of raising Retry)."""
     if attempt < _MAX_TRIES:
         return False
-    logger.error(
-        "giving up sending to %s after %d attempts: %s", to, attempt, error_message
-    )
+    logger.error("giving up sending to %s after %d attempts: %s", to, attempt, error_message)
     _record_undeliverable_audit(to, subject, smtp_code, error_message)
     _finalize_log(
-        email_log_id, EmailStatus.failed, attempt, smtp_code=smtp_code,
-        error_class=error_class, error_message=error_message,
+        email_log_id,
+        EmailStatus.failed,
+        attempt,
+        smtp_code=smtp_code,
+        error_class=error_class,
+        error_message=error_message,
     )
     return True
 
@@ -234,8 +243,12 @@ async def send_email_job(
         db.close()
     try:
         await send_email(
-            cfg=cfg, to=to, subject=subject, text_body=text_body,
-            html_body=html_body, list_unsubscribe=list_unsubscribe,
+            cfg=cfg,
+            to=to,
+            subject=subject,
+            text_body=text_body,
+            html_body=html_body,
+            list_unsubscribe=list_unsubscribe,
         )
         # `send_email` returns without sending when SMTP is unconfigured (it
         # logs to stdout) - surface that distinctly in the mail log.
@@ -249,8 +262,13 @@ async def send_email_job(
     except _TRANSIENT_ERRORS as e:
         attempt = ctx.get("job_try", 1)
         if _fail_if_last_attempt(
-            email_log_id=email_log_id, attempt=attempt, to=to, subject=subject,
-            smtp_code=None, error_class=type(e).__name__, error_message=str(e),
+            email_log_id=email_log_id,
+            attempt=attempt,
+            to=to,
+            subject=subject,
+            smtp_code=None,
+            error_class=type(e).__name__,
+            error_message=str(e),
         ):
             return {"to": to, "subject": subject, "status": "failed"}
         defer = _defer_for(attempt)
@@ -278,8 +296,13 @@ async def send_email_job(
         if 400 <= e.code < 500:
             attempt = ctx.get("job_try", 1)
             if _fail_if_last_attempt(
-                email_log_id=email_log_id, attempt=attempt, to=to, subject=subject,
-                smtp_code=e.code, error_class=type(e).__name__, error_message=e.message,
+                email_log_id=email_log_id,
+                attempt=attempt,
+                to=to,
+                subject=subject,
+                smtp_code=e.code,
+                error_class=type(e).__name__,
+                error_message=e.message,
             ):
                 return {"to": to, "subject": subject, "status": "failed", "code": e.code}
             defer = _defer_for(attempt)

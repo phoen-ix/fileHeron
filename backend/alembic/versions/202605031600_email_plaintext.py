@@ -9,6 +9,7 @@ Revision ID: 202605031600
 Revises: 202605031400
 Create Date: 2026-05-03 16:00:00.000000
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -64,16 +65,14 @@ def upgrade() -> None:
         # below applies. Real users are renamed via SQL / admin UI after.
         # Idempotent: WHERE email IS NULL matches nothing on a rerun.
         bind.execute(
-            sa.text(
-                "UPDATE users SET email = CONCAT('legacy-', id, '@placeholder.invalid') "
-                "WHERE email IS NULL"
-            )
+            sa.text("UPDATE users SET email = CONCAT('legacy-', id, '@placeholder.invalid') WHERE email IS NULL")
         )
         # Tighten to NOT NULL UNIQUE.
         if bind.dialect.name == "mysql":
             if _column_nullable(bind, "users", "email"):
                 op.alter_column(
-                    "users", "email",
+                    "users",
+                    "email",
                     existing_type=sa.String(length=254),
                     nullable=False,
                 )
@@ -109,7 +108,8 @@ def upgrade() -> None:
         if _column_nullable(bind, "invite_tokens", "email"):
             if bind.dialect.name == "mysql":
                 op.alter_column(
-                    "invite_tokens", "email",
+                    "invite_tokens",
+                    "email",
                     existing_type=sa.String(length=254),
                     nullable=False,
                 )

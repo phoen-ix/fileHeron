@@ -6,6 +6,7 @@ Redis sliding-window counters (services/rate_limit.py) for performance.
 string enum so new outcomes can be added without column migration; the
 canonical values are listed in the LoginOutcome enum.
 """
+
 from __future__ import annotations
 
 import enum
@@ -49,7 +50,5 @@ class LoginAttempt(Base):
     id: Mapped[int] = mapped_column(_BigIntPK, primary_key=True, autoincrement=True)
     email: Mapped[str | None] = mapped_column(String(254), nullable=True, index=True)
     ip: Mapped[str | None] = mapped_column(String(45), nullable=True, index=True)
-    attempted_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now, index=True
-    )
+    attempted_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now, index=True)
     outcome: Mapped[str] = mapped_column(String(32), nullable=False, index=True)

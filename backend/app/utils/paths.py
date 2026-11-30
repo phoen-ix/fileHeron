@@ -6,6 +6,7 @@ Content-Disposition. The folder travels separately in `files.relative_dir`, and
 this is the one function that decides what may be stored there or placed in an
 archive, so the rule cannot drift between the two.
 """
+
 from __future__ import annotations
 
 import re

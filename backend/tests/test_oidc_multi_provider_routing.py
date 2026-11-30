@@ -2,6 +2,7 @@
 callback routes route through to the right discovery doc and the right
 client_id, and a callback for provider A cannot resolve a user
 linked to provider B."""
+
 from __future__ import annotations
 
 import pytest
@@ -15,9 +16,7 @@ from ._oidc_helpers import install_jwks_mock, make_claims, patch_exchange, sign_
 
 
 @pytest.mark.asyncio
-async def test_two_providers_resolve_independent_users(
-    make_provider, make_user, db, monkeypatch
-):
+async def test_two_providers_resolve_independent_users(make_provider, make_user, db, monkeypatch):
     a = make_provider(name="A", issuer_url="https://a.example.com", client_id="client-a")
     b = make_provider(name="B", issuer_url="https://b.example.com", client_id="client-b")
 
@@ -40,22 +39,28 @@ async def test_two_providers_resolve_independent_users(
     oidc_svc.reset_discovery_cache()
 
     out_a = await oidc_svc.handle_callback(
-        db, provider=a, code="x", state_cookie="s", state_param="s",
+        db,
+        provider=a,
+        code="x",
+        state_cookie="s",
+        state_param="s",
         expected_nonce=None,
     )
     assert out_a.id == alice_a.id
 
     out_b = await oidc_svc.handle_callback(
-        db, provider=b, code="x", state_cookie="s", state_param="s",
+        db,
+        provider=b,
+        code="x",
+        state_cookie="s",
+        state_param="s",
         expected_nonce=None,
     )
     assert out_b.id == bob_b.id
 
 
 @pytest.mark.asyncio
-async def test_callback_for_a_cannot_resolve_user_of_b(
-    make_provider, make_user, db, monkeypatch
-):
+async def test_callback_for_a_cannot_resolve_user_of_b(make_provider, make_user, db, monkeypatch):
     """User is linked to provider B; an inbound callback claiming to
     come from provider A with the same `sub` must NOT resolve to that
     user."""
@@ -73,7 +78,11 @@ async def test_callback_for_a_cannot_resolve_user_of_b(
     # No matching (provider=A, sub) row, and the email is unknown - refuses.
     with pytest.raises(AppError) as exc:
         await oidc_svc.handle_callback(
-            db, provider=a, code="x", state_cookie="s", state_param="s",
+            db,
+            provider=a,
+            code="x",
+            state_cookie="s",
+            state_param="s",
             expected_nonce=None,
         )
     assert exc.value.code == "OIDC_NO_ACCOUNT"
@@ -82,7 +91,9 @@ async def test_callback_for_a_cannot_resolve_user_of_b(
 def test_list_enabled_providers_excludes_disabled(make_provider, db):
     on = make_provider(name="On", issuer_url="https://on.example.com", client_id="on")
     off = make_provider(
-        name="Off", issuer_url="https://off.example.com", client_id="off",
+        name="Off",
+        issuer_url="https://off.example.com",
+        client_id="off",
         enabled=False,
     )
     enabled = oidc_admin_svc.list_enabled_providers(db)

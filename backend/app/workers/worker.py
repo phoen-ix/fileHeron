@@ -15,6 +15,7 @@ the dispatcher enqueues from it, "Run now" enqueues from it, and the
 event-driven jobs (av_scan_file, send_email_job, webhook_deliver, …) are only
 ever enqueued directly.
 """
+
 from __future__ import annotations
 
 from typing import Any, cast

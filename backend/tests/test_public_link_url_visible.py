@@ -5,6 +5,7 @@ hash-only thereafter. Owners who lost the URL had to revoke + recreate
 to recover it. New behaviour: encrypted-at-rest token, decrypted for
 the owner on the share detail page.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -40,12 +41,8 @@ def _seed_share(db, sender, recipient) -> Share:
 
 
 @pytest.mark.asyncio
-async def test_get_public_link_returns_url_after_create(
-    make_user, db, client, login_as
-):
-    sender = make_user(
-        email="s@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_get_public_link_returns_url_after_create(make_user, db, client, login_as):
+    sender = make_user(email="s@test.local", role=UserRole.admin, password="Pass12345678!")
     recipient = make_user(email="r@test.local", role=UserRole.client)
     share = _seed_share(db, sender, recipient)
     token, _ = await login_as("s@test.local", "Pass12345678!")
@@ -73,15 +70,11 @@ async def test_get_public_link_returns_url_after_create(
 
 
 @pytest.mark.asyncio
-async def test_get_public_link_url_is_null_for_legacy_rows(
-    make_user, db, client, login_as
-):
+async def test_get_public_link_url_is_null_for_legacy_rows(make_user, db, client, login_as):
     """A row written before the token_encrypted column shipped has
     that column NULL - the GET response surfaces url=None and the
     SPA renders the legacy hint."""
-    sender = make_user(
-        email="s@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    sender = make_user(email="s@test.local", role=UserRole.admin, password="Pass12345678!")
     recipient = make_user(email="r@test.local", role=UserRole.client)
     share = _seed_share(db, sender, recipient)
 

@@ -3,6 +3,7 @@
 Three endpoints: POST creates the (single) link and shows the token
 once; GET returns metadata-only for the owner UI; DELETE revokes.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, status

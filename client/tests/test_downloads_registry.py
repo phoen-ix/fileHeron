@@ -1,4 +1,5 @@
 """Persistent downloads registry (Resume index across restarts)."""
+
 from __future__ import annotations
 
 from fileheron_client import downloads_registry as reg
@@ -9,8 +10,13 @@ def test_registry_lifecycle(tmp_config_dir):
     assert reg.get("f1") is None
 
     reg.upsert(
-        "f1", dest="/tmp/a.bin", filename="a.bin", total=100,
-        bytes_done=0, status=reg.ACTIVE, share_id="s1",
+        "f1",
+        dest="/tmp/a.bin",
+        filename="a.bin",
+        total=100,
+        bytes_done=0,
+        status=reg.ACTIVE,
+        share_id="s1",
     )
     e = reg.get("f1")
     assert e is not None

@@ -16,6 +16,7 @@ Who may answer is `secret_request_targets` plus, for a group, the membership
 snapshot in `secret_request_group_members`: a member must have been one when
 the request was made AND still be one - the rule secrets use.
 """
+
 from __future__ import annotations
 
 import enum
@@ -129,9 +130,7 @@ class SecretRequestTarget(Base):
     email: Mapped[str | None] = mapped_column(EMAIL_COLUMN_TYPE, nullable=True)
     # email + link only. Lookup by hash; the Fernet copy lets the requester copy
     # the link again. NULLed once the request is no longer open.
-    token_hash: Mapped[str | None] = mapped_column(
-        String(64), nullable=True, unique=True, index=True
-    )
+    token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
     token_encrypted: Mapped[str | None] = mapped_column(String(255), nullable=True)
     notified_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)

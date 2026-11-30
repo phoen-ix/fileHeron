@@ -14,6 +14,7 @@ offset-aware value has to be normalised to the storage convention rather than
 compared as-is, because comparing aware to naive is its own silent wrongness and
 because the SPA is not the only client.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -51,9 +52,7 @@ def admin_headers(make_user, db, login_as):
 
 
 @pytest.mark.asyncio
-async def test_the_audit_filter_includes_the_row_the_admin_can_see(
-    client, db, admin_headers
-):
+async def test_the_audit_filter_includes_the_row_the_admin_can_see(client, db, admin_headers):
     h = await admin_headers()
     stamped = utc_now() - timedelta(minutes=30)
     db.add(
@@ -68,23 +67,15 @@ async def test_the_audit_filter_includes_the_row_the_admin_can_see(
 
     # What the SPA now sends: the same instant, expressed with an offset, as a
     # UTC+2 admin would produce from a picker showing local time.
-    aware = (
-        stamped.replace(tzinfo=timezone.utc)
-        .astimezone(timezone(timedelta(hours=2)))
-        .isoformat()
-    )
+    aware = stamped.replace(tzinfo=timezone.utc).astimezone(timezone(timedelta(hours=2))).isoformat()
     r = await client.get("/api/admin/audit-log", params={"from": aware}, headers=h)
     assert r.status_code == 200, r.text
     ids = [i["target_id"] for i in r.json()["items"]]
-    assert "s-tz" in ids, (
-        "the row the admin was looking at when they set the filter was excluded"
-    )
+    assert "s-tz" in ids, "the row the admin was looking at when they set the filter was excluded"
 
 
 @pytest.mark.asyncio
-async def test_an_offset_that_excludes_the_row_still_excludes_it(
-    client, db, admin_headers
-):
+async def test_an_offset_that_excludes_the_row_still_excludes_it(client, db, admin_headers):
     """The control: the fix must not turn every filter into a pass-through."""
     h = await admin_headers()
     stamped = utc_now() - timedelta(hours=6)
@@ -124,11 +115,7 @@ async def test_the_mail_log_filter_agrees(client, db, admin_headers):
     )
     db.commit()
 
-    aware = (
-        stamped.replace(tzinfo=timezone.utc)
-        .astimezone(timezone(timedelta(hours=2)))
-        .isoformat()
-    )
+    aware = stamped.replace(tzinfo=timezone.utc).astimezone(timezone(timedelta(hours=2))).isoformat()
     r = await client.get("/api/admin/mail-log", params={"from": aware}, headers=h)
     assert r.status_code == 200, r.text
     assert any(i["subject"] == "tz probe" for i in r.json()["items"])
@@ -153,11 +140,7 @@ async def test_the_error_log_filter_agrees(client, db, admin_headers):
     )
     db.commit()
 
-    aware = (
-        stamped.replace(tzinfo=timezone.utc)
-        .astimezone(timezone(timedelta(hours=2)))
-        .isoformat()
-    )
+    aware = stamped.replace(tzinfo=timezone.utc).astimezone(timezone(timedelta(hours=2))).isoformat()
     r = await client.get("/api/admin/error-log", params={"from": aware}, headers=h)
     assert r.status_code == 200, r.text
     assert any(i["message"] == "tz probe" for i in r.json()["items"])
@@ -174,8 +157,6 @@ def test_the_three_views_send_an_instant_not_a_wall_clock():
     offenders = []
     for name in ("AdminAuditLog.vue", "AdminMailLog.vue", "AdminErrorLog.vue"):
         src = (root / name).read_text()
-        if re.search(r"\.from = fromTs\.value\b", src) or re.search(
-            r"\.to = toTs\.value\b", src
-        ):
+        if re.search(r"\.from = fromTs\.value\b", src) or re.search(r"\.to = toTs\.value\b", src):
             offenders.append(name)
     assert offenders == [], f"raw wall-clock date filters in {offenders}"

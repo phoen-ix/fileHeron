@@ -10,6 +10,7 @@ Pre-fills the picker from ``current`` if non-None; otherwise defaults
 to ``now + 7 days`` (matches the SPA's ExpiryPicker default) and ticks
 the Never box (most expiry edits are either "shorten" or "remove
 entirely")."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -28,16 +29,16 @@ class ExpiryDialog:
         self._win, outer = modal_dialog(parent, t("expiry_dialog.title"), 460, 300)
 
         zone0 = display_timezone()
-        default = current if current is not None else (
-            (datetime.now(tz=zone0) if zone0 else datetime.now()) + timedelta(days=7)
+        default = (
+            current
+            if current is not None
+            else ((datetime.now(tz=zone0) if zone0 else datetime.now()) + timedelta(days=7))
         )
         self._result: Optional[Tuple[str, Optional[datetime]]] = None
 
         ctk.CTkLabel(
             outer,
-            text=t("expiry_dialog.intro")
-            + "  "
-            + t("common.timezone_note", tz=timezone_label()),
+            text=t("expiry_dialog.intro") + "  " + t("common.timezone_note", tz=timezone_label()),
             anchor="w",
         ).pack(fill="x", pady=(0, 12))
 
@@ -74,8 +75,11 @@ class ExpiryDialog:
         ).pack(anchor="w", pady=(8, 4))
 
         ctk.CTkLabel(
-            outer, text=t("expiry_dialog.never_help"),
-            wraplength=420, justify="left", text_color="gray",
+            outer,
+            text=t("expiry_dialog.never_help"),
+            wraplength=420,
+            justify="left",
+            text_color="gray",
         ).pack(fill="x", pady=(0, 12))
 
         ok_cancel_row(self._win, outer, self._on_ok)
@@ -104,6 +108,7 @@ class ExpiryDialog:
         except ValueError:
             # Cheap inline validation - clear the result and bail.
             from ._messagebox import warn
+
             warn(
                 self._win,
                 t("expiry_dialog.err_invalid_time_title"),
@@ -120,6 +125,7 @@ class ExpiryDialog:
         now = datetime.now(tz=zone) if zone else datetime.now()
         if chosen <= now:
             from ._messagebox import warn
+
             warn(
                 self._win,
                 t("expiry_dialog.err_past_title"),

@@ -24,6 +24,7 @@ Rules that hold here:
 - Label and note are shown to everyone who may answer - link holders included.
   Audit rows carry counts, never addresses or tokens.
 """
+
 from __future__ import annotations
 
 import logging
@@ -134,11 +135,7 @@ def _new_token_target(
 
 
 def target_by_token(db: Session, token: str) -> SecretRequestTarget:
-    target = (
-        db.query(SecretRequestTarget)
-        .filter(SecretRequestTarget.token_hash == sha256_hex(token))
-        .one_or_none()
-    )
+    target = db.query(SecretRequestTarget).filter(SecretRequestTarget.token_hash == sha256_hex(token)).one_or_none()
     if target is None or target.kind not in _ANONYMOUS_KINDS:
         raise AppError(404, "SECRET_REQUEST_NOT_FOUND", "This request does not exist.")
     return target
@@ -187,7 +184,7 @@ def answering_target(db: Session, req: SecretRequest, user: User) -> SecretReque
 
 
 def viewer_role(db: Session, req: SecretRequest, user: User) -> str | None:
-    """"requester" | "target" | "admin" | None. Anyone else gets a 404."""
+    """ "requester" | "target" | "admin" | None. Anyone else gets a 404."""
     if user.id == req.requester_id:
         return "requester"
     if answering_target(db, req, user) is not None:
@@ -237,9 +234,7 @@ def create_request(
     if not secret_svc.is_enabled(db):
         raise AppError(403, "SECRETS_DISABLED", "Secrets are turned off on this instance.")
     if not secret_svc.may_send(db, requester):
-        raise AppError(
-            403, "SECRET_NOT_ALLOWED", "Your administrator has restricted who may send secrets."
-        )
+        raise AppError(403, "SECRET_NOT_ALLOWED", "Your administrator has restricted who may send secrets.")
     emails = list(dict.fromkeys(emails))
     if (emails or create_link) and not secret_svc.may_send_external(db, requester):
         raise AppError(
@@ -286,9 +281,7 @@ def create_request(
     user_ids = list(dict.fromkeys(user_ids))
     group_ids = list(dict.fromkeys(group_ids))
     if not user_ids and not group_ids and not emails and not create_link:
-        raise AppError(
-            400, "SECRET_NO_RECIPIENTS", "Ask at least one person, or create a link."
-        )
+        raise AppError(400, "SECRET_NO_RECIPIENTS", "Ask at least one person, or create a link.")
     users, groups = secret_svc.validate_recipients(db, requester, user_ids, group_ids)
 
     keys = request_keypair(passphrase) if passphrase else None
@@ -309,16 +302,10 @@ def create_request(
 
     asked: list[int] = []
     for u in users:
-        db.add(
-            SecretRequestTarget(
-                request_id=req.id, kind=SecretRecipientKind.user, target_user_id=u.id
-            )
-        )
+        db.add(SecretRequestTarget(request_id=req.id, kind=SecretRecipientKind.user, target_user_id=u.id))
         asked.append(u.id)
     for g in groups:
-        target = SecretRequestTarget(
-            request_id=req.id, kind=SecretRecipientKind.group, target_group_id=g.id
-        )
+        target = SecretRequestTarget(request_id=req.id, kind=SecretRecipientKind.group, target_group_id=g.id)
         db.add(target)
         db.flush()
         for uid in secret_svc.member_ids(db, g.id):
@@ -422,9 +409,7 @@ def _mail_addresses(
                 db=db,
             )
         except Exception:
-            logger.exception(
-                "secret request %s: rendering the mail for target %s failed", req.id, target.id
-            )
+            logger.exception("secret request %s: rendering the mail for target %s failed", req.id, target.id)
             continue
         eid = mail_log.record_queued(
             db,
@@ -510,9 +495,7 @@ def answer_request(
         target = answering_target(db, req, by_user)
         if target is None:
             if by_user.id == req.requester_id:
-                raise AppError(
-                    403, "SECRET_REQUEST_SELF", "You cannot answer your own request."
-                )
+                raise AppError(403, "SECRET_REQUEST_SELF", "You cannot answer your own request.")
             raise AppError(404, "SECRET_REQUEST_NOT_FOUND", "This request does not exist.")
     else:
         target = target_by_token(db, by_token or "")
@@ -559,9 +542,7 @@ def answer_request(
         ceiling = lim.max_lifetime_days * 86400
         lifetime = ceiling if lifetime is None else min(lifetime, ceiling)
     keys = (
-        (req.kdf_salt, req.kdf_params, req.public_key)
-        if req.kdf_salt and req.kdf_params and req.public_key
-        else None
+        (req.kdf_salt, req.kdf_params, req.public_key) if req.kdf_salt and req.kdf_params and req.public_key else None
     )
     secret = secret_svc.store_sealed(
         db,
@@ -580,11 +561,7 @@ def answer_request(
         is_answer=True,
         answered_by_email=target.email if target.kind == SecretRecipientKind.email else None,
     )
-    db.add(
-        SecretRecipient(
-            secret_id=secret.id, kind=SecretRecipientKind.user, recipient_user_id=requester.id
-        )
-    )
+    db.add(SecretRecipient(secret_id=secret.id, kind=SecretRecipientKind.user, recipient_user_id=requester.id))
     db.add(SecretUserState(secret_id=secret.id, user_id=requester.id))
     _close_tokens(db, req)
     db.flush()
@@ -916,12 +893,7 @@ def list_all(
 
 
 def answer_of(db: Session, req: SecretRequest) -> Secret | None:
-    return (
-        db.query(Secret)
-        .filter(Secret.request_id == req.id)
-        .order_by(Secret.created_at, Secret.id)
-        .first()
-    )
+    return db.query(Secret).filter(Secret.request_id == req.id).order_by(Secret.created_at, Secret.id).first()
 
 
 def answers_many(db: Session, request_ids: list[str]) -> dict[str, Secret]:
@@ -930,11 +902,7 @@ def answers_many(db: Session, request_ids: list[str]) -> dict[str, Secret]:
     out: dict[str, Secret] = {}
     if not request_ids:
         return out
-    for sec in (
-        db.query(Secret)
-        .filter(Secret.request_id.in_(request_ids))
-        .order_by(Secret.created_at, Secret.id)
-    ):
+    for sec in db.query(Secret).filter(Secret.request_id.in_(request_ids)).order_by(Secret.created_at, Secret.id):
         if sec.request_id is not None:
             out.setdefault(sec.request_id, sec)
     return out

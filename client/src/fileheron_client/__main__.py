@@ -26,6 +26,7 @@ to debug the invisible-window bug:
 The flag is also surfaced in the Settings dialog (CTkSwitch); takes
 effect on next launch because the loggers are wired at startup.
 """
+
 from __future__ import annotations
 
 import atexit
@@ -65,7 +66,9 @@ def _install_crash_logging(log_path: Path) -> None:
     def _thread_excepthook(args):
         _write(
             f"thread:{args.thread.name}",
-            args.exc_type, args.exc_value, args.exc_traceback,
+            args.exc_type,
+            args.exc_value,
+            args.exc_traceback,
         )
         traceback.print_exception(args.exc_type, args.exc_value, args.exc_traceback)
 
@@ -202,9 +205,7 @@ def main(argv: list[str] | None = None) -> int:
         logging.basicConfig(
             level=logging.INFO,
             format="%(asctime)s %(name)s %(levelname)s %(message)s",
-            handlers=[
-                logging.FileHandler(log_dir / "app.log", encoding="utf-8")
-            ],
+            handlers=[logging.FileHandler(log_dir / "app.log", encoding="utf-8")],
         )
         logging.info("fileHeron client starting; crash log: %s", crash_log)
         trace("=== process start ===")
@@ -218,9 +219,7 @@ def main(argv: list[str] | None = None) -> int:
         # NullHandler at the root and silencing everything below
         # CRITICAL. trace() is already a no-op when init_trace was
         # never called.
-        logging.basicConfig(
-            level=logging.CRITICAL, handlers=[logging.NullHandler()]
-        )
+        logging.basicConfig(level=logging.CRITICAL, handlers=[logging.NullHandler()])
 
     # trace() calls past this point are no-ops when diagnostics are off.
     trace("building root")
@@ -231,6 +230,7 @@ def main(argv: list[str] | None = None) -> int:
         # regardless of the diagnostics flag.
         write_crash(crash_log, "tk", exc_type, exc, tb)
         traceback.print_exception(exc_type, exc, tb)
+
     root.report_callback_exception = _tk_report
 
     trace("initialising async poller")
@@ -240,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     # promoted to "interrupted" so the share view offers a Resume button.
     try:
         from fileheron_client import downloads_registry
+
         downloads_registry.reconcile_on_startup()
     except Exception:
         pass
@@ -254,6 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     # root visibility state so we can diagnose "window never appears"
     # complaints. Skipped entirely when diagnostics are off.
     if diagnostics_on:
+
         def _heartbeat(tick: int = 0) -> None:
             try:
                 trace(
@@ -266,6 +268,7 @@ def main(argv: list[str] | None = None) -> int:
                 return
             if tick < 5:
                 root.after(2000, lambda: _heartbeat(tick + 1))
+
         root.after(500, _heartbeat)
 
     trace("entering root.mainloop")

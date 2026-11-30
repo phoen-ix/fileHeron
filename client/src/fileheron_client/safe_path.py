@@ -11,6 +11,7 @@ Kept tkinter-free so it is importable + unit-testable in CI (which has no Tk).
 The single-file "Download" path is unaffected: there the user names the file via
 the native save dialog.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -74,9 +75,7 @@ def safe_download_leaf(name: str) -> str:
     tests happen to run, or the suite passes on Linux and the product breaks.
     """
     leaf = (name or "").replace("\\", "/").split("/")[-1]
-    leaf = "".join(
-        ch for ch in leaf if ch >= " " and ch not in _WIN_FORBIDDEN
-    ).strip().rstrip(". ")
+    leaf = "".join(ch for ch in leaf if ch >= " " and ch not in _WIN_FORBIDDEN).strip().rstrip(". ")
     if not leaf or leaf in (".", ".."):
         return "file"
     # Trailing spaces before the extension do not make a name safe: Windows'

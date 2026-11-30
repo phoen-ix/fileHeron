@@ -1,5 +1,6 @@
 """Mail log (v1.11.0) - masking, queued/finalize lifecycle, dispatch wiring,
 resend gating, erasure scrub, and retention pruning."""
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -140,9 +141,14 @@ def test_list_query_defers_bodies(db):
 @pytest.mark.asyncio
 async def test_worker_finalizes_sent(db, monkeypatch):
     eid = mail_log.record_queued(
-        db, recipient_email="a@b.c", recipient_user_id=None,
-        category="share_created", template_slug="share_created",
-        subject="S", text_body="hi", html_body=None,
+        db,
+        recipient_email="a@b.c",
+        recipient_user_id=None,
+        category="share_created",
+        template_slug="share_created",
+        subject="S",
+        text_body="hi",
+        html_body=None,
     )
     db.commit()
 
@@ -151,9 +157,7 @@ async def test_worker_finalizes_sent(db, monkeypatch):
 
     monkeypatch.setattr(worker_mod, "send_email", _fake)
     monkeypatch.setattr(worker_mod, "resolve_smtp_config", lambda _db: _CFG)
-    await worker_mod.send_email_job(
-        {"job_try": 1}, to="a@b.c", subject="S", text_body="hi", email_log_id=eid
-    )
+    await worker_mod.send_email_job({"job_try": 1}, to="a@b.c", subject="S", text_body="hi", email_log_id=eid)
     db.expire_all()
     row = db.get(EmailLog, eid)
     assert row.status == EmailStatus.sent
@@ -163,9 +167,14 @@ async def test_worker_finalizes_sent(db, monkeypatch):
 @pytest.mark.asyncio
 async def test_worker_finalizes_failed_5xx(db, monkeypatch):
     eid = mail_log.record_queued(
-        db, recipient_email="bad@b.c", recipient_user_id=None,
-        category="share_created", template_slug="share_created",
-        subject="S", text_body="hi", html_body=None,
+        db,
+        recipient_email="bad@b.c",
+        recipient_user_id=None,
+        category="share_created",
+        template_slug="share_created",
+        subject="S",
+        text_body="hi",
+        html_body=None,
     )
     db.commit()
 
@@ -174,9 +183,7 @@ async def test_worker_finalizes_failed_5xx(db, monkeypatch):
 
     monkeypatch.setattr(worker_mod, "send_email", _fake)
     monkeypatch.setattr(worker_mod, "resolve_smtp_config", lambda _db: _CFG)
-    res = await worker_mod.send_email_job(
-        {"job_try": 1}, to="bad@b.c", subject="S", text_body="hi", email_log_id=eid
-    )
+    res = await worker_mod.send_email_job({"job_try": 1}, to="bad@b.c", subject="S", text_body="hi", email_log_id=eid)
     assert res["status"] == "failed"
     db.expire_all()
     row = db.get(EmailLog, eid)
@@ -187,9 +194,14 @@ async def test_worker_finalizes_failed_5xx(db, monkeypatch):
 @pytest.mark.asyncio
 async def test_worker_transient_keeps_one_row_attempts_climb(db, monkeypatch):
     eid = mail_log.record_queued(
-        db, recipient_email="x@b.c", recipient_user_id=None,
-        category="share_created", template_slug="share_created",
-        subject="S", text_body="hi", html_body=None,
+        db,
+        recipient_email="x@b.c",
+        recipient_user_id=None,
+        category="share_created",
+        template_slug="share_created",
+        subject="S",
+        text_body="hi",
+        html_body=None,
     )
     db.commit()
 
@@ -201,8 +213,11 @@ async def test_worker_transient_keeps_one_row_attempts_climb(db, monkeypatch):
     for attempt in (1, 2):
         with pytest.raises(Retry):
             await worker_mod.send_email_job(
-                {"job_try": attempt}, to="x@b.c", subject="S",
-                text_body="hi", email_log_id=eid,
+                {"job_try": attempt},
+                to="x@b.c",
+                subject="S",
+                text_body="hi",
+                email_log_id=eid,
             )
     db.expire_all()
     rows = db.query(EmailLog).all()
@@ -226,13 +241,17 @@ def test_dispatch_logs_queued_and_enqueues_same_body(db, make_user, monkeypatch)
 
     monkeypatch.setattr(notif.job_queue, "enqueue", _enq)
     monkeypatch.setattr(
-        notif.email_svc, "render_email",
+        notif.email_svc,
+        "render_email",
         lambda *_a, **_k: ("Subj", "text body", "<p>html</p>"),
     )
     u = make_user(email="r@test.local")
     notif.dispatch(
-        db, user=u, category=NotificationCategory.share_created,
-        payload={}, email_to=u.email,
+        db,
+        user=u,
+        category=NotificationCategory.share_created,
+        payload={},
+        email_to=u.email,
     )
     db.commit()
 
@@ -255,11 +274,17 @@ def test_dispatch_logs_queued_and_enqueues_same_body(db, make_user, monkeypatch)
 async def test_resend_creates_new_row(db, make_user, client, login_as):
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     row = EmailLog(
-        recipient_email="r@x.com", recipient_user_id=None,
-        category="share_created", template_slug="share_created",
-        via=EmailVia.queued, status=EmailStatus.sent,
-        subject="Hello", body_text="body", body_html=None,
-        masked=False, attempts=1,
+        recipient_email="r@x.com",
+        recipient_user_id=None,
+        category="share_created",
+        template_slug="share_created",
+        via=EmailVia.queued,
+        status=EmailStatus.sent,
+        subject="Hello",
+        body_text="body",
+        body_html=None,
+        masked=False,
+        attempts=1,
     )
     db.add(row)
     db.commit()
@@ -283,10 +308,16 @@ async def test_resend_creates_new_row(db, make_user, client, login_as):
 async def test_resend_masked_refused(db, make_user, client, login_as):
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     row = EmailLog(
-        recipient_email="r@x.com", recipient_user_id=None,
-        category="reset_password", template_slug="reset_password",
-        via=EmailVia.direct, status=EmailStatus.sent,
-        subject="Reset", body_text="link", masked=True, attempts=1,
+        recipient_email="r@x.com",
+        recipient_user_id=None,
+        category="reset_password",
+        template_slug="reset_password",
+        via=EmailVia.direct,
+        status=EmailStatus.sent,
+        subject="Reset",
+        body_text="link",
+        masked=True,
+        attempts=1,
     )
     db.add(row)
     db.commit()
@@ -302,15 +333,19 @@ async def test_resend_masked_refused(db, make_user, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_mail_detail_returns_body_and_csv_route_not_shadowed(
-    db, make_user, client, login_as
-):
+async def test_mail_detail_returns_body_and_csv_route_not_shadowed(db, make_user, client, login_as):
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     row = EmailLog(
-        recipient_email="r@x.com", category="share_created",
-        template_slug="share_created", via=EmailVia.queued, status=EmailStatus.sent,
-        subject="Hello", body_text="the full body", body_html="<p>hi</p>",
-        masked=False, attempts=1,
+        recipient_email="r@x.com",
+        category="share_created",
+        template_slug="share_created",
+        via=EmailVia.queued,
+        status=EmailStatus.sent,
+        subject="Hello",
+        body_text="the full body",
+        body_html="<p>hi</p>",
+        masked=False,
+        attempts=1,
     )
     db.add(row)
     db.commit()
@@ -335,9 +370,7 @@ async def test_mail_detail_returns_body_and_csv_route_not_shadowed(
 async def test_mail_log_list_admin_only(db, make_user, client, login_as):
     make_user(email="c@test.local", role=UserRole.client, password="Pass12345678!")
     token, _ = await login_as("c@test.local", "Pass12345678!")
-    resp = await client.get(
-        "/api/admin/mail-log", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/admin/mail-log", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 403
 
 
@@ -350,11 +383,16 @@ def test_erasure_scrubs_mail_log(db, make_user):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     target = make_user(email="victim@test.local")
     row = EmailLog(
-        recipient_email="victim@test.local", recipient_user_id=target.id,
-        category="reset_password", template_slug="reset_password",
-        via=EmailVia.direct, status=EmailStatus.sent,
-        subject="Reset your password", body_text="secret link",
-        masked=True, attempts=1,
+        recipient_email="victim@test.local",
+        recipient_user_id=target.id,
+        category="reset_password",
+        template_slug="reset_password",
+        via=EmailVia.direct,
+        status=EmailStatus.sent,
+        subject="Reset your password",
+        body_text="secret link",
+        masked=True,
+        attempts=1,
     )
     db.add(row)
     db.commit()
@@ -380,13 +418,23 @@ async def test_prune_email_log(db):
     db.add_all(
         [
             EmailLog(
-                recipient_email="old@b.c", category="x", via=EmailVia.queued,
-                status=EmailStatus.sent, subject="s", masked=False, attempts=1,
+                recipient_email="old@b.c",
+                category="x",
+                via=EmailVia.queued,
+                status=EmailStatus.sent,
+                subject="s",
+                masked=False,
+                attempts=1,
                 created_at=utc_now() - timedelta(days=200),
             ),
             EmailLog(
-                recipient_email="new@b.c", category="x", via=EmailVia.queued,
-                status=EmailStatus.sent, subject="s", masked=False, attempts=1,
+                recipient_email="new@b.c",
+                category="x",
+                via=EmailVia.queued,
+                status=EmailStatus.sent,
+                subject="s",
+                masked=False,
+                attempts=1,
             ),
         ]
     )
@@ -415,9 +463,14 @@ async def test_a_redelivered_job_does_not_send_the_email_twice(db, monkeypatch):
     from app.workers import send_email as mod
 
     eid = mail_log.record_queued(
-        db, recipient_email="dup@test.local", recipient_user_id=None,
-        category="share_created", template_slug="share_created",
-        subject="s", text_body="b", html_body=None,
+        db,
+        recipient_email="dup@test.local",
+        recipient_user_id=None,
+        category="share_created",
+        template_slug="share_created",
+        subject="s",
+        text_body="b",
+        html_body=None,
     )
     mail_log.finalize(db, email_log_id=eid, status=EmailStatus.sent, attempt=1)
     db.commit()
@@ -429,8 +482,11 @@ async def test_a_redelivered_job_does_not_send_the_email_twice(db, monkeypatch):
 
     monkeypatch.setattr(mod, "send_email", _spy)
     out = await mod.send_email_job(
-        {"job_try": 2}, to="dup@test.local", subject="s",
-        text_body="b", email_log_id=eid,
+        {"job_try": 2},
+        to="dup@test.local",
+        subject="s",
+        text_body="b",
+        email_log_id=eid,
     )
     assert out["status"] == "already_sent"
     assert sent == [], "the redelivered job sent the email again"
@@ -443,9 +499,14 @@ async def test_a_queued_row_is_still_sent(db, monkeypatch):
     from app.workers import send_email as mod
 
     eid = mail_log.record_queued(
-        db, recipient_email="fresh@test.local", recipient_user_id=None,
-        category="share_created", template_slug="share_created",
-        subject="s", text_body="b", html_body=None,
+        db,
+        recipient_email="fresh@test.local",
+        recipient_user_id=None,
+        category="share_created",
+        template_slug="share_created",
+        subject="s",
+        text_body="b",
+        html_body=None,
     )
     db.commit()
 
@@ -456,8 +517,11 @@ async def test_a_queued_row_is_still_sent(db, monkeypatch):
 
     monkeypatch.setattr(mod, "send_email", _spy)
     out = await mod.send_email_job(
-        {"job_try": 1}, to="fresh@test.local", subject="s",
-        text_body="b", email_log_id=eid,
+        {"job_try": 1},
+        to="fresh@test.local",
+        subject="s",
+        text_body="b",
+        email_log_id=eid,
     )
     assert out["status"] == "sent"
     assert sent == ["fresh@test.local"]
@@ -476,7 +540,10 @@ async def test_a_job_with_no_log_row_is_unaffected(db, monkeypatch):
 
     monkeypatch.setattr(mod, "send_email", _spy)
     out = await mod.send_email_job(
-        {"job_try": 1}, to="direct@test.local", subject="s", text_body="b",
+        {"job_try": 1},
+        to="direct@test.local",
+        subject="s",
+        text_body="b",
     )
     assert out["status"] == "sent"
     assert sent == ["direct@test.local"]

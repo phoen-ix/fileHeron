@@ -20,6 +20,7 @@ Refresh-token rotation invariants the audit relies on:
 - Per-user session cap is enforced via `enforce_session_cap` at every
   call site that mints a fresh refresh - oldest evicted first.
 """
+
 from __future__ import annotations
 
 import logging
@@ -76,6 +77,7 @@ def create_access_token(user_id: int, settings, db: Session | None = None) -> tu
     """
     if db is not None:
         from . import settings_registry
+
         minutes = settings_registry.effective(db, settings_registry.K.ACCESS_TOKEN_EXPIRE_MINUTES)
     else:
         minutes = settings.ACCESS_TOKEN_EXPIRE_MINUTES
@@ -139,7 +141,7 @@ def resolve_pending_2fa_token(db: Session, token: str, settings: Settings) -> tu
         raise AppError(401, "INVALID_TOKEN", "Wrong token type.")
     try:
         user_id = int(payload["sub"])
-    except (KeyError, ValueError, TypeError):
+    except KeyError, ValueError, TypeError:
         raise AppError(401, "INVALID_TOKEN", "Invalid token claims.") from None
 
     user = db.query(User).filter(User.id == user_id).one_or_none()
@@ -165,7 +167,7 @@ def resolve_user_from_access_token(db: Session, token: str, settings: Settings) 
         raise AppError(401, "INVALID_TOKEN", "Wrong token type.")
     try:
         user_id = int(payload["sub"])
-    except (KeyError, ValueError, TypeError):
+    except KeyError, ValueError, TypeError:
         raise AppError(401, "INVALID_TOKEN", "Invalid token claims.") from None
 
     user = db.query(User).filter(User.id == user_id).one_or_none()
@@ -208,31 +210,24 @@ def was_issued_before_revocation(user: User, issued_at_epoch: int) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def enforce_session_cap(
-    db: Session, *, user_id: int, cap: int, request: Request | None
-) -> int:
+def enforce_session_cap(db: Session, *, user_id: int, cap: int, request: Request | None) -> int:
     """Revoke the oldest excess active tokens so that creating one
     more leaves the user at exactly `cap`. Returns number revoked.
     Called once per `create_refresh_token` from any auth flow."""
     if cap <= 0:
         return 0
     now = utc_now()
-    active_q = (
-        db.query(RefreshToken)
-        .filter(
-            RefreshToken.user_id == user_id,
-            RefreshToken.revoked_at.is_(None),
-            RefreshToken.expires_at > now,
-        )
+    active_q = db.query(RefreshToken).filter(
+        RefreshToken.user_id == user_id,
+        RefreshToken.revoked_at.is_(None),
+        RefreshToken.expires_at > now,
     )
     active_count = active_q.count()
     if active_count < cap:
         return 0
     # Need to evict (active_count - cap + 1) to make room for the new one.
     excess = active_count - cap + 1
-    oldest = (
-        active_q.order_by(RefreshToken.created_at.asc(), RefreshToken.id.asc()).limit(excess).all()
-    )
+    oldest = active_q.order_by(RefreshToken.created_at.asc(), RefreshToken.id.asc()).limit(excess).all()
     for token in oldest:
         token.revoked_at = now
         record_audit_event(
@@ -282,11 +277,7 @@ def reclamp_refresh_expiry(
     refreshing stays alive because each rotation re-anchors ``last_used_at``.
     Returns ``{clamped, revoked}``. Caller commits."""
     now = utc_now()
-    rows = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.revoked_at.is_(None), RefreshToken.expires_at > now)
-        .all()
-    )
+    rows = db.query(RefreshToken).filter(RefreshToken.revoked_at.is_(None), RefreshToken.expires_at > now).all()
     clamped = 0
     revoked = 0
     for t in rows:
@@ -323,6 +314,7 @@ def create_refresh_token(db: Session, user: User, request: Request | None) -> tu
     # (`refresh_token_evicted` audit) - distinct from
     # `refresh_token_reused` family-revoke for compromised chains.
     from . import settings_registry
+
     enforce_session_cap(
         db,
         user_id=user.id,
@@ -337,25 +329,15 @@ def create_refresh_token(db: Session, user: User, request: Request | None) -> tu
     # budget, so make the code match them rather than the other way round.
     plaintext = random_token(64)
     now = utc_now()
-    refresh_days = settings_registry.effective(
-        db, settings_registry.K.REFRESH_TOKEN_EXPIRE_DAYS
-    )
+    refresh_days = settings_registry.effective(db, settings_registry.K.REFRESH_TOKEN_EXPIRE_DAYS)
     record = RefreshToken(
         user_id=user.id,
         token_hash=refresh_token_hash(plaintext),
         expires_at=now + timedelta(days=refresh_days),
         # Canonical form (mapped IPv6 unwrapped) like login_attempts.ip, so the
         # session list and the login forensics show one address for one host.
-        created_ip=(
-            (get_client_ip(request) or "")[:_CREATED_IP_MAX] or None
-            if request
-            else None
-        ),
-        created_ua=(
-            request.headers.get("user-agent", "")[:_CREATED_UA_MAX]
-            if request
-            else None
-        ),
+        created_ip=((get_client_ip(request) or "")[:_CREATED_IP_MAX] or None if request else None),
+        created_ua=(request.headers.get("user-agent", "")[:_CREATED_UA_MAX] if request else None),
     )
     db.add(record)
     db.flush()
@@ -405,9 +387,7 @@ def _carry_session_start(db: Session, new: RefreshToken, previous: RefreshToken)
         new.expires_at = min(new.expires_at, previous.created_at + timedelta(days=max_age_days))
 
 
-def current_session(
-    db: Session, *, user: User, refresh_token_plain: str | None
-) -> RefreshToken | None:
+def current_session(db: Session, *, user: User, refresh_token_plain: str | None) -> RefreshToken | None:
     """The caller's own live session, from the refresh cookie they presented:
     an unrevoked, unexpired row of THIS user, still inside the absolute session
     lifetime. None when there is no such row - a missing or foreign cookie, or
@@ -511,9 +491,7 @@ def rotate_refresh(
     Returns (user, new_access_token, expires_in_seconds, new_refresh_token_plain).
     """
     record = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.token_hash == refresh_token_hash(refresh_token_plain))
-        .one_or_none()
+        db.query(RefreshToken).filter(RefreshToken.token_hash == refresh_token_hash(refresh_token_plain)).one_or_none()
     )
     if record is None:
         raise AppError(401, "INVALID_REFRESH", "Invalid refresh token.")
@@ -613,9 +591,7 @@ def rotate_refresh(
 
 def logout(db: Session, *, refresh_token_plain: str, request: Request | None) -> None:
     record = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.token_hash == refresh_token_hash(refresh_token_plain))
-        .one_or_none()
+        db.query(RefreshToken).filter(RefreshToken.token_hash == refresh_token_hash(refresh_token_plain)).one_or_none()
     )
     if record is None or record.revoked_at is not None:
         return  # idempotent

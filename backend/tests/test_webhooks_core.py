@@ -1,4 +1,5 @@
 """Outbound webhooks - emit fan-out, signing, delivery worker, audit hook."""
+
 from __future__ import annotations
 
 import hashlib
@@ -165,9 +166,7 @@ async def test_webhook_deliver_retry_then_fail(db, monkeypatch):
     assert row.status == WebhookDeliveryStatus.pending
 
     # Final attempt updates the SAME row → failed (no new row).
-    res2 = await wd.webhook_deliver(
-        None, wh.id, "share_created", {}, delivery_id=row.id, attempt=5
-    )
+    res2 = await wd.webhook_deliver(None, wh.id, "share_created", {}, delivery_id=row.id, attempt=5)
     assert res2["status"] == "failed"
     db.expire_all()
     assert db.query(WebhookDelivery).filter(WebhookDelivery.webhook_id == wh.id).count() == 1

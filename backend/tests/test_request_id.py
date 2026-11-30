@@ -1,5 +1,6 @@
 """X-Request-Id middleware: generates UUID per request, echoes inbound when
 the client supplies one (≤64 chars), surfaces on every response."""
+
 from __future__ import annotations
 
 import pytest

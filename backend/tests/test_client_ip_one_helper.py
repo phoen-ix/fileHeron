@@ -10,6 +10,7 @@ dual-stack deployment (audit 2026-11-07).
 AST-based, so a mention in a comment or docstring does not count, and a new
 inline read anywhere under `app/` fails here.
 """
+
 from __future__ import annotations
 
 import ast
@@ -41,8 +42,11 @@ def test_no_module_reads_request_client_host_directly():
 def test_the_scan_sees_the_pattern_it_guards_against():
     tree = ast.parse("ip = request.client.host if request.client else ''")
     hits = [
-        n for n in ast.walk(tree)
-        if isinstance(n, ast.Attribute) and n.attr == "host"
-        and isinstance(n.value, ast.Attribute) and n.value.attr == "client"
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Attribute)
+        and n.attr == "host"
+        and isinstance(n.value, ast.Attribute)
+        and n.value.attr == "client"
     ]
     assert len(hits) == 1

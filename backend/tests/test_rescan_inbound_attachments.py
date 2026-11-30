@@ -1,6 +1,7 @@
 """L18: the rescan_inbound_attachments cron settles attachments stuck `pending`
 (e.g. left that way by a ClamAV outage at ingest), and defers when clamd is
 still unavailable."""
+
 from __future__ import annotations
 
 import os
@@ -40,8 +41,11 @@ def _seed_pending(db, *, uid: int = 1) -> InboundAttachment:
     backend.finalize(tmp, locator)
 
     att = InboundAttachment(
-        message_id=msg.id, filename="x.pdf", size_bytes=9,
-        storage_key=locator, av_state=AttachmentAVState.pending,
+        message_id=msg.id,
+        filename="x.pdf",
+        size_bytes=9,
+        storage_key=locator,
+        av_state=AttachmentAVState.pending,
     )
     db.add(att)
     db.commit()
@@ -98,9 +102,7 @@ def test_the_scan_does_not_run_on_the_event_loop():
     from app.workers import rescan_inbound_attachments as mod
 
     src = inspect.getsource(mod.rescan_inbound_attachments)
-    assert "asyncio.to_thread" in src, (
-        "the blocking clamd call is back on the event loop"
-    )
+    assert "asyncio.to_thread" in src, "the blocking clamd call is back on the event loop"
     for direct in ("av_scan.scan_path(", "av_scan.scan_stream("):
         # They may appear inside the threaded closure; what must not happen is a
         # bare await-less call in the loop body.

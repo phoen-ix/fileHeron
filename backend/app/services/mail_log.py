@@ -15,6 +15,7 @@ outlive its TTL in a browsable log. Masking fails **closed**. A log-write
 failure must never break the actual send - every public helper swallows and
 logs its own errors.
 """
+
 from __future__ import annotations
 
 import logging
@@ -141,6 +142,7 @@ def remint_footer(text: str | None, *, user_id: int | None) -> str | None:
         return _FOOTER_REDACTED_RE.sub(r"\1", text)
     try:
         from . import unsubscribe_token
+
         token = unsubscribe_token.issue(user_id)
     except Exception:
         logger.exception("mail_log: could not re-mint manage link")

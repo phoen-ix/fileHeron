@@ -19,6 +19,7 @@ its cross-language structural checks (see test_error_log_path_redaction.py):
 vitest strips CSS to an empty string, so a frontend test cannot read a token
 file at all, and contrast is not observable from a mounted component.
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -40,11 +41,7 @@ def _luminance(hex_colour: str) -> float:
     assert m, f"not a 6-digit hex colour: {hex_colour}"
     n = int(m.group(1), 16)
     r, g, b = (n >> 16) & 255, (n >> 8) & 255, n & 255
-    return (
-        0.2126 * _srgb_to_linear(r)
-        + 0.7152 * _srgb_to_linear(g)
-        + 0.0722 * _srgb_to_linear(b)
-    )
+    return 0.2126 * _srgb_to_linear(r) + 0.7152 * _srgb_to_linear(g) + 0.0722 * _srgb_to_linear(b)
 
 
 def _contrast(a: str, b: str) -> float:
@@ -62,9 +59,7 @@ def _token(name: str) -> str:
 @pytest.mark.parametrize("surface", ["fh-paper", "fh-paper-raised", "fh-paper-sunk"])
 def test_the_focus_ring_meets_the_wcag_non_text_floor(surface):
     ring = _token("fh-focus-ring")
-    assert re.fullmatch(r"#[0-9a-fA-F]{6}", ring), (
-        "a translucent ring composites to less than it looks; state it solid"
-    )
+    assert re.fullmatch(r"#[0-9a-fA-F]{6}", ring), "a translucent ring composites to less than it looks; state it solid"
     assert _contrast(ring, _token(surface)) >= 3.0
 
 
@@ -159,7 +154,7 @@ def test_every_form_control_has_an_accessible_name():
             continue
         template = src[start:end]
         for tag in _controls(template):
-            if re.search(r'\baria-label\b|\baria-labelledby\b|:aria-label\b', tag):
+            if re.search(r"\baria-label\b|\baria-labelledby\b|:aria-label\b", tag):
                 continue
             if 'type="hidden"' in tag or "v-model" not in tag and "type=" not in tag:
                 continue
@@ -174,9 +169,7 @@ def test_every_form_control_has_an_accessible_name():
             if "<label" in before and "</label>" not in before.split("<label")[-1]:
                 continue
             offenders.append(f"{path.name}: {tag[:70].strip()}")
-    assert offenders == [], (
-        f"{len(offenders)} form control(s) with no accessible name: {offenders[:8]}"
-    )
+    assert offenders == [], f"{len(offenders)} form control(s) with no accessible name: {offenders[:8]}"
 
 
 def test_every_page_view_renders_a_page_heading():
@@ -184,6 +177,7 @@ def test_every_page_view_renders_a_page_heading():
     screen-reader admin landing on /admin/error-log heard "no headings" and had
     nothing to distinguish it from /admin/mail-log."""
     views = FRONTEND / "views"
+
     # `<AdminPageHeader>` renders the page <h1> for the admin views (one
     # component, one title source - see components/admin/AdminPageHeader.vue);
     # `hide-title` opts out, and such a view must then carry its own <h1>.
@@ -218,8 +212,7 @@ def test_no_tab_panel_renders_its_own_page_header():
     tab_panels = _tab_panel_views()
     assert tab_panels, "no tab shells found in the router - the scan rotted"
     offenders = sorted(
-        name for name in tab_panels
-        if "<AdminPageHeader" in (views / name).read_text().partition("<template>")[2]
+        name for name in tab_panels if "<AdminPageHeader" in (views / name).read_text().partition("<template>")[2]
     )
     assert offenders == [], f"tab leaves that render a second page header: {offenders}"
 
@@ -268,10 +261,7 @@ def test_toggle_groups_expose_their_selected_state():
         "components/ExpiryPicker.vue",
     ):
         src = (FRONTEND / rel).read_text()
-        toggles = [
-            tag for tag in re.findall(r"<button\b[^>]*>", src, re.S)
-            if re.search(r":class=\"\{\s*active:", tag)
-        ]
+        toggles = [tag for tag in re.findall(r"<button\b[^>]*>", src, re.S) if re.search(r":class=\"\{\s*active:", tag)]
         assert toggles, f"{rel}: no toggle buttons found - the scan rotted"
         missing = [t for t in toggles if "aria-pressed" not in t]
         assert not missing, f"{rel}: toggle buttons without aria-pressed: {missing}"
@@ -303,9 +293,7 @@ def test_the_recipient_picker_honours_the_combobox_contract():
     # And the listbox the combobox controls has to be the one it names.
     controls = re.search(r':aria-controls="`\$\{inputId\}([a-z-]+)`"', src)
     assert controls, "aria-controls is not bound to a minted id"
-    assert f':id="`${{inputId}}{controls.group(1)}`"' in src, (
-        "aria-controls names a listbox id no element has"
-    )
+    assert f':id="`${{inputId}}{controls.group(1)}`"' in src, "aria-controls names a listbox id no element has"
 
 
 def test_placeholders_are_legible():

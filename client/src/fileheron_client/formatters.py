@@ -2,6 +2,7 @@
 
 Kept out of ``ui/`` so tests can import these without tkinter, which the
 Linux CI leg does not have."""
+
 from __future__ import annotations
 
 import time
@@ -168,9 +169,7 @@ class RateEstimator:
         self._last_done = 0
         self._ema: Optional[float] = None
 
-    def update(
-        self, done: int, total: int, *, now: Optional[float] = None
-    ) -> tuple[float, Optional[float]]:
+    def update(self, done: int, total: int, *, now: Optional[float] = None) -> tuple[float, Optional[float]]:
         """Return ``(rate_bytes_per_sec, eta_seconds_or_None)``."""
         t = time.monotonic() if now is None else now
         if self._t0 is None:
@@ -180,9 +179,7 @@ class RateEstimator:
         dt = t - (self._last_t if self._last_t is not None else t)
         if dt >= self._window:
             inst = max(0.0, (done - self._last_done) / dt)
-            self._ema = inst if self._ema is None else (
-                self._alpha * inst + (1 - self._alpha) * self._ema
-            )
+            self._ema = inst if self._ema is None else (self._alpha * inst + (1 - self._alpha) * self._ema)
             self._last_t = t
             self._last_done = done
         rate = self._ema

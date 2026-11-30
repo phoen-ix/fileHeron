@@ -18,6 +18,7 @@ Phase 10 changes vs Phase 7/9:
 - Anonymous callback never creates a user - see
   `services/oidc.py::handle_callback`.
 """
+
 from __future__ import annotations
 
 import logging
@@ -88,9 +89,7 @@ def _error_redirect(db: Session, code: str, *, path: str = "/login") -> Redirect
     render the message it already has translations for (audit 2026-07-30)."""
     from ..services import site as site_svc
 
-    return RedirectResponse(
-        url=f"{site_svc.get_site_url(db)}{path}?oidc_error={code}", status_code=302
-    )
+    return RedirectResponse(url=f"{site_svc.get_site_url(db)}{path}?oidc_error={code}", status_code=302)
 
 
 @router.get("/callback/{provider_id}")
@@ -103,9 +102,7 @@ async def callback(
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
     try:
-        return await _callback_inner(
-            provider_id, request, code, state, fh_oidc_state, db
-        )
+        return await _callback_inner(provider_id, request, code, state, fh_oidc_state, db)
     except AppError as e:
         logger.info("oidc callback failed provider=%s code=%s", provider_id, e.code)
         return _error_redirect(db, e.code)
@@ -160,10 +157,7 @@ async def _callback_inner(
         # own and lives five minutes. `methods` only tells the page what to
         # offer; the routes behind it check for themselves.
         resp = RedirectResponse(
-            url=(
-                f"{site_svc.get_site_url(db)}/login/2fa?pending={pending}"
-                f"&methods={','.join(methods)}"
-            ),
+            url=(f"{site_svc.get_site_url(db)}/login/2fa?pending={pending}&methods={','.join(methods)}"),
             status_code=302,
         )
         resp.delete_cookie(oidc_svc.STATE_COOKIE, path="/api/auth/oidc")
@@ -173,7 +167,11 @@ async def _callback_inner(
     # The access token is deliberately discarded: the browser gets only the
     # httpOnly refresh cookie, and the SPA exchanges it on first paint.
     _access, _expires_in, refresh_plain = auth_svc.finalize_successful_login(
-        db, user=user, request=request, settings=settings, via="oidc",
+        db,
+        user=user,
+        request=request,
+        settings=settings,
+        via="oidc",
     )
     db.commit()
 
@@ -191,6 +189,7 @@ async def _callback_inner(
     # Clear any cookie left in browsers from before that change.
     response.delete_cookie("fh_oidc_access", path="/")
     return response
+
 
 # (Removed an unauthenticated `_test_reset_discovery` HTTP hook - finding
 # L2. Tests clear the cache by calling `oidc_svc.reset_discovery_cache()`

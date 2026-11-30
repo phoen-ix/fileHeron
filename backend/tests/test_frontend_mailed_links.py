@@ -19,6 +19,7 @@ Out of sight: a call made inside a composable (`.ts`) rather than in a `.vue`
 file. `useMailedLinkAction` is the one the four pages use, and it calls only
 from `act`.
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -30,20 +31,15 @@ ROUTER = FRONTEND / "router" / "index.ts"
 # (file relative to src, API function) -> why a non-GET at mount is no change
 ALLOWED: dict[tuple[str, str], str] = {
     ("views/PublicSecret.vue", "peekSecret"): (
-        "POST only so the token stays out of the URL; reads the label, consumes "
-        "no view (services/secret.py)"
+        "POST only so the token stays out of the URL; reads the label, consumes no view (services/secret.py)"
     ),
     ("views/PublicSecretRequest.vue", "peekSecretRequest"): (
         "POST only so the token stays out of the URL; reads the request, answers nothing"
     ),
-    ("views/NotFound.vue", "reportPage404"): (
-        "the anonymous page-404 beacon: an error-log line, nothing of anyone's"
-    ),
+    ("views/NotFound.vue", "reportPage404"): ("the anonymous page-404 beacon: an error-log line, nothing of anyone's"),
 }
 
-_ROUTE = re.compile(
-    r"\{\s*path:\s*'(?P<path>[^']+)'(?P<body>[^{}]*?meta:\s*\{(?P<meta>[^}]*)\})", re.S
-)
+_ROUTE = re.compile(r"\{\s*path:\s*'(?P<path>[^']+)'(?P<body>[^{}]*?meta:\s*\{(?P<meta>[^}]*)\})", re.S)
 _COMPONENT = re.compile(r"import\('@/(views/[^']+\.vue)'\)")
 _SCRIPT = re.compile(r"<script[^>]*>(.*?)</script>", re.S)
 _VUE_IMPORT = re.compile(r"from\s+'@/((?:components|views)/[^']+\.vue)'")

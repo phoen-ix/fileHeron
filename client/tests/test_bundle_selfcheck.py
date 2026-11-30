@@ -11,6 +11,7 @@ tests tie the two lists together, so adding a data dependency to the spec
 without teaching the self-check about it fails here rather than on a user's
 machine.
 """
+
 from __future__ import annotations
 
 import re
@@ -44,19 +45,14 @@ def _literal_data_trees() -> set[str]:
     """
     spec = SPEC.read_text(encoding="utf-8")
     block = spec.split("datas = [", 1)[1].split("\n]", 1)[0]
-    return {
-        seg.split("/")[-1].strip().strip('"')
-        for seg in re.findall(r"HERE\s*/\s*([^)]+)", block)
-    }
+    return {seg.split("/")[-1].strip().strip('"') for seg in re.findall(r"HERE\s*/\s*([^)]+)", block)}
 
 
 def _selfcheck_source() -> str:
     src = MAIN.read_text(encoding="utf-8")
     body = src.split("def _selfcheck(")[1].split("\ndef ")[0]
     # Comments explain WHY; they must not be able to satisfy the assertion.
-    return "\n".join(
-        line for line in body.splitlines() if not line.lstrip().startswith("#")
-    )
+    return "\n".join(line for line in body.splitlines() if not line.lstrip().startswith("#"))
 
 
 def test_the_spec_collects_the_time_zone_database():
@@ -94,9 +90,7 @@ def test_the_zone_check_resolves_a_zone_rather_than_looking_for_files():
         .split("def timezone_database_problem(")[1]
         .split("\ndef ")[0]
     )
-    code = "\n".join(
-        line for line in probe.splitlines() if not line.lstrip().startswith("#")
-    )
+    code = "\n".join(line for line in probe.splitlines() if not line.lstrip().startswith("#"))
     assert "ZoneInfo(" in code
     assert "Europe/" in code or "America/" in code
 
@@ -118,9 +112,7 @@ def test_the_selfcheck_does_not_write_straight_to_stderr():
     assert "_report(" in _selfcheck_source()
 
 
-def test_report_writes_to_the_crash_log_when_both_streams_are_gone(
-    tmp_path, monkeypatch
-):
+def test_report_writes_to_the_crash_log_when_both_streams_are_gone(tmp_path, monkeypatch):
     """Executable, not structural: with stdout and stderr both None - exactly
     the windowed .exe - the line still has to land somewhere readable.
 

@@ -17,6 +17,7 @@ at a throwaway Valkey and set the flag.
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import os

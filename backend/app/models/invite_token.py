@@ -1,6 +1,7 @@
 """Invite tokens: single-use, 24h expiry, addressed to a specific
 plaintext ``email`` so the consumer can be matched by the registration
 form."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -27,9 +28,7 @@ class InviteToken(Base):
     email: Mapped[str] = mapped_column(EMAIL_COLUMN_TYPE, index=True, nullable=False)
     target_role: Mapped[UserRole] = mapped_column(SAEnum(UserRole, native_enum=False, length=20), nullable=False)
 
-    created_by_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
-    )
+    created_by_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     created_by: Mapped[User] = relationship("User", back_populates="invites_created", foreign_keys=[created_by_id])
 
     created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)

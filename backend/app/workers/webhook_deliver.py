@@ -6,6 +6,7 @@ increasing `_defer_by` backoff (rather than relying on ARQ's generic retry,
 which would re-run with the original args and lose the row). It never raises for
 HTTP/timeout failures - webhooks are best-effort.
 """
+
 from __future__ import annotations
 
 import json
@@ -70,9 +71,7 @@ async def webhook_deliver(
             return {"skipped": True, "reason": "webhook missing or inactive"}
 
         if delivery_id is not None:
-            delivery = (
-                db.query(WebhookDelivery).filter(WebhookDelivery.id == delivery_id).one_or_none()
-            )
+            delivery = db.query(WebhookDelivery).filter(WebhookDelivery.id == delivery_id).one_or_none()
             if delivery is None:
                 return {"skipped": True, "reason": "delivery row gone"}
         else:

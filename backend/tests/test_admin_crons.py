@@ -1,4 +1,5 @@
 """Admin scheduled-tasks (cron) endpoints (v1.28.0)."""
+
 from __future__ import annotations
 
 import pytest
@@ -44,11 +45,7 @@ async def test_update_cron_persists_and_audits(make_user, db, client, login_as):
     assert r.status_code == 200, r.text
     assert r.json()["interval_minutes"] == 15
     assert s.get(db, "cron.expire_files.interval_minutes") == "15"
-    audit = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.cron_schedule_changed)
-        .one()
-    )
+    audit = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.cron_schedule_changed).one()
     assert audit.target_id == "expire_files"
 
 
@@ -68,9 +65,11 @@ async def test_update_cron_disable(make_user, db, client, login_as):
 async def test_update_rejects_unknown_and_bad_time(make_user, client, login_as):
     t = await _admin_token(make_user, login_as)
     assert (
-        await client.put("/api/admin/crons/nope",
-                         json={"enabled": True, "kind": "interval", "interval_minutes": 60, "daily_time": "02:00"},
-                         headers=_h(t))
+        await client.put(
+            "/api/admin/crons/nope",
+            json={"enabled": True, "kind": "interval", "interval_minutes": 60, "daily_time": "02:00"},
+            headers=_h(t),
+        )
     ).status_code == 404
     bad = await client.put(
         "/api/admin/crons/expire_files",

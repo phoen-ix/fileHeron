@@ -13,6 +13,7 @@ upload with 507 forever, with a manual DB edit as the only way back".
 
 No moto bucket is needed: the branch returns before touching storage at all.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -39,9 +40,7 @@ def object_store(monkeypatch):
 @pytest.mark.asyncio
 async def test_the_stale_critical_low_flag_is_cleared(db, object_store):
     """The recovery path. Without it, a local->S3 move strands the instance."""
-    settings_svc.set_value(
-        db, key=_K.STORAGE_CRITICAL_LOW, value="true", actor=None
-    )
+    settings_svc.set_value(db, key=_K.STORAGE_CRITICAL_LOW, value="true", actor=None)
     db.commit()
 
     out = await disk_check_mod.disk_check(None)
@@ -69,8 +68,7 @@ async def test_the_local_backend_still_takes_the_real_path(db, monkeypatch):
     def _stats(path):
         reached["path"] = path
         # Shape matters: get_disk_stats returns a dict, not an object.
-        return {"total_bytes": 100, "free_bytes": 99, "used_bytes": 1,
-                "percent_free": 99.0}
+        return {"total_bytes": 100, "free_bytes": 99, "used_bytes": 1, "percent_free": 99.0}
 
     monkeypatch.setattr(disk_check_mod.storage_svc, "get_disk_stats", _stats)
     out = await disk_check_mod.disk_check(None)

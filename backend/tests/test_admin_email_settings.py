@@ -1,5 +1,6 @@
 """Admin email/SMTP settings endpoints - GET masking, PUT semantics,
 audit row (post-Phase 10)."""
+
 from __future__ import annotations
 
 import pytest
@@ -10,12 +11,8 @@ from app.services import settings as settings_svc
 
 
 @pytest.mark.asyncio
-async def test_get_email_settings_masks_password(
-    make_user, db, client, login_as
-):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_get_email_settings_masks_password(make_user, db, client, login_as):
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     settings_svc.set_value(
         db,
         key=settings_svc.Keys.SMTP_PASSWORD,
@@ -38,9 +35,7 @@ async def test_get_email_settings_masks_password(
 
 
 @pytest.mark.asyncio
-async def test_put_email_settings_persists_and_audits(
-    make_user, db, client, login_as
-):
+async def test_put_email_settings_persists_and_audits(make_user, db, client, login_as):
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("admin@test.local", "Pass12345678!")
 
@@ -59,28 +54,17 @@ async def test_put_email_settings_persists_and_audits(
     )
     assert resp.status_code == 200, resp.text
     db.expire_all()
-    assert (
-        settings_svc.get(db, settings_svc.Keys.SMTP_HOST)
-        == "smtp.example.com"
-    )
+    assert settings_svc.get(db, settings_svc.Keys.SMTP_HOST) == "smtp.example.com"
     # Audit event written.
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.smtp_config_changed.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.smtp_config_changed.value).all()
     assert len(rows) == 1
     assert "smtp.password" in rows[0].extra["keys"]
     assert "smtp.host" in rows[0].extra["keys"]
 
 
 @pytest.mark.asyncio
-async def test_put_with_null_password_keeps_existing(
-    make_user, db, client, login_as
-):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_put_with_null_password_keeps_existing(make_user, db, client, login_as):
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     settings_svc.set_value(
         db,
         key=settings_svc.Keys.SMTP_PASSWORD,
@@ -99,19 +83,12 @@ async def test_put_with_null_password_keeps_existing(
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 200
-    assert (
-        settings_svc.get(db, settings_svc.Keys.SMTP_PASSWORD)
-        == "original-secret"
-    )
+    assert settings_svc.get(db, settings_svc.Keys.SMTP_PASSWORD) == "original-secret"
 
 
 @pytest.mark.asyncio
-async def test_put_with_empty_password_clears(
-    make_user, db, client, login_as
-):
-    admin = make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_put_with_empty_password_clears(make_user, db, client, login_as):
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     settings_svc.set_value(
         db,
         key=settings_svc.Keys.SMTP_PASSWORD,

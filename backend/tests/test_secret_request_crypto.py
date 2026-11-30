@@ -6,6 +6,7 @@ that the stored public key opens nothing, that each layer reports its own
 wrong passphrase, and that the instance layer stays outermost (the rotation
 script re-wraps it without any passphrase).
 """
+
 from __future__ import annotations
 
 import base64
@@ -89,9 +90,7 @@ def test_the_instance_layer_stays_outermost(monkeypatch):
     keys = request_keypair(REQUEST_PW)
     sealed = seal_secret(TEXT, None, request_public_key=keys.public_key)
     new = Fernet(Fernet.generate_key())
-    rewrapped = new.encrypt(
-        crypto._get_fernet().decrypt(sealed.key_encrypted.encode("ascii"))
-    ).decode("ascii")
+    rewrapped = new.encrypt(crypto._get_fernet().decrypt(sealed.key_encrypted.encode("ascii"))).decode("ascii")
     monkeypatch.setattr(crypto, "_get_fernet", lambda: new)
     key = unwrap_secret_key(
         rewrapped,

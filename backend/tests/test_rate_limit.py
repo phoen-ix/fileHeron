@@ -2,6 +2,7 @@
 separately (Phase 1b smoke run); these tests exercise the DB-backed lockout
 that triggers after N consecutive bad-password attempts.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -16,10 +17,8 @@ async def test_lockout_after_five_failed_passwords(make_user, client, db):
     make_user(email="alice@test.local", password="LongCorrectHorse123!")
 
     for i in range(5):
-        r = await client.post(
-            "/api/auth/login", json={"email": "alice@test.local", "password": "WRONG"}
-        )
-        assert r.status_code == 401, f"attempt {i+1}: {r.text}"
+        r = await client.post("/api/auth/login", json={"email": "alice@test.local", "password": "WRONG"})
+        assert r.status_code == 401, f"attempt {i + 1}: {r.text}"
         assert r.json()["code"] == "INVALID_CREDENTIALS"
 
     # 6th attempt - even with the CORRECT password - is blocked by the lockout.
@@ -51,9 +50,7 @@ async def test_successful_login_resets_failure_counter(make_user, client, db):
 
     # Three failures.
     for _ in range(3):
-        await client.post(
-            "/api/auth/login", json={"email": "alice@test.local", "password": "WRONG"}
-        )
+        await client.post("/api/auth/login", json={"email": "alice@test.local", "password": "WRONG"})
 
     db.expire_all()
     user = db.query(User).filter(User.email.like("a%test.local")).one()
@@ -111,16 +108,10 @@ async def test_account_locked_audit_emitted_once(make_user, client, db):
 
     # Trigger lockout.
     for _ in range(5):
-        await client.post(
-            "/api/auth/login", json={"email": "alice@test.local", "password": "WRONG"}
-        )
+        await client.post("/api/auth/login", json={"email": "alice@test.local", "password": "WRONG"})
 
     db.expire_all()
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.account_locked.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.account_locked.value).all()
     # account_locked audit fires when the lockout transitions, plus on each
     # subsequent attempt against the locked account. For the 5-failure path we
     # expect exactly one (the transition).

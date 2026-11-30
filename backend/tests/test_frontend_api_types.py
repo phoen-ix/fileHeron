@@ -20,6 +20,7 @@ envelope is assembled inside exception handlers where FastAPI's generator
 cannot see it, generation would widen twelve deliberately-narrowed unions
 back to `string`, and 148 symbols are imported by name across 69 files.
 """
+
 from __future__ import annotations
 
 import re
@@ -32,9 +33,7 @@ import pytest
 _CANDIDATES = (Path("/repo"), Path(__file__).resolve().parents[2])
 REPO = next((c for c in _CANDIDATES if (c / "frontend" / "src").is_dir()), None)
 
-pytestmark = pytest.mark.skipif(
-    REPO is None, reason="frontend/ is not present in this checkout"
-)
+pytestmark = pytest.mark.skipif(REPO is None, reason="frontend/ is not present in this checkout")
 
 
 # --- what the two sides are allowed to disagree about ------------------------
@@ -52,7 +51,7 @@ RENAMED = {
 # TS types with no backend model, each with the reason it cannot have one.
 FRONTEND_ONLY = {
     "ApiErrorEnvelope": "assembled as a dict inside middleware/errors.py; "
-                        "add_exception_handler output never reaches the schema generator",
+    "add_exception_handler output never reaches the schema generator",
     "IpBlockListParams": "query-parameter bag, not a body",
     "ListSharesParams": "query-parameter bag, not a body",
     "UpdateScanGuardSettings": "a TS Omit<> over ScanGuardSettings, not a distinct model",
@@ -83,7 +82,7 @@ def _block(src: str, open_idx: int) -> str:
         elif src[i] == "}":
             depth -= 1
             if depth == 0:
-                return src[open_idx + 1:i]
+                return src[open_idx + 1 : i]
     raise AssertionError("unbalanced braces in the TypeScript source")
 
 
@@ -259,9 +258,7 @@ def test_response_models_agree_on_which_fields_are_optional(ts, openapi):
                 continue  # reported by the field-set test
             py_required = field in required
             if py_required and ts_optional:
-                problems.append(
-                    f"{name}.{field}: the API always sends it, the SPA marks it optional"
-                )
+                problems.append(f"{name}.{field}: the API always sends it, the SPA marks it optional")
     assert checked > 20, f"only {checked} response interfaces checked - the pin has stopped working"
     assert not problems, "optionality drift on response models:\n  " + "\n  ".join(problems)
 

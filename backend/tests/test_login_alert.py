@@ -1,4 +1,5 @@
 """New-device login alert dispatch + UA suppression."""
+
 from __future__ import annotations
 
 from app.services import login_alert as la_svc
@@ -26,8 +27,7 @@ def test_ua_summary_browsers():
     ua_safari_ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) AppleWebKit/605 Version/17.0 Mobile Safari/604.1"
     # Edge carries both Chrome/ and Safari/ tokens; the Edg/ major must win.
     ua_edge_win = (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "Chrome/138.0.0.0 Safari/537.36 Edg/138.0.2210.91"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/138.0.0.0 Safari/537.36 Edg/138.0.2210.91"
     )
     assert _summarize_ua(ua_chrome_mac) == "Chrome 138 on macOS"
     assert _summarize_ua(ua_firefox_win) == "Firefox 120 on Windows"

@@ -7,6 +7,7 @@ sign-out-other-sessions.
 - The session cap dispatches a `session_evicted` notification.
 - POST /api/auth/sessions/revoke-others keeps the current session.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -163,25 +164,19 @@ async def test_revoke_others_keeps_current(make_user, db, client, login_as):
     assert r.json()["revoked"] >= 1
 
     db.expire_all()
-    active = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
-        .count()
-    )
+    active = db.query(RefreshToken).filter(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)).count()
     assert active == 1  # only the current session survives
 
 
 @pytest.mark.asyncio
-async def test_revoke_others_kills_the_other_devices_access_token(
-    make_user, db, client, login_as
-):
+async def test_revoke_others_kills_the_other_devices_access_token(make_user, db, client, login_as):
     """The defect: this stamped only refresh_tokens.revoked_at, so every other
     device kept working on its unexpired ACCESS token - 15 minutes by default
     and admin-raisable to 1440 - while the SPA promised "all other browsers
     will need to log in again". The admin-side revoke already behaved
     correctly, so the user-facing panic button was the odd one out."""
     make_user(email="ro2@test.local", role=UserRole.client, password="Pass12345678!")
-    token1, _ = await login_as("ro2@test.local", "Pass12345678!")   # the device to evict
+    token1, _ = await login_as("ro2@test.local", "Pass12345678!")  # the device to evict
 
     # The mark is compared at SECOND granularity with a strict `<` - deliberate,
     # so that revoking and re-minting inside one request does not sign the
@@ -192,11 +187,10 @@ async def test_revoke_others_kills_the_other_devices_access_token(
     # coverage hand-wrote it, so deleting the stamp left the suite green.
     await asyncio.sleep(1.1)
 
-    token2, _ = await login_as("ro2@test.local", "Pass12345678!")   # the caller
+    token2, _ = await login_as("ro2@test.local", "Pass12345678!")  # the caller
 
     # Both work beforehand.
-    assert (await client.get("/api/account/me",
-                             headers={"Authorization": f"Bearer {token1}"})).status_code == 200
+    assert (await client.get("/api/account/me", headers={"Authorization": f"Bearer {token1}"})).status_code == 200
 
     r = await client.post(
         "/api/auth/sessions/revoke-others",
@@ -204,8 +198,7 @@ async def test_revoke_others_kills_the_other_devices_access_token(
     )
     assert r.status_code == 200, r.text
 
-    evicted = await client.get("/api/account/me",
-                               headers={"Authorization": f"Bearer {token1}"})
+    evicted = await client.get("/api/account/me", headers={"Authorization": f"Bearer {token1}"})
     assert evicted.status_code == 401, evicted.text
     assert evicted.json()["code"] == "SESSION_REVOKED"
 

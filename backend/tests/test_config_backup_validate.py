@@ -1,5 +1,6 @@
 """M6: a malformed-but-parseable config backup is rejected up front (before the
 irreversible active-share invalidation), not applied half-way."""
+
 from __future__ import annotations
 
 import pytest
@@ -16,9 +17,7 @@ def test_rejects_bad_notification_category(make_user, db):
             {
                 "users": {
                     "users": [{"email": "a@b.c"}],
-                    "user_notification_preferences": [
-                        {"user_id": 1, "category": "NOT_A_CATEGORY", "channel": "both"}
-                    ],
+                    "user_notification_preferences": [{"user_id": 1, "category": "NOT_A_CATEGORY", "channel": "both"}],
                 }
             },
             actor,
@@ -40,9 +39,7 @@ def test_accepts_minimal_valid_payload(make_user, db):
         {
             "users": {
                 "users": [{"email": "a@b.c"}],
-                "user_notification_preferences": [
-                    {"user_id": 1, "category": "share_created", "channel": "both"}
-                ],
+                "user_notification_preferences": [{"user_id": 1, "category": "share_created", "channel": "both"}],
             },
             "groups": {"groups": [{"id": 1, "name": "G", "name_normalized": "g"}]},
         },
@@ -88,4 +85,3 @@ def test_accepts_a_topic_preference_that_fits(make_user, db):
         },
         actor,
     )
-

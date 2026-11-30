@@ -1,4 +1,5 @@
 """Share manager actions (v0.2.0): revoke / expire-now / patch-expiry."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -34,9 +35,7 @@ def _share_response_json(share_id: str = "share-1", state: str = "active") -> di
 def test_expire_share_now_returns_updated_share():
     body = _share_response_json(state="expired")
     body["expires_at"] = "2026-05-17T10:05:00"
-    route = respx.post(f"{SERVER}/api/shares/share-1/expire").mock(
-        return_value=httpx.Response(200, json=body)
-    )
+    route = respx.post(f"{SERVER}/api/shares/share-1/expire").mock(return_value=httpx.Response(200, json=body))
     api = ApiClient(SERVER, api_token="fh_xx_yy")
     out = shares_api.expire_share_now(api, "share-1")
     assert route.called
@@ -56,9 +55,7 @@ def test_patch_share_expiry_set_sends_expires_at():
 
     respx.patch(f"{SERVER}/api/shares/share-1").mock(side_effect=_handler)
     api = ApiClient(SERVER, api_token="fh_xx_yy")
-    out = shares_api.patch_share_expiry(
-        api, "share-1", expires_at=datetime(2026, 6, 1, 18, 0, 0)
-    )
+    out = shares_api.patch_share_expiry(api, "share-1", expires_at=datetime(2026, 6, 1, 18, 0, 0))
     assert b'"expires_at"' in captured["body"]
     # A naive local pick is now serialized as an offset-bearing UTC string
     # (it used to be sent tz-less and misread as UTC, shifting the expiry by the
@@ -111,9 +108,7 @@ def test_patch_share_expiry_clear_sends_clear_flag():
 def test_patch_share_expiry_rejects_both_args():
     api = ApiClient(SERVER, api_token="fh_xx_yy")
     with pytest.raises(ValueError, match="not both"):
-        shares_api.patch_share_expiry(
-            api, "share-1", expires_at=datetime(2026, 6, 1), clear=True
-        )
+        shares_api.patch_share_expiry(api, "share-1", expires_at=datetime(2026, 6, 1), clear=True)
 
 
 # v0.7.1 download-limit edit -------------------------------------------------
@@ -161,7 +156,10 @@ def test_patch_share_download_limit_rejects_both_args():
     api = ApiClient(SERVER, api_token="fh_xx_yy")
     with pytest.raises(ValueError, match="not both"):
         shares_api.patch_share_download_limit(
-            api, "share-1", limit=5, clear=True,
+            api,
+            "share-1",
+            limit=5,
+            clear=True,
         )
 
 
@@ -175,7 +173,8 @@ def test_list_shares_passes_sort_direction_and_party_filters():
     def _handler(request: httpx.Request) -> httpx.Response:
         captured["url"] = str(request.url)
         return httpx.Response(
-            200, json={"items": [], "total": 0, "page": 1, "page_size": 200},
+            200,
+            json={"items": [], "total": 0, "page": 1, "page_size": 200},
         )
 
     respx.get(f"{SERVER}/api/shares").mock(side_effect=_handler)
@@ -206,7 +205,8 @@ def test_list_shares_omits_optional_params_when_unset():
     def _handler(request: httpx.Request) -> httpx.Response:
         captured["url"] = str(request.url)
         return httpx.Response(
-            200, json={"items": [], "total": 0, "page": 1, "page_size": 200},
+            200,
+            json={"items": [], "total": 0, "page": 1, "page_size": 200},
         )
 
     respx.get(f"{SERVER}/api/shares").mock(side_effect=_handler)

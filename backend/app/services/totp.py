@@ -21,6 +21,7 @@ Flow:
 6. regenerate_recovery_codes(user, password, code_or_recovery) → invalidates
    the existing 10 codes, returns 10 new plaintexts (one-time).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -122,15 +123,13 @@ def _decrypt_or_503(totp: UserTOTP) -> str:
         return decrypt_totp_secret(totp.secret_encrypted)
     except SecretUndecryptableError:
         logger.error(  # noqa: TRY400 - same: the message names the cause, the traceback is the cryptography library's
-            "totp: secret for user_id=%s could not be decrypted; "
-            "JWT_SECRET was probably rotated without re-encrypting",
+            "totp: secret for user_id=%s could not be decrypted; JWT_SECRET was probably rotated without re-encrypting",
             totp.user_id,
         )
         raise AppError(
             503,
             "TOTP_SECRET_UNAVAILABLE",
-            "Your two-factor secret cannot be read. An administrator must "
-            "re-enrol your device.",
+            "Your two-factor secret cannot be read. An administrator must re-enrol your device.",
         ) from None
 
 
@@ -308,9 +307,7 @@ async def aconsume_recovery_code(db: Session, *, user: User, code: str, request)
 
     Only the matching is threaded. The claim stays on the caller's thread
     because it owns the Session."""
-    rc_id = await asyncio.to_thread(
-        _match_recovery_hash, _unused_recovery_hashes(db, user), code
-    )
+    rc_id = await asyncio.to_thread(_match_recovery_hash, _unused_recovery_hashes(db, user), code)
     return _claim_recovery_code(db, user=user, rc_id=rc_id, request=request) if rc_id else False
 
 
@@ -350,16 +347,12 @@ def _step_up_with_second_factor(
         if e.code != "TOTP_SECRET_UNAVAILABLE":
             raise
         logger.warning(
-            "totp: %s for user_id=%s on a recovery code alone - the stored "
-            "secret cannot be decrypted",
+            "totp: %s for user_id=%s on a recovery code alone - the stored secret cannot be decrypted",
             action,
             user.id,
         )
         totp_ok = False
-    if not (
-        totp_ok
-        or consume_recovery_code(db, user=user, code=code_or_recovery, request=request)
-    ):
+    if not (totp_ok or consume_recovery_code(db, user=user, code=code_or_recovery, request=request)):
         step_up.refuse(
             db,
             user,
@@ -397,9 +390,7 @@ def disable(db: Session, *, user: User, password: str, code_or_recovery: str, re
     )
 
 
-def regenerate_recovery_codes(
-    db: Session, *, user: User, password: str, code_or_recovery: str, request
-) -> list[str]:
+def regenerate_recovery_codes(db: Session, *, user: User, password: str, code_or_recovery: str, request) -> list[str]:
     """Replace all existing recovery codes. Returns 10 new plaintexts (once).
     Same auth gate as `disable`."""
     _step_up_with_second_factor(
@@ -412,4 +403,3 @@ def regenerate_recovery_codes(
     )
 
     return _replace_recovery_codes(db, user)
-

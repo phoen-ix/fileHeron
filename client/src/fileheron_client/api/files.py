@@ -6,6 +6,7 @@ single-stream leg with Range resume, a checkpoint and the Mark-of-the-Web -
 and had no caller left outside one test. These two exceptions are the contract
 the UI and the downloader still share.
 """
+
 from __future__ import annotations
 
 

@@ -1,4 +1,5 @@
 """Sort + filter + paginate on /api/shares (post-Phase 10)."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -15,12 +16,8 @@ def _future(days: int = 7) -> datetime:
 
 
 @pytest.mark.asyncio
-async def test_list_returns_paginated_shape_with_recipients(
-    make_user, db, client, login_as
-):
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_list_returns_paginated_shape_with_recipients(make_user, db, client, login_as):
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="alice@test.local", role=UserRole.client)
     share = share_svc.create_share(
         db,
@@ -58,17 +55,13 @@ async def test_list_returns_paginated_shape_with_recipients(
 
 
 @pytest.mark.asyncio
-async def test_list_effective_subject_falls_back_to_filename(
-    make_user, db, client, login_as
-):
+async def test_list_effective_subject_falls_back_to_filename(make_user, db, client, login_as):
     """When the share has no subject set, effective_subject takes
     the first file's filename so the SPA can show something
     informative instead of "(no subject)"."""
     from app.models.file import File, FileState
 
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="alice@test.local", role=UserRole.client)
     share = share_svc.create_share(
         db,
@@ -140,9 +133,7 @@ async def test_list_inbox_populates_sender(make_user, db, client, login_as):
 
 @pytest.mark.asyncio
 async def test_filter_by_recipient_user(make_user, db, client, login_as):
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     alice = make_user(email="alice@test.local", role=UserRole.client)
     bob = make_user(email="bob@test.local", role=UserRole.client)
     for r in (alice, bob):
@@ -171,9 +162,7 @@ async def test_filter_by_recipient_user(make_user, db, client, login_as):
 
 @pytest.mark.asyncio
 async def test_filter_by_subject_substring(make_user, db, client, login_as):
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     for subject in ("Q3 Reports", "Marketing brief", "Q3 Plan"):
         share_svc.create_share(
@@ -200,9 +189,7 @@ async def test_filter_by_subject_substring(make_user, db, client, login_as):
 
 @pytest.mark.asyncio
 async def test_sort_by_subject_asc(make_user, db, client, login_as):
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     for subj in ("Charlie", "Alpha", "Bravo"):
         share_svc.create_share(
@@ -229,9 +216,7 @@ async def test_sort_by_subject_asc(make_user, db, client, login_as):
 
 @pytest.mark.asyncio
 async def test_pagination(make_user, db, client, login_as):
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     for i in range(5):
         share_svc.create_share(
@@ -270,9 +255,7 @@ async def test_pagination(make_user, db, client, login_as):
 async def test_filter_by_state(make_user, db, client, login_as):
     from app.models.share import ShareState
 
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     share_svc.create_share(
         db,

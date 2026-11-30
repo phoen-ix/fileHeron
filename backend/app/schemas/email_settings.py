@@ -1,4 +1,5 @@
 """Admin email/SMTP settings schemas (post-Phase 10)."""
+
 from __future__ import annotations
 
 from typing import Literal
@@ -16,6 +17,7 @@ class EmailSettingsResponse(APIBaseModel):
     The password is never echoed. `is_password_set` lets the UI render
     the right placeholder ("(set - leave blank to keep)" vs
     "Paste the SMTP password")."""
+
     host: str
     port: int
     user: str

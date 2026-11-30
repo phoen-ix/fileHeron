@@ -4,6 +4,7 @@ Admin-only. The signing secret is generated server-side, stored Fernet-encrypted
 and returned exactly once (on create / rotate); thereafter only `secret_set` is
 exposed. See services/webhook.py + workers/webhook_deliver.py.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -58,9 +59,7 @@ def list_webhook_events(_admin: User = Depends(get_current_admin)) -> dict:
 
 
 @router.get("/webhooks", response_model=list[WebhookResponse])
-def list_webhooks(
-    db: Session = Depends(get_db), _admin: User = Depends(get_current_admin)
-) -> list[WebhookResponse]:
+def list_webhooks(db: Session = Depends(get_db), _admin: User = Depends(get_current_admin)) -> list[WebhookResponse]:
     rows = db.query(Webhook).order_by(Webhook.created_at.desc(), Webhook.id.desc()).all()
     return [_to_response(w) for w in rows]
 
@@ -217,12 +216,8 @@ def retry_delivery(
     db: Session = Depends(get_db),
     _admin: User = Depends(get_current_admin),
 ) -> dict:
-    delivery = (
-        db.query(WebhookDelivery).filter(WebhookDelivery.id == delivery_id).one_or_none()
-    )
+    delivery = db.query(WebhookDelivery).filter(WebhookDelivery.id == delivery_id).one_or_none()
     if delivery is None:
         raise AppError(404, "DELIVERY_NOT_FOUND", "Delivery not found.")
-    job_queue.enqueue(
-        "webhook_deliver", delivery.webhook_id, delivery.event_type, delivery.payload
-    )
+    job_queue.enqueue("webhook_deliver", delivery.webhook_id, delivery.event_type, delivery.payload)
     return {"queued": True}

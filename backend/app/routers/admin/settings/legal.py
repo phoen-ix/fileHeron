@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
@@ -39,12 +40,8 @@ def _legal_doc(db: Session, enabled_key: str, en_key: str, de_key: str) -> Legal
 def _legal_response(db: Session) -> LegalSettingsResponse:
     keys = settings_svc.Keys
     return LegalSettingsResponse(
-        imprint=_legal_doc(
-            db, keys.LEGAL_IMPRINT_ENABLED, keys.LEGAL_IMPRINT_EN, keys.LEGAL_IMPRINT_DE
-        ),
-        privacy=_legal_doc(
-            db, keys.LEGAL_PRIVACY_ENABLED, keys.LEGAL_PRIVACY_EN, keys.LEGAL_PRIVACY_DE
-        ),
+        imprint=_legal_doc(db, keys.LEGAL_IMPRINT_ENABLED, keys.LEGAL_IMPRINT_EN, keys.LEGAL_IMPRINT_DE),
+        privacy=_legal_doc(db, keys.LEGAL_PRIVACY_ENABLED, keys.LEGAL_PRIVACY_EN, keys.LEGAL_PRIVACY_DE),
     )
 
 
@@ -70,16 +67,25 @@ def update_legal_settings(
     ]
     for doc, enabled_key, en_key, de_key in plan:
         settings_svc.set_value(
-            db, key=enabled_key, value="true" if doc.enabled else "false",
-            actor=admin, )
+            db,
+            key=enabled_key,
+            value="true" if doc.enabled else "false",
+            actor=admin,
+        )
         # Authored as HTML by the editor; sanitise to the safe allowlist on the
         # way in so stored content is never trusted raw.
         settings_svc.set_value(
-            db, key=en_key, value=(richtext.sanitize_html(doc.en) or None),
-            actor=admin, )
+            db,
+            key=en_key,
+            value=(richtext.sanitize_html(doc.en) or None),
+            actor=admin,
+        )
         settings_svc.set_value(
-            db, key=de_key, value=(richtext.sanitize_html(doc.de) or None),
-            actor=admin, )
+            db,
+            key=de_key,
+            value=(richtext.sanitize_html(doc.de) or None),
+            actor=admin,
+        )
     record_audit_event(
         db,
         event_type=AuditEventType.legal_changed,

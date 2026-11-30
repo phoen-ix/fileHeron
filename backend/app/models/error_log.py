@@ -16,6 +16,7 @@ column for the one case where it is a bridge address rather than a client.
 ``alerted`` records whether an email actually went out for this row. Bounded by the
 ``error_log`` retention window in ``workers/prune_history.py``.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -42,9 +43,7 @@ class ErrorLog(Base):
     )
 
     id: Mapped[int] = mapped_column(_BigIntPK, primary_key=True, autoincrement=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now, index=True
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now, index=True)
 
     # "http" | "worker"
     source: Mapped[str] = mapped_column(String(16), nullable=False)

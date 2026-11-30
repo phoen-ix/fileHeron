@@ -1,4 +1,5 @@
 """2FA setup / enable / disable / recovery + session listing schemas."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -12,6 +13,7 @@ class TotpSetupResponse(APIBaseModel):
     """Returned by POST /api/account/2fa/setup. The plaintext secret + URI are
     shown once so the user's authenticator app can pair. Caller MUST follow up
     with /api/account/2fa/enable to activate 2FA."""
+
     secret_b32: str
     otpauth_uri: str
     qr_svg: str
@@ -25,6 +27,7 @@ class RecoveryCodesResponse(APIBaseModel):
     """One-time response containing plaintext recovery codes. The server
     only stores Argon2 hashes; if the user loses these, /regenerate is the
     way to get a new set (which invalidates the old set)."""
+
     recovery_codes: list[str]
 
 

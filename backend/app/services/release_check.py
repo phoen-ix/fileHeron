@@ -42,6 +42,7 @@ Cache lives in `app_settings` under `release.*`:
   - consecutive_failures (scheduled runs only - see `_note_scheduled_outcome`)
   - notified_version (dedup key for the bell/email fan-out)
 """
+
 from __future__ import annotations
 
 import logging
@@ -70,9 +71,7 @@ logger = logging.getLogger("fileheron.release_check")
 # `client-v*` desktop tag) and every check from then on failed identically,
 # forever. One constant, one meaning. `test_the_two_default_urls_are_one_object`
 # pins it, and the locale placeholder is pinned alongside.
-DEFAULT_UPDATES_API_URL = (
-    "https://api.github.com/repos/phoen-ix/fileHeron/releases?per_page=30"
-)
+DEFAULT_UPDATES_API_URL = "https://api.github.com/repos/phoen-ix/fileHeron/releases?per_page=30"
 _HTTP_TIMEOUT_SEC = 10
 # The whole list response, streamed and refused past this. GitHub's default
 # page (per_page=30) is well under 1 MiB; a fork may ask per_page=100 with long
@@ -145,7 +144,7 @@ class CacheKeys:
     LATEST_PUBLISHED_AT = "release.latest_published_at"
     LATEST_BODY = "release.latest_body"
     LATEST_URL = "release.latest_url"
-    LAST_CHECK_AT = "release.last_check_at"        # every attempt - for UI
+    LAST_CHECK_AT = "release.last_check_at"  # every attempt - for UI
     # Advanced only when an attempt actually returned a tag. Display-only
     # since v1.28.0: it fed a 24h skip guard that no longer exists, and the
     # comment here described that guard for five releases after its removal.
@@ -164,10 +163,7 @@ def _utcnow_iso() -> str:
 
 
 def _configured_url(db: Session) -> str:
-    return (
-        settings_svc.get(db, settings_svc.Keys.UPDATES_API_URL)
-        or DEFAULT_UPDATES_API_URL
-    )
+    return settings_svc.get(db, settings_svc.Keys.UPDATES_API_URL) or DEFAULT_UPDATES_API_URL
 
 
 async def _fetch_releases(url: str):
@@ -242,10 +238,7 @@ def _describe_upstream_error(e: BaseException) -> str:
         return f"upstream response larger than {mib(e.limit)} - check updates.api_url"
 
     if isinstance(e, httpx.TimeoutException):
-        return (
-            f"upstream did not respond within {_HTTP_TIMEOUT_SEC}s "
-            f"({type(e).__name__})"
-        )
+        return f"upstream did not respond within {_HTTP_TIMEOUT_SEC}s ({type(e).__name__})"
 
     detail = str(e).strip()
     if detail:
@@ -302,17 +295,11 @@ def _write_cache(
     error: str | None,
 ) -> None:
     if version is not None:
-        settings_svc.set_value(
-            db, key=CacheKeys.LATEST_VERSION, value=version, actor=None
-        )
+        settings_svc.set_value(db, key=CacheKeys.LATEST_VERSION, value=version, actor=None)
     if published_at is not None:
-        settings_svc.set_value(
-            db, key=CacheKeys.LATEST_PUBLISHED_AT, value=published_at, actor=None
-        )
+        settings_svc.set_value(db, key=CacheKeys.LATEST_PUBLISHED_AT, value=published_at, actor=None)
     if body is not None:
-        settings_svc.set_value(
-            db, key=CacheKeys.LATEST_BODY, value=body[:_BODY_MAX_BYTES], actor=None
-        )
+        settings_svc.set_value(db, key=CacheKeys.LATEST_BODY, value=body[:_BODY_MAX_BYTES], actor=None)
     if url is not None:
         settings_svc.set_value(db, key=CacheKeys.LATEST_URL, value=url, actor=None)
     # Every attempt advances `last_check_at` (the UI's "checked X mins ago").
@@ -321,16 +308,10 @@ def _write_cache(
     # fresh one. (Both were previously described as inputs to a 24h skip guard,
     # removed in v1.28.0.)
     now_iso = _utcnow_iso()
-    settings_svc.set_value(
-        db, key=CacheKeys.LAST_CHECK_AT, value=now_iso, actor=None
-    )
-    settings_svc.set_value(
-        db, key=CacheKeys.LAST_CHECK_ERROR, value=error or "", actor=None
-    )
+    settings_svc.set_value(db, key=CacheKeys.LAST_CHECK_AT, value=now_iso, actor=None)
+    settings_svc.set_value(db, key=CacheKeys.LAST_CHECK_ERROR, value=error or "", actor=None)
     if error is None and version is not None:
-        settings_svc.set_value(
-            db, key=CacheKeys.LAST_SUCCESS_AT, value=now_iso, actor=None
-        )
+        settings_svc.set_value(db, key=CacheKeys.LAST_SUCCESS_AT, value=now_iso, actor=None)
     db.commit()
 
 
@@ -345,9 +326,7 @@ def _note_scheduled_outcome(db: Session, *, ok: bool) -> int:
     """
     current = settings_svc.get_int(db, CacheKeys.CONSECUTIVE_FAILURES, 0)
     value = current + 1 if ok is False else 0
-    settings_svc.set_value(
-        db, key=CacheKeys.CONSECUTIVE_FAILURES, value=str(value), actor=None
-    )
+    settings_svc.set_value(db, key=CacheKeys.CONSECUTIVE_FAILURES, value=str(value), actor=None)
     db.commit()
     return value
 
@@ -378,9 +357,7 @@ def _maybe_notify_admins(db: Session, new_version: str, release_url: str | None)
     sent = admin_alerts.notify_admins(
         db, payload=payload, link_url="/admin/system", category=NotificationCategory.release_available
     ).sent
-    settings_svc.set_value(
-        db, key=CacheKeys.NOTIFIED_VERSION, value=new_version, actor=None
-    )
+    settings_svc.set_value(db, key=CacheKeys.NOTIFIED_VERSION, value=new_version, actor=None)
     db.commit()
     return sent
 
@@ -425,8 +402,7 @@ async def run_check(db: Session, *, manual: bool) -> dict:
         # "no backend release (vX.Y.Z)" text sent the operator auditing their
         # own repository while the newest release sat there, published.
         msg = (
-            "upstream returned 0 releases (HTTP 200, empty body) - transient "
-            "upstream failure or wrong updates.api_url"
+            "upstream returned 0 releases (HTTP 200, empty body) - transient upstream failure or wrong updates.api_url"
         )
         logger.warning("release_check: %s", msg)
         return _fail(db, msg, manual=manual)
@@ -440,10 +416,7 @@ async def run_check(db: Session, *, manual: bool) -> dict:
         # GitHub's newest release whatever its tag). Naming the count and the
         # newest tag seen is what separates those without a round trip.
         newest = candidates[0].get("tag_name") or "?"
-        msg = (
-            f"no backend release (vX.Y.Z) among the {len(candidates)} "
-            f"release(s) returned (newest: {newest})"
-        )
+        msg = f"no backend release (vX.Y.Z) among the {len(candidates)} release(s) returned (newest: {newest})"
         logger.warning("release_check: %s", msg)
         return _fail(db, msg, manual=manual)
 
@@ -506,9 +479,7 @@ def html_release_url_for_tag(db: Session, tag: str | None) -> str | None:
     version reuses the cached `latest_url` (GitHub's own `html_url`)."""
     if not tag or not RELEASE_TAG_RE.fullmatch(tag):
         return None
-    m = re.search(
-        r"https?://api\.github\.com/repos/([^/]+)/([^/]+)", _configured_url(db)
-    )
+    m = re.search(r"https?://api\.github\.com/repos/([^/]+)/([^/]+)", _configured_url(db))
     if not m:
         return None
     return f"https://github.com/{m.group(1)}/{m.group(2)}/releases/tag/{tag}"
@@ -518,13 +489,10 @@ def read_cached(db: Session) -> dict:
     """Snapshot of the cached release row for the admin endpoint."""
     return {
         "latest_version": settings_svc.get(db, CacheKeys.LATEST_VERSION),
-        "latest_published_at": settings_svc.get(db, CacheKeys.LATEST_PUBLISHED_AT)
-        or None,
+        "latest_published_at": settings_svc.get(db, CacheKeys.LATEST_PUBLISHED_AT) or None,
         "latest_body": settings_svc.get(db, CacheKeys.LATEST_BODY) or None,
         "latest_url": settings_svc.get(db, CacheKeys.LATEST_URL) or None,
         "last_check_at": settings_svc.get(db, CacheKeys.LAST_CHECK_AT) or None,
         "last_success_at": settings_svc.get(db, CacheKeys.LAST_SUCCESS_AT) or None,
-        "last_check_error": (
-            settings_svc.get(db, CacheKeys.LAST_CHECK_ERROR) or None
-        ),
+        "last_check_error": (settings_svc.get(db, CacheKeys.LAST_CHECK_ERROR) or None),
     }

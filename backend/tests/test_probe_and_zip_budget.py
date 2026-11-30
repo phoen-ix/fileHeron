@@ -23,6 +23,7 @@ walked past, from audit #2.
    they are not a recipient of, repeatedly, and leave no trace for the sender
    or an investigator.
 """
+
 from __future__ import annotations
 
 import io
@@ -113,9 +114,7 @@ def public_one_download(db, make_user, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_byte_by_byte_ranges_cannot_extract_a_file_for_free(
-    client, db, public_one_download, redis_stub
-):
+async def test_byte_by_byte_ranges_cannot_extract_a_file_for_free(client, db, public_one_download, redis_stub):
     """The headline: anonymous, unlimited, UNMETERED extraction.
 
     Reconstructing the file is not itself the defect - one honest download
@@ -138,15 +137,11 @@ async def test_byte_by_byte_ranges_cannot_extract_a_file_for_free(
         "the whole file left through single-byte ranges and the budget never "
         "moved - the owner still sees an uncollected link"
     )
-    assert db.query(DownloadLog).count() >= 1, (
-        "nothing in download_log records that the file was taken"
-    )
+    assert db.query(DownloadLog).count() >= 1, "nothing in download_log records that the file was taken"
 
 
 @pytest.mark.asyncio
-async def test_the_desktop_client_size_probe_is_still_free(
-    client, db, public_one_download, redis_stub
-):
+async def test_the_desktop_client_size_probe_is_still_free(client, db, public_one_download, redis_stub):
     """The regression this exemption exists for. `bytes=1-1` is what every
     shipped client sends to learn the total before it segments the transfer;
     charging it made a download_limit=1 share undownloadable from the client
@@ -187,10 +182,7 @@ def budgeted_share(db, make_user, tmp_path):
     db.add(sh)
     db.flush()
     db.add(ShareRecipient(share_id=sh.id, recipient_user_id=rec.id))
-    files = [
-        _add_file(db, sh, owner, tmp_path, name, data, i)
-        for i, (name, data) in enumerate(ZIP_MEMBERS)
-    ]
+    files = [_add_file(db, sh, owner, tmp_path, name, data, i) for i, (name, data) in enumerate(ZIP_MEMBERS)]
     db.commit()
     return owner, rec, sh, files
 
@@ -202,9 +194,7 @@ def _dt(target_id: str, user_id: int) -> str:
 
 
 @pytest.mark.asyncio
-async def test_a_ranged_zip_cannot_bypass_a_spent_share_budget(
-    client, db, budgeted_share, redis_stub
-):
+async def test_a_ranged_zip_cannot_bypass_a_spent_share_budget(client, db, budgeted_share, redis_stub):
     owner, rec, sh, files = budgeted_share
 
     # Spend the budget the honest way, on one member.
@@ -219,15 +209,12 @@ async def test_a_ranged_zip_cannot_bypass_a_spent_share_budget(
 
     ranged = await client.get(zip_url, headers={"Range": "bytes=1-"})
     assert ranged.status_code == 410, (
-        "one header turned the 410 into the complete archive - and nothing was "
-        "decremented, logged or audited for it"
+        "one header turned the 410 into the complete archive - and nothing was decremented, logged or audited for it"
     )
 
 
 @pytest.mark.asyncio
-async def test_a_real_zip_resume_still_works_for_whoever_paid(
-    client, db, budgeted_share, redis_stub
-):
+async def test_a_real_zip_resume_still_works_for_whoever_paid(client, db, budgeted_share, redis_stub):
     """The property the corroboration exists to preserve: an interrupted
     multi-GB archive must be resumable without paying twice."""
     owner, rec, sh, files = budgeted_share
@@ -251,9 +238,7 @@ async def test_a_real_zip_resume_still_works_for_whoever_paid(
 
 
 @pytest.mark.asyncio
-async def test_a_file_added_after_payment_is_not_free(
-    client, db, budgeted_share, redis_stub, tmp_path
-):
+async def test_a_file_added_after_payment_is_not_free(client, db, budgeted_share, redis_stub, tmp_path):
     """The archive identity is per member list. Paying for one archive must not
     buy a different, larger one."""
     owner, rec, sh, files = budgeted_share
@@ -266,9 +251,7 @@ async def test_a_file_added_after_payment_is_not_free(
     db.commit()
 
     ranged = await client.get(zip_url, headers={"Range": "bytes=1-"})
-    assert ranged.status_code == 410, (
-        "the added member came out free on the strength of the earlier archive"
-    )
+    assert ranged.status_code == 410, "the added member came out free on the strength of the earlier archive"
 
 
 @pytest.mark.asyncio
@@ -290,9 +273,7 @@ async def test_an_approver_taking_a_pending_share_by_zip_leaves_a_record(
     ):
         settings_svc.set_value(db, key=key, value=value, actor=None)
 
-    sh = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.pending_approval
-    )
+    sh = Share(created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.pending_approval)
     db.add(sh)
     db.flush()
     db.add(ShareRecipient(share_id=sh.id, recipient_user_id=rec.id))
@@ -306,14 +287,9 @@ async def test_an_approver_taking_a_pending_share_by_zip_leaves_a_record(
     assert len(r.content) > sum(len(d) for _n, d in ZIP_MEMBERS)
 
     assert db.query(DownloadLog).count() == before_logs + len(ZIP_MEMBERS), (
-        "an approver took every file in a share they are not a recipient of "
-        "and no download_log row records it"
+        "an approver took every file in a share they are not a recipient of and no download_log row records it"
     )
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.share_downloaded)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.share_downloaded).all()
     assert len(rows) == 1, "no audit trail for a non-recipient taking the whole share"
     assert rows[0].extra.get("review") is True
     assert rows[0].actor_user_id == admin.id
@@ -340,17 +316,13 @@ async def test_a_zip_resume_survives_a_redis_restart(client, db, budgeted_share,
 
     cut = len(full.content) - 200
     resumed = await client.get(zip_url, headers={"Range": f"bytes={cut}-"})
-    assert resumed.status_code == 206, (
-        "a paid resume was refused because the Redis mark was gone"
-    )
+    assert resumed.status_code == 206, "a paid resume was refused because the Redis mark was gone"
     db.refresh(sh)
     assert sh.downloads_remaining == 0, "and it must not have been charged again"
 
 
 @pytest.mark.asyncio
-async def test_the_durable_evidence_is_archive_specific(
-    client, db, budgeted_share, redis_stub, tmp_path
-):
+async def test_the_durable_evidence_is_archive_specific(client, db, budgeted_share, redis_stub, tmp_path):
     """Its predecessor accepted a download_log row for ONE member as evidence
     that an archive transfer was in progress, which is what made the bypass
     possible. Adding a file changes the archive, and the old payment must not

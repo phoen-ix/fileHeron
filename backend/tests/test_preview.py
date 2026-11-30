@@ -5,6 +5,7 @@ Covers the preview service allowlist, the authed preview mint + inline serve
 gates, the budget-bypass (preview never decrements but a spent budget refuses),
 the public preview unlock gate, and the admin on/off toggle + audit.
 """
+
 from __future__ import annotations
 
 import tempfile
@@ -73,12 +74,8 @@ def _setup(
     download_limit: int | None = None,
     body: bytes = b"hello preview bytes",
 ) -> tuple:
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
-    recipient = make_user(
-        email="rec@test.local", role=UserRole.client, password="Pass12345678!"
-    )
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
+    recipient = make_user(email="rec@test.local", role=UserRole.client, password="Pass12345678!")
     storage_dir = tempfile.mkdtemp(prefix="fh-test-preview-")
     monkeypatch.setattr(
         __import__("app.config", fromlist=["settings"]).settings,
@@ -89,9 +86,7 @@ def _setup(
         kind=ShareKind.outbound,
         state=ShareState.active,
         created_by_id=sender.id,
-        expires_at=(datetime.now(tz=timezone.utc) + timedelta(days=1)).replace(
-            tzinfo=None
-        ),
+        expires_at=(datetime.now(tz=timezone.utc) + timedelta(days=1)).replace(tzinfo=None),
         download_limit=download_limit,
         downloads_remaining=download_limit,
     )
@@ -166,9 +161,7 @@ async def test_preview_svg_refused(make_user, db, client, login_as, monkeypatch)
 
 @pytest.mark.asyncio
 async def test_preview_ready_unscanned_425(make_user, db, client, login_as, monkeypatch):
-    _, _, _, file_row = _setup(
-        make_user, db, monkeypatch, mime="text/plain", state=FileState.ready_unscanned
-    )
+    _, _, _, file_row = _setup(make_user, db, monkeypatch, mime="text/plain", state=FileState.ready_unscanned)
     token, _ = await login_as("rec@test.local", "Pass12345678!")
     r = await client.get(
         f"/api/files/{file_row.id}/preview-url",
@@ -179,13 +172,9 @@ async def test_preview_ready_unscanned_425(make_user, db, client, login_as, monk
 
 
 @pytest.mark.asyncio
-async def test_preview_disabled_403_on_mint_and_serve(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_preview_disabled_403_on_mint_and_serve(make_user, db, client, login_as, monkeypatch):
     sender, recipient, _, file_row = _setup(make_user, db, monkeypatch, mime="text/plain")
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.FILE_PREVIEW_ENABLED, value="false", actor=sender
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.FILE_PREVIEW_ENABLED, value="false", actor=sender)
     db.commit()
     token, _ = await login_as("rec@test.local", "Pass12345678!")
     headers = {"Authorization": f"Bearer {token}"}
@@ -201,14 +190,10 @@ async def test_preview_disabled_403_on_mint_and_serve(
 
 
 @pytest.mark.asyncio
-async def test_preview_does_not_consume_budget_but_respects_exhaustion(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_preview_does_not_consume_budget_but_respects_exhaustion(make_user, db, client, login_as, monkeypatch):
     from app.services import share as share_svc
 
-    _, _, share, file_row = _setup(
-        make_user, db, monkeypatch, mime="text/plain", download_limit=1
-    )
+    _, _, share, file_row = _setup(make_user, db, monkeypatch, mime="text/plain", download_limit=1)
     token, _ = await login_as("rec@test.local", "Pass12345678!")
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -260,12 +245,8 @@ async def test_public_landing_exposes_preview_flag(make_user, db, client, monkey
 
 
 @pytest.mark.asyncio
-async def test_public_preview_serves_inline_without_decrement(
-    make_user, db, client, monkeypatch
-):
-    sender, _, share, file_row = _setup(
-        make_user, db, monkeypatch, mime="text/plain", download_limit=2
-    )
+async def test_public_preview_serves_inline_without_decrement(make_user, db, client, monkeypatch):
+    sender, _, share, file_row = _setup(make_user, db, monkeypatch, mime="text/plain", download_limit=2)
     token = _public_link(db, share=share, sender=sender, download_limit=2)
     db.refresh(share)
 
@@ -312,9 +293,7 @@ async def test_admin_toggle_get_put_audit_and_me(make_user, db, client, login_as
     assert r.json()["enabled"] is True
 
     # Turn it off.
-    r = await client.put(
-        "/api/admin/settings/file-preview", json={"enabled": False}, headers=headers
-    )
+    r = await client.put("/api/admin/settings/file-preview", json={"enabled": False}, headers=headers)
     assert r.status_code == 200
     assert r.json()["enabled"] is False
 
@@ -326,9 +305,4 @@ async def test_admin_toggle_get_put_audit_and_me(make_user, db, client, login_as
     assert r.json()["file_preview_enabled"] is False
 
     # Audit row written.
-    assert (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.file_preview_toggled.value)
-        .count()
-        >= 1
-    )
+    assert db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_preview_toggled.value).count() >= 1

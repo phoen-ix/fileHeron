@@ -1,4 +1,5 @@
 """Round-trip ClientConfig + keyring access."""
+
 from __future__ import annotations
 
 from fileheron_client import config
@@ -24,6 +25,7 @@ def test_save_then_load_roundtrip(tmp_config_dir):
     assert loaded.last_email == "alice@example.com"
     assert loaded.auth_kind == "api_token"
     assert loaded.last_landing == "outbox"
+
 
 def test_secret_roundtrip_per_server(tmp_keyring):
     config.set_secret("refresh", "https://a.example.com", "tok-a")
@@ -92,6 +94,7 @@ def test_get_secret_returns_none_on_keyring_failure(monkeypatch):
 def test_save_config_is_atomic_no_partial_file(tmp_config_dir, monkeypatch):
     good = config.ClientConfig(server_url="https://files.example.com", last_email="a@b.c")
     config.save_config(good)
+
     # Simulate a crash mid-write: make the temp write blow up AFTER an
     # earlier good file exists. The old file must remain intact.
     def _boom(self, *_a, **_kw):
@@ -111,6 +114,7 @@ def test_save_config_is_atomic_no_partial_file(tmp_config_dir, monkeypatch):
 
 def test_normalize_server_url_rejects_userinfo():
     import pytest
+
     with pytest.raises(ValueError):
         config.normalize_server_url("https://user:pass@files.example.com")
     with pytest.raises(ValueError):

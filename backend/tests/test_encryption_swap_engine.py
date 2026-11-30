@@ -6,6 +6,7 @@ These walk every crash point and race and check the one invariant that matters:
 the row ALWAYS points at complete bytes it can read, and nothing is left on
 disk that no queue row knows about.
 """
+
 from __future__ import annotations
 
 import os
@@ -36,8 +37,14 @@ def row(db, make_user):
     sh = Share(created_by_id=u.id, kind=ShareKind.outbound, state=ShareState.active)
     db.add(sh)
     db.flush()
-    f = File(share_id=sh.id, original_filename="a.bin", size_bytes=len(DATA),
-             uploaded_by_id=u.id, state=FileState.clean, storage_path=store_plain(DATA))
+    f = File(
+        share_id=sh.id,
+        original_filename="a.bin",
+        size_bytes=len(DATA),
+        uploaded_by_id=u.id,
+        state=FileState.clean,
+        storage_path=store_plain(DATA),
+    )
     db.add(f)
     db.commit()
     return f
@@ -150,9 +157,7 @@ def test_a_failed_purge_is_retried_and_audited_once(db, row, monkeypatch):
     assert fe.sweep_purges(db)["failed"] == 1
     (q,) = db.query(StoragePurge).all()
     assert q.attempts == 2 and q.not_before > utc_now()
-    assert db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.file_purge_failed.value
-    ).count() == 1
+    assert db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_purge_failed.value).count() == 1
     # Only the delete - undo() would also lift conftest's Redis isolation.
     monkeypatch.setattr(backend, "delete", real_delete)
     db.query(StoragePurge).update({"not_before": utc_now() - timedelta(seconds=1)})
@@ -175,8 +180,10 @@ def test_a_row_whose_size_is_wrong_is_never_encrypted(db, row):
 def test_the_state_guard(db, row):
     row.state = FileState.infected
     db.commit()
-    assert fe.rewrite_stored(db, fe.target_for_file(row), encrypt=True, purge_after=NOW,
-                             expected_states=[FileState.clean]) is False
+    assert (
+        fe.rewrite_stored(db, fe.target_for_file(row), encrypt=True, purge_after=NOW, expected_states=[FileState.clean])
+        is False
+    )
     db.refresh(row)
     assert row.enc_version is None and _read(row) == DATA
 
@@ -184,8 +191,11 @@ def test_the_state_guard(db, row):
 def test_too_little_space_refuses_before_anything_is_written(db, row, monkeypatch):
     from app.services import storage
 
-    monkeypatch.setattr(storage, "get_disk_stats", lambda _p: {"free_bytes": 1000, "total_bytes": 10**9,
-                                                               "used_bytes": 0, "percent_free": 0.1})
+    monkeypatch.setattr(
+        storage,
+        "get_disk_stats",
+        lambda _p: {"free_bytes": 1000, "total_bytes": 10**9, "used_bytes": 0, "percent_free": 0.1},
+    )
     with pytest.raises(fe.InsufficientSpaceError):
         fe.rewrite_stored(db, fe.target_for_file(row), encrypt=True, purge_after=NOW)
     assert _queue(db) == []
@@ -204,8 +214,11 @@ def test_the_free_space_floor(db, monkeypatch):
     assert backend.supports_disk_stats
 
     def free(n):
-        monkeypatch.setattr(storage, "get_disk_stats", lambda _p: {"free_bytes": n, "total_bytes": 10**9,
-                                                                   "used_bytes": 0, "percent_free": 50.0})
+        monkeypatch.setattr(
+            storage,
+            "get_disk_stats",
+            lambda _p: {"free_bytes": n, "total_bytes": 10**9, "used_bytes": 0, "percent_free": 50.0},
+        )
 
     free(floor + needed - 1)
     with pytest.raises(fe.InsufficientSpaceError):
@@ -224,12 +237,24 @@ def test_critically_low_storage_refuses(db, row):
 
 
 def test_an_inbound_attachment_is_rewritten_by_the_same_engine(db):
-    msg = InboundMessage(received_at=utc_now(), sender_email="a@b.c", subject="s", imap_uid=7,
-                         uidvalidity=1, classification=MessageClass.normal, has_attachments=True)
+    msg = InboundMessage(
+        received_at=utc_now(),
+        sender_email="a@b.c",
+        subject="s",
+        imap_uid=7,
+        uidvalidity=1,
+        classification=MessageClass.normal,
+        has_attachments=True,
+    )
     db.add(msg)
     db.flush()
-    att = InboundAttachment(message_id=msg.id, filename="x.pdf", size_bytes=len(DATA),
-                            storage_key=store_plain(DATA), av_state=AttachmentAVState.clean)
+    att = InboundAttachment(
+        message_id=msg.id,
+        filename="x.pdf",
+        size_bytes=len(DATA),
+        storage_key=store_plain(DATA),
+        av_state=AttachmentAVState.clean,
+    )
     db.add(att)
     db.commit()
     assert fe.rewrite_stored(db, fe.target_for_attachment(att), encrypt=True, purge_after=NOW)

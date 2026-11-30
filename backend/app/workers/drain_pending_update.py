@@ -10,6 +10,7 @@ Idempotent: with no pending record it no-ops. Triggering the update clears the
 pending record and keeps maintenance ON; the new container lifts it on boot,
 and `_lift_if_stale` below lifts it if the hand-off never produced one.
 """
+
 from __future__ import annotations
 
 import logging
@@ -80,8 +81,9 @@ def _lift_if_stale(db) -> bool:
     if age < maintenance_svc.HANDOFF_STALE_MIN * 60:
         return False
     logger.warning(
-        "update hand-off at %s produced no new container within %d min; "
-        "lifting maintenance", stamp, maintenance_svc.HANDOFF_STALE_MIN,
+        "update hand-off at %s produced no new container within %d min; lifting maintenance",
+        stamp,
+        maintenance_svc.HANDOFF_STALE_MIN,
     )
     return maintenance_svc.clear_maintenance_after_update(db)
 
@@ -122,7 +124,9 @@ async def _drain_pending_update_tracked(_ctx) -> dict:
         result = maintenance_svc.apply_pending_update(db, reason=reason)
         logger.info(
             "drain_pending_update: fired update via=%s (uploads=%d downloads=%s)",
-            reason, active_uploads, active_downloads,
+            reason,
+            active_uploads,
+            active_downloads,
         )
         return {
             "pending": True,

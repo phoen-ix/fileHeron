@@ -14,6 +14,7 @@ instead of delegating up to ``MainWindow``. The list UI lives inside
 ``pack`` a fresh ``ShareDetailView`` in its place. The view's
 "← Back" button calls back into ``_drill_out`` which swaps the list
 back in and refreshes."""
+
 from __future__ import annotations
 
 from typing import Callable, Optional
@@ -104,7 +105,8 @@ class ShareListPanel(ctk.CTkFrame):
 
         self.search_var = ctk.StringVar()
         search = ctk.CTkEntry(
-            row, textvariable=self.search_var,
+            row,
+            textvariable=self.search_var,
             placeholder_text=t("share_list.search_placeholder"),
         )
         search.pack(side="left", fill="x", expand=True)
@@ -148,8 +150,10 @@ class ShareListPanel(ctk.CTkFrame):
         # the backend default + the old client behaviour).
         self._direction = "desc"
         self._direction_btn = ctk.CTkButton(
-            row2, text=t("share_list.direction_desc"),
-            command=self._toggle_direction, width=110,
+            row2,
+            text=t("share_list.direction_desc"),
+            command=self._toggle_direction,
+            width=110,
         )
         self._direction_btn.pack(side="left", padx=(0, 12))
 
@@ -158,10 +162,7 @@ class ShareListPanel(ctk.CTkFrame):
         # search, just the parties already present in _items. Refilled
         # by ``_rebuild_party_options`` after every successful refresh.
         self._any_party_label = t("share_list.party_any")
-        party_label = (
-            t("share_list.party_inbox") if self._box == "inbox"
-            else t("share_list.party_outbox")
-        )
+        party_label = t("share_list.party_inbox") if self._box == "inbox" else t("share_list.party_outbox")
         ctk.CTkLabel(row2, text=party_label, anchor="w").pack(side="left")
         self.party_var = ctk.StringVar(value=self._any_party_label)
         self._party_menu = ctk.CTkOptionMenu(
@@ -182,9 +183,7 @@ class ShareListPanel(ctk.CTkFrame):
         col_labels = [t(k) for k in _COL_KEYS]
         # strict: the labels are derived from _COL_KEYS, so a mismatch with
         # _COL_WEIGHTS is a column added to one list and not the other.
-        for col_idx, (col_name, weight) in enumerate(
-            zip(col_labels, _COL_WEIGHTS, strict=True)
-        ):
+        for col_idx, (col_name, weight) in enumerate(zip(col_labels, _COL_WEIGHTS, strict=True)):
             header.grid_columnconfigure(col_idx, weight=weight, uniform="cols")
             ctk.CTkLabel(
                 header,
@@ -200,15 +199,12 @@ class ShareListPanel(ctk.CTkFrame):
             self._scroll.grid_columnconfigure(col_idx, weight=weight, uniform="cols")
 
         self.status_var = ctk.StringVar(value="")
-        ctk.CTkLabel(self._list_frame, textvariable=self.status_var, anchor="w").pack(
-            fill="x", padx=8, pady=(0, 8)
-        )
+        ctk.CTkLabel(self._list_frame, textvariable=self.status_var, anchor="w").pack(fill="x", padx=8, pady=(0, 8))
 
     def _toggle_direction(self) -> None:
         self._direction = "asc" if self._direction == "desc" else "desc"
         self._direction_btn.configure(
-            text=t("share_list.direction_asc") if self._direction == "asc"
-            else t("share_list.direction_desc"),
+            text=t("share_list.direction_asc") if self._direction == "asc" else t("share_list.direction_desc"),
         )
         self.refresh()
 
@@ -240,11 +236,13 @@ class ShareListPanel(ctk.CTkFrame):
 
     def refresh(self) -> None:
         state_value = self._state_label_to_value.get(
-            self.state_filter_var.get(), "",
+            self.state_filter_var.get(),
+            "",
         )
         states = [state_value] if state_value else None
         sort_value = self._sort_label_to_value.get(
-            self.sort_var.get(), "created_at",
+            self.sort_var.get(),
+            "created_at",
         )
         party_id = self._party_id_by_label.get(self.party_var.get(), None)
         # v0.7.2: split the same picker between the two backend params
@@ -274,8 +272,7 @@ class ShareListPanel(ctk.CTkFrame):
                 return  # superseded by a newer refresh()
             self._items = resp.items
             self.status_var.set(
-                t("share_list.status_count",
-                  shown=len(resp.items), total=resp.total),
+                t("share_list.status_count", shown=len(resp.items), total=resp.total),
             )
             self._rebuild_party_options()
             # v0.6.2: skip re-grid while drilled in. The list frame is
@@ -289,7 +286,7 @@ class ShareListPanel(ctk.CTkFrame):
         def _failed(exc):
             if mine != self._load_seq:
                 return
-            msg = (exc.localized() if hasattr(exc, "localized") else str(exc))
+            msg = exc.localized() if hasattr(exc, "localized") else str(exc)
             self.status_var.set(t("share_list.status_err", detail=msg))
 
         run_in_background(self._app_root, _fetch, on_done=_done, on_failed=_failed)
@@ -302,15 +299,9 @@ class ShareListPanel(ctk.CTkFrame):
         for r, item in enumerate(self._items):
             subject = item.effective_subject or t("share_list.no_subject")
             if self._box == "inbox":
-                party = (
-                    item.sender.display_name if item.sender
-                    else t("share_list.unknown")
-                )
+                party = item.sender.display_name if item.sender else t("share_list.unknown")
             else:
-                party = (
-                    ", ".join(rec.label for rec in item.recipients)
-                    or t("share_list.no_party")
-                )
+                party = ", ".join(rec.label for rec in item.recipients) or t("share_list.no_party")
 
             # Plain text cells - manually grid each into the scrollable
             # frame. The PillLabel state chip is a widget (cell 6).
@@ -322,21 +313,30 @@ class ShareListPanel(ctk.CTkFrame):
                 format_datetime(item.created_at),
                 format_expiry(item.expires_at),
             ]
+
             # Single-click AND double-click drill into the share detail.
             # v0.6.0: routing is internal (no more on_open_share kwarg).
             def open_handler(_e, sid=item.id):
                 self._drill_in(sid)
+
             for col_idx, text in enumerate(cells):
                 lbl = ctk.CTkLabel(
-                    self._scroll, text=text, anchor="w", justify="left",
-                    wraplength=0, cursor="hand2",
+                    self._scroll,
+                    text=text,
+                    anchor="w",
+                    justify="left",
+                    wraplength=0,
+                    cursor="hand2",
                 )
                 lbl.grid(row=r, column=col_idx, sticky="ew", padx=6, pady=2)
                 lbl.bind("<Button-1>", open_handler)
                 lbl.bind("<Double-Button-1>", open_handler)
 
             pill = PillLabel(
-                self._scroll, text=item.state, state=item.state, cursor="hand2",
+                self._scroll,
+                text=item.state,
+                state=item.state,
+                cursor="hand2",
             )
             pill.grid(row=r, column=6, sticky="w", padx=6, pady=2)
             pill.bind("<Button-1>", open_handler)

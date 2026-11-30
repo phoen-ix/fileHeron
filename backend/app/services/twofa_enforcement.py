@@ -13,6 +13,7 @@ credentials, trusted at the moment of issuance. If admin tightens
 policy after a token was minted, the existing token keeps working
 and the operator can audit + revoke it via the admin inventory.
 """
+
 from __future__ import annotations
 
 import logging

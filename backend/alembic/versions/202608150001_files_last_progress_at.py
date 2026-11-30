@@ -28,6 +28,7 @@ Revision ID: 202608150001
 Revises: 202608080001
 Create Date: 2026-08-15
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa

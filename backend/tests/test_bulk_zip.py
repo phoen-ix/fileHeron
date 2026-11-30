@@ -3,6 +3,7 @@
 Mirrors test_share_download_limit.py's on-disk file seeding. One ZIP =
 one download-budget decrement; the archive contains every `clean` file.
 """
+
 from __future__ import annotations
 
 import io
@@ -32,9 +33,7 @@ def _setup(make_user, db, monkeypatch, *, files_spec, download_limit=None):
     recipient = make_user(email="rec@test.local", role=UserRole.client, password="Pass12345678!")
 
     storage_dir = tempfile.mkdtemp(prefix="fh-test-zip-")
-    monkeypatch.setattr(
-        __import__("app.config", fromlist=["settings"]).settings, "STORAGE_ROOT", storage_dir
-    )
+    monkeypatch.setattr(__import__("app.config", fromlist=["settings"]).settings, "STORAGE_ROOT", storage_dir)
 
     share = Share(
         kind=ShareKind.outbound,
@@ -73,7 +72,9 @@ def _setup(make_user, db, monkeypatch, *, files_spec, download_limit=None):
 @pytest.mark.asyncio
 async def test_authed_zip_mint_and_consume(make_user, db, client, login_as, monkeypatch):
     _, _, share = _setup(
-        make_user, db, monkeypatch,
+        make_user,
+        db,
+        monkeypatch,
         files_spec=[
             ("a.txt", b"alpha" * 1000, FileState.clean),
             ("b.txt", b"bravo" * 2000, FileState.clean),
@@ -103,7 +104,9 @@ async def test_authed_zip_mint_and_consume(make_user, db, client, login_as, monk
 @pytest.mark.asyncio
 async def test_authed_zip_decrements_budget_once(make_user, db, client, login_as, monkeypatch):
     _, _, share = _setup(
-        make_user, db, monkeypatch,
+        make_user,
+        db,
+        monkeypatch,
         files_spec=[("a.txt", b"x" * 50, FileState.clean), ("b.txt", b"y" * 50, FileState.clean)],
         download_limit=1,
     )
@@ -125,7 +128,9 @@ async def test_authed_zip_decrements_budget_once(make_user, db, client, login_as
 @pytest.mark.asyncio
 async def test_authed_zip_no_files_400(make_user, db, client, login_as, monkeypatch):
     _, _, share = _setup(
-        make_user, db, monkeypatch,
+        make_user,
+        db,
+        monkeypatch,
         files_spec=[("scanning.txt", b"nope", FileState.ready_unscanned)],
     )
     token, _ = await login_as("rec@test.local", "Pass12345678!")
@@ -142,8 +147,12 @@ async def test_authed_zip_no_files_400(make_user, db, client, login_as, monkeypa
 
 def _make_link(db, sender, share, *, password=None, download_limit=None):
     created = public_link_svc.create_link(
-        db, actor=sender, share=share, password=password,
-        download_limit=download_limit, notify_on_download=False,
+        db,
+        actor=sender,
+        share=share,
+        password=password,
+        download_limit=download_limit,
+        notify_on_download=False,
     )
     db.commit()
     return created.plaintext_token
@@ -152,7 +161,9 @@ def _make_link(db, sender, share, *, password=None, download_limit=None):
 @pytest.mark.asyncio
 async def test_public_zip_no_password(make_user, db, client, monkeypatch):
     sender, _, share = _setup(
-        make_user, db, monkeypatch,
+        make_user,
+        db,
+        monkeypatch,
         files_spec=[("a.txt", b"a" * 100, FileState.clean), ("b.txt", b"b" * 100, FileState.clean)],
     )
     token = _make_link(db, sender, share)
@@ -165,9 +176,7 @@ async def test_public_zip_no_password(make_user, db, client, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_public_zip_password_gate(make_user, db, client, monkeypatch):
-    sender, _, share = _setup(
-        make_user, db, monkeypatch, files_spec=[("a.txt", b"a" * 10, FileState.clean)]
-    )
+    sender, _, share = _setup(make_user, db, monkeypatch, files_spec=[("a.txt", b"a" * 10, FileState.clean)])
     token = _make_link(db, sender, share, password="s3cret!")
     resp = await client.get(public_download_url(db, token))
     assert resp.status_code == 401
@@ -177,7 +186,10 @@ async def test_public_zip_password_gate(make_user, db, client, monkeypatch):
 @pytest.mark.asyncio
 async def test_public_zip_counter_exhaustion(make_user, db, client, monkeypatch):
     sender, _, share = _setup(
-        make_user, db, monkeypatch, files_spec=[("a.txt", b"a" * 10, FileState.clean)],
+        make_user,
+        db,
+        monkeypatch,
+        files_spec=[("a.txt", b"a" * 10, FileState.clean)],
     )
     token = _make_link(db, sender, share, download_limit=1)
     r1 = await client.get(public_download_url(db, token))
@@ -201,9 +213,7 @@ async def test_authed_zip_clips_download_log_ip_to_the_column(
     from app.models.download_log import DownloadLog
     from app.routers.files import _DOWNLOAD_IP_MAX
 
-    _, _, share = _setup(
-        make_user, db, monkeypatch, files_spec=[("a.txt", b"a" * 10, FileState.clean)]
-    )
+    _, _, share = _setup(make_user, db, monkeypatch, files_spec=[("a.txt", b"a" * 10, FileState.clean)])
     token, _ = await login_as("rec@test.local", "Pass12345678!")
     mint = await client.get(
         f"/api/files/{share.id}/download-zip-url",

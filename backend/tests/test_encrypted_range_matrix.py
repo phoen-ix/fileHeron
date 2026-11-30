@@ -9,6 +9,7 @@ their own. Then the real routes: the public-link download and the desktop
 client's `bytes=1-1` probe, and S3, where an encrypted row is streamed by the
 backend instead of redirected to a presigned URL of ciphertext.
 """
+
 from __future__ import annotations
 
 import os
@@ -40,8 +41,15 @@ def _row(db, make_user, data=DATA, name="report.bin"):
     sh = Share(created_by_id=u.id, kind=ShareKind.outbound, state=ShareState.active)
     db.add(sh)
     db.flush()
-    f = File(share_id=sh.id, original_filename=name, size_bytes=len(data), mime_type="application/pdf",
-             uploaded_by_id=u.id, state=FileState.clean, storage_path=store_plain(data))
+    f = File(
+        share_id=sh.id,
+        original_filename=name,
+        size_bytes=len(data),
+        mime_type="application/pdf",
+        uploaded_by_id=u.id,
+        state=FileState.clean,
+        storage_path=store_plain(data),
+    )
     db.add(f)
     db.commit()
     return f
@@ -62,31 +70,55 @@ def _app(plain, enc, *, name="report.bin", extra=None, counted=None):
     def serve(row):
         def endpoint(_request):
             return sb.serve_response(
-                backend, locator=row.storage_path, cipher=file_encryption.cipher_for_file(row),
-                filename=name, mime_type="application/pdf", ttl_sec=60,
-                extra_headers=extra, count=counted is not None, file_id=row.id,
+                backend,
+                locator=row.storage_path,
+                cipher=file_encryption.cipher_for_file(row),
+                filename=name,
+                mime_type="application/pdf",
+                ttl_sec=60,
+                extra_headers=extra,
+                count=counted is not None,
+                file_id=row.id,
             )
+
         return endpoint
 
-    return Starlette(routes=[
-        Route("/plain", serve(plain), methods=["GET", "HEAD"]),
-        Route("/enc", serve(enc), methods=["GET", "HEAD"]),
-    ])
+    return Starlette(
+        routes=[
+            Route("/plain", serve(plain), methods=["GET", "HEAD"]),
+            Route("/enc", serve(enc), methods=["GET", "HEAD"]),
+        ]
+    )
 
 
 async def _both(app, headers=None, method="GET"):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
-        return (await c.request(method, "/plain", headers=headers or {}),
-                await c.request(method, "/enc", headers=headers or {}))
+        return (
+            await c.request(method, "/plain", headers=headers or {}),
+            await c.request(method, "/enc", headers=headers or {}),
+        )
 
 
 _COMPARED = ("content-type", "content-length", "content-range", "accept-ranges", "content-disposition")
 
 RANGES = [
-    None, "bytes=0-0", "bytes=1-1", "bytes=0-", f"bytes={SIZE - 1}-{SIZE - 1}", "bytes=-1",
-    "bytes=-5000", "bytes=-999999999", f"bytes={C - 3}-{C + 3}", f"bytes={C}-{2 * C}",
-    f"bytes=12345-{3 * C}", f"bytes={SIZE}-", "bytes=0-0,5-9", "bytes=1-2,0-0",
-    "bytes=abc", "items=0-1", "bytes=9-3",
+    None,
+    "bytes=0-0",
+    "bytes=1-1",
+    "bytes=0-",
+    f"bytes={SIZE - 1}-{SIZE - 1}",
+    "bytes=-1",
+    "bytes=-5000",
+    "bytes=-999999999",
+    f"bytes={C - 3}-{C + 3}",
+    f"bytes={C}-{2 * C}",
+    f"bytes=12345-{3 * C}",
+    f"bytes={SIZE}-",
+    "bytes=0-0,5-9",
+    "bytes=1-2,0-0",
+    "bytes=abc",
+    "items=0-1",
+    "bytes=9-3",
 ]
 
 
@@ -194,8 +226,14 @@ async def test_the_drain_counter_is_released_when_the_client_goes_away(pair, mon
     monkeypatch.setattr(transfer_activity, "download_finished", lambda dl: finished.append(dl))
     _plain, enc = pair
     resp = sb.serve_response(
-        sb.get_storage_backend(), locator=enc.storage_path, cipher=file_encryption.cipher_for_file(enc),
-        filename="x", mime_type="application/pdf", ttl_sec=60, count=True, file_id=enc.id,
+        sb.get_storage_backend(),
+        locator=enc.storage_path,
+        cipher=file_encryption.cipher_for_file(enc),
+        filename="x",
+        mime_type="application/pdf",
+        ttl_sec=60,
+        count=True,
+        file_id=enc.id,
     )
     sent = []
 
@@ -220,8 +258,12 @@ def test_a_ciphertext_of_the_wrong_size_is_refused_before_any_byte(db, make_user
         fh.write(b"x")
     with pytest.raises(AppError) as exc:
         sb.serve_response(
-            sb.get_storage_backend(), locator=enc.storage_path, cipher=file_encryption.cipher_for_file(enc),
-            filename="x", mime_type="application/pdf", ttl_sec=60,
+            sb.get_storage_backend(),
+            locator=enc.storage_path,
+            cipher=file_encryption.cipher_for_file(enc),
+            filename="x",
+            mime_type="application/pdf",
+            ttl_sec=60,
         )
     assert exc.value.code == "FILE_UNREADABLE"
 
@@ -246,10 +288,15 @@ async def test_tampered_bytes_abort_the_transfer_and_are_reported(db, make_user,
         with pytest.raises(file_crypto.FileIntegrityError):
             await c.get("/enc")
     db.expire_all()
-    assert db.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.file_integrity_failed.value,
-        AuditLog.target_id == enc.id,
-    ).count() == 1
+    assert (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.event_type == AuditEventType.file_integrity_failed.value,
+            AuditLog.target_id == enc.id,
+        )
+        .count()
+        == 1
+    )
 
 
 def test_serve_response_insists_on_a_cipher_decision():
@@ -273,7 +320,11 @@ def public_encrypted(db, make_user):
     from app.models.user import User
 
     created = public_link_svc.create_link(
-        db, share=sh, actor=db.get(User, owner_id), password=None, download_limit=None,
+        db,
+        share=sh,
+        actor=db.get(User, owner_id),
+        password=None,
+        download_limit=None,
         notify_on_download=False,
     )
     db.commit()
@@ -281,9 +332,7 @@ def public_encrypted(db, make_user):
 
 
 @pytest.mark.asyncio
-async def test_the_public_route_serves_the_plaintext_and_the_client_probe(
-    client, db, public_encrypted
-):
+async def test_the_public_route_serves_the_plaintext_and_the_client_probe(client, db, public_encrypted):
     f, token = public_encrypted
     url = public_download_url(db, token, f.id)
     r = await client.get(url, headers={"Range": "bytes=1-1"})
@@ -298,8 +347,12 @@ async def test_the_public_route_serves_the_plaintext_and_the_client_probe(
 @pytest.fixture
 def s3(monkeypatch):
     for k, v in {
-        "STORAGE_BACKEND": "s3", "S3_BUCKET": "fh-enc-serve", "S3_REGION": "us-east-1",
-        "S3_ACCESS_KEY_ID": "test", "S3_SECRET_ACCESS_KEY": "test", "S3_KEY_PREFIX": "",
+        "STORAGE_BACKEND": "s3",
+        "S3_BUCKET": "fh-enc-serve",
+        "S3_REGION": "us-east-1",
+        "S3_ACCESS_KEY_ID": "test",
+        "S3_SECRET_ACCESS_KEY": "test",
+        "S3_KEY_PREFIX": "",
     }.items():
         monkeypatch.setattr(f"app.config.settings.{k}", v)
     sb.reset_storage_backend_cache()

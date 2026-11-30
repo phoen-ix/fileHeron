@@ -1,4 +1,5 @@
 """Small text helpers shared across services."""
+
 from __future__ import annotations
 
 

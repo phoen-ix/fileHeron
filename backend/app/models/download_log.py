@@ -6,6 +6,7 @@ downloads (with `accessed_by_user_id=NULL` and `via=public`).
 `ua_fingerprint_hash` reuses utils/ua_fingerprint:ua_fingerprint_hash to
 strip patch versions - same value Phase 7 uses for the new-device alert.
 """
+
 from __future__ import annotations
 
 import enum
@@ -23,9 +24,9 @@ _BigIntPK = BigInteger().with_variant(Integer(), "sqlite")
 
 
 class DownloadVia(str, enum.Enum):
-    auth = "auth"            # session/JWT - recipient on the share
+    auth = "auth"  # session/JWT - recipient on the share
     api_token = "api_token"  # programmatic
-    public = "public"        # /d/{token} - Phase 5
+    public = "public"  # /d/{token} - Phase 5
 
 
 class DownloadLog(Base):
@@ -43,9 +44,7 @@ class DownloadLog(Base):
     accessed_by_user_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    accessed_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now, index=True
-    )
+    accessed_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now, index=True)
 
     ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
     ua_fingerprint_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)

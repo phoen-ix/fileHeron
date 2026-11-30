@@ -1,4 +1,5 @@
 """Admin SSO-providers schemas (Phase 10)."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -124,6 +125,7 @@ class PublicConfigResponse(APIBaseModel):
     OMITTED when off; under a response_model they serialise as null instead,
     which every consumer already treats the same way (both are falsy, and the
     SPA type declares them optional)."""
+
     app_name: str
     providers: list[PublicProvider]
     site_timezone: str

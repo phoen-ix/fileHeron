@@ -10,6 +10,7 @@ widgets built later too (overlays rebuilt on each login, dialogs, …). ``CTkEnt
 is backed by a ``tkinter.Entry`` (``winfo_class() == "Entry"``) and ``CTkTextbox``
 by a ``tkinter.Text`` (``"Text"``); binding those Tk widget *classes* catches the
 inner widget that actually receives the click."""
+
 from __future__ import annotations
 
 import tkinter as tk

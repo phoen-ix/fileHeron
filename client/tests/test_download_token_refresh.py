@@ -12,6 +12,7 @@ The whole existing download suite builds its client with an `api_token`, which
 `ApiClient.request` explicitly excludes from refresh and which defaults to never
 expiring - so it was structurally incapable of seeing any of this.
 """
+
 from __future__ import annotations
 
 import httpx
@@ -48,9 +49,9 @@ def test_the_probe_refreshes_an_expired_token(tmp_path):
             # No Range means a full download; answering 206 here would put the
             # caller on the RESUME branch, which expects an existing .part.
             return httpx.Response(
-                200, content=DATA,
-                headers={"Content-Length": str(len(DATA)), "ETag": ETAG,
-                         "Accept-Ranges": "bytes"},
+                200,
+                content=DATA,
+                headers={"Content-Length": str(len(DATA)), "ETag": ETAG, "Accept-Ranges": "bytes"},
             )
         spec = rng.split("=", 1)[1]
         a_s, b_s = spec.split("-", 1)
@@ -58,7 +59,8 @@ def test_the_probe_refreshes_an_expired_token(tmp_path):
         b = int(b_s) if b_s else len(DATA) - 1
         chunk = DATA[a : b + 1]
         return httpx.Response(
-            206, content=chunk,
+            206,
+            content=chunk,
             headers={
                 "Content-Range": f"bytes {a}-{b}/{len(DATA)}",
                 "Content-Length": str(len(chunk)),
@@ -84,17 +86,13 @@ def test_a_dead_session_surfaces_as_session_expired(tmp_path):
     """Not as an OSError. The UI listens for SessionExpiredError to return the
     user to the login screen; anything else is a generic transfer failure, and
     the user has no idea they simply need to sign in again."""
-    respx.post(f"{SERVER}/api/auth/refresh").mock(
-        return_value=httpx.Response(401, json={"code": "INVALID_TOKEN"})
-    )
+    respx.post(f"{SERVER}/api/auth/refresh").mock(return_value=httpx.Response(401, json={"code": "INVALID_TOKEN"}))
     respx.get(url__regex=rf"{SERVER}/api/files/.*").mock(
         return_value=httpx.Response(401, json={"code": "TOKEN_EXPIRED"})
     )
 
     with pytest.raises(SessionExpiredError):
-        dr.download_file_resumable(
-            _session_api(), "f1", dest=tmp_path / "out.bin", connections=1
-        )
+        dr.download_file_resumable(_session_api(), "f1", dest=tmp_path / "out.bin", connections=1)
 
 
 @respx.mock
@@ -111,9 +109,7 @@ def test_an_expired_session_is_not_reported_as_a_network_fault(tmp_path):
     part.write_bytes(DATA[:10])
     ck.write(dest, ck.Checkpoint(file_id="f1", total=len(DATA), etag=ETAG, mode="single"))
 
-    respx.post(f"{SERVER}/api/auth/refresh").mock(
-        return_value=httpx.Response(401, json={"code": "INVALID_TOKEN"})
-    )
+    respx.post(f"{SERVER}/api/auth/refresh").mock(return_value=httpx.Response(401, json={"code": "INVALID_TOKEN"}))
     respx.get(url__regex=rf"{SERVER}/api/files/.*").mock(
         return_value=httpx.Response(401, json={"code": "TOKEN_EXPIRED"})
     )
@@ -289,9 +285,7 @@ def test_a_transient_refresh_failure_does_not_end_the_session(status):
     from fileheron_client.api.client import ApiError
 
     respx.post(f"{SERVER}/api/auth/refresh").mock(return_value=httpx.Response(status, text="Bad Gateway"))
-    respx.get(f"{SERVER}/api/shares").mock(
-        return_value=httpx.Response(401, json={"code": "TOKEN_EXPIRED"})
-    )
+    respx.get(f"{SERVER}/api/shares").mock(return_value=httpx.Response(401, json={"code": "TOKEN_EXPIRED"}))
     api = _session_api()
     with pytest.raises(ApiError) as exc:
         api.request("GET", "/api/shares")
@@ -304,11 +298,7 @@ def test_a_transient_refresh_failure_does_not_end_the_session(status):
 @respx.mock
 @pytest.mark.parametrize("status", [401, 403])
 def test_a_refresh_verdict_still_ends_the_session(status):
-    respx.post(f"{SERVER}/api/auth/refresh").mock(
-        return_value=httpx.Response(status, json={"code": "INVALID_REFRESH"})
-    )
-    respx.get(f"{SERVER}/api/shares").mock(
-        return_value=httpx.Response(401, json={"code": "TOKEN_EXPIRED"})
-    )
+    respx.post(f"{SERVER}/api/auth/refresh").mock(return_value=httpx.Response(status, json={"code": "INVALID_REFRESH"}))
+    respx.get(f"{SERVER}/api/shares").mock(return_value=httpx.Response(401, json={"code": "TOKEN_EXPIRED"}))
     with pytest.raises(SessionExpiredError):
         _session_api().request("GET", "/api/shares")

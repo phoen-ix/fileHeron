@@ -19,6 +19,7 @@ It survived because the one test covering the audit fan-out replaced
 `webhook_svc.emit` with a list-appending lambda - which emits no SQL, so it
 could not reach the defect it was written to guard.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -34,9 +35,7 @@ from app.utils.crypto import encrypt_setting
 def collected(monkeypatch):
     """Collect at the queue boundary, so the whole real emit path runs."""
     jobs: list = []
-    monkeypatch.setattr(
-        webhook_svc.job_queue, "enqueue_many", lambda batch: jobs.extend(batch)
-    )
+    monkeypatch.setattr(webhook_svc.job_queue, "enqueue_many", lambda batch: jobs.extend(batch))
     return jobs
 
 
@@ -58,9 +57,7 @@ def test_an_audited_event_actually_reaches_the_webhook_queue(db, collected):
     _active_wildcard(db)
     db.commit()
 
-    record_audit_event(
-        db, event_type=AuditEventType.share_created, target_type="share", target_id="s1"
-    )
+    record_audit_event(db, event_type=AuditEventType.share_created, target_type="share", target_id="s1")
     db.commit()
 
     assert collected, (
@@ -77,9 +74,7 @@ def test_a_rolled_back_action_still_delivers_nothing(db, collected):
     _active_wildcard(db)
     db.commit()
 
-    record_audit_event(
-        db, event_type=AuditEventType.share_created, target_type="share", target_id="s2"
-    )
+    record_audit_event(db, event_type=AuditEventType.share_created, target_type="share", target_id="s2")
     db.rollback()
 
     assert collected == []

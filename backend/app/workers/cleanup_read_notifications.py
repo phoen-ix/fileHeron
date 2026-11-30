@@ -10,6 +10,7 @@ The cron identifier + registry key keep their historical names for
 cron-history continuity. Set ``NOTIFICATION_READ_RETENTION_DAYS=0`` to disable.
 Idempotent - re-running matches no new rows once a batch is gone.
 """
+
 from __future__ import annotations
 
 import logging
@@ -36,17 +37,12 @@ async def cleanup_read_notifications(_ctx) -> dict:
     db = SessionLocal()
     try:
         from ..services import settings_registry
-        days = settings_registry.effective(
-            db, settings_registry.K.NOTIFICATION_READ_RETENTION_DAYS
-        )
+
+        days = settings_registry.effective(db, settings_registry.K.NOTIFICATION_READ_RETENTION_DAYS)
         if days <= 0:
             return {"deleted": 0, "skipped": "disabled"}
         cutoff = utc_now() - timedelta(days=days)
-        deleted = (
-            db.query(Notification)
-            .filter(Notification.created_at < cutoff)
-            .delete(synchronize_session=False)
-        )
+        deleted = db.query(Notification).filter(Notification.created_at < cutoff).delete(synchronize_session=False)
         db.commit()
         if deleted:
             logger.info("cleanup_read_notifications: deleted=%d (>%dd old)", deleted, days)

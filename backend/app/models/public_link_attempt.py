@@ -3,6 +3,7 @@
 Used by the rate limiter (last N within a window) and to email the owner
 on lockout. Append-only.
 """
+
 from __future__ import annotations
 
 import enum
@@ -51,8 +52,6 @@ class PublicLinkAttempt(Base):
         SAEnum(PublicLinkAttemptOutcome, native_enum=False, length=20),
         nullable=False,
     )
-    attempted_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now, index=True
-    )
+    attempted_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now, index=True)
 
     public_link: Mapped[PublicLink] = relationship("PublicLink")

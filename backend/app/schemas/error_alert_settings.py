@@ -11,6 +11,7 @@ knobs, and the (decoupled) error-LOG switches: ``log_enabled``, ``capture_4xx``,
 the 4xx allowlist, and the log-retention window. Logging persists every
 qualifying error to the browsable Error log; alerting is the throttled subset.
 """
+
 from __future__ import annotations
 
 from typing import Literal

@@ -4,6 +4,7 @@ On Windows ``webbrowser.open`` ends in ``os.startfile``, which executes a local
 or UNC path as readily as it opens a web page, and the public-link URL the
 buttons open is named by the server.
 """
+
 from __future__ import annotations
 
 import pytest

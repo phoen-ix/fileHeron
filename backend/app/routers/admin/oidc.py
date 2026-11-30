@@ -1,4 +1,5 @@
 """/api/admin/settings/sso - OIDC provider CRUD + discovery probes."""
+
 from __future__ import annotations
 
 import httpx
@@ -35,11 +36,7 @@ router = APIRouter()
 
 
 def _user_count_for_provider(db: Session, provider_id: str) -> int:
-    return (
-        db.query(User)
-        .filter(User.oidc_provider_id == provider_id)
-        .count()
-    )
+    return db.query(User).filter(User.oidc_provider_id == provider_id).count()
 
 
 def _to_provider_item(db: Session, p: OIDCProvider) -> OIDCProviderItem:
@@ -70,10 +67,7 @@ def list_presets(
                 label=meta["label"],
                 issuer=meta.get("issuer"),
                 issuer_template=meta.get("issuer_template"),
-                issuer_template_fields=[
-                    PresetField(**f)
-                    for f in meta.get("issuer_template_fields", [])
-                ],
+                issuer_template_fields=[PresetField(**f) for f in meta.get("issuer_template_fields", [])],
                 notes=meta.get("notes", ""),
             )
         )
@@ -86,9 +80,7 @@ def list_providers(
     _admin: User = Depends(get_current_admin),
 ) -> OIDCProviderListResponse:
     rows = oidc_admin_svc.list_all_providers(db)
-    return OIDCProviderListResponse(
-        items=[_to_provider_item(db, p) for p in rows]
-    )
+    return OIDCProviderListResponse(items=[_to_provider_item(db, p) for p in rows])
 
 
 @router.post(
@@ -133,9 +125,7 @@ def create_provider(
     return _to_provider_item(db, p)
 
 
-@router.get(
-    "/settings/sso/providers/{provider_id}", response_model=OIDCProviderItem
-)
+@router.get("/settings/sso/providers/{provider_id}", response_model=OIDCProviderItem)
 def get_provider(
     provider_id: str,
     db: Session = Depends(get_db),
@@ -145,9 +135,7 @@ def get_provider(
     return _to_provider_item(db, p)
 
 
-@router.patch(
-    "/settings/sso/providers/{provider_id}", response_model=OIDCProviderItem
-)
+@router.patch("/settings/sso/providers/{provider_id}", response_model=OIDCProviderItem)
 def update_provider(
     provider_id: str,
     payload: UpdateOIDCProviderRequest,
@@ -285,22 +273,17 @@ async def _probe_issuer(issuer: str) -> TestConnectionResponse:
         # SSRF guard - admin can't probe loopback/metadata/etc. Private LAN
         # allowed (self-hosted IdP). Errors surface as a friendly result.
         assert_public_http_url(
-            url, allow_private=True,
+            url,
+            allow_private=True,
             require_https=not settings.OIDC_ALLOW_INSECURE_HTTP,
         )
-        doc = await fetch_json_capped(
-            "GET", url, max_bytes=_PROBE_MAX_BYTES, http_timeout_sec=5.0
-        )
+        doc = await fetch_json_capped("GET", url, max_bytes=_PROBE_MAX_BYTES, http_timeout_sec=5.0)
     except AppError as e:
         return TestConnectionResponse(ok=False, error=e.message)
     except ResponseTooLargeError as e:
-        return TestConnectionResponse(
-            ok=False, error=f"Discovery document is larger than {mib(e.limit)}."
-        )
+        return TestConnectionResponse(ok=False, error=f"Discovery document is larger than {mib(e.limit)}.")
     except httpx.HTTPStatusError as e:
-        return TestConnectionResponse(
-            ok=False, error=f"IdP returned HTTP {e.response.status_code}"
-        )
+        return TestConnectionResponse(ok=False, error=f"IdP returned HTTP {e.response.status_code}")
     except httpx.HTTPError as e:
         return TestConnectionResponse(ok=False, error=f"Could not reach IdP: {e}")
     except Exception as e:

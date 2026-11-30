@@ -5,6 +5,7 @@ Every other model here is metadata, and `response_model` filtering means a key
 missing from a model is deleted from the wire - so each model is written from
 what its handler actually returns.
 """
+
 from __future__ import annotations
 
 from datetime import datetime

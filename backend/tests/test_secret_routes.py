@@ -6,6 +6,7 @@ own standing and never the roster; the sender and admins see the roster, and
 only admins see colleagues' addresses; reading a link back is the sender's
 alone, audited, and its own API scope; an admin can burn any secret.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -88,9 +89,7 @@ async def test_a_recipient_sees_their_standing_and_not_the_roster(db, people, ma
 
 
 @pytest.mark.asyncio
-async def test_a_recipient_is_not_told_how_often_the_others_looked(
-    db, people, make_user, client, login_as
-):
+async def test_a_recipient_is_not_told_how_often_the_others_looked(db, people, make_user, client, login_as):
     """`views_used` counts everyone's views: in `per_person` scope it would tell
     one recipient how often the others opened the secret - activity that is the
     sender's to see. A recipient reads `my_views_left` instead."""
@@ -115,9 +114,7 @@ async def test_a_recipient_is_not_told_how_often_the_others_looked(
 
 
 @pytest.mark.asyncio
-async def test_the_sender_sees_the_roster_and_link_ips_but_not_colleagues_ips(
-    db, people, client, login_as
-):
+async def test_the_sender_sees_the_roster_and_link_ips_but_not_colleagues_ips(db, people, client, login_as):
     enable(db)
     a, b, admin = people
     created = send(db, a, users=(b,), link=True, max_views=2)
@@ -179,9 +176,7 @@ async def test_the_lists_split_received_and_sent(db, people, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_only_the_sender_reads_links_back_and_each_read_is_audited(
-    db, people, client, login_as
-):
+async def test_only_the_sender_reads_links_back_and_each_read_is_audited(db, people, client, login_as):
     enable(db)
     a, b, admin = people
     created = send(db, a, users=(b,), emails=("x@example.com",), link=True)
@@ -242,9 +237,11 @@ async def test_an_admin_burns_anyones_secret_and_the_sender_is_told(db, people, 
     tok, _ = await login_as(admin.email, PW)
     resp = await client.post(f"/api/secrets/{sid}/burn", headers=h(tok))
     assert resp.status_code == 200 and resp.json()["state"] == "revoked"
-    note = db.query(Notification).filter(
-        Notification.user_id == a.id, Notification.category == NotificationCategory.secret_ended
-    ).one()
+    note = (
+        db.query(Notification)
+        .filter(Notification.user_id == a.id, Notification.category == NotificationCategory.secret_ended)
+        .one()
+    )
     assert note.payload_json["reason"] == "revoked_by_admin"
 
 

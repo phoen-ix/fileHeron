@@ -1,5 +1,6 @@
 """ip_geohash5 - IP /24 (v4) or /64 (v6) neighborhood hash for the new-device
 alert dedup. Not real geolocation."""
+
 from __future__ import annotations
 
 from app.utils.geohash import ip_geohash5

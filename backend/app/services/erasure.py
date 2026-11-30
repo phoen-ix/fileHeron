@@ -18,6 +18,7 @@ When admin requests erasure of user X:
 The flow is irreversible. Admin UI confirms with a two-step modal that
 shows the file count + total bytes about to disappear.
 """
+
 from __future__ import annotations
 
 import logging
@@ -62,9 +63,8 @@ ERASED_EMAIL_LIKE = "erased-%@erased.invalid"
 
 def is_erased(user: User) -> bool:
     """Whether this row is an erasure tombstone rather than a live subject."""
-    return (user.email or "").endswith(ERASED_EMAIL_DOMAIN) or (
-        user.display_name == ERASED_DISPLAY_NAME
-    )
+    return (user.email or "").endswith(ERASED_EMAIL_DOMAIN) or (user.display_name == ERASED_DISPLAY_NAME)
+
 
 logger = logging.getLogger("fileheron.erasure")
 
@@ -99,9 +99,7 @@ def _erased_file_totals(db: Session, user_id: int) -> tuple[int, int]:
     an aborted attempt survives."""
     # Keyed on the FILE ids, not the audit actor: the actor on these rows is the
     # admin performing the erasure, and a retry may be run by a different one.
-    file_ids = {
-        fid for (fid,) in db.query(File.id).filter(File.uploaded_by_id == user_id).all()
-    }
+    file_ids = {fid for (fid,) in db.query(File.id).filter(File.uploaded_by_id == user_id).all()}
     if not file_ids:
         return 0, 0
     rows = (
@@ -133,9 +131,7 @@ def _claim_erasure(user_id: int) -> bool | None:
     try:
         from ..redis_client import get_redis
 
-        ok = get_redis().set(
-            f"{_ERASURE_LOCK_PREFIX}{user_id}", "1", nx=True, ex=_ERASURE_LOCK_TTL_SEC
-        )
+        ok = get_redis().set(f"{_ERASURE_LOCK_PREFIX}{user_id}", "1", nx=True, ex=_ERASURE_LOCK_TTL_SEC)
         return bool(ok)
     except Exception:
         logger.warning("erasure: could not take the run lock (redis); proceeding")
@@ -151,16 +147,12 @@ def _release_erasure(user_id: int) -> None:
         pass
 
 
-def erase_user(
-    db: Session, *, actor: User, target: User, request=None
-) -> dict:
+def erase_user(db: Session, *, actor: User, target: User, request=None) -> dict:
     """Run the erasure. Returns a small summary dict (file count + bytes).
 
     Caller commits."""
     if target.id == actor.id:
-        raise AppError(
-            400, "CANNOT_ERASE_SELF", "An admin cannot erase their own account."
-        )
+        raise AppError(400, "CANNOT_ERASE_SELF", "An admin cannot erase their own account.")
     # Serialise on the target row BEFORE the already-erased check. `is_erased`
     # was an unsynchronised read, so a double-submitted erase (an impatient
     # click, or two admins acting on the same GDPR request) had both requests
@@ -204,21 +196,15 @@ def erase_user(
     # it prevents.
     lock = _claim_erasure(target.id)
     if lock is False:
-        raise AppError(
-            409, "ERASURE_IN_PROGRESS", "An erasure for this user is already running."
-        )
+        raise AppError(409, "ERASURE_IN_PROGRESS", "An erasure for this user is already running.")
     try:
-        return _erase_user_locked(
-            db, actor=actor, target=target, request=request
-        )
+        return _erase_user_locked(db, actor=actor, target=target, request=request)
     finally:
         if lock:
             _release_erasure(target.id)
 
 
-def _erase_user_locked(
-    db: Session, *, actor: User, target: User, request=None
-) -> dict:
+def _erase_user_locked(db: Session, *, actor: User, target: User, request=None) -> dict:
     """The body of `erase_user`, under its run lock."""
 
     # 1. Hard-delete files this user uploaded. If any unlink fails, abort
@@ -239,11 +225,7 @@ def _erase_user_locked(
     # deleted_bytes/deleted_count are overwritten further down by
     # _erased_file_totals, which counts audit rows, so an already-deleted file
     # contributes zero to the receipt either way.
-    files = (
-        db.query(File)
-        .filter(File.uploaded_by_id == target.id)
-        .all()
-    )
+    files = db.query(File).filter(File.uploaded_by_id == target.id).all()
     deleted_count = 0
     deleted_bytes = 0
     failed_files: list[str] = []
@@ -255,8 +237,12 @@ def _erase_user_locked(
             # Erasure must destroy quarantined bytes too - the subject's data
             # goes regardless of what the AV made of it.
             file_svc.hard_delete(
-                db, file=f, reason="user_erased", actor_user_id=actor.id,
-                request=request, allow_quarantined=True,
+                db,
+                file=f,
+                reason="user_erased",
+                actor_user_id=actor.id,
+                request=request,
+                allow_quarantined=True,
             )
             # An `uploading` row has no storage_path yet, so hard_delete unlinks
             # nothing while the receipt still credits its full declared size.
@@ -306,6 +292,7 @@ def _erase_user_locked(
     from ..models.share import Share, ShareState
     from . import public_link as public_link_svc
     from . import share as share_svc
+
     live_shares = (
         db.query(Share)
         .filter(
@@ -321,23 +308,15 @@ def _erase_user_locked(
         share_svc.revoke_share(db, user=actor, share=s, request=request)
 
     # 2. Wipe credentials + tokens.
-    db.query(UserTOTP).filter(UserTOTP.user_id == target.id).delete(
-        synchronize_session=False
-    )
-    db.query(UserRecoveryCode).filter(
-        UserRecoveryCode.user_id == target.id
-    ).delete(synchronize_session=False)
-    db.query(RefreshToken).filter(RefreshToken.user_id == target.id).delete(
-        synchronize_session=False
-    )
-    db.query(ApiToken).filter(ApiToken.owner_user_id == target.id).delete(
-        synchronize_session=False
-    )
+    db.query(UserTOTP).filter(UserTOTP.user_id == target.id).delete(synchronize_session=False)
+    db.query(UserRecoveryCode).filter(UserRecoveryCode.user_id == target.id).delete(synchronize_session=False)
+    db.query(RefreshToken).filter(RefreshToken.user_id == target.id).delete(synchronize_session=False)
+    db.query(ApiToken).filter(ApiToken.owner_user_id == target.id).delete(synchronize_session=False)
     # WebAuthn credentials are device-bound personal data; anonymise-by-UPDATE
     # never CASCADEs them, so they'd otherwise survive the erasure (audit L13).
-    db.query(UserWebAuthnCredential).filter(
-        UserWebAuthnCredential.user_id == target.id
-    ).delete(synchronize_session=False)
+    db.query(UserWebAuthnCredential).filter(UserWebAuthnCredential.user_id == target.id).delete(
+        synchronize_session=False
+    )
     # Pending email-change tokens carry the target's new/old PLAINTEXT email and
     # are never reaped while unsettled - delete them on erasure (audit L12).
     # Every address this person has ever held. Two sources, because neither is
@@ -349,22 +328,20 @@ def _erase_user_locked(
     #     change, and audit_log is deliberately retained, so it is the only
     #     record of an address they have already moved away from.
     prior_emails: set[str] = set()
-    for (addr,) in db.query(EmailChangeToken.new_email).filter(
-        EmailChangeToken.user_id == target.id
-    ).all():
+    for (addr,) in db.query(EmailChangeToken.new_email).filter(EmailChangeToken.user_id == target.id).all():
         if addr:
             prior_emails.add(addr)
-    for (extra,) in db.query(AuditLog.extra).filter(
-        AuditLog.event_type == AuditEventType.email_changed.value,
-        AuditLog.target_id == str(target.id),
-    ).all():
+    for (extra,) in (
+        db.query(AuditLog.extra)
+        .filter(
+            AuditLog.event_type == AuditEventType.email_changed.value,
+            AuditLog.target_id == str(target.id),
+        )
+        .all()
+    ):
         if isinstance(extra, dict):
-            prior_emails.update(
-                e for e in (extra.get("old_email"), extra.get("new_email")) if e
-            )
-    db.query(EmailChangeToken).filter(
-        EmailChangeToken.user_id == target.id
-    ).delete(synchronize_session=False)
+            prior_emails.update(e for e in (extra.get("old_email"), extra.get("new_email")) if e)
+    db.query(EmailChangeToken).filter(EmailChangeToken.user_id == target.id).delete(synchronize_session=False)
 
     # 3. Drop ClientEmployeeConnection rows pointing at this user - the
     # FK CASCADE doesn't fire because erasure anonymises rather than
@@ -384,9 +361,7 @@ def _erase_user_locked(
     from ..models.group_member import GroupMember
 
     pii_purged_group_members = (
-        db.query(GroupMember)
-        .filter(GroupMember.user_id == target.id)
-        .delete(synchronize_session=False)
+        db.query(GroupMember).filter(GroupMember.user_id == target.id).delete(synchronize_session=False)
     )
 
     # 3b. Purge personal data that lives OUTSIDE the users row. Because
@@ -406,41 +381,28 @@ def _erase_user_locked(
     pii_purged: dict[str, int] = {}
     # Plaintext email in the forensic login-attempt log.
     pii_purged["login_attempts"] = (
-        db.query(LoginAttempt)
-        .filter(LoginAttempt.email.in_(all_emails))
-        .delete(synchronize_session=False)
+        db.query(LoginAttempt).filter(LoginAttempt.email.in_(all_emails)).delete(synchronize_session=False)
     )
     # Plaintext email in invites - both invites sent TO this user and
     # invites this user created (the latter also carry third-party emails).
     pii_purged["invite_tokens"] = (
         db.query(InviteToken)
-        .filter(
-            InviteToken.email.in_(all_emails)
-            | (InviteToken.created_by_id == target.id)
-        )
+        .filter(InviteToken.email.in_(all_emails) | (InviteToken.created_by_id == target.id))
         .delete(synchronize_session=False)
     )
     # Device fingerprints (UA hash + IP geohash) are personal data.
     pii_purged["known_devices"] = (
-        db.query(KnownDevice)
-        .filter(KnownDevice.user_id == target.id)
-        .delete(synchronize_session=False)
+        db.query(KnownDevice).filter(KnownDevice.user_id == target.id).delete(synchronize_session=False)
     )
     # This user's own bell notifications - payloads can embed names /
     # filenames. (Notifications to OTHER users that merely reference this
     # user by then-current name are their data, not ours to delete.)
     pii_purged["notifications"] = (
-        db.query(Notification)
-        .filter(Notification.user_id == target.id)
-        .delete(synchronize_session=False)
+        db.query(Notification).filter(Notification.user_id == target.id).delete(synchronize_session=False)
     )
     # Dangling single-use auth tokens (no PII, but they're this user's).
-    db.query(PasswordResetToken).filter(
-        PasswordResetToken.user_id == target.id
-    ).delete(synchronize_session=False)
-    db.query(EmailVerifyToken).filter(
-        EmailVerifyToken.user_id == target.id
-    ).delete(synchronize_session=False)
+    db.query(PasswordResetToken).filter(PasswordResetToken.user_id == target.id).delete(synchronize_session=False)
+    db.query(EmailVerifyToken).filter(EmailVerifyToken.user_id == target.id).delete(synchronize_session=False)
     # Strip IP / UA from this user's download rows but KEEP the row (the
     # FK now points at the anonymised user) so the sender's "was it
     # downloaded" history survives without leaking the recipient's PII.
@@ -458,10 +420,7 @@ def _erase_user_locked(
     # the invitee had an account carry recipient_user_id=NULL).
     pii_purged["email_log_scrubbed"] = (
         db.query(EmailLog)
-        .filter(
-            (EmailLog.recipient_user_id == target.id)
-            | EmailLog.recipient_email.in_(all_emails)
-        )
+        .filter((EmailLog.recipient_user_id == target.id) | EmailLog.recipient_email.in_(all_emails))
         .update(
             {
                 EmailLog.recipient_user_id: None,
@@ -492,10 +451,7 @@ def _erase_user_locked(
     target_message_ids = [
         mid
         for (mid,) in db.query(InboundMessage.id)
-        .filter(
-            (InboundMessage.sender_user_id == target.id)
-            | InboundMessage.sender_email.in_(all_emails)
-        )
+        .filter((InboundMessage.sender_user_id == target.id) | InboundMessage.sender_email.in_(all_emails))
         .all()
     ]
     attachments_purged = 0
@@ -503,11 +459,7 @@ def _erase_user_locked(
         from .storage_backend import get_storage_backend
 
         backend = get_storage_backend()
-        rows = (
-            db.query(InboundAttachment)
-            .filter(InboundAttachment.message_id.in_(target_message_ids))
-            .all()
-        )
+        rows = db.query(InboundAttachment).filter(InboundAttachment.message_id.in_(target_message_ids)).all()
         for att in rows:
             try:
                 backend.delete(att.storage_key)
@@ -517,7 +469,8 @@ def _erase_user_locked(
                 # has already destroyed committed data is worse.
                 logger.warning(
                     "erasure: inbound attachment unlink failed key=%s: %s",
-                    att.storage_key, e,
+                    att.storage_key,
+                    e,
                 )
         attachments_purged = (
             db.query(InboundAttachment)
@@ -528,10 +481,7 @@ def _erase_user_locked(
 
     pii_purged["inbound_messages_scrubbed"] = (
         db.query(InboundMessage)
-        .filter(
-            (InboundMessage.sender_user_id == target.id)
-            | InboundMessage.sender_email.in_(all_emails)
-        )
+        .filter((InboundMessage.sender_user_id == target.id) | InboundMessage.sender_email.in_(all_emails))
         .update(
             {
                 InboundMessage.sender_user_id: None,
@@ -588,12 +538,7 @@ def _erase_user_locked(
     seen_rows: set[int] = set()
     for addr in addresses:
         audit_rows = (
-            db.query(AuditLog)
-            .filter(
-                (AuditLog.target_id == addr)
-                | cast(AuditLog.extra, String).contains(addr)
-            )
-            .all()
+            db.query(AuditLog).filter((AuditLog.target_id == addr) | cast(AuditLog.extra, String).contains(addr)).all()
         )
         for row in audit_rows:
             if row.id in seen_rows:
@@ -768,11 +713,7 @@ def compute_erasure_summary(db: Session, *, target: User) -> dict:
     total_bytes = sum(f.size_bytes for f in files)
 
     # Shares this user created (will lose all of them).
-    shares_created = (
-        db.query(Share)
-        .filter(Share.created_by_id == target.id)
-        .count()
-    )
+    shares_created = db.query(Share).filter(Share.created_by_id == target.id).count()
     # Active shares this user is a recipient on (those rows survive but
     # the recipient label flips to "[erased]"); admin should know.
     shares_received = (
@@ -780,9 +721,7 @@ def compute_erasure_summary(db: Session, *, target: User) -> dict:
         .join(ShareRecipient, ShareRecipient.share_id == Share.id)
         .filter(
             ShareRecipient.recipient_user_id == target.id,
-            Share.state.in_(
-                [ShareState.active, ShareState.expired, ShareState.revoked]
-            ),
+            Share.state.in_([ShareState.active, ShareState.expired, ShareState.revoked]),
         )
         .count()
     )
@@ -841,11 +780,7 @@ def generate_receipt_pdf(audit_event) -> bytes:
     extra = audit_event.extra or {}
     target_id = audit_event.target_id or "?"
     actor_id = audit_event.actor_user_id
-    when = (
-        audit_event.created_at.strftime("%Y-%m-%d %H:%M:%S UTC")
-        if audit_event.created_at
-        else "?"
-    )
+    when = audit_event.created_at.strftime("%Y-%m-%d %H:%M:%S UTC") if audit_event.created_at else "?"
 
     body: list[Flowable] = []
     body.append(Paragraph("file:Heron - Right-to-erasure receipt", title_style))
@@ -893,4 +828,3 @@ def generate_receipt_pdf(audit_event) -> bytes:
     )
     doc.build(body)
     return buf.getvalue()
-

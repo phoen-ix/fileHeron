@@ -12,6 +12,7 @@ flag that routers/uploads.py gates new uploads on:
 Downloads never consult the flag - only new uploads are refused, so a full
 disk degrades gracefully instead of 500-ing and orphaning quota reservations.
 """
+
 from __future__ import annotations
 
 import logging
@@ -45,6 +46,7 @@ def _alert_admins(db, *, payload: dict) -> admin_alerts.FanOut:
     out = admin_alerts.notify_admins(db, payload=payload, link_url="/admin/system")
 
     from ..services import webhook as webhook_svc
+
     emit_payload = {"target_type": "ops", "target_id": "storage_critical_low", "metadata": payload}
     webhook_svc.emit_after_commit(db, webhook_svc.OPS_ALERT_EVENT, emit_payload)
     return out
@@ -53,6 +55,7 @@ def _alert_admins(db, *, payload: dict) -> admin_alerts.FanOut:
 @track_cron("disk_check")
 async def disk_check(_ctx) -> dict:
     from ..services.storage_backend import get_storage_backend
+
     if not get_storage_backend().supports_disk_stats:
         # Object-store backend - "local disk full" is meaningless, but the flag
         # still has to be cleared on the way out: this cron is its only writer
@@ -63,9 +66,7 @@ async def disk_check(_ctx) -> dict:
         cleared = False
         db = SessionLocal()
         try:
-            if settings_svc.get_bool(
-                db, settings_svc.Keys.STORAGE_CRITICAL_LOW, default=False
-            ):
+            if settings_svc.get_bool(db, settings_svc.Keys.STORAGE_CRITICAL_LOW, default=False):
                 settings_svc.set_value(
                     db,
                     key=settings_svc.Keys.STORAGE_CRITICAL_LOW,
@@ -108,9 +109,7 @@ async def disk_check(_ctx) -> dict:
             raise RuntimeError(f"storage root unreadable: {stats.get('error')}")
 
         is_critical = storage_svc.is_storage_critical_low(db, settings.STORAGE_ROOT)
-        was_critical = settings_svc.get_bool(
-            db, settings_svc.Keys.STORAGE_CRITICAL_LOW, default=False
-        )
+        was_critical = settings_svc.get_bool(db, settings_svc.Keys.STORAGE_CRITICAL_LOW, default=False)
 
         fan = admin_alerts.FanOut()
         if is_critical != was_critical:

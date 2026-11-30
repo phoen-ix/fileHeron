@@ -3,6 +3,7 @@
 Service-level tests drive the token flow directly (the request outcome carries
 the plaintext tokens); API-level tests cover the endpoints + gates.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -21,9 +22,7 @@ from app.utils.timeutil import utc_now
 
 def _set_policy(db, *, mode=None, self_service=None, oidc_mode=None):
     if mode is not None:
-        settings_svc.set_value(
-            db, key=settings_svc.Keys.EMAIL_CHANGE_VERIFICATION_MODE, value=mode, actor=None
-        )
+        settings_svc.set_value(db, key=settings_svc.Keys.EMAIL_CHANGE_VERIFICATION_MODE, value=mode, actor=None)
     if self_service is not None:
         settings_svc.set_value(
             db,
@@ -32,16 +31,12 @@ def _set_policy(db, *, mode=None, self_service=None, oidc_mode=None):
             actor=None,
         )
     if oidc_mode is not None:
-        settings_svc.set_value(
-            db, key=settings_svc.Keys.EMAIL_CHANGE_OIDC_MODE, value=oidc_mode, actor=None
-        )
+        settings_svc.set_value(db, key=settings_svc.Keys.EMAIL_CHANGE_OIDC_MODE, value=oidc_mode, actor=None)
     db.commit()
 
 
 def _audit_count(db, event: AuditEventType) -> int:
-    return (
-        db.query(AuditLog).filter(AuditLog.event_type == event.value).count()
-    )
+    return db.query(AuditLog).filter(AuditLog.event_type == event.value).count()
 
 
 def _bind_oidc(db, user, provider, sub="sub-abc"):
@@ -58,9 +53,7 @@ def test_immediate_applies_at_once(make_user, db):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     target = make_user(email="old@test.local", role=UserRole.client)
 
-    out = ec.request_email_change(
-        db, target=target, new_email="NEW@test.local", initiated_by=admin, request=None
-    )
+    out = ec.request_email_change(db, target=target, new_email="NEW@test.local", initiated_by=admin, request=None)
     db.commit()
 
     assert out.applied is True
@@ -77,9 +70,7 @@ def test_verify_new_stages_then_confirms(make_user, db):
     _set_policy(db, mode="verify_new")
     target = make_user(email="old@test.local", role=UserRole.client)
 
-    out = ec.request_email_change(
-        db, target=target, new_email="new@test.local", initiated_by=target, request=None
-    )
+    out = ec.request_email_change(db, target=target, new_email="new@test.local", initiated_by=target, request=None)
     db.commit()
 
     assert out.applied is False
@@ -101,9 +92,7 @@ def test_verify_both_needs_both_sides(make_user, db):
     _set_policy(db, mode="verify_both")
     target = make_user(email="old@test.local", role=UserRole.client)
 
-    out = ec.request_email_change(
-        db, target=target, new_email="new@test.local", initiated_by=target, request=None
-    )
+    out = ec.request_email_change(db, target=target, new_email="new@test.local", initiated_by=target, request=None)
     db.commit()
     assert out.old_token is not None  # verify_both mints an old-side token
 
@@ -129,9 +118,7 @@ def test_verify_both_needs_both_sides(make_user, db):
 def test_unchanged_rejected(make_user, db):
     target = make_user(email="me@test.local", role=UserRole.client)
     with pytest.raises(Exception) as ei:
-        ec.request_email_change(
-            db, target=target, new_email="ME@test.local", initiated_by=target, request=None
-        )
+        ec.request_email_change(db, target=target, new_email="ME@test.local", initiated_by=target, request=None)
     assert getattr(ei.value, "code", None) == "EMAIL_UNCHANGED"
 
 
@@ -139,18 +126,14 @@ def test_taken_rejected(make_user, db):
     make_user(email="taken@test.local", role=UserRole.client)
     target = make_user(email="me@test.local", role=UserRole.client)
     with pytest.raises(Exception) as ei:
-        ec.request_email_change(
-            db, target=target, new_email="taken@test.local", initiated_by=target, request=None
-        )
+        ec.request_email_change(db, target=target, new_email="taken@test.local", initiated_by=target, request=None)
     assert getattr(ei.value, "code", None) == "EMAIL_TAKEN"
 
 
 def test_confirm_expired_rejected(make_user, db):
     _set_policy(db, mode="verify_new")
     target = make_user(email="old@test.local", role=UserRole.client)
-    out = ec.request_email_change(
-        db, target=target, new_email="new@test.local", initiated_by=target, request=None
-    )
+    out = ec.request_email_change(db, target=target, new_email="new@test.local", initiated_by=target, request=None)
     # Force-expire the row.
     row = db.query(EmailChangeToken).one()
     row.expires_at = utc_now() - timedelta(minutes=1)
@@ -163,9 +146,7 @@ def test_confirm_expired_rejected(make_user, db):
 def test_confirm_replay_rejected(make_user, db):
     _set_policy(db, mode="verify_new")
     target = make_user(email="old@test.local", role=UserRole.client)
-    out = ec.request_email_change(
-        db, target=target, new_email="new@test.local", initiated_by=target, request=None
-    )
+    out = ec.request_email_change(db, target=target, new_email="new@test.local", initiated_by=target, request=None)
     db.commit()
     ec.confirm_email_change(db, token=out.new_token, request=None)
     db.commit()
@@ -177,13 +158,9 @@ def test_confirm_replay_rejected(make_user, db):
 def test_request_supersedes_prior_pending(make_user, db):
     _set_policy(db, mode="verify_new")
     target = make_user(email="old@test.local", role=UserRole.client)
-    first = ec.request_email_change(
-        db, target=target, new_email="one@test.local", initiated_by=target, request=None
-    )
+    first = ec.request_email_change(db, target=target, new_email="one@test.local", initiated_by=target, request=None)
     db.commit()
-    ec.request_email_change(
-        db, target=target, new_email="two@test.local", initiated_by=target, request=None
-    )
+    ec.request_email_change(db, target=target, new_email="two@test.local", initiated_by=target, request=None)
     db.commit()
     # The first link is now dead.
     with pytest.raises(Exception) as ei:
@@ -194,9 +171,7 @@ def test_request_supersedes_prior_pending(make_user, db):
 def test_cancel_kills_pending(make_user, db):
     _set_policy(db, mode="verify_new")
     target = make_user(email="old@test.local", role=UserRole.client)
-    out = ec.request_email_change(
-        db, target=target, new_email="new@test.local", initiated_by=target, request=None
-    )
+    out = ec.request_email_change(db, target=target, new_email="new@test.local", initiated_by=target, request=None)
     db.commit()
     n = ec.cancel_email_change(db, token=out.cancel_token, request=None)
     db.commit()
@@ -217,9 +192,7 @@ def test_oidc_reset_setpw(make_user, db, make_provider):
     provider = make_provider()
     _bind_oidc(db, target, provider)
 
-    out = ec.request_email_change(
-        db, target=target, new_email="new@test.local", initiated_by=admin, request=None
-    )
+    out = ec.request_email_change(db, target=target, new_email="new@test.local", initiated_by=admin, request=None)
     db.commit()
     assert out.oidc_reset is True
     assert out.set_password_token is not None
@@ -236,9 +209,7 @@ def test_oidc_reset_only(make_user, db, make_provider):
     target = make_user(email="sso@test.local", role=UserRole.client)
     _bind_oidc(db, target, make_provider())
 
-    out = ec.request_email_change(
-        db, target=target, new_email="new@test.local", initiated_by=admin, request=None
-    )
+    out = ec.request_email_change(db, target=target, new_email="new@test.local", initiated_by=admin, request=None)
     db.commit()
     assert out.oidc_reset is True
     assert out.set_password_token is None
@@ -254,9 +225,7 @@ def test_oidc_keep(make_user, db, make_provider):
     provider = make_provider()
     _bind_oidc(db, target, provider)
 
-    out = ec.request_email_change(
-        db, target=target, new_email="new@test.local", initiated_by=admin, request=None
-    )
+    out = ec.request_email_change(db, target=target, new_email="new@test.local", initiated_by=admin, request=None)
     db.commit()
     assert out.oidc_reset is False
     db.refresh(target)
@@ -268,20 +237,12 @@ def test_apply_revokes_sessions(make_user, db):
     _set_policy(db, mode="immediate")
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     target = make_user(email="old@test.local", role=UserRole.client)
-    db.add(
-        RefreshToken(user_id=target.id, token_hash="z" * 64, expires_at=utc_now() + timedelta(days=7))
-    )
+    db.add(RefreshToken(user_id=target.id, token_hash="z" * 64, expires_at=utc_now() + timedelta(days=7)))
     db.commit()
 
-    ec.request_email_change(
-        db, target=target, new_email="new@test.local", initiated_by=admin, request=None
-    )
+    ec.request_email_change(db, target=target, new_email="new@test.local", initiated_by=admin, request=None)
     db.commit()
-    active = (
-        db.query(RefreshToken)
-        .filter(RefreshToken.user_id == target.id, RefreshToken.revoked_at.is_(None))
-        .count()
-    )
+    active = db.query(RefreshToken).filter(RefreshToken.user_id == target.id, RefreshToken.revoked_at.is_(None)).count()
     assert active == 0
 
 
@@ -315,13 +276,9 @@ async def test_admin_change_email_verify_new_e2e(make_user, db, client, login_as
     assert cr.json()["applied"] is True
 
     # New email logs in; old email no longer does.
-    new_ok = await client.post(
-        "/api/auth/login", json={"email": "new@test.local", "password": "UserPass12345!"}
-    )
+    new_ok = await client.post("/api/auth/login", json={"email": "new@test.local", "password": "UserPass12345!"})
     assert new_ok.status_code == 200, new_ok.text
-    old_fail = await client.post(
-        "/api/auth/login", json={"email": "old@test.local", "password": "UserPass12345!"}
-    )
+    old_fail = await client.post("/api/auth/login", json={"email": "old@test.local", "password": "UserPass12345!"})
     assert old_fail.status_code == 401
 
 

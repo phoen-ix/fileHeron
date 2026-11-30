@@ -14,6 +14,7 @@ Turning it on, or changing it while it is on, is password-gated
 every manual update asks for, and a setting that removes a step-up gate must not
 be reachable without one.
 """
+
 from __future__ import annotations
 
 import logging
@@ -130,7 +131,11 @@ def schedule(db: Session) -> dict:
         return {"scheduled": False, "reason": "maintenance_on", "target_tag": tag}
     backup = bool(settings_registry.effective(db, settings_registry.K.UPDATES_BACKUP_DEFAULT))
     deadline = maintenance.schedule_pending_update(
-        db, target_tag=tag, backup=backup, requested_by=None, origin="auto",
+        db,
+        target_tag=tag,
+        backup=backup,
+        requested_by=None,
+        origin="auto",
     )
     record_audit_event(
         db,
@@ -138,8 +143,13 @@ def schedule(db: Session) -> dict:
         actor_user_id=None,
         target_type="update_job",
         target_id=None,
-        metadata={"target_tag": tag, "deadline": deadline, "backup": backup,
-                  "scope": settings.scope, "min_age_hours": settings.min_age_hours},
+        metadata={
+            "target_tag": tag,
+            "deadline": deadline,
+            "backup": backup,
+            "scope": settings.scope,
+            "min_age_hours": settings.min_age_hours,
+        },
     )
     db.commit()
     try:
@@ -152,8 +162,10 @@ def schedule(db: Session) -> dict:
                 "reason": "update_auto_scheduled",
                 "target_tag": tag,
                 "via": "auto",
-                "detail": (f"Automatic update to {tag}: new transfers are paused and it "
-                           f"starts once running ones finish, at the latest {deadline[:16]} UTC."),
+                "detail": (
+                    f"Automatic update to {tag}: new transfers are paused and it "
+                    f"starts once running ones finish, at the latest {deadline[:16]} UTC."
+                ),
             },
         )
         db.commit()

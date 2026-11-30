@@ -11,6 +11,7 @@ highwater past it - mail destroyed with nothing admin-visible. See
 ``deferred`` so the list + count queries never load them; only the detail
 endpoint pulls them. Inbound HTML is sanitised (nh3) at ingest time.
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -44,8 +45,8 @@ _Body = Text().with_variant(LONGTEXT(), "mysql")
 
 
 class MessageClass(str, enum.Enum):
-    normal = "normal"          # a genuine reply / human message
-    bounce = "bounce"          # delivery-status notification (DSN)
+    normal = "normal"  # a genuine reply / human message
+    bounce = "bounce"  # delivery-status notification (DSN)
     auto_reply = "auto_reply"  # vacation / out-of-office / auto-ack
 
 
@@ -64,9 +65,7 @@ class InboundMessage(Base):
     )
 
     id: Mapped[int] = mapped_column(_BigIntPK, primary_key=True, autoincrement=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now, index=True
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now, index=True)
     # Date header of the message itself (may differ from when we fetched it).
     received_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
 
@@ -85,11 +84,15 @@ class InboundMessage(Base):
 
     classification: Mapped[MessageClass] = mapped_column(
         SAEnum(MessageClass, native_enum=False, length=12),
-        nullable=False, default=MessageClass.normal, index=True,
+        nullable=False,
+        default=MessageClass.normal,
+        index=True,
     )
     status: Mapped[MessageStatus] = mapped_column(
         SAEnum(MessageStatus, native_enum=False, length=12),
-        nullable=False, default=MessageStatus.new, index=True,
+        nullable=False,
+        default=MessageStatus.new,
+        index=True,
     )
 
     body_text: Mapped[str | None] = mapped_column(_Body, nullable=True, deferred=True)

@@ -18,6 +18,7 @@ Idempotent: re-running the job picks up no work the second time
 because the predicates only match "active and stale" / "revoked and
 old enough", both of which are stable once a row is processed.
 """
+
 from __future__ import annotations
 
 import logging
@@ -55,9 +56,8 @@ async def cleanup_expired_tokens(_ctx) -> dict:
 
         # 2. Revoked + past retention window → hard-delete.
         from ..services import settings_registry
-        cutoff = now - timedelta(
-            days=settings_registry.effective(db, settings_registry.K.REFRESH_TOKEN_RETENTION_DAYS)
-        )
+
+        cutoff = now - timedelta(days=settings_registry.effective(db, settings_registry.K.REFRESH_TOKEN_RETENTION_DAYS))
         deleted = (
             db.query(RefreshToken)
             .filter(

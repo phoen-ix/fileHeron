@@ -1,6 +1,7 @@
 """Tamper-proof OIDC connect-state cookie (Batch 3). The connect callback is a
 top-level IdP browser redirect with no Bearer, so it trusts the user_id inside the
 HMAC-signed state cookie - a forged one must be rejected."""
+
 from __future__ import annotations
 
 from app.routers.oidc_connect import _pack, _unpack

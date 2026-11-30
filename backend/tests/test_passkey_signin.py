@@ -7,6 +7,7 @@ The assertions are real - `_webauthn_helpers.SoftPasskey` signs them with a
 P-256 key - so py_webauthn's own checks run: signature, challenge, origin, RP
 id hash, and the user-verification flag this feature leans on.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -35,9 +36,7 @@ def _challenges(monkeypatch):
 
 
 def _switch(db, on: bool) -> None:
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.PASSKEY_SIGNIN, value="true" if on else "false", actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.PASSKEY_SIGNIN, value="true" if on else "false", actor=None)
     db.commit()
 
 
@@ -99,9 +98,7 @@ async def test_passkey_signin_is_off_by_default(db, client, make_user):
 
 
 @pytest.mark.asyncio
-async def test_with_the_switch_off_a_password_alone_still_signs_a_passkey_holder_in(
-    db, client, make_user
-):
+async def test_with_the_switch_off_a_password_alone_still_signs_a_passkey_holder_in(db, client, make_user):
     """No default move: a passkey that was never asked for stays unasked."""
     _with_passkey(db, make_user, "pw@test.local")
 
@@ -114,9 +111,7 @@ async def test_with_the_switch_off_a_password_alone_still_signs_a_passkey_holder
 @pytest.mark.parametrize("on", [False, True])
 def test_a_passkey_counts_as_2fa_only_with_the_switch_on(db, make_user, on):
     user, _pk = _with_passkey(db, make_user, "req@test.local", role=UserRole.employee)
-    settings_svc.set_value(
-        db, key=settings_svc.Keys.TWOFA_REQUIRED_ROLES, value='["employee"]', actor=None
-    )
+    settings_svc.set_value(db, key=settings_svc.Keys.TWOFA_REQUIRED_ROLES, value='["employee"]', actor=None)
     db.commit()
     _switch(db, on)
 
@@ -127,10 +122,8 @@ def test_a_passkey_counts_as_2fa_only_with_the_switch_on(db, make_user, on):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("on", [False, True])
-async def test_the_admin_user_pages_call_a_passkey_2fa_only_with_the_switch_on(
-    db, client, make_user, login_as, on
-):
-    """"2FA off" beside an account the policy counts as covered would be the
+async def test_the_admin_user_pages_call_a_passkey_2fa_only_with_the_switch_on(db, client, make_user, login_as, on):
+    """ "2FA off" beside an account the policy counts as covered would be the
     page contradicting itself."""
     make_user(email="admin@test.local", password=PASSWORD, role=UserRole.admin)
     user, _pk = _with_passkey(db, make_user, "listed@test.local")
@@ -146,9 +139,7 @@ async def test_the_admin_user_pages_call_a_passkey_2fa_only_with_the_switch_on(
 
 
 @pytest.mark.asyncio
-async def test_with_the_switch_off_sso_ignores_a_passkey(
-    db, client, monkeypatch, make_provider, make_user
-):
+async def test_with_the_switch_off_sso_ignores_a_passkey(db, client, monkeypatch, make_provider, make_user):
     p = make_provider()
     user, _pk = _with_passkey(db, make_user, "ssooff@test.local")
     user.oidc_provider_id, user.oidc_subject = p.id, "sub-off"
@@ -193,9 +184,7 @@ async def test_a_passkey_alone_signs_in(db, client, make_user):
     assert r.status_code == 200, r.text
     assert r.json()["access_token"]
     assert "fh_refresh" in r.headers.get("set-cookie", "")
-    me = await client.get(
-        "/api/account/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"}
-    )
+    me = await client.get("/api/account/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"})
     assert me.json()["id"] == user.id
     audit = (
         db.query(AuditLog)
@@ -215,9 +204,7 @@ async def test_a_passkey_alone_signs_in(db, client, make_user):
     "case",
     ["no_user_verification", "wrong_user_handle", "no_user_handle", "forged_signature", "unknown"],
 )
-async def test_every_bad_passkey_gets_the_same_answer_and_locks_nothing(
-    db, client, make_user, case
-):
+async def test_every_bad_passkey_gets_the_same_answer_and_locks_nothing(db, client, make_user, case):
     """One code for every way the passkey itself fails, so which check failed
     is not observable - and none of them counts towards the account lockout. A
     credential id is no secret, so counting would be a lever to lock anyone
@@ -273,9 +260,7 @@ async def test_a_signin_challenge_is_single_use(db, client, make_user):
         ("unverified", 403, "EMAIL_NOT_VERIFIED"),
     ],
 )
-async def test_a_valid_passkey_does_not_open_a_closed_account(
-    db, client, make_user, state, status, code
-):
+async def test_a_valid_passkey_does_not_open_a_closed_account(db, client, make_user, state, status, code):
     user, pk = _with_passkey(db, make_user, "closed@test.local")
     if state == "disabled":
         user.is_disabled = True
@@ -352,9 +337,7 @@ async def test_password_then_passkey_finishes_it(db, client, make_user):
     _user, pk = _with_passkey(db, make_user, "pwpk@test.local")
     _switch(db, True)
 
-    begin = await client.post(
-        "/api/auth/webauthn/begin", json={"email": "pwpk@test.local", "password": PASSWORD}
-    )
+    begin = await client.post("/api/auth/webauthn/begin", json={"email": "pwpk@test.local", "password": PASSWORD})
     assert begin.status_code == 200, begin.text
     r = await client.post(
         "/api/auth/webauthn/complete",
@@ -421,12 +404,8 @@ async def _sso_pending(db, client, monkeypatch, make_provider, make_user, *, ema
 
 
 @pytest.mark.asyncio
-async def test_sso_then_passkey_finishes_the_sign_in(
-    db, client, monkeypatch, make_provider, make_user
-):
-    user, pk, pending = await _sso_pending(
-        db, client, monkeypatch, make_provider, make_user, email="ssopk@test.local"
-    )
+async def test_sso_then_passkey_finishes_the_sign_in(db, client, monkeypatch, make_provider, make_user):
+    user, pk, pending = await _sso_pending(db, client, monkeypatch, make_provider, make_user, email="ssopk@test.local")
 
     begin = await client.post("/api/auth/2fa/passkey/begin", json={"pending_token": pending})
     assert begin.status_code == 200, begin.text
@@ -498,9 +477,7 @@ async def test_a_passkey_cannot_finish_another_accounts_pending_sign_in(
     """The ceremony's session and the pending token are both bearer values the
     caller picks. Start the ceremony on A's pending token, present B's at the
     finish with A's passkey: no session for B."""
-    _a, pk_a, pending_a = await _sso_pending(
-        db, client, monkeypatch, make_provider, make_user, email="a@test.local"
-    )
+    _a, pk_a, pending_a = await _sso_pending(db, client, monkeypatch, make_provider, make_user, email="a@test.local")
     b = make_user(email="b@test.local", password=PASSWORD)
     SoftPasskey(b.id).store(db, b.id)
     pending_b = jwt_session.create_pending_2fa_token(b.id, settings, via="oidc")
@@ -522,9 +499,7 @@ async def test_a_passkey_cannot_finish_another_accounts_pending_sign_in(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("route", ["begin", "complete"])
-async def test_a_passkey_first_sign_in_cannot_be_finished_by_a_passkey(
-    db, client, make_user, route
-):
+async def test_a_passkey_first_sign_in_cannot_be_finished_by_a_passkey(db, client, make_user, route):
     """Password + a passkey without verification earns a pending token that owes
     its TOTP code. The same passkey a second time is not that code."""
     user, pk = _with_passkey(db, make_user, "twice@test.local")
@@ -563,16 +538,12 @@ async def test_a_locked_account_cannot_finish_a_pending_sign_in_with_a_passkey(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("rk", [True, False, None])
-async def test_registration_records_whether_the_passkey_lives_on_the_device(
-    db, client, make_user, login_as, rk
-):
+async def test_registration_records_whether_the_passkey_lives_on_the_device(db, client, make_user, login_as, rk):
     user = make_user(email="reg@test.local", password=PASSWORD)
     token, _ = await login_as("reg@test.local", PASSWORD)
     auth = {"Authorization": f"Bearer {token}"}
 
-    begin = await client.post(
-        "/api/account/webauthn/register/begin", json={"password": PASSWORD}, headers=auth
-    )
+    begin = await client.post("/api/account/webauthn/register/begin", json={"password": PASSWORD}, headers=auth)
     assert begin.status_code == 200, begin.text
     options = begin.json()["options"]
     assert options["extensions"]["credProps"] is True
@@ -597,9 +568,7 @@ async def test_a_passkey_registered_here_signs_in_alone(db, client, make_user, l
     auth = {"Authorization": f"Bearer {token}"}
     pk = SoftPasskey(user.id)
     begin = (
-        await client.post(
-            "/api/account/webauthn/register/begin", json={"password": PASSWORD}, headers=auth
-        )
+        await client.post("/api/account/webauthn/register/begin", json={"password": PASSWORD}, headers=auth)
     ).json()
     done = await client.post(
         "/api/account/webauthn/register/complete",

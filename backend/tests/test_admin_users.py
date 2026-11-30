@@ -1,4 +1,5 @@
 """Admin user management endpoints + erasure."""
+
 from __future__ import annotations
 
 import pytest
@@ -16,9 +17,7 @@ async def test_admin_list_users_filters(make_user, db, client, login_as):
     make_user(email="bob@test.local", role=UserRole.employee, display_name="Bob")
     token, _ = await login_as("admin@test.local", "Pass12345678!")
 
-    resp = await client.get(
-        "/api/admin/users?q=alice", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/admin/users?q=alice", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200
     items = resp.json()["items"]
     assert any(u["display_name"] == "Alice" for u in items)
@@ -56,9 +55,7 @@ async def test_admin_list_users_bulk_hydration(make_user, db, client, login_as):
     db.commit()
     token, _ = await login_as("admin@test.local", "Pass12345678!")
 
-    resp = await client.get(
-        "/api/admin/users?page_size=200", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/admin/users?page_size=200", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200
     by_email = {u["email"]: u for u in resp.json()["items"]}
     assert by_email["totp@test.local"]["has_2fa"] is True
@@ -79,34 +76,49 @@ async def test_admin_users_storage_is_db_authoritative(make_user, db, client, lo
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     target = make_user(email="store@test.local", role=UserRole.client, display_name="Storer")
     share = Share(
-        created_by_id=target.id, kind=ShareKind.outbound, subject=None, message=None,
+        created_by_id=target.id,
+        kind=ShareKind.outbound,
+        subject=None,
+        message=None,
         expires_at=(datetime.now(tz=timezone.utc) + timedelta(hours=1)).replace(tzinfo=None),
         state=ShareState.active,
     )
     db.add(share)
     db.flush()
-    db.add_all([
-        File(id="st-a", share_id=share.id, uploaded_by_id=target.id, original_filename="a",
-             mime_type="application/octet-stream", size_bytes=2000, storage_path="/a",
-             state=FileState.clean),
-        File(id="st-b", share_id=share.id, uploaded_by_id=target.id, original_filename="b",
-             mime_type="application/octet-stream", size_bytes=9_000_000, storage_path="/b",
-             state=FileState.deleted),  # excluded
-    ])
+    db.add_all(
+        [
+            File(
+                id="st-a",
+                share_id=share.id,
+                uploaded_by_id=target.id,
+                original_filename="a",
+                mime_type="application/octet-stream",
+                size_bytes=2000,
+                storage_path="/a",
+                state=FileState.clean,
+            ),
+            File(
+                id="st-b",
+                share_id=share.id,
+                uploaded_by_id=target.id,
+                original_filename="b",
+                mime_type="application/octet-stream",
+                size_bytes=9_000_000,
+                storage_path="/b",
+                state=FileState.deleted,
+            ),  # excluded
+        ]
+    )
     db.commit()
     token, _ = await login_as("admin@test.local", "Pass12345678!")
 
-    resp = await client.get(
-        "/api/admin/users?page_size=200", headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/admin/users?page_size=200", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200
     row = next(u for u in resp.json()["items"] if u["email"] == "store@test.local")
     assert row["storage_used_bytes"] == 2000
 
     # Single-user detail uses the same authoritative source.
-    detail = await client.get(
-        f"/api/admin/users/{target.id}", headers={"Authorization": f"Bearer {token}"}
-    )
+    detail = await client.get(f"/api/admin/users/{target.id}", headers={"Authorization": f"Bearer {token}"})
     assert detail.json()["storage_used_bytes"] == 2000
 
 
@@ -122,11 +134,7 @@ async def test_admin_patch_user_role_audits(make_user, db, client, login_as):
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["role"] == "employee"
-    audits = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.role_changed.value)
-        .all()
-    )
+    audits = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.role_changed.value).all()
     assert len(audits) == 1
     assert audits[0].actor_user_id == admin.id
 
@@ -159,9 +167,7 @@ async def test_force_password_reset_returns_token(make_user, db, client, login_a
 
 
 @pytest.mark.asyncio
-async def test_force_password_reset_hands_the_admin_a_link_that_resets(
-    make_user, db, client, login_as
-):
+async def test_force_password_reset_hands_the_admin_a_link_that_resets(make_user, db, client, login_as):
     """The page headed "Password reset link" showed a bare token: the admin had
     nothing to pass on unless they knew the URL scheme by heart (found by an
     e2e chain that tried to open what the admin was given, 2026-11-21). The
@@ -188,15 +194,13 @@ async def test_force_password_reset_hands_the_admin_a_link_that_resets(
         json={"token": body["reset_url"].rsplit("/", 1)[1], "new_password": "BrandNew!Pass9word"},
     )
     assert done.status_code == 200, done.text
-    assert (await client.post(
-        "/api/auth/login", json={"email": "t@test.local", "password": "BrandNew!Pass9word"}
-    )).status_code == 200
+    assert (
+        await client.post("/api/auth/login", json={"email": "t@test.local", "password": "BrandNew!Pass9word"})
+    ).status_code == 200
 
 
 @pytest.mark.asyncio
-async def test_erase_user_hard_deletes_files_and_anonymizes(
-    make_user, db, client, login_as, tmp_path
-):
+async def test_erase_user_hard_deletes_files_and_anonymizes(make_user, db, client, login_as, tmp_path):
     admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     target = make_user(email="t@test.local", role=UserRole.client)
 
@@ -213,9 +217,7 @@ async def test_erase_user_hard_deletes_files_and_anonymizes(
         kind=ShareKind.outbound,
         subject=None,
         message=None,
-        expires_at=(datetime.now(tz=timezone.utc) + timedelta(hours=1)).replace(
-            tzinfo=None
-        ),
+        expires_at=(datetime.now(tz=timezone.utc) + timedelta(hours=1)).replace(tzinfo=None),
         state=ShareState.active,
     )
     db.add(share)
@@ -264,6 +266,7 @@ async def test_erase_user_hard_deletes_files_and_anonymizes(
     assert f_after.state == FileState.deleted
 
     from app.models.user import User
+
     t_after = db.query(User).filter(User.id == target.id).one()
     assert t_after.email == f"erased-{target.id}@erased.invalid"
     assert t_after.display_name == "[erased]"
@@ -271,16 +274,10 @@ async def test_erase_user_hard_deletes_files_and_anonymizes(
     assert t_after.is_disabled is True
 
     # API token gone.
-    assert (
-        db.query(ApiToken).filter(ApiToken.owner_user_id == target.id).count() == 0
-    )
+    assert db.query(ApiToken).filter(ApiToken.owner_user_id == target.id).count() == 0
 
     # Audit row present with admin as actor.
-    audits = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.user_erased.value)
-        .all()
-    )
+    audits = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.user_erased.value).all()
     assert len(audits) == 1
     assert audits[0].actor_user_id == admin.id
 

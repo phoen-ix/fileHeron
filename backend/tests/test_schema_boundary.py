@@ -22,6 +22,7 @@ What is NOT covered is the two places where the DEFAULT is the wrong one:
    at the boundary". The conftest width guard now catches the WRITE, but as an
    AssertionError from the harness - not as the 422 the caller is owed.
 """
+
 from __future__ import annotations
 
 import pytest

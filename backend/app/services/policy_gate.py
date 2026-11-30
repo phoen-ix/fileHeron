@@ -7,6 +7,7 @@ services (``api_token`` / ``public_link``) pass their own settings keys and keep
 thin ``resolve_policy`` / ``is_allowed_to_create`` wrappers so router callsites,
 tests, and the documented single-gate contract stay unchanged.
 """
+
 from __future__ import annotations
 
 import json
@@ -29,7 +30,7 @@ DEFAULT_POLICY_MODE = "employees_admins"
 def _parse_id_list(raw: str | None) -> list[int]:
     try:
         return [int(x) for x in json.loads(raw or "[]")]
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return []
 
 
@@ -90,9 +91,7 @@ def is_allowed(
     return passes(db, user, mode, allowed_users, allowed_groups)
 
 
-def passes(
-    db: Session, user: User, mode: str, allowed_users: list[int], allowed_groups: list[int]
-) -> bool:
+def passes(db: Session, user: User, mode: str, allowed_users: list[int], allowed_groups: list[int]) -> bool:
     """The base mode plus the additive user/group allowlist, for a resolved
     policy. Shared with the share-approval approver set, which has its own
     switch and resolver but the same shape - its copy of this had already

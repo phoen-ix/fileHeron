@@ -1,4 +1,5 @@
 """Maintenance mode + drain-before-update (v1.34.0)."""
+
 from __future__ import annotations
 
 import pytest
@@ -13,6 +14,7 @@ from app.services import transfer_activity as ta
 
 class _Req:
     """Minimal stand-in for a Starlette Request (only `.headers` is read)."""
+
     def __init__(self, rng: str | None = None):
         self.headers = {"range": rng} if rng else {}
 
@@ -20,6 +22,7 @@ class _Req:
 # --------------------------------------------------------------------------- #
 # gate
 # --------------------------------------------------------------------------- #
+
 
 def test_gate_passes_when_disabled(db):
     maintenance_svc.refuse_if_maintenance(db, kind="upload")  # no raise
@@ -46,9 +49,7 @@ def test_gate_allows_ranged_download_continuation(db):
     # claim anyone can make, and this test passed only through that hole
     # (audit #2). It read as if the continuation case were covered.
     with pytest.raises(AppError):
-        maintenance_svc.refuse_if_maintenance(
-            db, request=_Req("bytes=500-"), kind="download"
-        )
+        maintenance_svc.refuse_if_maintenance(db, request=_Req("bytes=500-"), kind="download")
 
 
 def test_gate_allows_a_corroborated_ranged_continuation(db, monkeypatch):
@@ -59,9 +60,7 @@ def test_gate_allows_a_corroborated_ranged_continuation(db, monkeypatch):
     maintenance_svc.set_enabled(db, True, actor=None)
     db.commit()
     monkeypatch.setattr(transfer_activity, "was_download_recent", lambda _f: True)
-    maintenance_svc.refuse_if_maintenance(
-        db, request=_Req("bytes=500-"), kind="download", file_id="f-1"
-    )
+    maintenance_svc.refuse_if_maintenance(db, request=_Req("bytes=500-"), kind="download", file_id="f-1")
 
 
 def test_gate_refuses_a_ranged_claim_with_no_transfer_behind_it(db, monkeypatch):
@@ -71,9 +70,7 @@ def test_gate_refuses_a_ranged_claim_with_no_transfer_behind_it(db, monkeypatch)
     db.commit()
     monkeypatch.setattr(transfer_activity, "was_download_recent", lambda _f: False)
     with pytest.raises(AppError):
-        maintenance_svc.refuse_if_maintenance(
-            db, request=_Req("bytes=500-"), kind="download", file_id="f-1"
-        )
+        maintenance_svc.refuse_if_maintenance(db, request=_Req("bytes=500-"), kind="download", file_id="f-1")
 
 
 def test_custom_message_surfaced(db):
@@ -87,6 +84,7 @@ def test_custom_message_surfaced(db):
 # --------------------------------------------------------------------------- #
 # transfer activity
 # --------------------------------------------------------------------------- #
+
 
 class _FakeZSet:
     def __init__(self):
@@ -132,8 +130,10 @@ def test_active_downloads_reports_unknown_when_redis_is_down(monkeypatch):
 
     The property that comment protected still holds: the update always
     eventually fires, via the deadline (see the drain test below)."""
+
     def _boom():
         raise RuntimeError("redis down")
+
     monkeypatch.setattr(ta, "get_redis", _boom)
     assert ta.active_downloads() is None
 
@@ -142,8 +142,10 @@ def test_the_admin_snapshot_still_reports_a_number(monkeypatch, db):
     """The admin panel shape is unchanged - `MaintenanceSettingsResponse`
     declares `active_downloads: int`, and None is not one. Only the decision
     path distinguishes "none" from "cannot tell"."""
+
     def _boom():
         raise RuntimeError("redis down")
+
     monkeypatch.setattr(ta, "get_redis", _boom)
     assert ta.snapshot(db)["active_downloads"] == 0
 
@@ -153,10 +155,10 @@ def test_active_uploads_counts_uploading(db, make_user):
     share = Share(created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active)
     db.add(share)
     db.commit()
-    db.add(File(share_id=share.id, original_filename="a", size_bytes=1,
-                state=FileState.uploading, uploaded_by_id=owner.id))
-    db.add(File(share_id=share.id, original_filename="b", size_bytes=1,
-                state=FileState.clean, uploaded_by_id=owner.id))
+    db.add(
+        File(share_id=share.id, original_filename="a", size_bytes=1, state=FileState.uploading, uploaded_by_id=owner.id)
+    )
+    db.add(File(share_id=share.id, original_filename="b", size_bytes=1, state=FileState.clean, uploaded_by_id=owner.id))
     db.commit()
     assert ta.active_uploads(db) == 1
 
@@ -164,6 +166,7 @@ def test_active_uploads_counts_uploading(db, make_user):
 # --------------------------------------------------------------------------- #
 # pending update record + drain worker
 # --------------------------------------------------------------------------- #
+
 
 def test_apply_pending_update_hands_off_with_the_gate_still_shut(db, monkeypatch):
     """Maintenance used to be lifted here, at job-WRITE time, which re-opened
@@ -174,11 +177,13 @@ def test_apply_pending_update_hands_off_with_the_gate_still_shut(db, monkeypatch
     from app.services import release_apply
 
     calls = {}
+
     def _fake_apply(*, action, target_tag, options=None):
         calls["action"] = action
         calls["target_tag"] = target_tag
         calls["options"] = options
         return {"job_id": "job-1", "action": action, "target_tag": target_tag}
+
     monkeypatch.setattr(release_apply, "apply", _fake_apply)
 
     maintenance_svc.set_enabled(db, True, actor=None)
@@ -222,9 +227,7 @@ async def test_drain_worker_waits_when_active(db, monkeypatch):
     from app.workers import drain_pending_update as mod
 
     maintenance_svc.set_enabled(db, True, actor=None)
-    maintenance_svc.set_pending_update(
-        db, {"target_tag": "v9.9.9", "deadline_iso": "2999-01-01T00:00:00"}, actor=None
-    )
+    maintenance_svc.set_pending_update(db, {"target_tag": "v9.9.9", "deadline_iso": "2999-01-01T00:00:00"}, actor=None)
     db.commit()
     monkeypatch.setattr(mod.ta, "active_uploads", lambda _db: 1)
     monkeypatch.setattr(mod.ta, "active_downloads", lambda: 0)
@@ -240,13 +243,12 @@ async def test_drain_worker_fires_when_drained(db, monkeypatch):
     from app.workers import drain_pending_update as mod
 
     monkeypatch.setattr(
-        release_apply, "apply",
+        release_apply,
+        "apply",
         lambda *, action, target_tag, options=None: {"job_id": "j", "action": action, "target_tag": target_tag},
     )
     maintenance_svc.set_enabled(db, True, actor=None)
-    maintenance_svc.set_pending_update(
-        db, {"target_tag": "v9.9.9", "deadline_iso": "2999-01-01T00:00:00"}, actor=None
-    )
+    maintenance_svc.set_pending_update(db, {"target_tag": "v9.9.9", "deadline_iso": "2999-01-01T00:00:00"}, actor=None)
     db.commit()
     monkeypatch.setattr(mod.ta, "active_uploads", lambda _db: 0)
     monkeypatch.setattr(mod.ta, "active_downloads", lambda: 0)
@@ -265,13 +267,12 @@ async def test_drain_worker_fires_past_deadline(db, monkeypatch):
     from app.workers import drain_pending_update as mod
 
     monkeypatch.setattr(
-        release_apply, "apply",
+        release_apply,
+        "apply",
         lambda *, action, target_tag, options=None: {"job_id": "j", "action": action, "target_tag": target_tag},
     )
     maintenance_svc.set_enabled(db, True, actor=None)
-    maintenance_svc.set_pending_update(
-        db, {"target_tag": "v9.9.9", "deadline_iso": "2000-01-01T00:00:00"}, actor=None
-    )
+    maintenance_svc.set_pending_update(db, {"target_tag": "v9.9.9", "deadline_iso": "2000-01-01T00:00:00"}, actor=None)
     db.commit()
     monkeypatch.setattr(mod.ta, "active_uploads", lambda _db: 3)  # still busy
     monkeypatch.setattr(mod.ta, "active_downloads", lambda: 2)
@@ -299,9 +300,7 @@ async def test_an_unknown_download_count_does_not_count_as_drained(db, monkeypat
 
     monkeypatch.setattr(release_apply, "apply", _fail)
     maintenance_svc.set_enabled(db, True, actor=None)
-    maintenance_svc.set_pending_update(
-        db, {"target_tag": "v9.9.9", "deadline_iso": "2999-01-01T00:00:00"}, actor=None
-    )
+    maintenance_svc.set_pending_update(db, {"target_tag": "v9.9.9", "deadline_iso": "2999-01-01T00:00:00"}, actor=None)
     db.commit()
     monkeypatch.setattr(mod.ta, "active_uploads", lambda _db: 0)
     monkeypatch.setattr(mod.ta, "active_downloads", lambda: None)  # Redis down
@@ -320,13 +319,12 @@ async def test_an_unknown_download_count_still_fires_at_the_deadline(db, monkeyp
     from app.workers import drain_pending_update as mod
 
     monkeypatch.setattr(
-        release_apply, "apply",
+        release_apply,
+        "apply",
         lambda *, action, target_tag, options=None: {"job_id": "j"},
     )
     maintenance_svc.set_enabled(db, True, actor=None)
-    maintenance_svc.set_pending_update(
-        db, {"target_tag": "v9.9.9", "deadline_iso": "2000-01-01T00:00:00"}, actor=None
-    )
+    maintenance_svc.set_pending_update(db, {"target_tag": "v9.9.9", "deadline_iso": "2000-01-01T00:00:00"}, actor=None)
     db.commit()
     monkeypatch.setattr(mod.ta, "active_uploads", lambda _db: 0)
     monkeypatch.setattr(mod.ta, "active_downloads", lambda: None)
@@ -340,15 +338,15 @@ async def test_an_unknown_download_count_still_fires_at_the_deadline(db, monkeyp
 # API
 # --------------------------------------------------------------------------- #
 
+
 @pytest.mark.asyncio
-async def test_update_postpone_sets_maintenance_without_applying(
-    client, make_user, login_as, db, monkeypatch
-):
+async def test_update_postpone_sets_maintenance_without_applying(client, make_user, login_as, db, monkeypatch):
     from app.services import release_apply
 
     # apply() must NOT be called on a postpone
     def _fail(*a, **k):
         raise AssertionError("release_apply.apply should not run on postpone")
+
     monkeypatch.setattr(release_apply, "apply", _fail)
 
     make_user(email="boss@test.local", password="TestPassword123!", role=UserRole.admin)

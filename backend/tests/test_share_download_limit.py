@@ -11,6 +11,7 @@ Mirrors the public-link counter for authenticated shares. Tests:
 - PATCH with download_limit_clear=true → both NULL
 - unlimited shares (NULL limit) keep working without decrement
 """
+
 from __future__ import annotations
 
 import tempfile
@@ -27,22 +28,14 @@ from app.services import share as share_svc
 
 
 def _future_iso(days: int = 7) -> str:
-    return (
-        datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(days=days)
-    ).isoformat()
+    return (datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(days=days)).isoformat()
 
 
-def _setup_share_with_file(
-    make_user, db, monkeypatch, *, download_limit: int | None
-) -> tuple:
+def _setup_share_with_file(make_user, db, monkeypatch, *, download_limit: int | None) -> tuple:
     """Build a sender + recipient + share + clean file pointing at a real
     on-disk byte string. Mirrors test_download_token.py::_setup_share_with_clean_file."""
-    sender = make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
-    recipient = make_user(
-        email="rec@test.local", role=UserRole.client, password="Pass12345678!"
-    )
+    sender = make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
+    recipient = make_user(email="rec@test.local", role=UserRole.client, password="Pass12345678!")
 
     storage_dir = tempfile.mkdtemp(prefix="fh-test-storage-")
     monkeypatch.setattr(
@@ -55,9 +48,7 @@ def _setup_share_with_file(
         kind=ShareKind.outbound,
         state=ShareState.active,
         created_by_id=sender.id,
-        expires_at=(datetime.now(tz=timezone.utc) + timedelta(days=1)).replace(
-            tzinfo=None
-        ),
+        expires_at=(datetime.now(tz=timezone.utc) + timedelta(days=1)).replace(tzinfo=None),
         download_limit=download_limit,
         downloads_remaining=download_limit,
     )
@@ -100,17 +91,13 @@ def test_try_decrement_succeeds_then_exhausts(make_user, db, monkeypatch):
 
 
 def test_update_share_limit_raises_grows_remaining(make_user, db, monkeypatch):
-    sender, _, share, _ = _setup_share_with_file(
-        make_user, db, monkeypatch, download_limit=3
-    )
+    sender, _, share, _ = _setup_share_with_file(make_user, db, monkeypatch, download_limit=3)
     # Consume one download so used=1, remaining=2.
     share_svc.try_decrement_share_counter(db, share=share)
     db.refresh(share)
     assert share.downloads_remaining == 2
 
-    share_svc.update_share_limit(
-        db, user=sender, share=share, new_limit=10, clear=False
-    )
+    share_svc.update_share_limit(db, user=sender, share=share, new_limit=10, clear=False)
     db.commit()
     db.refresh(share)
     assert share.download_limit == 10
@@ -119,9 +106,7 @@ def test_update_share_limit_raises_grows_remaining(make_user, db, monkeypatch):
 
 
 def test_update_share_limit_lower_than_used_clamps(make_user, db, monkeypatch):
-    sender, _, share, _ = _setup_share_with_file(
-        make_user, db, monkeypatch, download_limit=10
-    )
+    sender, _, share, _ = _setup_share_with_file(make_user, db, monkeypatch, download_limit=10)
     # Consume 5 → used=5, remaining=5.
     for _ in range(5):
         share_svc.try_decrement_share_counter(db, share=share)
@@ -129,9 +114,7 @@ def test_update_share_limit_lower_than_used_clamps(make_user, db, monkeypatch):
     assert share.downloads_remaining == 5
 
     # Lower limit to 3 → used=5 > new_limit=3 → remaining clamps to 0.
-    share_svc.update_share_limit(
-        db, user=sender, share=share, new_limit=3, clear=False
-    )
+    share_svc.update_share_limit(db, user=sender, share=share, new_limit=3, clear=False)
     db.commit()
     db.refresh(share)
     assert share.download_limit == 3
@@ -139,12 +122,8 @@ def test_update_share_limit_lower_than_used_clamps(make_user, db, monkeypatch):
 
 
 def test_update_share_limit_clear_sets_both_null(make_user, db, monkeypatch):
-    sender, _, share, _ = _setup_share_with_file(
-        make_user, db, monkeypatch, download_limit=5
-    )
-    share_svc.update_share_limit(
-        db, user=sender, share=share, new_limit=None, clear=True
-    )
+    sender, _, share, _ = _setup_share_with_file(make_user, db, monkeypatch, download_limit=5)
+    share_svc.update_share_limit(db, user=sender, share=share, new_limit=None, clear=True)
     db.commit()
     db.refresh(share)
     assert share.download_limit is None
@@ -152,16 +131,13 @@ def test_update_share_limit_clear_sets_both_null(make_user, db, monkeypatch):
 
 
 def test_update_share_limit_refuses_on_revoked(make_user, db, monkeypatch):
-    sender, _, share, _ = _setup_share_with_file(
-        make_user, db, monkeypatch, download_limit=5
-    )
+    sender, _, share, _ = _setup_share_with_file(make_user, db, monkeypatch, download_limit=5)
     share.state = ShareState.revoked
     db.commit()
     from app.middleware.errors import AppError
+
     with pytest.raises(AppError) as exc:
-        share_svc.update_share_limit(
-            db, user=sender, share=share, new_limit=10, clear=False
-        )
+        share_svc.update_share_limit(db, user=sender, share=share, new_limit=10, clear=False)
     assert exc.value.status_code == 409
     assert exc.value.code == "SHARE_NOT_ACTIVE"
 
@@ -172,12 +148,8 @@ def test_update_share_limit_refuses_on_revoked(make_user, db, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_create_share_persists_download_limit(
-    make_user, db, client, login_as
-):
-    make_user(
-        email="hr@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+async def test_create_share_persists_download_limit(make_user, db, client, login_as):
+    make_user(email="hr@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="r@test.local", role=UserRole.client)
     token, _ = await login_as("hr@test.local", "Pass12345678!")
 
@@ -223,12 +195,8 @@ async def test_create_share_zero_limit_rejected(make_user, db, client, login_as)
 
 
 @pytest.mark.asyncio
-async def test_download_decrements_and_410_on_exhaust(
-    make_user, db, client, login_as, monkeypatch
-):
-    sender, recipient, share, file_row = _setup_share_with_file(
-        make_user, db, monkeypatch, download_limit=2
-    )
+async def test_download_decrements_and_410_on_exhaust(make_user, db, client, login_as, monkeypatch):
+    sender, recipient, share, file_row = _setup_share_with_file(make_user, db, monkeypatch, download_limit=2)
     token, _ = await login_as("rec@test.local", "Pass12345678!")
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -248,12 +216,8 @@ async def test_download_decrements_and_410_on_exhaust(
 
 
 @pytest.mark.asyncio
-async def test_download_url_refuses_when_exhausted(
-    make_user, db, client, login_as, monkeypatch
-):
-    sender, recipient, share, file_row = _setup_share_with_file(
-        make_user, db, monkeypatch, download_limit=1
-    )
+async def test_download_url_refuses_when_exhausted(make_user, db, client, login_as, monkeypatch):
+    sender, recipient, share, file_row = _setup_share_with_file(make_user, db, monkeypatch, download_limit=1)
     # Exhaust via the service layer (skips the URL endpoint).
     share_svc.try_decrement_share_counter(db, share=share)
     db.commit()
@@ -288,17 +252,13 @@ def test_is_partial_continuation_helper():
 
 
 @pytest.mark.asyncio
-async def test_an_uncorroborated_range_is_charged(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_an_uncorroborated_range_is_charged(make_user, db, client, login_as, monkeypatch):
     """`Range: bytes=5-10` used to be free on the strength of the header alone,
     so the per-share budget could be spent without ever moving: a recipient
     could re-download any file unlimited times by never asking for byte 0
     (audit 2026-07-30). With no prior counted download there is nothing to
     continue, so it is charged like any other download."""
-    sender, recipient, share, file_row = _setup_share_with_file(
-        make_user, db, monkeypatch, download_limit=1
-    )
+    sender, recipient, share, file_row = _setup_share_with_file(make_user, db, monkeypatch, download_limit=1)
     token, _ = await login_as("rec@test.local", "Pass12345678!")
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -308,21 +268,15 @@ async def test_an_uncorroborated_range_is_charged(
     )
     assert r.status_code == 206, r.text
     db.refresh(share)
-    assert share.downloads_remaining == 0, (
-        "a range continuation with nothing to continue was served free"
-    )
+    assert share.downloads_remaining == 0, "a range continuation with nothing to continue was served free"
 
 
 @pytest.mark.asyncio
-async def test_a_corroborated_range_is_free(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_a_corroborated_range_is_free(make_user, db, client, login_as, monkeypatch):
     """The exemption's real purpose: the byte-0 request pays, and the
     continuation ranges of that same download - including a resume the next day
     from the desktop client - do not pay again."""
-    sender, recipient, share, file_row = _setup_share_with_file(
-        make_user, db, monkeypatch, download_limit=2
-    )
+    sender, recipient, share, file_row = _setup_share_with_file(make_user, db, monkeypatch, download_limit=2)
     token, _ = await login_as("rec@test.local", "Pass12345678!")
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -346,14 +300,10 @@ async def test_a_corroborated_range_is_free(
 
 
 @pytest.mark.asyncio
-async def test_the_credit_belongs_to_the_user_who_paid(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_the_credit_belongs_to_the_user_who_paid(make_user, db, client, login_as, monkeypatch):
     """Evidence is per (file, user). Another recipient's paid download must not
     buy anyone else a free continuation."""
-    sender, recipient, share, file_row = _setup_share_with_file(
-        make_user, db, monkeypatch, download_limit=5
-    )
+    sender, recipient, share, file_row = _setup_share_with_file(make_user, db, monkeypatch, download_limit=5)
     other = make_user(email="other@test.local", role=UserRole.employee, password="Pass12345678!")
     from app.models.share_recipient import ShareRecipient
 
@@ -382,18 +332,14 @@ async def test_the_credit_belongs_to_the_user_who_paid(
 
 
 @pytest.mark.asyncio
-async def test_parallel_ranges_count_once_and_log_once(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_parallel_ranges_count_once_and_log_once(make_user, db, client, login_as, monkeypatch):
     """NB: these requests are SEQUENTIAL, so the second one sees the first
     one's committed DownloadLog row. That is the resume case, not the parallel
     one - the test below covers what happens when the durable row is not
     visible yet, which is the actual concurrent shape."""
     from app.models.download_log import DownloadLog
 
-    sender, recipient, share, file_row = _setup_share_with_file(
-        make_user, db, monkeypatch, download_limit=1
-    )
+    sender, recipient, share, file_row = _setup_share_with_file(make_user, db, monkeypatch, download_limit=1)
     token, _ = await login_as("rec@test.local", "Pass12345678!")
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -418,12 +364,8 @@ async def test_parallel_ranges_count_once_and_log_once(
 
 
 @pytest.mark.asyncio
-async def test_unlimited_share_downloads_freely(
-    make_user, db, client, login_as, monkeypatch
-):
-    sender, recipient, share, file_row = _setup_share_with_file(
-        make_user, db, monkeypatch, download_limit=None
-    )
+async def test_unlimited_share_downloads_freely(make_user, db, client, login_as, monkeypatch):
+    sender, recipient, share, file_row = _setup_share_with_file(make_user, db, monkeypatch, download_limit=None)
     token, _ = await login_as("rec@test.local", "Pass12345678!")
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -457,27 +399,19 @@ async def test_a_concurrent_range_does_not_recharge_before_the_row_commits(
     from app.models.download_log import DownloadLog
     from app.services import file as file_svc
 
-    sender, recipient, share, file_row = _setup_share_with_file(
-        make_user, db, monkeypatch, download_limit=1
-    )
+    sender, recipient, share, file_row = _setup_share_with_file(make_user, db, monkeypatch, download_limit=1)
     token, _ = await login_as("rec@test.local", "Pass12345678!")
     headers = {"Authorization": f"Bearer {token}"}
 
-    r0 = await client.get(
-        f"/api/files/{file_row.id}/download", headers={**headers, "Range": "bytes=0-9"}
-    )
+    r0 = await client.get(f"/api/files/{file_row.id}/download", headers={**headers, "Range": "bytes=0-9"})
     assert r0.status_code == 206, r0.text
 
     # The sibling range cannot see the committed row yet.
     monkeypatch.setattr(file_svc, "has_recent_counted_download", lambda *a, **k: False)
 
-    r_n = await client.get(
-        f"/api/files/{file_row.id}/download", headers={**headers, "Range": "bytes=10-22"}
-    )
+    r_n = await client.get(f"/api/files/{file_row.id}/download", headers={**headers, "Range": "bytes=10-22"})
 
-    assert r_n.status_code == 206, (
-        "the concurrent segment was charged again and hit the limit: " + r_n.text
-    )
+    assert r_n.status_code == 206, "the concurrent segment was charged again and hit the limit: " + r_n.text
     db.refresh(share)
     assert share.downloads_remaining == 0, "charged more than once"
     assert db.query(DownloadLog).filter(DownloadLog.file_id == file_row.id).count() == 1

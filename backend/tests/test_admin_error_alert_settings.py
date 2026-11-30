@@ -1,5 +1,6 @@
 """GET/PUT /api/admin/settings/error-alerts + the per-task alert_on_failure
 toggle on /api/admin/crons (error log + email-on-error feature)."""
+
 from __future__ import annotations
 
 import pytest
@@ -96,11 +97,7 @@ async def test_put_round_trip_and_audit(make_user, db, client, login_as):
     assert again.json()["max_per_hour"] == 5
     assert again.json()["http_4xx_codes"] == [409, 429]
 
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.error_alert_settings_changed.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.error_alert_settings_changed.value).all()
     assert len(rows) == 1
     # Count is recorded; the addresses themselves never are.
     assert rows[0].extra["recipient_count"] == 2
@@ -168,17 +165,18 @@ async def test_cron_alert_on_failure_round_trip(make_user, client, login_as):
     resp = await client.put(
         "/api/admin/crons/expire_files",
         json={
-            "enabled": True, "kind": "interval", "interval_minutes": 60,
-            "daily_time": "02:00", "alert_on_failure": True,
+            "enabled": True,
+            "kind": "interval",
+            "interval_minutes": 60,
+            "daily_time": "02:00",
+            "alert_on_failure": True,
         },
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["alert_on_failure"] is True
 
-    listing = await client.get(
-        "/api/admin/crons", headers={"Authorization": f"Bearer {token}"}
-    )
+    listing = await client.get("/api/admin/crons", headers={"Authorization": f"Bearer {token}"})
     data = listing.json()
     assert data["error_alerts_enabled"] is True
     item = next(i for i in data["items"] if i["name"] == "expire_files")

@@ -1,6 +1,7 @@
 """Phase 3 self-update: GitHub releases polling caches into app_settings,
 the admin /system/status endpoint reads it, and update_available flips
 when the cached `latest_version` differs from the running VERSION."""
+
 from __future__ import annotations
 
 import json
@@ -24,7 +25,9 @@ class _StubResponse:
     def raise_for_status(self):
         if self.status_code >= 400:
             raise httpx.HTTPStatusError(
-                "stub", request=None, response=None  # type: ignore[arg-type]
+                "stub",
+                request=None,
+                response=None,  # type: ignore[arg-type]
             )
 
     def json(self):
@@ -69,9 +72,7 @@ async def test_release_check_caches_on_success(db, monkeypatch):
         "body": "## Changes\n- something",
         "html_url": "https://github.com/phoen-ix/fileHeron/releases/tag/v0.2.0",
     }
-    monkeypatch.setattr(
-        rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse(payload))
-    )
+    monkeypatch.setattr(rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse(payload)))
     result = await rc.release_check.__wrapped__(None)  # bypass @track_cron for unit
     assert result["ok"] is True
     assert result["latest_version"] == "v0.2.0"
@@ -115,9 +116,7 @@ async def test_run_check_filters_client_tags_from_list(db, monkeypatch):
             "published_at": "2026-05-01T08:00:00Z",
         },
     ]
-    monkeypatch.setattr(
-        rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse(payload))
-    )
+    monkeypatch.setattr(rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse(payload)))
     result = await rc.run_check(db, manual=True)
     assert result["ok"] is True
     assert result["latest_version"] == "v1.1.7"
@@ -137,18 +136,14 @@ async def test_run_check_no_backend_release_writes_error(db, monkeypatch):
     and DO NOT overwrite any previously-cached good version."""
     # Prime the cache with a known-good prior version so we can prove
     # the failure path doesn't clobber it.
-    settings_svc.set_value(
-        db, key=rc.CacheKeys.LATEST_VERSION, value="v1.1.6", actor=None
-    )
+    settings_svc.set_value(db, key=rc.CacheKeys.LATEST_VERSION, value="v1.1.6", actor=None)
     db.commit()
 
     payload = [
         {"tag_name": "client-v0.8.0", "html_url": "x", "body": "", "published_at": ""},
         {"tag_name": "client-v0.7.2", "html_url": "x", "body": "", "published_at": ""},
     ]
-    monkeypatch.setattr(
-        rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse(payload))
-    )
+    monkeypatch.setattr(rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse(payload)))
     result = await rc.run_check(db, manual=True)
     assert result["ok"] is False
     assert "no backend release" in result["error"]
@@ -174,9 +169,7 @@ async def test_run_check_legacy_single_object_response_still_works(db, monkeypat
         "body": "fork-specific notes",
         "published_at": "2026-05-25T12:00:00Z",
     }
-    monkeypatch.setattr(
-        rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse(payload))
-    )
+    monkeypatch.setattr(rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse(payload)))
     settings_svc.set_value(
         db,
         key=settings_svc.Keys.UPDATES_API_URL,
@@ -255,8 +248,10 @@ async def test_failure_does_not_advance_success_timer(db, monkeypatch):
     """A failed check writes last_check_at but NOT last_success_at, so
     the next hourly tick still tries again instead of waiting 24h."""
     import httpx
+
     monkeypatch.setattr(
-        rc.httpx, "AsyncClient",
+        rc.httpx,
+        "AsyncClient",
         lambda **_kw: _StubClient(httpx.ConnectError("upstream down")),
     )
 
@@ -276,13 +271,18 @@ async def test_failure_does_not_advance_success_timer(db, monkeypatch):
 async def test_success_advances_both_timers(db, monkeypatch):
     """A successful check advances both last_check_at AND last_success_at."""
     monkeypatch.setattr(
-        rc.httpx, "AsyncClient",
-        lambda **_kw: _StubClient(_StubResponse({
-            "tag_name": "v9.9.9",
-            "html_url": "https://example.com/r",
-            "body": "",
-            "published_at": "",
-        }))
+        rc.httpx,
+        "AsyncClient",
+        lambda **_kw: _StubClient(
+            _StubResponse(
+                {
+                    "tag_name": "v9.9.9",
+                    "html_url": "https://example.com/r",
+                    "body": "",
+                    "published_at": "",
+                }
+            )
+        ),
     )
 
     r1 = await rc.run_check(db, manual=False)
@@ -311,6 +311,7 @@ async def test_manual_run_always_fetches(db, monkeypatch):
 
     monkeypatch.setattr(rc.httpx, "AsyncClient", lambda **_kw: _Stub())
     from datetime import datetime, timezone
+
     settings_svc.set_value(
         db,
         key=rc.CacheKeys.LAST_CHECK_AT,
@@ -338,32 +339,29 @@ async def test_new_version_dispatches_to_all_admins_once(db, make_user, monkeypa
     _client = make_user(email="cli@test.local")  # not admin → no notification
 
     monkeypatch.setattr(
-        rc.httpx, "AsyncClient",
-        lambda **_kw: _StubClient(_StubResponse({
-            "tag_name": "v99.99.99",
-            "html_url": "https://example.com/r",
-            "body": "",
-            "published_at": "",
-        }))
+        rc.httpx,
+        "AsyncClient",
+        lambda **_kw: _StubClient(
+            _StubResponse(
+                {
+                    "tag_name": "v99.99.99",
+                    "html_url": "https://example.com/r",
+                    "body": "",
+                    "published_at": "",
+                }
+            )
+        ),
     )
     r1 = await rc.run_check(db, manual=True)
     assert r1["admins_notified"] == 2
 
-    notifs = (
-        db.query(Notification)
-        .filter(Notification.category == NotificationCategory.release_available)
-        .all()
-    )
+    notifs = db.query(Notification).filter(Notification.category == NotificationCategory.release_available).all()
     assert {n.user_id for n in notifs} == {a1.id, a2.id}
 
     # Second poll with the same tag → no new notifications.
     r2 = await rc.run_check(db, manual=True)
     assert r2["admins_notified"] == 0
-    notifs2 = (
-        db.query(Notification)
-        .filter(Notification.category == NotificationCategory.release_available)
-        .all()
-    )
+    notifs2 = db.query(Notification).filter(Notification.category == NotificationCategory.release_available).all()
     assert len(notifs2) == 2  # unchanged
 
 
@@ -385,32 +383,32 @@ async def test_no_notification_when_target_equals_running(db, make_user, monkeyp
     # ``0.0.0-dev`` wouldn't match.
     monkeypatch.setattr(version_mod, "VERSION", "v1.1.7")
     monkeypatch.setattr(
-        rc.httpx, "AsyncClient",
-        lambda **_kw: _StubClient(_StubResponse({
-            "tag_name": "v1.1.7",
-            "html_url": "https://example.com/r",
-            "body": "",
-            "published_at": "",
-        }))
+        rc.httpx,
+        "AsyncClient",
+        lambda **_kw: _StubClient(
+            _StubResponse(
+                {
+                    "tag_name": "v1.1.7",
+                    "html_url": "https://example.com/r",
+                    "body": "",
+                    "published_at": "",
+                }
+            )
+        ),
     )
     r = await rc.run_check(db, manual=True)
     assert r["admins_notified"] == 0
-    n = (
-        db.query(Notification)
-        .filter(Notification.category == NotificationCategory.release_available)
-        .count()
-    )
+    n = db.query(Notification).filter(Notification.category == NotificationCategory.release_available).count()
     assert n == 0
 
 
 @pytest.mark.asyncio
-async def test_system_status_flags_update_available(
-    client, db, make_user, login_as, monkeypatch
-):
+async def test_system_status_flags_update_available(client, db, make_user, login_as, monkeypatch):
     admin = make_user(email="admin@test.local", role="admin")  # type: ignore[arg-type]
     # The role enum needs UserRole.admin; the factory accepts the enum but
     # also a string via Pydantic's strict mode. Use the enum to be safe.
     from app.models.user import UserRole
+
     admin.role = UserRole.admin
     db.add(admin)
     db.commit()
@@ -435,12 +433,8 @@ async def test_system_status_flags_update_available(
     # used f"v999.{running}", which is not a release tag at all - the cache only
     # ever holds tags that passed RELEASE_TAG_RE.)
     fake_latest = "v999.0.0"
-    settings_svc.set_value(
-        db, key=rc.CacheKeys.LATEST_VERSION, value=fake_latest, actor=None
-    )
-    settings_svc.set_value(
-        db, key=rc.CacheKeys.LAST_CHECK_AT, value="2026-05-16T10:00:00", actor=None
-    )
+    settings_svc.set_value(db, key=rc.CacheKeys.LATEST_VERSION, value=fake_latest, actor=None)
+    settings_svc.set_value(db, key=rc.CacheKeys.LAST_CHECK_AT, value="2026-05-16T10:00:00", actor=None)
     db.commit()
 
     r = await client.get("/api/admin/system/status", headers=headers)
@@ -451,10 +445,7 @@ async def test_system_status_flags_update_available(
 
 def test_html_release_url_for_tag_default_repo(db):
     # The default configured URL targets api.github.com/repos/phoen-ix/fileHeron.
-    assert (
-        rc.html_release_url_for_tag(db, "v1.2.4")
-        == "https://github.com/phoen-ix/fileHeron/releases/tag/v1.2.4"
-    )
+    assert rc.html_release_url_for_tag(db, "v1.2.4") == "https://github.com/phoen-ix/fileHeron/releases/tag/v1.2.4"
 
 
 def test_html_release_url_for_tag_respects_configured_repo(db):
@@ -465,10 +456,7 @@ def test_html_release_url_for_tag_respects_configured_repo(db):
         actor=None,
     )
     db.commit()
-    assert (
-        rc.html_release_url_for_tag(db, "v2.0.0")
-        == "https://github.com/acme/widgets/releases/tag/v2.0.0"
-    )
+    assert rc.html_release_url_for_tag(db, "v2.0.0") == "https://github.com/acme/widgets/releases/tag/v2.0.0"
 
 
 def test_html_release_url_for_tag_none_for_dev_or_missing(db):
@@ -504,13 +492,9 @@ def test_html_release_url_for_tag_none_for_a_suffixed_tag(db):
 
 @pytest.mark.asyncio
 async def test_an_empty_release_list_is_reported_as_an_upstream_fault(db, monkeypatch):
-    settings_svc.set_value(
-        db, key=rc.CacheKeys.LATEST_VERSION, value="v2.13.4", actor=None
-    )
+    settings_svc.set_value(db, key=rc.CacheKeys.LATEST_VERSION, value="v2.13.4", actor=None)
     db.commit()
-    monkeypatch.setattr(
-        rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse([]))
-    )
+    monkeypatch.setattr(rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse([])))
 
     result = await rc.run_check(db, manual=True)
     assert result["ok"] is False
@@ -538,12 +522,16 @@ async def test_a_non_matching_response_names_the_count_and_newest_tag(db, monkey
     monkeypatch.setattr(
         rc.httpx,
         "AsyncClient",
-        lambda **_kw: _StubClient(_StubResponse({
-            "tag_name": "client-v1.4.4",
-            "html_url": "https://github.com/.../client-v1.4.4",
-            "body": "",
-            "published_at": "",
-        })),
+        lambda **_kw: _StubClient(
+            _StubResponse(
+                {
+                    "tag_name": "client-v1.4.4",
+                    "html_url": "https://github.com/.../client-v1.4.4",
+                    "body": "",
+                    "published_at": "",
+                }
+            )
+        ),
     )
 
     result = await rc.run_check(db, manual=True)
@@ -609,28 +597,18 @@ def test_every_upstream_error_message_says_something_after_the_colon():
 def test_a_403_says_whether_the_rate_limit_is_the_reason():
     """403 is the one that decides between "wait" and "fix your config", and
     GitHub answers the question in a header."""
-    limited = httpx.Response(
-        403, headers={"x-ratelimit-remaining": "0"}, request=httpx.Request("GET", "https://x/y")
-    )
-    msg = rc._describe_upstream_error(
-        httpx.HTTPStatusError("f", request=limited.request, response=limited)
-    )
+    limited = httpx.Response(403, headers={"x-ratelimit-remaining": "0"}, request=httpx.Request("GET", "https://x/y"))
+    msg = rc._describe_upstream_error(httpx.HTTPStatusError("f", request=limited.request, response=limited))
     assert "403" in msg and "rate limit exhausted" in msg
 
-    plain = httpx.Response(
-        403, headers={"x-ratelimit-remaining": "57"}, request=httpx.Request("GET", "https://x/y")
-    )
-    msg2 = rc._describe_upstream_error(
-        httpx.HTTPStatusError("f", request=plain.request, response=plain)
-    )
+    plain = httpx.Response(403, headers={"x-ratelimit-remaining": "57"}, request=httpx.Request("GET", "https://x/y"))
+    msg2 = rc._describe_upstream_error(httpx.HTTPStatusError("f", request=plain.request, response=plain))
     assert "403" in msg2 and "rate limit exhausted" not in msg2
 
 
 def test_a_404_points_at_the_setting_that_causes_it():
     resp = httpx.Response(404, request=httpx.Request("GET", "https://x/y"))
-    msg = rc._describe_upstream_error(
-        httpx.HTTPStatusError("f", request=resp.request, response=resp)
-    )
+    msg = rc._describe_upstream_error(httpx.HTTPStatusError("f", request=resp.request, response=resp))
     assert "404" in msg and "updates.api_url" in msg
 
 
@@ -639,9 +617,7 @@ def test_the_ssrf_guard_refusal_keeps_its_own_code():
     flattened to "AppError: ..." and the code - the actionable part - was lost."""
     from app.middleware.errors import AppError
 
-    msg = rc._describe_upstream_error(
-        AppError(400, "URL_BLOCKED", "Host resolves to a non-routable address.")
-    )
+    msg = rc._describe_upstream_error(AppError(400, "URL_BLOCKED", "Host resolves to a non-routable address."))
     assert msg.startswith("URL_BLOCKED:")
     assert "non-routable" in msg
 
@@ -649,9 +625,7 @@ def test_the_ssrf_guard_refusal_keeps_its_own_code():
 @pytest.mark.asyncio
 async def test_a_timeout_reaches_the_cache_in_readable_form(db, monkeypatch):
     """End to end: the string an admin actually sees on the version card."""
-    monkeypatch.setattr(
-        rc.httpx, "AsyncClient", lambda **_kw: _StubClient(httpx.ReadTimeout(""))
-    )
+    monkeypatch.setattr(rc.httpx, "AsyncClient", lambda **_kw: _StubClient(httpx.ReadTimeout("")))
     result = await rc.run_check(db, manual=True)
     assert result["ok"] is False
     assert result["error"] == rc.read_cached(db)["last_check_error"]
@@ -686,19 +660,21 @@ async def test_a_scheduled_failure_counts_and_a_manual_one_does_not(db, monkeypa
 
 @pytest.mark.asyncio
 async def test_a_success_resets_the_failure_counter(db, monkeypatch):
-    settings_svc.set_value(
-        db, key=rc.CacheKeys.CONSECUTIVE_FAILURES, value="7", actor=None
-    )
+    settings_svc.set_value(db, key=rc.CacheKeys.CONSECUTIVE_FAILURES, value="7", actor=None)
     db.commit()
     monkeypatch.setattr(
         rc.httpx,
         "AsyncClient",
-        lambda **_kw: _StubClient(_StubResponse({
-            "tag_name": "v9.9.9",
-            "html_url": "https://example.com/r",
-            "body": "",
-            "published_at": "",
-        })),
+        lambda **_kw: _StubClient(
+            _StubResponse(
+                {
+                    "tag_name": "v9.9.9",
+                    "html_url": "https://example.com/r",
+                    "body": "",
+                    "published_at": "",
+                }
+            )
+        ),
     )
 
     result = await rc.run_check(db, manual=False)
@@ -744,14 +720,18 @@ async def test_the_highest_version_wins_not_the_first_listed(db, monkeypatch):
     """GitHub lists releases by creation date. A backport published after a
     newer release comes FIRST, and "the first match" offered it as the update."""
     monkeypatch.setattr(
-        rc.httpx, "AsyncClient",
-        lambda **_kw: _StubClient(_StubResponse([  # type: ignore[arg-type]
-            {"tag_name": "v2.16.3", "html_url": "u1", "body": "", "published_at": ""},
-            {"tag_name": "client-v1.4.6", "html_url": "c", "body": "", "published_at": ""},
-            {"tag_name": "v2.17.2", "html_url": "u2", "body": "", "published_at": ""},
-            {"tag_name": "v2.18.0", "html_url": "u3", "body": "", "published_at": "",
-             "prerelease": True},
-        ]))
+        rc.httpx,
+        "AsyncClient",
+        lambda **_kw: _StubClient(
+            _StubResponse(
+                [  # type: ignore[arg-type]
+                    {"tag_name": "v2.16.3", "html_url": "u1", "body": "", "published_at": ""},
+                    {"tag_name": "client-v1.4.6", "html_url": "c", "body": "", "published_at": ""},
+                    {"tag_name": "v2.17.2", "html_url": "u2", "body": "", "published_at": ""},
+                    {"tag_name": "v2.18.0", "html_url": "u3", "body": "", "published_at": "", "prerelease": True},
+                ]
+            )
+        ),
     )
     r = await rc.run_check(db, manual=True)
     assert r["latest_version"] == "v2.17.2"
@@ -765,19 +745,18 @@ async def test_no_notification_for_an_older_release(db, make_user, monkeypatch):
     make_user(email="adm@test.local", role=UserRole.admin)
     monkeypatch.setattr(version_mod, "VERSION", "v2.17.2")
     monkeypatch.setattr(
-        rc.httpx, "AsyncClient",
-        lambda **_kw: _StubClient(_StubResponse(
-            {"tag_name": "v2.17.1", "html_url": "u", "body": "", "published_at": ""}
-        ))
+        rc.httpx,
+        "AsyncClient",
+        lambda **_kw: _StubClient(
+            _StubResponse({"tag_name": "v2.17.1", "html_url": "u", "body": "", "published_at": ""})
+        ),
     )
     r = await rc.run_check(db, manual=True)
     assert r["admins_notified"] == 0
 
 
 @pytest.mark.asyncio
-async def test_a_lagging_cache_does_not_offer_a_downgrade(
-    client, db, make_user, login_as, monkeypatch
-):
+async def test_a_lagging_cache_does_not_offer_a_downgrade(client, db, make_user, login_as, monkeypatch):
     """The host was upgraded (deploy.sh) before the daily check ran, so the
     cache still names the version it replaced."""
     from app import version as version_mod
@@ -789,8 +768,6 @@ async def test_a_lagging_cache_does_not_offer_a_downgrade(
     settings_svc.set_value(db, key=rc.CacheKeys.LATEST_VERSION, value="v2.17.1", actor=None)
     db.commit()
 
-    r = await client.get(
-        "/api/admin/system/status", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/admin/system/status", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
     assert r.json()["version"]["update_available"] is False

@@ -4,6 +4,7 @@ Redis is mocked with an in-memory dict that implements the subset of
 the redis client surface that `services/quota.py` and the Lua reserve
 script touch. Pure unit coverage - no fakeredis dependency.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -19,6 +20,7 @@ class _FakeRedis:
     Models real redis semantics that matter here: SET clears/sets TTL, SET NX
     is a no-op on an existing key, DECRBY returns the new value and may go
     negative (the floor lives in quota.release_bytes, not the server)."""
+
     def __init__(self):
         self._store: dict[str, int] = {}
         self._ttls: dict[str, int] = {}
@@ -139,19 +141,31 @@ def test_used_bytes_floors_negative_counter(make_user, db, fake_redis):
 
 def _seed_file(db, *, owner_id, share_id, fid, size, state):
     from app.models.file import File
-    db.add(File(
-        id=fid, share_id=share_id, uploaded_by_id=owner_id,
-        original_filename=fid, mime_type="application/octet-stream",
-        size_bytes=size, storage_path=f"/{fid}", state=state,
-    ))
+
+    db.add(
+        File(
+            id=fid,
+            share_id=share_id,
+            uploaded_by_id=owner_id,
+            original_filename=fid,
+            mime_type="application/octet-stream",
+            size_bytes=size,
+            storage_path=f"/{fid}",
+            state=state,
+        )
+    )
 
 
 def _make_share(db, owner_id):
     from datetime import datetime, timedelta, timezone
 
     from app.models.share import Share, ShareKind, ShareState
+
     s = Share(
-        created_by_id=owner_id, kind=ShareKind.outbound, subject=None, message=None,
+        created_by_id=owner_id,
+        kind=ShareKind.outbound,
+        subject=None,
+        message=None,
         expires_at=(datetime.now(tz=timezone.utc) + timedelta(hours=1)).replace(tzinfo=None),
         state=ShareState.active,
     )

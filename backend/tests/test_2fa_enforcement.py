@@ -7,6 +7,7 @@ column were replaced by an admin-editable kv policy resolved live by
 editor coverage lives in `test_admin_twofa_policy.py`; this file
 keeps a few focused cases on the gate itself for fast lookup.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone

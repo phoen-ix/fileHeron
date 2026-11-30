@@ -30,6 +30,7 @@ concurrency bug and one honesty bug in the receipt:
 These tests use `fk_db`, not `db`: the default fixture leaves SQLite foreign
 keys OFF, so cascade behaviour cannot be observed there at all.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -74,9 +75,15 @@ def admin(db, make_user):
 def test_error_log_ip_and_user_id_are_scrubbed(db, admin, victim):
     db.add(
         ErrorLog(
-            source="http", status_code=500, code="INTERNAL_ERROR", method="GET",
-            path="/api/shares", user_id=victim.id, ip="203.0.113.44",
-            signature="sig-a", created_at=utc_now(),
+            source="http",
+            status_code=500,
+            code="INTERNAL_ERROR",
+            method="GET",
+            path="/api/shares",
+            user_id=victim.id,
+            ip="203.0.113.44",
+            signature="sig-a",
+            created_at=utc_now(),
         )
     )
     db.commit()
@@ -99,14 +106,21 @@ def test_audit_log_ip_is_scrubbed_on_the_subjects_own_rows(db, admin, victim):
 
     db.add(
         AuditLog(
-            event_type="share_created", actor_user_id=victim.id, target_type="share",
-            target_id="s-1", ip="203.0.113.44", request_id="req-a",
+            event_type="share_created",
+            actor_user_id=victim.id,
+            target_type="share",
+            target_id="s-1",
+            ip="203.0.113.44",
+            request_id="req-a",
         )
     )
     db.add(
         AuditLog(
-            event_type="user_disabled", actor_user_id=admin.id, target_type="user",
-            target_id=str(victim.id), ip="198.51.100.9",
+            event_type="user_disabled",
+            actor_user_id=admin.id,
+            target_type="user",
+            target_id=str(victim.id),
+            ip="198.51.100.9",
         )
     )
     db.commit()
@@ -126,8 +140,14 @@ def test_error_log_rows_are_kept_not_deleted(db, admin, victim):
     """Control: the row is scan-triage data. Scrub the person, keep the count."""
     db.add(
         ErrorLog(
-            source="http", status_code=404, code="NOT_FOUND", method="GET",
-            path="/.env", user_id=victim.id, ip="203.0.113.44", signature="sig-b",
+            source="http",
+            status_code=404,
+            code="NOT_FOUND",
+            method="GET",
+            path="/.env",
+            user_id=victim.id,
+            ip="203.0.113.44",
+            signature="sig-b",
             created_at=utc_now(),
         )
     )
@@ -162,8 +182,7 @@ def test_other_members_are_untouched(db, admin, victim, make_user):
     g = Group(name="Acme", name_normalized="acme", created_by_id=admin.id)
     db.add(g)
     db.commit()
-    db.add_all([GroupMember(group_id=g.id, user_id=victim.id),
-                GroupMember(group_id=g.id, user_id=other.id)])
+    db.add_all([GroupMember(group_id=g.id, user_id=victim.id), GroupMember(group_id=g.id, user_id=other.id)])
     db.commit()
 
     erasure.erase_user(db, actor=admin, target=victim)
@@ -189,12 +208,12 @@ def test_login_attempts_under_a_previous_address_are_purged(db, admin, victim):
         target_id=str(victim.id),
         metadata={"old_email": "old@test.local", "new_email": "gone@test.local"},
     )
-    db.add_all([
-        LoginAttempt(email="old@test.local", ip="1.2.3.4", outcome="invalid_credentials",
-                     attempted_at=utc_now()),
-        LoginAttempt(email="gone@test.local", ip="1.2.3.4", outcome="success",
-                     attempted_at=utc_now()),
-    ])
+    db.add_all(
+        [
+            LoginAttempt(email="old@test.local", ip="1.2.3.4", outcome="invalid_credentials", attempted_at=utc_now()),
+            LoginAttempt(email="gone@test.local", ip="1.2.3.4", outcome="success", attempted_at=utc_now()),
+        ]
+    )
     db.commit()
 
     erasure.erase_user(db, actor=admin, target=victim)
@@ -207,8 +226,7 @@ def test_login_attempts_under_a_previous_address_are_purged(db, admin, victim):
 
 def test_a_stranger_with_a_similar_history_is_untouched(db, admin, victim):
     """Control: over-broad matching would delete someone else's forensics."""
-    db.add(LoginAttempt(email="other@test.local", ip="1.2.3.4",
-                        outcome="invalid_credentials", attempted_at=utc_now()))
+    db.add(LoginAttempt(email="other@test.local", ip="1.2.3.4", outcome="invalid_credentials", attempted_at=utc_now()))
     db.commit()
     erasure.erase_user(db, actor=admin, target=victim)
     db.commit()
@@ -225,9 +243,12 @@ def test_the_retained_marker_row_loses_the_filename(db, admin, victim, victim_sh
         File(
             id="00000000-0000-0000-0000-0000000000e1",
             share_id=victim_share.id,
-            original_filename="2026-payslip.pdf", relative_dir="Payroll/2026",
+            original_filename="2026-payslip.pdf",
+            relative_dir="Payroll/2026",
             mime_type="application/pdf",
-            size_bytes=8, storage_path=str(p), state=FileState.clean,
+            size_bytes=8,
+            storage_path=str(p),
+            state=FileState.clean,
             uploaded_by_id=victim.id,
         )
     )
@@ -238,15 +259,11 @@ def test_the_retained_marker_row_loses_the_filename(db, admin, victim, victim_sh
 
     row = db.query(File).one()
     assert row.state == FileState.deleted
-    assert row.original_filename == "[erased]", (
-        "the admin file browser can still list this person's filenames"
-    )
+    assert row.original_filename == "[erased]", "the admin file browser can still list this person's filenames"
     assert row.relative_dir is None, "the folder names are content too"
 
 
-def test_an_in_flight_tus_upload_has_its_partial_unlinked(
-    db, admin, victim, victim_share, monkeypatch, tmp_path
-):
+def test_an_in_flight_tus_upload_has_its_partial_unlinked(db, admin, victim, victim_share, monkeypatch, tmp_path):
     from app.config import settings as cfg
 
     monkeypatch.setattr(cfg, "TUS_UPLOAD_DIR", str(tmp_path))
@@ -259,9 +276,13 @@ def test_an_in_flight_tus_upload_has_its_partial_unlinked(
         File(
             id="00000000-0000-0000-0000-0000000000e2",
             share_id=victim_share.id,
-            original_filename="big.bin", mime_type="application/octet-stream",
-            size_bytes=999, storage_path=None, state=FileState.uploading,
-            uploaded_by_id=victim.id, tus_upload_id="abc123",
+            original_filename="big.bin",
+            mime_type="application/octet-stream",
+            size_bytes=999,
+            storage_path=None,
+            state=FileState.uploading,
+            uploaded_by_id=victim.id,
+            tus_upload_id="abc123",
         )
     )
     db.commit()
@@ -332,15 +353,21 @@ def test_erasure_scrubs_filenames_on_already_deleted_rows(db, make_user):
 
     admin = make_user(email="adm@test.local", role=UserRole.admin)
     subject = make_user(email="subj@test.local", role=UserRole.client)
-    share = Share(created_by_id=subject.id, kind=ShareKind.outbound, subject="s",
-                  expires_at=None, state=ShareState.active)
+    share = Share(
+        created_by_id=subject.id, kind=ShareKind.outbound, subject="s", expires_at=None, state=ShareState.active
+    )
     db.add(share)
     db.flush()
-    db.add(File(
-        share_id=share.id, original_filename="severance-agreement.pdf",
-        mime_type="application/pdf", size_bytes=10,
-        state=FileState.deleted, uploaded_by_id=subject.id,
-    ))
+    db.add(
+        File(
+            share_id=share.id,
+            original_filename="severance-agreement.pdf",
+            mime_type="application/pdf",
+            size_bytes=10,
+            state=FileState.deleted,
+            uploaded_by_id=subject.id,
+        )
+    )
     db.commit()
 
     erasure.erase_user(db, target=subject, actor=admin, request=None)
@@ -361,18 +388,18 @@ def test_erasure_scrubs_filenames_out_of_the_audit_log(db, make_user):
 
     admin = make_user(email="adm2@test.local", role=UserRole.admin)
     subject = make_user(email="subj2@test.local", role=UserRole.client)
-    db.add(AuditLog(
-        event_type=AuditEventType.file_finalized.value,
-        actor_user_id=subject.id, target_type="file", target_id="f-1",
-        extra={"size_bytes": 10, "filename": "medical-report.pdf"},
-    ))
+    db.add(
+        AuditLog(
+            event_type=AuditEventType.file_finalized.value,
+            actor_user_id=subject.id,
+            target_type="file",
+            target_id="f-1",
+            extra={"size_bytes": 10, "filename": "medical-report.pdf"},
+        )
+    )
     db.commit()
 
     erasure.erase_user(db, target=subject, actor=admin, request=None)
 
-    rows = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.file_finalized.value)
-        .all()
-    )
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_finalized.value).all()
     assert rows and all(r.extra["filename"] == "[erased]" for r in rows)

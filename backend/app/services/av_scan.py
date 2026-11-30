@@ -13,6 +13,7 @@ We deliberately do not pull in pyclamd / clamd. The protocol is small,
 the error surface is narrow, and a 70-line dependency-free client is
 easier to reason about than a wrapper that has its own quirks.
 """
+
 from __future__ import annotations
 
 import logging
@@ -53,6 +54,7 @@ PING_TIMEOUT_SEC = 5.0
 @dataclass(frozen=True)
 class ScanResult:
     """Result of a single scan request."""
+
     state: str  # "clean" | "infected" | "error"
     signature: str | None  # virus signature if infected
     raw: str  # full clamd reply line for the audit log
@@ -72,9 +74,7 @@ def _open_clamd_socket(timeout: float | None = None) -> socket.socket:
         s.connect((settings.CLAMAV_HOST, settings.CLAMAV_PORT))
     except OSError as e:
         s.close()
-        raise AVUnavailableError(
-            f"cannot connect to {settings.CLAMAV_HOST}:{settings.CLAMAV_PORT}: {e}"
-        ) from e
+        raise AVUnavailableError(f"cannot connect to {settings.CLAMAV_HOST}:{settings.CLAMAV_PORT}: {e}") from e
     return s
 
 
@@ -96,9 +96,9 @@ def _read_reply(s: socket.socket) -> str:
 
 def _parse_reply(reply: str, prefix: str) -> ScanResult:
     """clamd `SCAN` and `INSTREAM` produce identical reply shapes:
-        "<path>: OK"
-        "<path>: <signature> FOUND"
-        "<error>: ERROR"
+    "<path>: OK"
+    "<path>: <signature> FOUND"
+    "<error>: ERROR"
     """
     raw = reply
     if reply.endswith(": OK"):
@@ -182,7 +182,8 @@ def scan_stream(fh) -> ScanResult:
                 trailer = ""
             logger.warning("INSTREAM scan transport error: %s (reply=%r)", e, trailer)
             return ScanResult(
-                state="error", signature=None,
+                state="error",
+                signature=None,
                 raw=trailer or f"instream transport error: {e}",
             )
     finally:

@@ -23,6 +23,7 @@ Revision ID: 202606130001
 Revises: 202606120001
 Create Date: 2026-06-07
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -38,8 +39,10 @@ branch_labels = None
 depends_on = None
 
 _LEGAL_KEYS = (
-    "legal.imprint_en", "legal.imprint_de",
-    "legal.privacy_en", "legal.privacy_de",
+    "legal.imprint_en",
+    "legal.imprint_de",
+    "legal.privacy_en",
+    "legal.privacy_de",
 )
 
 # Written once the legal conversion has run. Its absence is what makes a
@@ -49,8 +52,20 @@ _MARKER_KEY = "legal.richtext_migrated"
 # Markdown never produces these at the start of a value; the previous run of
 # this migration always does.
 _HTML_PREFIXES = (
-    "<p", "<h1", "<h2", "<h3", "<h4", "<h5", "<h6",
-    "<ul", "<ol", "<blockquote", "<pre", "<div", "<table", "<hr",
+    "<p",
+    "<h1",
+    "<h2",
+    "<h3",
+    "<h4",
+    "<h5",
+    "<h6",
+    "<ul",
+    "<ol",
+    "<blockquote",
+    "<pre",
+    "<div",
+    "<table",
+    "<hr",
 )
 
 
@@ -78,18 +93,13 @@ def upgrade() -> None:
 
     # 1. Backfill email override HTML from Markdown (raw).
     rows = bind.execute(
-        sa.text(
-            "SELECT id, body_markdown FROM email_template_override "
-            "WHERE body_html IS NULL"
-        )
+        sa.text("SELECT id, body_markdown FROM email_template_override WHERE body_html IS NULL")
     ).fetchall()
     md = _renderer() if rows else None
     for row_id, body_md in rows:
         html = md.render(body_md or "")
         bind.execute(
-            sa.text(
-                "UPDATE email_template_override SET body_html = :h WHERE id = :i"
-            ),
+            sa.text("UPDATE email_template_override SET body_html = :h WHERE id = :i"),
             {"h": html, "i": row_id},
         )
 
@@ -125,15 +135,9 @@ def upgrade() -> None:
 
     bind.execute(
         (
-            sa.text(
-                "INSERT INTO app_settings (`key`, value, is_encrypted, updated_at) "
-                "VALUES (:k, '1', 0, :t)"
-            )
+            sa.text("INSERT INTO app_settings (`key`, value, is_encrypted, updated_at) VALUES (:k, '1', 0, :t)")
             if bind.dialect.name == "mysql"
-            else sa.text(
-                "INSERT INTO app_settings (key, value, is_encrypted, updated_at) "
-                "VALUES (:k, '1', 0, :t)"
-            )
+            else sa.text("INSERT INTO app_settings (key, value, is_encrypted, updated_at) VALUES (:k, '1', 0, :t)")
         ).bindparams(sa.bindparam("t", type_=sa.DateTime())),
         {"k": _MARKER_KEY, "t": datetime.now(timezone.utc).replace(tzinfo=None)},
     )

@@ -3,6 +3,7 @@
 We configure env vars BEFORE importing any app module so config.Settings
 sees test-friendly values, then build a fresh in-memory SQLite DB per test.
 """
+
 from __future__ import annotations
 
 import os
@@ -57,9 +58,7 @@ os.environ.setdefault("ARGON2_PARALLELISM", "1")
 
 # Phase 3a - upload pipeline. Tests don't actually run tusd / read disk,
 # but services/tus_signing.py needs TUS_HOOK_SECRET at import / call time.
-os.environ.setdefault(
-    "TUS_HOOK_SECRET", "test_tus_hook_secret_at_least_thirty_two_characters_long_xx"
-)
+os.environ.setdefault("TUS_HOOK_SECRET", "test_tus_hook_secret_at_least_thirty_two_characters_long_xx")
 os.environ.setdefault("MAX_DIRECT_UPLOAD_BYTES", "104857600")
 # FORCED, not setdefault - these three decide where the suite writes BYTES.
 #
@@ -114,6 +113,7 @@ def _remove_test_root():
     yield
     shutil.rmtree(os.environ["FILEHERON_TEST_ROOT"], ignore_errors=True)
 
+
 # ---- VARCHAR width guard ---------------------------------------------------
 #
 # Production is MariaDB with STRICT_TRANS_TABLES; SQLite ignores VARCHAR widths
@@ -161,8 +161,7 @@ def _refuse_overlong_strings(session, _flush_context, _instances):
     if violations:
         raise AssertionError(
             "a write would exceed its declared VARCHAR width - MariaDB raises "
-            "DataError here in production while SQLite accepts it:\n  "
-            + "\n  ".join(violations)
+            "DataError here in production while SQLite accepts it:\n  " + "\n  ".join(violations)
         )
 
 
@@ -274,9 +273,7 @@ def app_with_db(session_factory):
 
 @pytest_asyncio.fixture
 async def client(app_with_db):
-    async with AsyncClient(
-        transport=ASGITransport(app=app_with_db), base_url="http://test"
-    ) as ac:
+    async with AsyncClient(transport=ASGITransport(app=app_with_db), base_url="http://test") as ac:
         yield ac
 
 
@@ -300,6 +297,7 @@ def _rebind_session_local(engine):
     """
     from app.database import SessionLocal
     from app.database import engine as prod_engine
+
     SessionLocal.configure(bind=engine)
     try:
         yield
@@ -319,10 +317,9 @@ def _disable_ip_rate_limit(monkeypatch):
     by register-from-invite / forgot-password / verify-email - same
     rationale, same fix."""
     from app.services import rate_limit
+
     monkeypatch.setattr(rate_limit, "check_login_ip_allowed", lambda *_a, **_kw: True)
-    monkeypatch.setattr(
-        rate_limit, "check_ip_allowed", lambda *_a, **_kw: True
-    )
+    monkeypatch.setattr(rate_limit, "check_ip_allowed", lambda *_a, **_kw: True)
     # Same rationale for the per-USER re-auth throttle (step-up). Its Redis
     # fallback `_local_allow` keeps state in a module-level dict, so without
     # this a file's cumulative wrong-password tests trip the limit and later
@@ -529,8 +526,11 @@ def _isolate_encryption_lanes(monkeypatch):
 
             hi_open = str(hi).startswith("(")
             z = zsets.get(key, {})
-            for m in [m for m, sc in z.items()
-                      if (lo == "-inf" or sc >= _f(lo)) and (sc < _f(hi) if hi_open else sc <= _f(hi))]:
+            for m in [
+                m
+                for m, sc in z.items()
+                if (lo == "-inf" or sc >= _f(lo)) and (sc < _f(hi) if hi_open else sc <= _f(hi))
+            ]:
                 z.pop(m, None)
 
         def zrange(self, key, _start, _stop):
@@ -549,6 +549,7 @@ def _reset_oidc_caches():
     so stale entries from one provider don't bleed into another."""
     from app.services import jwks as jwks_svc
     from app.services import oidc as oidc_svc
+
     oidc_svc._DISCOVERY_CACHE.clear()
     jwks_svc.reset_cache()
     yield
@@ -565,6 +566,7 @@ def _no_op_sse_publish(monkeypatch):
     Patch the publish helpers to no-ops; the durable in-app
     `notifications` row is what tests actually assert on."""
     from app.services import sse
+
     monkeypatch.setattr(sse, "publish_many_sync", lambda *_a, **_kw: None)
     monkeypatch.setattr(sse, "publish_admin_sync", lambda *_a, **_kw: None)
 
@@ -636,6 +638,7 @@ def _reset_storage_backend():
     the next (which expects the default local backend)."""
     yield
     from app.services.storage_backend import reset_storage_backend_cache
+
     reset_storage_backend_cache()
 
 
@@ -661,6 +664,7 @@ def _hibp_offline(monkeypatch):
 @pytest.fixture
 def make_user(db):
     """Create a verified user with a known password. Returns the User object."""
+
     def _make(
         *,
         email: str = "user@test.local",
@@ -690,6 +694,7 @@ def make_user(db):
 @pytest.fixture
 def login_as(client):
     """Issue a real login via the API and return (access_token, cookies)."""
+
     async def _login(email: str, password: str) -> tuple[str, dict]:
         resp = await client.post("/api/auth/login", json={"email": email, "password": password})
         assert resp.status_code == 200, resp.text
@@ -703,6 +708,7 @@ def login_as(client):
 def auth_settings():
     """Expose Settings instance for direct use in tests (e.g., manual JWT)."""
     from app.config import settings
+
     return settings
 
 

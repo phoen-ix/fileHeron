@@ -1,4 +1,5 @@
 """Security headers must be present on every response."""
+
 from __future__ import annotations
 
 import pytest

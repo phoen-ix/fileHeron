@@ -7,6 +7,7 @@
 All 4xx/5xx responses produced by the app conform to this shape so the
 frontend never has to switch on error formats.
 """
+
 from __future__ import annotations
 
 import logging
@@ -182,9 +183,7 @@ def _safe_error_message(exc: Exception) -> str:
     return text[:500]
 
 
-def _maybe_enqueue_error_event(
-    request: Request, *, status_code: int, code: str, exc: Exception
-) -> None:
+def _maybe_enqueue_error_event(request: Request, *, status_code: int, code: str, exc: Exception) -> None:
     """Fire-and-forget: enqueue an error event for the worker to LOG (always, when
     logging is on) and maybe alert. Fully swallowed - this runs on an already-
     failed response and must never add latency or raise a second exception.
@@ -246,9 +245,7 @@ async def app_error_handler(request: Request, exc: Exception) -> JSONResponse:
     request_id = getattr(request.state, "request_id", None)
     if request_id:
         body["request_id"] = request_id
-    _maybe_enqueue_error_event(
-        request, status_code=exc.status_code, code=exc.code, exc=exc
-    )
+    _maybe_enqueue_error_event(request, status_code=exc.status_code, code=exc.code, exc=exc)
     return JSONResponse(status_code=exc.status_code, content=body)
 
 
@@ -271,9 +268,7 @@ async def http_exception_handler(request: Request, exc: Exception) -> JSONRespon
     request_id = getattr(request.state, "request_id", None)
     if request_id:
         body["request_id"] = request_id
-    return JSONResponse(
-        status_code=status_code, content=body, headers=getattr(exc, "headers", None)
-    )
+    return JSONResponse(status_code=status_code, content=body, headers=getattr(exc, "headers", None))
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -282,9 +277,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     # sys.exc_info(), which is set only because Starlette happens to call this
     # handler inside its own `except` (ruff LOG004).
     logger.error("unhandled exception", exc_info=exc, extra={"request_id": request_id})
-    _maybe_enqueue_error_event(
-        request, status_code=500, code="INTERNAL_ERROR", exc=exc
-    )
+    _maybe_enqueue_error_event(request, status_code=500, code="INTERNAL_ERROR", exc=exc)
     body: dict[str, Any] = {"error": "Internal server error.", "code": "INTERNAL_ERROR"}
     if request_id:
         body["request_id"] = request_id

@@ -13,6 +13,7 @@ Note: audit_log retention has compliance implications in regulated
 environments. The 365d default is conservative; operators in
 PCI/HIPAA/etc. contexts should bump via env.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -43,9 +44,7 @@ _BATCH_SIZE = 10_000
 _INTER_BATCH_SLEEP_SEC = 5.0
 
 
-async def _prune_table(
-    table_name: str, days: int, age_column, model, *, keep=None
-) -> int:
+async def _prune_table(table_name: str, days: int, age_column, model, *, keep=None) -> int:
     """DELETE FROM <table> WHERE age_column < cutoff, in batches.
 
     SQLite doesn't support DELETE … LIMIT, but the test path uses
@@ -82,6 +81,7 @@ async def _prune_table(
 async def prune_history(_ctx) -> dict:
     # Resolve the admin-tunable retention windows once (kv overlay, env default).
     from ..services import settings_registry as _sr
+
     _db0 = SessionLocal()
     try:
         audit_days = _sr.effective(_db0, _sr.K.AUDIT_LOG_RETENTION_DAYS)
@@ -108,24 +108,16 @@ async def prune_history(_ctx) -> dict:
         AuditLog,
         keep=AuditLog.event_type != AuditEventType.user_erased.value,
     )
-    download_pruned = await _prune_table(
-        "download_log", download_days, DownloadLog.accessed_at, DownloadLog
-    )
-    email_pruned = await _prune_table(
-        "email_log", email_days, EmailLog.created_at, EmailLog
-    )
+    download_pruned = await _prune_table("download_log", download_days, DownloadLog.accessed_at, DownloadLog)
+    email_pruned = await _prune_table("email_log", email_days, EmailLog.created_at, EmailLog)
     login_pruned = await _prune_table(
         "login_attempts",
         login_days,
         LoginAttempt.attempted_at,
         LoginAttempt,
     )
-    webhook_pruned = await _prune_table(
-        "webhook_deliveries", webhook_days, WebhookDelivery.created_at, WebhookDelivery
-    )
-    error_pruned = await _prune_table(
-        "error_log", error_days, ErrorLog.created_at, ErrorLog
-    )
+    webhook_pruned = await _prune_table("webhook_deliveries", webhook_days, WebhookDelivery.created_at, WebhookDelivery)
+    error_pruned = await _prune_table("error_log", error_days, ErrorLog.created_at, ErrorLog)
     # Every unlock attempt against a password-protected public link writes a row
     # here, and nothing ever removed one: the only cascade is from the parent
     # link, and revoke() does not delete that. The rows carry client IPs, so a
@@ -167,9 +159,7 @@ async def prune_history(_ctx) -> dict:
         "secret_requests": requests_pruned,
     }
     if undeleted_blobs:
-        return mark_failed(
-            out, f"{len(undeleted_blobs)} inbound attachment blob(s) not deleted: {undeleted_blobs[0]}"
-        )
+        return mark_failed(out, f"{len(undeleted_blobs)} inbound attachment blob(s) not deleted: {undeleted_blobs[0]}")
     return out
 
 
@@ -193,11 +183,7 @@ def _prune_ended_external_recipients() -> int:
     db: Session = SessionLocal()
     try:
         ended = select(Share.id).where(Share.state.in_(_ENDED_SHARE_STATES))
-        result = db.execute(
-            delete(ShareExternalRecipient).where(
-                ShareExternalRecipient.share_id.in_(ended)
-            )
-        )
+        result = db.execute(delete(ShareExternalRecipient).where(ShareExternalRecipient.share_id.in_(ended)))
         db.commit()
         removed = updated_rows(result) or 0
     finally:
@@ -285,9 +271,7 @@ async def _prune_inbound(days: int) -> tuple[int, list[str]]:
         ]
     finally:
         db.close()
-    pruned = await _prune_table(
-        "inbound_messages", days, InboundMessage.created_at, InboundMessage
-    )
+    pruned = await _prune_table("inbound_messages", days, InboundMessage.created_at, InboundMessage)
     undeleted: list[str] = []
     if keys:
         db = SessionLocal()

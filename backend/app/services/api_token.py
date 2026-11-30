@@ -13,6 +13,7 @@ Verify:
     SELECT row by prefix
     constant-time compare sha256(secret) to row.secret_hash
 """
+
 from __future__ import annotations
 
 import base64
@@ -48,29 +49,29 @@ _NAME_MAX = declared_width(ApiToken.__table__.c.name)
 # fails if a get_actor route is left ungated).
 SCOPES: frozenset[str] = frozenset(
     {
-        "files:upload",       # POST /uploads/init, /uploads/direct
-        "shares:create",      # POST /api/shares
-        "shares:add_files",   # POST /api/shares/{id}/files-added
-        "shares:read",        # list/read shares, recipients, recipient-targets
-        "shares:manage",      # PATCH/expire/bulk-expire/DELETE/approve/reject/resubmit
-        "files:download",     # download/preview/zip + the *-url minters
-        "files:delete",       # DELETE /api/files/{id}
+        "files:upload",  # POST /uploads/init, /uploads/direct
+        "shares:create",  # POST /api/shares
+        "shares:add_files",  # POST /api/shares/{id}/files-added
+        "shares:read",  # list/read shares, recipients, recipient-targets
+        "shares:manage",  # PATCH/expire/bulk-expire/DELETE/approve/reject/resubmit
+        "files:download",  # download/preview/zip + the *-url minters
+        "files:delete",  # DELETE /api/files/{id}
         # Reading the link is a SEPARATE grant from creating one: the read
         # returns the DECRYPTED plaintext URL (and a QR of it), which is an
         # anonymous, password-free path to the file bytes. Gating that on
         # shares:read let a metadata-only token exfiltrate every file its
         # owner had shared, with no files:download (audit 2026-07-30).
         "public_links:read",  # read back an existing public link's URL/QR
-        "public_links:write", # create/revoke a public link (+ inline-on-create)
+        "public_links:write",  # create/revoke a public link (+ inline-on-create)
         "recipients:search",  # GET /api/users/search, /api/users/me/connections
         # Secrets (v2.24.0). Reading the CONTENT is its own grant, as is reading a
         # link back: both hand over the secret itself, which metadata does not.
-        "secrets:send",       # POST /api/secrets
-        "secrets:read",       # list/read secret metadata (never the content)
-        "secrets:reveal",     # POST /api/secrets/{id}/reveal (the content)
-        "secrets:manage",     # burn; create/replace/remove the copyable link
-        "secrets:links",      # read back a secret's link URLs (re-viewable)
-        "secrets:request",    # ask for a secret: create/list/cancel requests, read their links
+        "secrets:send",  # POST /api/secrets
+        "secrets:read",  # list/read secret metadata (never the content)
+        "secrets:reveal",  # POST /api/secrets/{id}/reveal (the content)
+        "secrets:manage",  # burn; create/replace/remove the copyable link
+        "secrets:links",  # read back a secret's link URLs (re-viewable)
+        "secrets:request",  # ask for a secret: create/list/cancel requests, read their links
     }
 )
 
@@ -96,9 +97,7 @@ def normalize_scopes(raw: list[str] | None) -> str | None:
         )
     unknown = sorted(requested - SCOPES)
     if unknown:
-        raise AppError(
-            400, "INVALID_SCOPE", "Unknown scope(s).", details={"unknown": unknown}
-        )
+        raise AppError(400, "INVALID_SCOPE", "Unknown scope(s).", details={"unknown": unknown})
     return json.dumps(sorted(requested))
 
 
@@ -240,11 +239,7 @@ def list_tokens(db: Session, *, owner: User) -> list[ApiToken]:
 
 
 def revoke_token(db: Session, *, owner: User, token_id: int) -> None:
-    record = (
-        db.query(ApiToken)
-        .filter(ApiToken.id == token_id, ApiToken.owner_user_id == owner.id)
-        .one_or_none()
-    )
+    record = db.query(ApiToken).filter(ApiToken.id == token_id, ApiToken.owner_user_id == owner.id).one_or_none()
     if record is None:
         raise AppError(404, "TOKEN_NOT_FOUND", "API token not found.")
     if record.revoked_at is None:
@@ -295,14 +290,10 @@ def _get_token_or_404(db: Session, token_id: int) -> ApiToken:
     return record
 
 
-def disable_token(
-    db: Session, *, actor: User, token_id: int, request=None
-) -> ApiToken:
+def disable_token(db: Session, *, actor: User, token_id: int, request=None) -> ApiToken:
     record = _get_token_or_404(db, token_id)
     if record.revoked_at is not None:
-        raise AppError(
-            409, "TOKEN_REVOKED", "Token is already permanently revoked."
-        )
+        raise AppError(409, "TOKEN_REVOKED", "Token is already permanently revoked.")
     if record.disabled_at is None:
         record.disabled_at = utc_now()
         db.flush()
@@ -318,9 +309,7 @@ def disable_token(
     return record
 
 
-def reactivate_token(
-    db: Session, *, actor: User, token_id: int, request=None
-) -> ApiToken:
+def reactivate_token(db: Session, *, actor: User, token_id: int, request=None) -> ApiToken:
     record = _get_token_or_404(db, token_id)
     if record.revoked_at is not None:
         raise AppError(
@@ -343,9 +332,7 @@ def reactivate_token(
     return record
 
 
-def admin_revoke_token(
-    db: Session, *, actor: User, token_id: int, request=None
-) -> ApiToken:
+def admin_revoke_token(db: Session, *, actor: User, token_id: int, request=None) -> ApiToken:
     record = _get_token_or_404(db, token_id)
     if record.revoked_at is None:
         record.revoked_at = utc_now()
@@ -375,9 +362,7 @@ def admin_create_for(
 ) -> tuple[ApiToken, str]:
     """Admin creates a token on behalf of `target_user`. Plaintext is
     returned to the admin once and forwarded out-of-band."""
-    record, plaintext = create_token(
-        db, owner=target_user, name=name, expires_at=expires_at, scopes=scopes
-    )
+    record, plaintext = create_token(db, owner=target_user, name=name, expires_at=expires_at, scopes=scopes)
     record_audit_event(
         db,
         event_type=AuditEventType.api_token_admin_created,
@@ -436,8 +421,7 @@ def list_all_tokens(
     if q:
         like = contains(q)
         base = base.filter(
-            User.display_name.ilike(like, escape=LIKE_ESCAPE)
-            | User.email.ilike(like, escape=LIKE_ESCAPE)
+            User.display_name.ilike(like, escape=LIKE_ESCAPE) | User.email.ilike(like, escape=LIKE_ESCAPE)
         )
 
     total = base.count()

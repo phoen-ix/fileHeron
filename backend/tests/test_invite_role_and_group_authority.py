@@ -13,6 +13,7 @@ Regression cover for two 2026-07-30 audit findings on POST /api/account/invite:
    otherwise admin-only, and the send side already refuses an employee
    targeting a group they don't belong to.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -52,9 +53,7 @@ async def _invite(client, token: str, **body):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("role", ["admin", "employee"])
-async def test_employee_cannot_invite_privileged_role(
-    client, db, make_user, login_as, role
-):
+async def test_employee_cannot_invite_privileged_role(client, db, make_user, login_as, role):
     """The escalation itself: employee -> admin (or -> employee)."""
     make_user(email="emp@test.local", role=UserRole.employee)
     token, _ = await login_as("emp@test.local", "TestPassword123!")
@@ -93,9 +92,7 @@ async def test_admin_may_still_invite_an_admin(client, db, make_user, login_as):
 
 
 @pytest.mark.asyncio
-async def test_employee_cannot_seed_a_group_they_are_not_in(
-    client, db, make_user, login_as, group
-):
+async def test_employee_cannot_seed_a_group_they_are_not_in(client, db, make_user, login_as, group):
     make_user(email="emp@test.local", role=UserRole.employee)
     g = group("Finance")
     token, _ = await login_as("emp@test.local", "TestPassword123!")
@@ -108,9 +105,7 @@ async def test_employee_cannot_seed_a_group_they_are_not_in(
 
 
 @pytest.mark.asyncio
-async def test_employee_can_seed_a_group_they_belong_to(
-    client, db, make_user, login_as, group
-):
+async def test_employee_can_seed_a_group_they_belong_to(client, db, make_user, login_as, group):
     """Control: the legitimate case stays allowed."""
     emp = make_user(email="emp@test.local", role=UserRole.employee)
     g = group("Finance")
@@ -135,9 +130,7 @@ async def test_admin_may_seed_any_group(client, db, make_user, login_as, group):
 
 
 @pytest.mark.asyncio
-async def test_nonexistent_group_still_reports_not_found(
-    client, make_user, login_as
-):
+async def test_nonexistent_group_still_reports_not_found(client, make_user, login_as):
     """The authority check must not mask the existing 400 for a bad id."""
     make_user(email="boss@test.local", role=UserRole.admin)
     token, _ = await login_as("boss@test.local", "TestPassword123!")

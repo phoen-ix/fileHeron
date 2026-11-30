@@ -23,6 +23,7 @@ download-7          the same, on the public preview route.
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -58,8 +59,12 @@ def test_an_abandoned_upload_stops_counting(db, share):
     stale = utc_now() - timedelta(hours=settings.UPLOAD_STALE_AFTER_HOURS + 1)
     db.add(
         File(
-            share_id=sh.id, original_filename="abandoned", size_bytes=1,
-            state=FileState.uploading, uploaded_by_id=owner.id, created_at=stale,
+            share_id=sh.id,
+            original_filename="abandoned",
+            size_bytes=1,
+            state=FileState.uploading,
+            uploaded_by_id=owner.id,
+            created_at=stale,
         )
     )
     db.commit()
@@ -71,8 +76,11 @@ def test_a_live_upload_still_counts(db, share):
     sh, owner = share
     db.add(
         File(
-            share_id=sh.id, original_filename="live", size_bytes=1,
-            state=FileState.uploading, uploaded_by_id=owner.id,
+            share_id=sh.id,
+            original_filename="live",
+            size_bytes=1,
+            state=FileState.uploading,
+            uploaded_by_id=owner.id,
         )
     )
     db.commit()
@@ -87,8 +95,12 @@ def test_a_direct_upload_without_a_tus_id_still_counts(db, share):
     sh, owner = share
     db.add(
         File(
-            share_id=sh.id, original_filename="direct", size_bytes=1,
-            state=FileState.uploading, uploaded_by_id=owner.id, tus_upload_id=None,
+            share_id=sh.id,
+            original_filename="direct",
+            size_bytes=1,
+            state=FileState.uploading,
+            uploaded_by_id=owner.id,
+            tus_upload_id=None,
         )
     )
     db.commit()
@@ -104,9 +116,7 @@ async def test_the_counter_is_released_when_the_response_never_sends(monkeypatch
     Pre-fix the release rode on a BackgroundTask, which Starlette only runs
     after a successful send."""
     released = []
-    monkeypatch.setattr(
-        transfer_activity_module(), "download_finished", lambda i: released.append(i)
-    )
+    monkeypatch.setattr(transfer_activity_module(), "download_finished", lambda i: released.append(i))
 
     p = tmp_path / "f.bin"
     p.write_bytes(b"hello")
@@ -115,9 +125,7 @@ async def test_the_counter_is_released_when_the_response_never_sends(monkeypatch
     async def _boom(*_a, **_k):
         raise RuntimeError("range not satisfiable")
 
-    monkeypatch.setattr(
-        storage_backend.FileResponse, "__call__", _boom, raising=True
-    )
+    monkeypatch.setattr(storage_backend.FileResponse, "__call__", _boom, raising=True)
 
     with pytest.raises(RuntimeError):
         await resp({}, None, None)
@@ -152,6 +160,4 @@ def test_preview_streams_register_with_the_drain(module):
     src = inspect.getsource(mod)
     idx = src.index("preview_svc.SECURITY_HEADERS")
     window = src[idx : idx + 200]
-    assert "count=True" in window, (
-        f"the {module} preview stream is still invisible to the drain"
-    )
+    assert "count=True" in window, f"the {module} preview stream is still invisible to the drain"

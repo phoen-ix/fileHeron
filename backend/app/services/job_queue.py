@@ -22,6 +22,7 @@ fan-out that pushed one job per recipient built and tore down a pool
 per recipient, serially, on the request thread. Use them wherever the
 count scales with anything a user controls.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -55,9 +56,7 @@ async def aenqueue(name: str, *args: Any, **kwargs: Any) -> None:
     """Async-context enqueue. Always prefer this from ``async def``
     routes - failures surface inline and the request handler can react
     if needed."""
-    pool = await create_pool(
-        RedisSettings(host=settings.REDIS_HOST, port=settings.REDIS_PORT)
-    )
+    pool = await create_pool(RedisSettings(host=settings.REDIS_HOST, port=settings.REDIS_PORT))
     try:
         await pool.enqueue_job(name, *args, _queue_name="fileheron:default", **kwargs)
     finally:
@@ -68,15 +67,10 @@ async def aenqueue_many(jobs: list[tuple[str, tuple, dict]]) -> None:
     """Push a batch of jobs over ONE pool, concurrently."""
     if not jobs:
         return
-    pool = await create_pool(
-        RedisSettings(host=settings.REDIS_HOST, port=settings.REDIS_PORT)
-    )
+    pool = await create_pool(RedisSettings(host=settings.REDIS_HOST, port=settings.REDIS_PORT))
     try:
         await asyncio.gather(
-            *(
-                pool.enqueue_job(name, *args, _queue_name="fileheron:default", **kwargs)
-                for name, args, kwargs in jobs
-            )
+            *(pool.enqueue_job(name, *args, _queue_name="fileheron:default", **kwargs) for name, args, kwargs in jobs)
         )
     finally:
         await pool.aclose()
@@ -112,9 +106,8 @@ def _log_task_failure(name: str, args: Any, kwargs: Any):
             return
         exc = task.exception()
         if exc is not None:
-            logger.error(
-                "failed to enqueue %s [%s]: %s", name, _redact(args, kwargs), exc
-            )
+            logger.error("failed to enqueue %s [%s]: %s", name, _redact(args, kwargs), exc)
+
     return _on_done
 
 
@@ -160,9 +153,7 @@ def enqueue_many(jobs: list[tuple[str, tuple, dict]]) -> None:
     """
     if not jobs:
         return
-    shape = f"{len(jobs)} jobs: " + ", ".join(
-        f"{name}[{_redact(args, kwargs)}]" for name, args, kwargs in jobs[:3]
-    )
+    shape = f"{len(jobs)} jobs: " + ", ".join(f"{name}[{_redact(args, kwargs)}]" for name, args, kwargs in jobs[:3])
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:

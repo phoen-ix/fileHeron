@@ -10,6 +10,7 @@ itself ``@track_cron`` - it runs 1440x/day and would flood ``cron_runs``. A task
 it cannot dispatch raises the `cron_failing` alert instead (at most one an
 hour): logged only, such a task silently stopped running.
 """
+
 from __future__ import annotations
 
 import logging

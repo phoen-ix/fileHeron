@@ -7,6 +7,7 @@ utils/paths.py::safe_relative_dir. These pin the sanitiser, the two upload
 routes, the order files are listed in, the archive layout, and the side paths
 (quarantine, the admin browser, config-public) that had to learn about it.
 """
+
 from __future__ import annotations
 
 import io
@@ -111,9 +112,7 @@ async def test_a_direct_upload_keeps_its_folder(sender_and_share, db, client, lo
 
 
 @pytest.mark.asyncio
-async def test_a_resumable_upload_keeps_its_folder_and_a_traversal_lands_on_top(
-    sender_and_share, db, client, login_as
-):
+async def test_a_resumable_upload_keeps_its_folder_and_a_traversal_lands_on_top(sender_and_share, db, client, login_as):
     _sender, share = sender_and_share
     token, _ = await login_as("up@test.local", PW)
     auth = {"Authorization": f"Bearer {token}"}
@@ -181,9 +180,7 @@ _EXPECTED = [(None, "a.txt"), (None, "z.txt"), ("Docs", "a.txt"), ("Docs", "b.tx
 
 
 @pytest.mark.asyncio
-async def test_the_share_lists_top_level_first_then_by_folder_and_name(
-    sender_and_share, db, client, login_as
-):
+async def test_the_share_lists_top_level_first_then_by_folder_and_name(sender_and_share, db, client, login_as):
     sender, share = sender_and_share
     _seed_tree(db, share, sender)
     token, _ = await login_as("up@test.local", PW)
@@ -208,17 +205,13 @@ async def test_the_public_link_page_lists_the_same_tree(sender_and_share, db, cl
 
 
 @pytest.mark.asyncio
-async def test_the_admin_file_browser_shows_and_searches_the_folder(
-    sender_and_share, make_user, db, client, login_as
-):
+async def test_the_admin_file_browser_shows_and_searches_the_folder(sender_and_share, make_user, db, client, login_as):
     sender, share = sender_and_share
     _add(db, share, sender, "q3.pdf", "Finance/Quarterly", fid=7)
     _add(db, share, sender, "other.pdf", None, fid=8)
     make_user(email="admin@test.local", role=UserRole.admin, password=PW)
     token, _ = await login_as("admin@test.local", PW)
-    resp = await client.get(
-        "/api/admin/files", params={"q": "quarterly"}, headers={"Authorization": f"Bearer {token}"}
-    )
+    resp = await client.get("/api/admin/files", params={"q": "quarterly"}, headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200, resp.text
     items = resp.json()["items"]
     assert [(i["filename"], i["relative_dir"]) for i in items] == [("q3.pdf", "Finance/Quarterly")]

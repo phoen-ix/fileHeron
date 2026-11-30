@@ -10,6 +10,7 @@ A blocker is an i18n key plus its format arguments; the view renders
 ``t(key, **kwargs)`` and disables Send exactly while the list is non-empty
 (the ShareCreate rule: a visible list, never a hidden condition).
 """
+
 from __future__ import annotations
 
 import re
@@ -52,8 +53,7 @@ def limits_of(me: MeResponse) -> SecretLimitsResponse:
 # ---- presets -----------------------------------------------------------------
 
 # (i18n key suffix, seconds). The keys are `secrets.preset.<suffix>`.
-_SECRET_EXPIRY = (("1h", HOUR_S), ("1d", DAY_S), ("7d", 7 * DAY_S),
-                  ("30d", 30 * DAY_S), ("90d", 90 * DAY_S))
+_SECRET_EXPIRY = (("1h", HOUR_S), ("1d", DAY_S), ("7d", 7 * DAY_S), ("30d", 30 * DAY_S), ("90d", 90 * DAY_S))
 _REQUEST_OPEN = (("1d", DAY_S), ("7d", 7 * DAY_S), ("30d", 30 * DAY_S), ("90d", 90 * DAY_S))
 _ANSWER_LIFETIME = _SECRET_EXPIRY
 
@@ -169,8 +169,13 @@ def _parse_views(text: str) -> Optional[int]:
 
 
 def _audience_blockers(
-    has_picked: bool, addresses: str, create_link: bool, can_external: bool,
-    *, none_key: str, none_or_link_key: str,
+    has_picked: bool,
+    addresses: str,
+    create_link: bool,
+    can_external: bool,
+    *,
+    none_key: str,
+    none_or_link_key: str,
 ) -> list[Blocker]:
     out: list[Blocker] = []
     valid, invalid = parse_addresses(addresses) if can_external else ([], [])
@@ -213,7 +218,10 @@ def secret_blockers(form: SecretForm, limits: SecretLimitsResponse) -> list[Bloc
     if len(form.label.strip()) > MAX_LABEL:
         out.append(("secrets.blockers.label_too_long", {"max": MAX_LABEL}))
     out += _audience_blockers(
-        form.has_picked, form.addresses, form.create_link, form.can_external,
+        form.has_picked,
+        form.addresses,
+        form.create_link,
+        form.can_external,
         none_key="secrets.blockers.no_recipient",
         none_or_link_key="secrets.blockers.no_recipient_or_link",
     )
@@ -231,7 +239,10 @@ def request_blockers(form: RequestForm, limits: SecretLimitsResponse) -> list[Bl
     elif len(form.label.strip()) > MAX_LABEL:
         out.append(("secrets.blockers.label_too_long", {"max": MAX_LABEL}))
     out += _audience_blockers(
-        form.has_picked, form.addresses, form.create_link, form.can_external,
+        form.has_picked,
+        form.addresses,
+        form.create_link,
+        form.can_external,
         none_key="secrets.blockers.no_target",
         none_or_link_key="secrets.blockers.no_target_or_link",
     )

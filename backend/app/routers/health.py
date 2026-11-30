@@ -1,6 +1,7 @@
 """Healthcheck + public config. The public-config endpoint is what the
 SPA hits BEFORE login to know which OIDC providers (if any) to render
 buttons for."""
+
 from __future__ import annotations
 
 import ipaddress
@@ -47,6 +48,7 @@ def _cached_dependency_probes() -> list[str]:
     found: list[str] = []
     try:
         from ..redis_client import get_redis
+
         get_redis().ping()
     except Exception:
         found.append("redis")
@@ -56,6 +58,7 @@ def _cached_dependency_probes() -> list[str]:
     if not getattr(settings, "AV_SKIP", False):
         try:
             from ..services import av_scan
+
             if not av_scan.ping():
                 found.append("clamav")
         except Exception:
@@ -187,6 +190,7 @@ def health_check(request: Request) -> JSONResponse:
     }
 
     from ..database import pool_stats
+
     pool = pool_stats()
     if pool is not None:
         pool["latency_ms"] = db_latency_ms
@@ -222,6 +226,7 @@ def public_config(db: Session = Depends(get_db)) -> dict:
     from ..services import settings_registry
     from ..services import site as site_svc
     from ..services import webauthn as webauthn_svc
+
     motd: dict | None = None
     if settings_svc.get_bool(db, settings_svc.Keys.MOTD_ENABLED, default=False):
         text = (settings_svc.get(db, settings_svc.Keys.MOTD_TEXT) or "").strip()
@@ -266,9 +271,7 @@ def public_config(db: Session = Depends(get_db)) -> dict:
         # stream the whole file and then fail with "too large for a direct
         # upload", repeatably, for every user - while a much bigger file worked
         # (audit #2). Not a secret: it is the number the client has to respect.
-        "max_direct_upload_bytes": int(
-            settings_registry.effective(db, settings_registry.K.MAX_DIRECT_UPLOAD_BYTES)
-        ),
+        "max_direct_upload_bytes": int(settings_registry.effective(db, settings_registry.K.MAX_DIRECT_UPLOAD_BYTES)),
         "site_timezone": site_svc.get_site_timezone(db),
         # Folder uploads (v2.26.0): this server stores the folder a file came
         # from. A client that has none of this field is talking to an older

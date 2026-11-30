@@ -4,6 +4,7 @@ Only `POST /{id}/reveal` ever returns the content, and only to a recipient. The
 sender and admins get metadata: who it went to, who viewed it when, how many
 views are left. See services/secret.py and services/secret_reveal.py.
 """
+
 from __future__ import annotations
 
 from typing import Literal
@@ -90,30 +91,18 @@ def summary(recipients: list[SecretRecipient]) -> SecretRecipientSummary:
         users=kinds.count(SecretRecipientKind.user),
         groups=kinds.count(SecretRecipientKind.group),
         emails=kinds.count(SecretRecipientKind.email),
-        link=any(
-            r.kind == SecretRecipientKind.link and r.revoked_at is None for r in recipients
-        ),
+        link=any(r.kind == SecretRecipientKind.link and r.revoked_at is None for r in recipients),
     )
 
 
 def _recipients(db: Session, secret: Secret) -> list[SecretRecipient]:
-    return (
-        db.query(SecretRecipient)
-        .filter(SecretRecipient.secret_id == secret.id)
-        .order_by(SecretRecipient.id)
-        .all()
-    )
+    return db.query(SecretRecipient).filter(SecretRecipient.secret_id == secret.id).order_by(SecretRecipient.id).all()
 
 
-def _roster(
-    db: Session, secret: Secret, recipients: list[SecretRecipient]
-) -> list[SecretRecipientStatus]:
+def _roster(db: Session, secret: Secret, recipients: list[SecretRecipient]) -> list[SecretRecipientStatus]:
     """Every recipient with its counts - for the sender and admins only."""
     reach = secret_svc.all_account_reach(db, secret)
-    states = {
-        s.user_id: s
-        for s in db.query(SecretUserState).filter(SecretUserState.secret_id == secret.id)
-    }
+    states = {s.user_id: s for s in db.query(SecretUserState).filter(SecretUserState.secret_id == secret.id)}
     snapshot: dict[int, list[int]] = {}
     group_rec_ids = [r.id for r in recipients if r.kind == SecretRecipientKind.group]
     if group_rec_ids:
@@ -123,16 +112,10 @@ def _roster(
             .order_by(SecretGroupMember.recipient_id, SecretGroupMember.user_id)
         ):
             snapshot.setdefault(row.recipient_id, []).append(row.user_id)
-    user_ids = set(states) | {
-        r.recipient_user_id for r in recipients if r.recipient_user_id is not None
-    }
-    users = (
-        {u.id: u for u in db.query(User).filter(User.id.in_(user_ids))} if user_ids else {}
-    )
+    user_ids = set(states) | {r.recipient_user_id for r in recipients if r.recipient_user_id is not None}
+    users = {u.id: u for u in db.query(User).filter(User.id.in_(user_ids))} if user_ids else {}
     group_ids = [r.recipient_group_id for r in recipients if r.recipient_group_id is not None]
-    groups = (
-        {g.id: g for g in db.query(Group).filter(Group.id.in_(group_ids))} if group_ids else {}
-    )
+    groups = {g.id: g for g in db.query(Group).filter(Group.id.in_(group_ids))} if group_ids else {}
 
     def eligible(uid: int) -> bool:
         u = users.get(uid)
@@ -167,9 +150,7 @@ def _roster(
                     status_row.views_left = secret_svc.views_left_for_user(secret, st, r)
         elif rec.kind == SecretRecipientKind.group and rec.recipient_group_id is not None:
             g = groups.get(rec.recipient_group_id)
-            status_row.group = SecretGroupRef(
-                id=rec.recipient_group_id, name=g.name if g is not None else ""
-            )
+            status_row.group = SecretGroupRef(id=rec.recipient_group_id, name=g.name if g is not None else "")
             members = []
             for uid in snapshot.get(rec.id, []):
                 st = states.get(uid)
@@ -196,9 +177,7 @@ def _roster(
     return out
 
 
-def _events(
-    db: Session, secret: Secret, recipients: list[SecretRecipient], *, show_all_ips: bool
-) -> list[SecretEvent]:
+def _events(db: Session, secret: Secret, recipients: list[SecretRecipient], *, show_all_ips: bool) -> list[SecretEvent]:
     by_id = {r.id: r for r in recipients}
     events = secret_svc.recent_events(db, secret)
     uids = {e.user_id for e in events if e.user_id is not None}
@@ -250,8 +229,7 @@ def to_response(db: Session, secret: Secret, viewer: User) -> SecretResponse:
         request_id=secret.request_id,
         answered_via=answered_via(secret),
         answered_by_email=secret.answered_by_email,
-        can_burn=secret.state == SecretState.active
-        and secret_svc.burn_reason(db, secret, viewer) is not None,
+        can_burn=secret.state == SecretState.active and secret_svc.burn_reason(db, secret, viewer) is not None,
     )
     if state is not None:
         st = secret_reveal.standing(db, secret, viewer)
@@ -275,12 +253,8 @@ def create_secret(
     user: User = Depends(require_scope("secrets:send")),
     db: Session = Depends(get_db),
 ) -> SecretResponse:
-    if not rate_limit_svc.check_ip_allowed(
-        "secret_create", f"u{user.id}", _CREATE_LIMIT, _CREATE_WINDOW_SEC
-    ):
-        raise AppError(
-            429, "RATE_LIMITED", "You're sending secrets too quickly; try again shortly."
-        )
+    if not rate_limit_svc.check_ip_allowed("secret_create", f"u{user.id}", _CREATE_LIMIT, _CREATE_WINDOW_SEC):
+        raise AppError(429, "RATE_LIMITED", "You're sending secrets too quickly; try again shortly.")
     created = secret_svc.create_secret(
         db,
         sender=user,
@@ -394,9 +368,7 @@ def reveal_secret(
         request=request,
     )
     _no_store(response)
-    return RevealSecretResponse(
-        content=result.content, views_left=result.views_left, ended=result.ended
-    )
+    return RevealSecretResponse(content=result.content, views_left=result.views_left, ended=result.ended)
 
 
 @router.post("/{secret_id}/burn", response_model=SecretResponse)

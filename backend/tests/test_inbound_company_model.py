@@ -6,6 +6,7 @@
   not from unrelated clients; their own go to their outbox, not inbox.
 - A client submission notifies all staff (not the creator, not group-peers).
 """
+
 from __future__ import annotations
 
 from app.models.notification import Notification, NotificationCategory
@@ -98,9 +99,7 @@ def test_inbound_notifies_all_staff_only(make_user, db):
 
     notified = {
         r.user_id
-        for r in db.query(Notification)
-        .filter(Notification.category == NotificationCategory.share_created)
-        .all()
+        for r in db.query(Notification).filter(Notification.category == NotificationCategory.share_created).all()
     }
     assert admin.id in notified
     assert emp.id in notified

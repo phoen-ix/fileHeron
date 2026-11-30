@@ -5,6 +5,7 @@ The behaviour knobs (enabled / check_mode / post-fetch action / notify mode) are
 read here too so the worker and admin layers share one source of truth. Read live
 per call - an admin change applies without a redeploy.
 """
+
 from __future__ import annotations
 
 import logging
@@ -29,6 +30,7 @@ TLS_MODES = ("implicit", "starttls", "none")
 class ImapConfig:
     """Resolved IMAP connection settings. Build via ``resolve_imap_config(db)`` -
     never read ``app.config.settings.IMAP_*`` directly outside that resolver."""
+
     host: str
     port: int
     user: str
@@ -46,6 +48,7 @@ class ImapConfig:
 
 def resolve_imap_config(db: Session) -> ImapConfig:
     """DB-overlay-env for every IMAP connection field."""
+
     def _eff(key: str, env_val: str) -> str:
         v = settings_svc.get(db, key)
         return v if v is not None else env_val
@@ -53,7 +56,7 @@ def resolve_imap_config(db: Session) -> ImapConfig:
     port_str = _eff(settings_svc.Keys.IMAP_PORT, str(settings.IMAP_PORT))
     try:
         port = int(port_str)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         port = settings.IMAP_PORT
 
     # The ENV value is the fallback, like every other field here. It used to
@@ -109,16 +112,12 @@ def resolve_imap_config(db: Session) -> ImapConfig:
         password=password,
         tls_mode=tls_mode,
         mailbox=_eff(settings_svc.Keys.IMAP_MAILBOX, settings.IMAP_MAILBOX),
-        tls_insecure=settings_svc.get_bool(
-            db, settings_svc.Keys.IMAP_TLS_INSECURE, default=False
-        ),
+        tls_insecure=settings_svc.get_bool(db, settings_svc.Keys.IMAP_TLS_INSECURE, default=False),
     )
 
 
 def uses_smtp_credentials(db: Session) -> bool:
-    return settings_svc.get_bool(
-        db, settings_svc.Keys.IMAP_USE_SMTP_CREDENTIALS, default=True
-    )
+    return settings_svc.get_bool(db, settings_svc.Keys.IMAP_USE_SMTP_CREDENTIALS, default=True)
 
 
 def is_enabled(db: Session) -> bool:
@@ -144,9 +143,7 @@ def require_known_sender(db: Session) -> bool:
     that MariaDB and every upload share (audit #2). Default ON, and admin
     -tunable for an instance that genuinely wants an open mailbox.
     """
-    return settings_svc.get_bool(
-        db, settings_svc.Keys.IMAP_REQUIRE_KNOWN_SENDER, default=True
-    )
+    return settings_svc.get_bool(db, settings_svc.Keys.IMAP_REQUIRE_KNOWN_SENDER, default=True)
 
 
 def notify_mode(db: Session) -> str:

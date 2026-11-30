@@ -15,6 +15,7 @@ Revision ID: 202610110001
 Revises: 202610100001
 Create Date: 2026-10-11
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -31,9 +32,7 @@ depends_on = None
 def upgrade() -> None:
     bind = op.get_bind()
     if not _has_column(bind, "user_webauthn_credentials", "discoverable"):
-        op.add_column(
-            "user_webauthn_credentials", sa.Column("discoverable", sa.Boolean(), nullable=True)
-        )
+        op.add_column("user_webauthn_credentials", sa.Column("discoverable", sa.Boolean(), nullable=True))
 
 
 def downgrade() -> None:

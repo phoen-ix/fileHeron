@@ -13,6 +13,7 @@ ciphertext in one statement, so there is no moment where it is clean and
 plaintext. Never commits - the caller does, and then calls
 `share.notify_after_commit`.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -66,7 +67,7 @@ def apply_verdict(
             metadata={
                 "size_bytes": file.size_bytes,
                 "av_max_scan_bytes": settings.AV_MAX_SCAN_BYTES,
-                "reason": verdict[len(_UNSCANNED_PREFIX):],
+                "reason": verdict[len(_UNSCANNED_PREFIX) :],
             },
         )
     return True

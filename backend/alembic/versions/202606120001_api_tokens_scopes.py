@@ -9,6 +9,7 @@ Revision ID: 202606120001
 Revises: 202606110001
 Create Date: 2026-06-07
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -25,9 +26,7 @@ depends_on = None
 def upgrade() -> None:
     bind = op.get_bind()
     if not _has_column(bind, "api_tokens", "scopes"):
-        op.add_column(
-            "api_tokens", sa.Column("scopes", sa.String(length=1024), nullable=True)
-        )
+        op.add_column("api_tokens", sa.Column("scopes", sa.String(length=1024), nullable=True))
 
 
 def downgrade() -> None:

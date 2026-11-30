@@ -10,6 +10,7 @@ An analysis of a real alert mail found three defects that hit every mail:
 Asserting on the re-parsed bytes is what catches the first: the object's own
 header view looks plausible either way.
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -22,14 +23,19 @@ from app.utils.emailing import SmtpConfig, build_message
 
 
 def _cfg(name: str = "file:Heron", addr: str = "fileheron@monumental.at") -> SmtpConfig:
-    return SmtpConfig(host="smtp.example.com", port=587, user="", password="",
-                      from_email=addr, from_name=name)
+    return SmtpConfig(host="smtp.example.com", port=587, user="", password="", from_email=addr, from_name=name)
 
 
 def _sent(cfg: SmtpConfig | None = None, **kw):
     """Build, serialise, and parse back - what the receiving server sees."""
-    msg = build_message(cfg or _cfg(), to="fh@monumental.at", subject="An alert",
-                        text_body="text", html_body=kw.pop("html_body", "<p>html</p>"), **kw)
+    msg = build_message(
+        cfg or _cfg(),
+        to="fh@monumental.at",
+        subject="An alert",
+        text_body="text",
+        html_body=kw.pop("html_body", "<p>html</p>"),
+        **kw,
+    )
     raw = msg.as_bytes()
     return raw, message_from_bytes(raw, policy=policy.default)
 
@@ -40,9 +46,7 @@ def test_from_is_one_quoted_mailbox_not_a_group():
     assert b"fileheron@monumental.at>;" not in raw
     header = back["From"]
     assert header.defects == ()
-    assert [(a.display_name, a.addr_spec) for a in header.addresses] == [
-        ("file:Heron", "fileheron@monumental.at")
-    ]
+    assert [(a.display_name, a.addr_spec) for a in header.addresses] == [("file:Heron", "fileheron@monumental.at")]
     # A plain mailbox is one unnamed group; a named one is what the bug produced.
     assert [g.display_name for g in header.groups] == [None]
 
@@ -151,9 +155,7 @@ async def test_port_465_is_implicit_tls_whatever_the_mode(sent_kwargs):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "addr", ["noreply@fileheron.local", "noreply@example.com", "localpart-only", "x@localhost"]
-)
+@pytest.mark.parametrize("addr", ["noreply@fileheron.local", "noreply@example.com", "localpart-only", "x@localhost"])
 async def test_a_placeholder_sender_is_refused_at_send_time(sent_kwargs, addr):
     with pytest.raises(ValueError, match="placeholder"):
         await _send(_cfg(addr=addr))

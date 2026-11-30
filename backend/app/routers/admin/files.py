@@ -1,4 +1,5 @@
 """/api/admin/files - cross-user file history inventory."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -73,9 +74,7 @@ def admin_list_files(
         )
         for r in rows
     ]
-    return AdminFileListResponse(
-        items=items, total=total, page=page, page_size=page_size
-    )
+    return AdminFileListResponse(items=items, total=total, page=page, page_size=page_size)
 
 
 @router.post("/files/{file_id}/reclaim", status_code=status.HTTP_204_NO_CONTENT)
@@ -102,8 +101,12 @@ def admin_reclaim_orphan(
     from ...services import file as file_svc
 
     purge = file_svc.hard_delete(
-        db, file=file, reason="admin_reclaim", actor_user_id=admin.id,
-        request=request, purge=False,
+        db,
+        file=file,
+        reason="admin_reclaim",
+        actor_user_id=admin.id,
+        request=request,
+        purge=False,
     )
     db.commit()
     file_svc.purge_locators(db, [purge], reason="admin_reclaim")
@@ -131,8 +134,12 @@ def admin_delete_file(
 
     share_id = file.share_id
     purge = file_svc.hard_delete(
-        db, file=file, reason="admin_delete", actor_user_id=admin.id,
-        request=request, purge=False,
+        db,
+        file=file,
+        reason="admin_delete",
+        actor_user_id=admin.id,
+        request=request,
+        purge=False,
     )
     file_svc.revoke_share_if_empty(
         db,

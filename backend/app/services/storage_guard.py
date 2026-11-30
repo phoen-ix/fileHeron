@@ -11,6 +11,7 @@ a guarded route (audit 2026-07-30).
 The flag is the fast path - no `statvfs` on the hot path; the `disk_check` cron
 keeps it current.
 """
+
 from __future__ import annotations
 
 from sqlalchemy.orm import Session
@@ -24,9 +25,7 @@ def refuse_if_critical_low(db: Session) -> None:
     not free a single byte, and it is the one thing still working."""
     from . import settings as settings_svc
 
-    if settings_svc.get_bool(
-        db, settings_svc.Keys.STORAGE_CRITICAL_LOW, default=False
-    ):
+    if settings_svc.get_bool(db, settings_svc.Keys.STORAGE_CRITICAL_LOW, default=False):
         raise AppError(
             507,
             "STORAGE_CRITICAL_LOW",

@@ -16,6 +16,7 @@ The two callers are:
 - `consume_invite` flow → `record_invite_connection`.
 - group member add/remove → `recompute_shared_group_connections_for_user`.
 """
+
 from __future__ import annotations
 
 from sqlalchemy import select
@@ -39,9 +40,7 @@ def _classify_pair(a: User, b: User) -> tuple[int, int] | None:
     return None
 
 
-def record_invite_connection(
-    db: Session, *, inviter: User, invitee: User
-) -> None:
+def record_invite_connection(db: Session, *, inviter: User, invitee: User) -> None:
     """Record an invite-source connection between inviter and invitee.
 
     Idempotent: returns silently if the row already exists. Skips silently
@@ -90,9 +89,7 @@ def _users_sharing_a_group_with(db: Session, user_id: int) -> list[User]:
     return list(rows)
 
 
-def recompute_shared_group_connections_for_user(
-    db: Session, *, user: User
-) -> None:
+def recompute_shared_group_connections_for_user(db: Session, *, user: User) -> None:
     """Reconcile this user's `shared_group` connection rows with their
     current group memberships.
 
@@ -117,9 +114,7 @@ def recompute_shared_group_connections_for_user(
         )
         .all()
     )
-    existing_pairs = {
-        (r.client_user_id, r.employee_user_id): r for r in existing_rows
-    }
+    existing_pairs = {(r.client_user_id, r.employee_user_id): r for r in existing_rows}
 
     wanted_pairs: set[tuple[int, int]] = set()
     for other in sharing_users:
@@ -145,9 +140,7 @@ def recompute_shared_group_connections_for_user(
     db.flush()
 
 
-def cleanup_connections_for_role_change(
-    db: Session, *, target: User, old_role: UserRole
-) -> int:
+def cleanup_connections_for_role_change(db: Session, *, target: User, old_role: UserRole) -> int:
     """Drop `ClientEmployeeConnection` rows that no longer make sense for
     `target`'s new role and rebuild any `shared_group` rows the new slot
     should have.
@@ -172,13 +165,9 @@ def cleanup_connections_for_role_change(
         return 0
 
     if was_client:
-        q = db.query(ClientEmployeeConnection).filter(
-            ClientEmployeeConnection.client_user_id == target.id
-        )
+        q = db.query(ClientEmployeeConnection).filter(ClientEmployeeConnection.client_user_id == target.id)
     else:
-        q = db.query(ClientEmployeeConnection).filter(
-            ClientEmployeeConnection.employee_user_id == target.id
-        )
+        q = db.query(ClientEmployeeConnection).filter(ClientEmployeeConnection.employee_user_id == target.id)
     deleted = q.delete(synchronize_session=False)
     db.flush()
 

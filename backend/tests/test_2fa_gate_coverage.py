@@ -15,6 +15,7 @@ and FastAPI 0.141 additionally collapses each include into an opaque
 _IncludedRouter (see tests/_route_helpers.py). A guard built on introspection
 would have silently stopped checking; a real request cannot.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -40,9 +41,7 @@ def _auth(token: str) -> dict:
 
 
 @pytest.mark.asyncio
-async def test_token_minting_is_blocked_without_2fa(
-    client, make_user, login_as, require_2fa_for_everyone
-):
+async def test_token_minting_is_blocked_without_2fa(client, make_user, login_as, require_2fa_for_everyone):
     """The bypass itself. If this route is reachable, the whole gate is."""
     make_user(email="emp@test.local", role=UserRole.employee)
     token, _ = await login_as("emp@test.local", "TestPassword123!")
@@ -58,9 +57,7 @@ async def test_token_minting_is_blocked_without_2fa(
 
 
 @pytest.mark.asyncio
-async def test_invite_is_blocked_without_2fa(
-    client, make_user, login_as, require_2fa_for_everyone
-):
+async def test_invite_is_blocked_without_2fa(client, make_user, login_as, require_2fa_for_everyone):
     make_user(email="emp@test.local", role=UserRole.employee)
     token, _ = await login_as("emp@test.local", "TestPassword123!")
 
@@ -82,9 +79,7 @@ async def test_invite_is_blocked_without_2fa(
         ("GET", "/api/account/2fa/status"),
     ],
 )
-async def test_setup_routes_stay_reachable(
-    client, make_user, login_as, require_2fa_for_everyone, method, path
-):
+async def test_setup_routes_stay_reachable(client, make_user, login_as, require_2fa_for_everyone, method, path):
     """Control: a blocked user must still be able to learn the requirement and
     enrol, or the policy would lock everyone out permanently."""
     make_user(email="emp@test.local", role=UserRole.employee)
@@ -96,9 +91,7 @@ async def test_setup_routes_stay_reachable(
 
 
 @pytest.mark.asyncio
-async def test_totp_setup_stays_reachable(
-    client, make_user, login_as, require_2fa_for_everyone
-):
+async def test_totp_setup_stays_reachable(client, make_user, login_as, require_2fa_for_everyone):
     make_user(email="emp@test.local", role=UserRole.employee)
     token, _ = await login_as("emp@test.local", "TestPassword123!")
 
@@ -108,9 +101,7 @@ async def test_totp_setup_stays_reachable(
 
 
 @pytest.mark.asyncio
-async def test_token_minting_works_once_policy_is_satisfied(
-    client, db, make_user, login_as
-):
+async def test_token_minting_works_once_policy_is_satisfied(client, db, make_user, login_as):
     """Control: with no policy in force, minting still works - so the tests
     above fail for the right reason."""
     make_user(email="emp@test.local", role=UserRole.employee)

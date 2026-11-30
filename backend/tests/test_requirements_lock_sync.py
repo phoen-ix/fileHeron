@@ -21,6 +21,7 @@ What is actually invariant, and what this asserts:
 Both fail loudly on the real mistake (add a dep, forget the lock) and stay quiet
 on the non-mistake (upstream released 1.2.4 while we pin 1.2.3).
 """
+
 from __future__ import annotations
 
 import re
@@ -41,10 +42,7 @@ _PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;\\]+)", re.MULTILINE)
 
 
 def _locked() -> dict[str, str]:
-    return {
-        canonicalize_name(m.group(1)): m.group(2)
-        for m in _PIN.finditer(LOCK.read_text(encoding="utf-8"))
-    }
+    return {canonicalize_name(m.group(1)): m.group(2) for m in _PIN.finditer(LOCK.read_text(encoding="utf-8"))}
 
 
 def _declared() -> list[Requirement]:
@@ -60,9 +58,7 @@ def test_lock_is_not_empty():
 
 def test_every_declared_dependency_is_locked():
     locked = _locked()
-    missing = sorted(
-        r.name for r in _declared() if canonicalize_name(r.name) not in locked
-    )
+    missing = sorted(r.name for r in _declared() if canonicalize_name(r.name) not in locked)
     assert not missing, (
         f"declared in pyproject.toml but absent from requirements.lock: {missing}. "
         "The production image installs from the lock, so these would be missing at "
@@ -80,9 +76,7 @@ def test_locked_versions_satisfy_the_declared_constraints():
             continue
         if not req.specifier.contains(Version(pinned), prereleases=True):
             violations.append(f"{req.name}: lock pins {pinned}, pyproject wants {req.specifier}")
-    assert not violations, "requirements.lock violates pyproject.toml:\n  " + "\n  ".join(
-        violations
-    )
+    assert not violations, "requirements.lock violates pyproject.toml:\n  " + "\n  ".join(violations)
 
 
 def test_the_runtime_image_does_not_carry_the_cloud_cli():
@@ -93,17 +87,17 @@ def test_the_runtime_image_does_not_carry_the_cloud_cli():
     declared = {r.name: r for r in _declared()}
     fastapi = declared.get("fastapi")
     assert fastapi is not None
-    assert "standard" not in fastapi.extras, (
-        "the plain `standard` extra is back; it re-adds fastapi-cloud-cli"
-    )
+    assert "standard" not in fastapi.extras, "the plain `standard` extra is back; it re-adds fastapi-cloud-cli"
 
     locked = _locked()
     for gone in (
-        "fastapi-cloud-cli", "sentry-sdk", "fastar", "rignore", "detect-installer",
+        "fastapi-cloud-cli",
+        "sentry-sdk",
+        "fastar",
+        "rignore",
+        "detect-installer",
     ):
-        assert canonicalize_name(gone) not in locked, (
-            f"{gone} is back in the runtime lock file"
-        )
+        assert canonicalize_name(gone) not in locked, f"{gone} is back in the runtime lock file"
 
 
 def test_the_runtime_image_does_not_carry_the_telemetry_sdk():
@@ -113,17 +107,17 @@ def test_the_runtime_image_does_not_carry_the_telemetry_sdk():
     deps-15's). `opentelemetry-api` alone is a hard FastAPI dependency and is
     allowed."""
     declared = {r.name: r for r in _declared()}
-    assert not declared["fastapi"].extras, (
-        f"fastapi carries an extra again: {sorted(declared['fastapi'].extras)}"
-    )
+    assert not declared["fastapi"].extras, f"fastapi carries an extra again: {sorted(declared['fastapi'].extras)}"
     locked = _locked()
     for gone in (
-        "opentelemetry-sdk", "opentelemetry-exporter-otlp-proto-http", "protobuf",
-        "fastapi-cli", "typer", "rich",
+        "opentelemetry-sdk",
+        "opentelemetry-exporter-otlp-proto-http",
+        "protobuf",
+        "fastapi-cli",
+        "typer",
+        "rich",
     ):
-        assert canonicalize_name(gone) not in locked, (
-            f"{gone} is back in the runtime lock file"
-        )
+        assert canonicalize_name(gone) not in locked, f"{gone} is back in the runtime lock file"
 
 
 def test_what_the_app_actually_imports_is_still_locked():
@@ -131,6 +125,5 @@ def test_what_the_app_actually_imports_is_still_locked():
     arrive via the extra on a normal `fastapi[standard]` install and are
     declared explicitly in pyproject for exactly this reason."""
     locked = _locked()
-    for needed in ("httpx", "jinja2", "python-multipart", "pydantic-settings",
-                   "email-validator", "uvicorn"):
+    for needed in ("httpx", "jinja2", "python-multipart", "pydantic-settings", "email-validator", "uvicorn"):
         assert canonicalize_name(needed) in locked, f"{needed} is missing"

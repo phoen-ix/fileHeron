@@ -1,4 +1,5 @@
 """TOTP / 2FA flow: setup, enable, login challenge, recovery codes, disable."""
+
 from __future__ import annotations
 
 import pyotp
@@ -18,9 +19,7 @@ async def _enable_totp(client, email: str, password: str) -> tuple[str, list[str
     assert login.status_code == 200, login.text
     access = login.json()["access_token"]
 
-    setup = await client.post(
-        "/api/account/2fa/setup", headers={"Authorization": f"Bearer {access}"}
-    )
+    setup = await client.post("/api/account/2fa/setup", headers={"Authorization": f"Bearer {access}"})
     assert setup.status_code == 200, setup.text
     secret = setup.json()["secret_b32"]
 
@@ -40,9 +39,7 @@ async def test_setup_returns_secret_uri_and_qr(make_user, client):
     login = await _login(client, "alice@test.local", "LongCorrectHorse123!")
     access = login.json()["access_token"]
 
-    setup = await client.post(
-        "/api/account/2fa/setup", headers={"Authorization": f"Bearer {access}"}
-    )
+    setup = await client.post("/api/account/2fa/setup", headers={"Authorization": f"Bearer {access}"})
     assert setup.status_code == 200
     body = setup.json()
     assert len(body["secret_b32"]) >= 16
@@ -134,9 +131,7 @@ async def test_disable_requires_password_and_code(make_user, client):
     secret, codes = await _enable_totp(client, "alice@test.local", "LongCorrectHorse123!")
 
     # Login again with TOTP to get a fresh access token.
-    login = await _login(
-        client, "alice@test.local", "LongCorrectHorse123!", totp_code=pyotp.TOTP(secret).now()
-    )
+    login = await _login(client, "alice@test.local", "LongCorrectHorse123!", totp_code=pyotp.TOTP(secret).now())
     access = login.json()["access_token"]
     headers = {"Authorization": f"Bearer {access}"}
 
@@ -290,8 +285,7 @@ async def test_a_lockout_by_bad_recovery_codes_is_audited_and_mailed(make_user, 
     for _ in range(5):  # LOCKOUT_THRESHOLD
         r = await client.post(
             "/api/auth/login/recovery",
-            json={"email": "alice@test.local", "password": "LongCorrectHorse123!",
-                  "recovery_code": "0000-0000"},
+            json={"email": "alice@test.local", "password": "LongCorrectHorse123!", "recovery_code": "0000-0000"},
         )
         assert r.status_code == 401
 

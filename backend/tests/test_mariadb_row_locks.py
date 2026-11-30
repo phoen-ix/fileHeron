@@ -20,6 +20,7 @@ assertion is on the ERROR, not on elapsed time.
 Gated like the rest of the real-database suite and named explicitly in CI's
 `alembic-roundtrip` step - a file that is not named there does not run.
 """
+
 from __future__ import annotations
 
 import os
@@ -93,6 +94,7 @@ def test_record_failure_locks_the_row_on_the_read(mariadb, locked_user):
 
     conn = mariadb.connect()
     try:
+
         @sa.event.listens_for(conn, "before_cursor_execute")
         def _capture(_c, _cur, stmt, _p, _ctx, _many):
             statements.append(stmt)
@@ -120,16 +122,12 @@ def test_a_held_lock_really_does_block_a_second_locker(mariadb, locked_user):
     holder = mariadb.connect()
     try:
         holder.execute(sa.text("BEGIN"))
-        holder.execute(
-            sa.text("SELECT id FROM users WHERE email = :e FOR UPDATE"), {"e": _EMAIL}
-        ).one()
+        holder.execute(sa.text("SELECT id FROM users WHERE email = :e FOR UPDATE"), {"e": _EMAIL}).one()
 
         contender = mariadb.connect()
         try:
             contender.execute(sa.text("SET SESSION innodb_lock_wait_timeout = 1"))
-            got = contender.execute(
-                sa.text("SELECT email FROM users WHERE email = :e"), {"e": _EMAIL}
-            ).scalar()
+            got = contender.execute(sa.text("SELECT email FROM users WHERE email = :e"), {"e": _EMAIL}).scalar()
             assert got == _EMAIL, "a plain SELECT was blocked; the harness is wrong"
 
             with pytest.raises(sa.exc.OperationalError) as exc:
@@ -195,15 +193,14 @@ def test_a_secret_reveal_locks_the_secret_row(mariadb, locked_user):
     statements: list[str] = []
     conn = mariadb.connect()
     try:
+
         @sa.event.listens_for(conn, "before_cursor_execute")
         def _capture(_c, _cur, stmt, _p, _ctx, _many):
             statements.append(stmt)
 
         with Session(bind=conn) as db:
             assert secret_reveal._lock(db, sid) is not None
-        assert any(
-            "FOR UPDATE" in s.upper() and "FROM secrets" in s for s in statements
-        ), statements
+        assert any("FOR UPDATE" in s.upper() and "FROM secrets" in s for s in statements), statements
     finally:
         conn.close()
         with mariadb.begin() as c:
@@ -222,9 +219,7 @@ def test_answering_a_secret_request_locks_the_request_row(mariadb, locked_user):
 
     from app.services import secret_request
 
-    assert "_lock(db" in inspect.getsource(secret_request.answer_request), (
-        "answer_request no longer locks"
-    )
+    assert "_lock(db" in inspect.getsource(secret_request.answer_request), "answer_request no longer locks"
 
     rid = "00000000-0000-4000-8000-0000000000b1"
     with mariadb.begin() as conn:
@@ -241,15 +236,14 @@ def test_answering_a_secret_request_locks_the_request_row(mariadb, locked_user):
     statements: list[str] = []
     conn = mariadb.connect()
     try:
+
         @sa.event.listens_for(conn, "before_cursor_execute")
         def _capture(_c, _cur, stmt, _p, _ctx, _many):
             statements.append(stmt)
 
         with Session(bind=conn) as db:
             assert secret_request._lock(db, rid) is not None
-        assert any(
-            "FOR UPDATE" in s.upper() and "FROM secret_requests" in s for s in statements
-        ), statements
+        assert any("FOR UPDATE" in s.upper() and "FROM secret_requests" in s for s in statements), statements
     finally:
         conn.close()
         with mariadb.begin() as c:
@@ -273,6 +267,7 @@ def test_changing_a_link_limit_locks_the_link_row(mariadb, locked_user):
     conn = mariadb.connect()
     outer = conn.begin()
     try:
+
         @sa.event.listens_for(conn, "before_cursor_execute")
         def _capture(_c, _cur, stmt, _p, _ctx, _many):
             statements.append(stmt)
@@ -283,17 +278,17 @@ def test_changing_a_link_limit_locks_the_link_row(mariadb, locked_user):
             db.add(sh)
             db.flush()
             link = public_link_svc.create_link(
-                db, share=sh, actor=owner, password=None, download_limit=2,
+                db,
+                share=sh,
+                actor=owner,
+                password=None,
+                download_limit=2,
                 notify_on_download=False,
             ).record
             db.flush()
             statements.clear()
-            public_link_svc.update_limit(
-                db, actor=owner, share=sh, link=link, new_limit=1, clear=False
-            )
-        assert any(
-            "FOR UPDATE" in s.upper() and "FROM public_links" in s for s in statements
-        ), statements
+            public_link_svc.update_limit(db, actor=owner, share=sh, link=link, new_limit=1, clear=False)
+        assert any("FOR UPDATE" in s.upper() and "FROM public_links" in s for s in statements), statements
     finally:
         outer.rollback()
         conn.close()
@@ -333,16 +328,13 @@ def owed_share(mariadb, locked_user):
         ids = (sh.id, f.id)
     yield ids
     with mariadb.begin() as c:
-        c.execute(sa.text("DELETE FROM audit_log WHERE target_id IN (:s, :f)"),
-                  {"s": ids[0], "f": ids[1]})
+        c.execute(sa.text("DELETE FROM audit_log WHERE target_id IN (:s, :f)"), {"s": ids[0], "f": ids[1]})
         c.execute(sa.text("DELETE FROM shares WHERE id = :s"), {"s": ids[0]})
 
 
 def _announced(mariadb, share_id) -> bool:
     with mariadb.connect() as c:
-        owed = c.execute(
-            sa.text("SELECT notify_on_activation FROM shares WHERE id = :s"), {"s": share_id}
-        ).scalar_one()
+        owed = c.execute(sa.text("SELECT notify_on_activation FROM shares WHERE id = :s"), {"s": share_id}).scalar_one()
     return owed is None
 
 
@@ -412,9 +404,7 @@ def approver(mariadb):
 
 
 @_SKIP
-def test_the_mail_goes_out_when_the_scan_finishes_during_the_approval(
-    mariadb, owed_share, approver
-):
+def test_the_mail_goes_out_when_the_scan_finishes_during_the_approval(mariadb, owed_share, approver):
     """The same crossing against an approval: the scan decides while the share
     is still pending, and approve_share's own check reads its older view."""
     from app.models.share import Share
@@ -426,10 +416,7 @@ def test_the_mail_goes_out_when_the_scan_finishes_during_the_approval(
     share_id, file_id = owed_share
     with mariadb.begin() as c:
         c.execute(
-            sa.text(
-                "UPDATE shares SET state = 'pending_approval', upload_batch_done = 1 "
-                "WHERE id = :s"
-            ),
+            sa.text("UPDATE shares SET state = 'pending_approval', upload_batch_done = 1 WHERE id = :s"),
             {"s": share_id},
         )
     with (
@@ -465,9 +452,7 @@ def test_the_decision_never_reads_an_older_view_than_its_lock(mariadb, owed_shar
         assert stale.get(File, file_id).state.value == "ready_unscanned"
         with mariadb.begin() as c:
             c.execute(sa.text("UPDATE files SET state = 'clean' WHERE id = :f"), {"f": file_id})
-            c.execute(
-                sa.text("UPDATE shares SET upload_batch_done = 1 WHERE id = :s"), {"s": share_id}
-            )
+            c.execute(sa.text("UPDATE shares SET upload_batch_done = 1 WHERE id = :s"), {"s": share_id})
         assert share_svc.notify_if_downloadable(stale, share_id) is True
         stale.commit()
     assert _announced(mariadb, share_id)
@@ -483,6 +468,7 @@ def test_the_decision_locks_the_share_before_it_reads(mariadb, owed_share):
     statements: list[str] = []
     conn = mariadb.connect()
     try:
+
         @sa.event.listens_for(conn, "before_cursor_execute")
         def _capture(_c, _cur, stmt, _p, _ctx, _many):
             statements.append(stmt)

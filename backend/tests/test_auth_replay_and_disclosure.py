@@ -23,6 +23,7 @@ on `request.state` and returned 200 without sending anything.
 
 All from the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import pyotp
@@ -43,9 +44,7 @@ from app.utils.timeutil import utc_now
 def totp_user(db, make_user):
     secret = pyotp.random_base32()
     u = make_user(email="t@test.local", role=UserRole.employee)
-    db.add(
-        UserTOTP(user_id=u.id, secret_encrypted=encrypt_totp_secret(secret), enabled_at=utc_now())
-    )
+    db.add(UserTOTP(user_id=u.id, secret_encrypted=encrypt_totp_secret(secret), enabled_at=utc_now()))
     db.commit()
     db.refresh(u)
     return u, secret
@@ -126,7 +125,8 @@ def test_webauthn_challenges_are_consumed_not_merely_read():
 
     src = inspect.getsource(webauthn)
     keys = [
-        name for name, value in vars(webauthn).items()
+        name
+        for name, value in vars(webauthn).items()
         if name.endswith("_KEY") and isinstance(value, str) and value.startswith("fh:webauthn:")
     ]
     assert len(keys) >= 3, keys

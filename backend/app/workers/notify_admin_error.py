@@ -6,6 +6,7 @@ cron - deliberately, so a failure in the alert path can't feed itself as a new
 ``services/error_alert.py``; this is the thin worker shell that owns the DB
 session. Best-effort: it logs and returns rather than raising.
 """
+
 from __future__ import annotations
 
 import logging

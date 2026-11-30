@@ -5,6 +5,7 @@ The answer's text goes OUT in ``answer_secret_request``'s body and comes back
 only as an ordinary secret (``secrets.reveal_secret``). Passphrases always
 travel in a request BODY.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -90,7 +91,9 @@ def answer_secret_request(
     optional layer; the requester needs it as well to open the answer."""
     body = {"content": content, "passphrase": passphrase or None}
     out = api.request_or_raise(
-        "POST", f"/api/secret-requests/{request_id}/answer", json=body,
+        "POST",
+        f"/api/secret-requests/{request_id}/answer",
+        json=body,
     )
     return AnswerSecretRequestResponse.model_validate(out)
 
@@ -101,7 +104,8 @@ def cancel_secret_request(api: ApiClient, request_id: str) -> SecretRequestRespo
 
 
 def get_secret_request_links(
-    api: ApiClient, request_id: str,
+    api: ApiClient,
+    request_id: str,
 ) -> SecretRequestLinksResponse:
     """The requester's links again. The server records every call."""
     out = api.request_or_raise("GET", f"/api/secret-requests/{request_id}/links")

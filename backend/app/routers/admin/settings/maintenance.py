@@ -5,6 +5,7 @@ move: no route path, body, or behaviour changed. The clusters had no
 cross-references to each other - every private helper was already used
 only inside its own section.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
@@ -68,8 +69,6 @@ def update_maintenance_settings(
             "An update is postponed and waiting for transfers to drain. Cancel "
             "it on the System page before leaving maintenance mode.",
         )
-    maintenance_svc.set_enabled(
-        db, payload.enabled, actor=admin, message=payload.message, request=request
-    )
+    maintenance_svc.set_enabled(db, payload.enabled, actor=admin, message=payload.message, request=request)
     db.commit()
     return _maintenance_response(db)

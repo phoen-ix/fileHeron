@@ -7,6 +7,7 @@ the address is stored and mailed exactly once, that the mail is never sent
 before the link works, that the link is masked in the mail log, and that the
 addresses are shown only to viewers who may see the whole roster.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -31,9 +32,7 @@ K = settings_svc.Keys
 
 
 def _future_iso(days: int = 7) -> str:
-    return (
-        datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(days=days)
-    ).isoformat()
+    return (datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(days=days)).isoformat()
 
 
 def _set(db, key: str, value: str) -> None:
@@ -52,9 +51,7 @@ def sent(monkeypatch):
     """Every job enqueued after a commit. conftest's `enqueue_many` delegates
     to `enqueue`, resolved at call time, so this sees the batched sends."""
     jobs: list[tuple[str, dict]] = []
-    monkeypatch.setattr(
-        job_queue, "enqueue", lambda name, *_a, **kw: jobs.append((name, kw))
-    )
+    monkeypatch.setattr(job_queue, "enqueue", lambda name, *_a, **kw: jobs.append((name, kw)))
     return jobs
 
 
@@ -76,9 +73,7 @@ def _body(emails, *, link=True, user_ids=()):
 
 
 async def _post(client, token, body):
-    return await client.post(
-        "/api/shares", json=body, headers={"Authorization": f"Bearer {token}"}
-    )
+    return await client.post("/api/shares", json=body, headers={"Authorization": f"Bearer {token}"})
 
 
 # ---- the gates ------------------------------------------------------------
@@ -160,9 +155,7 @@ async def test_addresses_are_stored_normalised_and_once(make_user, db, client, l
     make_user(email="emp@test.local", role=UserRole.employee, password=PW)
     token, _ = await login_as("emp@test.local", PW)
 
-    resp = await _post(
-        client, token, _body(["Ext@Example.com", "ext@example.com ", "two@example.com"])
-    )
+    resp = await _post(client, token, _body(["Ext@Example.com", "ext@example.com ", "two@example.com"]))
 
     assert resp.status_code == 201, resp.text
     body = resp.json()
@@ -201,16 +194,11 @@ def _external_share(db, make_user, *, emails=("ext@example.com",), password=None
 def _link_mails(jobs):
     """Sends to the outside addresses only - staff in these tests are
     `@test.local`, and an approval-held share mails its approvers."""
-    return [
-        kw for name, kw in jobs
-        if name == "send_email_job" and kw["to"].endswith("@example.com")
-    ]
+    return [kw for name, kw in jobs if name == "send_email_job" and kw["to"].endswith("@example.com")]
 
 
 def test_the_link_goes_out_once_the_files_land(db, make_user, sent):
-    sender, share, token = _external_share(
-        db, make_user, emails=("ext@example.com", "two@example.com")
-    )
+    sender, share, token = _external_share(db, make_user, emails=("ext@example.com", "two@example.com"))
     assert _link_mails(sent) == [], "an empty share announces nothing"
 
     land_file(db, share, sender, name="q3.xlsx")
@@ -277,7 +265,11 @@ def _share_with(db, make_user, *, notify_recipients, email_external_link):
         email_external_link=email_external_link,
     )
     public_link_svc.create_link(
-        db, actor=sender, share=share, password=None, download_limit=None,
+        db,
+        actor=sender,
+        share=share,
+        password=None,
+        download_limit=None,
         notify_on_download=False,
     )
     db.commit()
@@ -298,7 +290,7 @@ def test_the_sender_can_decline_the_link_mail(db, make_user, sent):
 
 
 def test_notify_recipients_does_not_decide_the_link_mail(db, make_user, sent):
-    """"Notify recipient(s)" is about ACCOUNT recipients. A sender who keeps a
+    """ "Notify recipient(s)" is about ACCOUNT recipients. A sender who keeps a
     share quiet for colleagues but asked for the link to be mailed gets it
     mailed - the two choices are separate on the form."""
     _share_with(db, make_user, notify_recipients=False, email_external_link=True)
@@ -362,7 +354,9 @@ def test_an_address_counts_as_leaving_the_organisation(db, make_user, sent):
     assert _link_mails(sent) == [], "no mail while the share awaits approval"
 
     share_svc.approve_share(
-        db, user=admin, share=share,
+        db,
+        user=admin,
+        share=share,
         expect_fingerprint=approval_svc.content_fingerprint(db, share),
     )
     db.commit()
@@ -397,17 +391,13 @@ async def test_only_the_full_roster_sees_the_addresses(make_user, db, client, lo
     colleague = make_user(email="col@test.local", role=UserRole.employee, password=PW)
     make_user(email="admin@test.local", role=UserRole.admin, password=PW)
     token, _ = await login_as("emp@test.local", PW)
-    resp = await _post(
-        client, token, _body(["ext@example.com"], user_ids=[colleague.id])
-    )
+    resp = await _post(client, token, _body(["ext@example.com"], user_ids=[colleague.id]))
     assert resp.status_code == 201, resp.text
     share_id = resp.json()["id"]
 
     async def _seen_by(email):
         tok, _ = await login_as(email, PW)
-        r = await client.get(
-            f"/api/shares/{share_id}", headers={"Authorization": f"Bearer {tok}"}
-        )
+        r = await client.get(f"/api/shares/{share_id}", headers={"Authorization": f"Bearer {tok}"})
         assert r.status_code == 200, r.text
         return r.json()["external_recipients"]
 
@@ -442,9 +432,7 @@ async def test_me_flags_follow_the_switches_and_the_policy(make_user, db, client
 
 
 @pytest.mark.asyncio
-async def test_settings_round_trip_and_an_old_spa_changes_nothing(
-    make_user, db, client, login_as
-):
+async def test_settings_round_trip_and_an_old_spa_changes_nothing(make_user, db, client, login_as):
     make_user(email="admin@test.local", role=UserRole.admin, password=PW)
     token, _ = await login_as("admin@test.local", PW)
     hdr = {"Authorization": f"Bearer {token}"}

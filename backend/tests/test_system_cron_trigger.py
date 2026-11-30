@@ -5,6 +5,7 @@
 - GET /system/live returns the liveness probes with a checked_at stamp; a
   failed probe answers its exception class only, the message goes to the log.
 """
+
 from __future__ import annotations
 
 import logging
@@ -32,6 +33,7 @@ async def test_run_cron_enqueues_and_audits(client, db, make_user, login_as, mon
         calls.append((name, args, kwargs))
 
     from app.services import job_queue
+
     monkeypatch.setattr(job_queue, "aenqueue", _spy)
 
     r = await client.post("/api/admin/system/crons/expire_files/run", headers=headers)
@@ -40,11 +42,7 @@ async def test_run_cron_enqueues_and_audits(client, db, make_user, login_as, mon
     assert body == {"job_name": "expire_files", "queued": True}
     assert calls == [("expire_files", (), {})]
 
-    audit = (
-        db.query(AuditLog)
-        .filter(AuditLog.event_type == AuditEventType.cron_run_triggered.value)
-        .one()
-    )
+    audit = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.cron_run_triggered.value).one()
     assert audit.actor_user_id == admin.id
     assert audit.target_id == "expire_files"
 

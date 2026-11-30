@@ -5,6 +5,7 @@ AST/substring checks (no ``ui`` import - CI lacks system tkinter), mirroring
 Settings + recipient pickers are now in-window, and that the informational
 ``mb.info`` popups are gone.
 """
+
 from __future__ import annotations
 
 import ast
@@ -42,10 +43,7 @@ def _identifiers(tree: ast.Module) -> set[str]:
 
 
 def _base_names(cls: ast.ClassDef) -> set[str]:
-    return {
-        (b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", None))
-        for b in cls.bases
-    }
+    return {(b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", None)) for b in cls.bases}
 
 
 # ---- Settings is an in-window overlay, not a modal --------------------------
@@ -67,8 +65,12 @@ def test_recipient_search_is_inline() -> None:
     assert "CTkFrame" in _base_names(_has_class(tree, "_InlineMultiSelectPanel"))
     ids = _identifiers(tree)
     for banned in (
-        "CTkToplevel", "wait_window", "grab_set", "show_modal",
-        "UserPickerDialog", "GroupPickerDialog",
+        "CTkToplevel",
+        "wait_window",
+        "grab_set",
+        "show_modal",
+        "UserPickerDialog",
+        "GroupPickerDialog",
     ):
         assert banned not in ids, f"recipient_picker.py must not use {banned!r}"
 

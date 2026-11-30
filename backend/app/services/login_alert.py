@@ -10,6 +10,7 @@ True (i.e., a new (UA fingerprint, IP geohash) tuple). Patch-version
 UA changes are already suppressed by `utils/ua_fingerprint.py` so a
 Chrome auto-update doesn't fire an alert.
 """
+
 from __future__ import annotations
 
 import logging
@@ -40,6 +41,7 @@ def fire_new_device_alert(
         ip = (get_client_ip(request) if request else None) or ""
         ua = (request.headers.get("user-agent", "") if request else "") or ""
         from . import site as site_svc
+
         account_url = f"{site_svc.get_site_url(db)}/account"
         notif_svc.dispatch(
             db,

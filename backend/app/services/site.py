@@ -16,6 +16,7 @@ Two surfaces deliberately stay on the env value:
   runtime change silently breaks SSO until the IdP allowlist is
   updated.
 """
+
 from __future__ import annotations
 
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -54,7 +55,7 @@ def get_site_timezone(db: Session) -> str:
         return DEFAULT_TIMEZONE
     try:
         ZoneInfo(stored)
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         # An absolute path, an empty segment or a ".." key raises ValueError
         # rather than ZoneInfoNotFoundError, and this read sits on the anonymous
         # /api/config-public path the LOGIN PAGE needs - so one malformed

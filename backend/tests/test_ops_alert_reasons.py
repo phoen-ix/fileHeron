@@ -12,6 +12,7 @@ Reads both sides. The other direction - a reason sent but not registered - is
 caught at run time: conftest turns `STRICT_REASONS` on, so any test that sends
 an unregistered reason fails.
 """
+
 from __future__ import annotations
 
 import json
@@ -52,9 +53,7 @@ def test_the_preferences_name_every_alert_type_and_every_group(locale):
     assert all(v.strip() for v in (*prefs["topic"]["ops_alert"].values(), *prefs["group"].values()))
 
 
-def test_an_unregistered_reason_fails_in_tests_and_is_still_sent_in_production(
-    db, make_user, monkeypatch
-):
+def test_an_unregistered_reason_fails_in_tests_and_is_still_sent_in_production(db, make_user, monkeypatch):
     make_user(email="admin@test.local", role=UserRole.admin)
     with pytest.raises(ValueError, match="OPS_REASONS"):
         admin_alerts.notify_admins(db, payload={"reason": "brand_new_alarm"})
@@ -65,10 +64,7 @@ def test_an_unregistered_reason_fails_in_tests_and_is_still_sent_in_production(
 
 def test_one_alert_an_hour_per_reason(db, make_user):
     make_user(email="admin@test.local", role=UserRole.admin)
-    sent = [
-        admin_alerts.ops_alert(db, reason="av_scan_failed", detail=f"file {i}").sent
-        for i in range(3)
-    ]
+    sent = [admin_alerts.ops_alert(db, reason="av_scan_failed", detail=f"file {i}").sent for i in range(3)]
     assert sent == [1, 0, 0]
     # Another reason has its own hour.
     assert admin_alerts.ops_alert(db, reason="av_unhealthy", detail="ping").sent == 1

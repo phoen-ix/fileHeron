@@ -9,6 +9,7 @@ log record, every queued mail, every webhook payload, every error body. Generic
 on purpose: a new table, log line or payload that picks one up fails here
 without anyone having to remember this feature exists.
 """
+
 from __future__ import annotations
 
 import json
@@ -38,9 +39,7 @@ def _all_values(db) -> list[str]:
 
 
 @pytest.mark.asyncio
-async def test_nothing_but_the_reveal_ever_carries_the_secret(
-    db, make_user, client, login_as, monkeypatch, caplog
-):
+async def test_nothing_but_the_reveal_ever_carries_the_secret(db, make_user, client, login_as, monkeypatch, caplog):
     caplog.set_level(logging.DEBUG)
     jobs: list[dict] = []
     monkeypatch.setattr(job_queue, "enqueue", lambda name, *_a, **kw: jobs.append({"name": name, **kw}))
@@ -70,22 +69,14 @@ async def test_nothing_but_the_reveal_ever_carries_the_secret(
 
     token, _ = await login_as(reader.email, PW)
     responses = []
-    wrong = await client.post(
-        f"/api/secrets/{sid}/reveal", json={"passphrase": "not it"}, headers=h(token)
-    )
+    wrong = await client.post(f"/api/secrets/{sid}/reveal", json={"passphrase": "not it"}, headers=h(token))
     responses.append(wrong)
     assert wrong.status_code == 403
-    right = await client.post(
-        f"/api/secrets/{sid}/reveal", json={"passphrase": PASSPHRASE}, headers=h(token)
-    )
+    right = await client.post(f"/api/secrets/{sid}/reveal", json={"passphrase": PASSPHRASE}, headers=h(token))
     assert right.status_code == 200 and right.json()["content"] == CANARY
-    via_link = await client.post(
-        "/api/public/secrets/reveal", json={"token": link_token, "passphrase": PASSPHRASE}
-    )
+    via_link = await client.post("/api/public/secrets/reveal", json={"token": link_token, "passphrase": PASSPHRASE})
     assert via_link.status_code == 200 and via_link.json()["content"] == CANARY
-    result = secret_reveal.reveal_by_token(
-        db, token=email_token, passphrase=PASSPHRASE, ip="198.51.100.4"
-    )
+    result = secret_reveal.reveal_by_token(db, token=email_token, passphrase=PASSPHRASE, ip="198.51.100.4")
     assert result.content == CANARY and result.ended is True
     responses.append(await client.post("/api/public/secrets/peek", json={"token": link_token}))
     sender_token, _ = await login_as(sender.email, PW)
@@ -100,15 +91,11 @@ async def test_nothing_but_the_reveal_ever_carries_the_secret(
     needles = {"content": CANARY, "passphrase": PASSPHRASE, "link": link_token, "mail link": email_token}
     haystacks = {
         "database": _all_values(db),
-        "log records": [
-            json.dumps({k: str(v) for k, v in r.__dict__.items()}) for r in caplog.records
-        ],
+        "log records": [json.dumps({k: str(v) for k, v in r.__dict__.items()}) for r in caplog.records],
         "webhook payloads": [json.dumps(p, default=str) for p in hooks],
         "other responses": [r.text for r in responses],
         # The outside address's mail must carry ITS link - nothing else.
-        "queued mails": [
-            json.dumps(j, default=str) for j in jobs if j.get("to") != "outside@example.com"
-        ],
+        "queued mails": [json.dumps(j, default=str) for j in jobs if j.get("to") != "outside@example.com"],
     }
     for where, values in haystacks.items():
         for what, needle in needles.items():
@@ -169,9 +156,7 @@ async def test_nothing_but_the_reveal_ever_carries_a_requested_secret(
     )
     responses.append(answered)
     assert answered.status_code == 200
-    late = await client.post(
-        "/api/public/secret-requests/answer", json={"token": link_token, "content": CANARY}
-    )
+    late = await client.post("/api/public/secret-requests/answer", json={"token": link_token, "content": CANARY})
     responses.append(late)
     assert late.status_code == 410
 
@@ -205,14 +190,10 @@ async def test_nothing_but_the_reveal_ever_carries_a_requested_secret(
     }
     haystacks = {
         "database": _all_values(db),
-        "log records": [
-            json.dumps({k: str(v) for k, v in r.__dict__.items()}) for r in caplog.records
-        ],
+        "log records": [json.dumps({k: str(v) for k, v in r.__dict__.items()}) for r in caplog.records],
         "webhook payloads": [json.dumps(p, default=str) for p in hooks],
         "other responses": [r.text for r in responses],
-        "queued mails": [
-            json.dumps(j, default=str) for j in jobs if j.get("to") != "outside@example.com"
-        ],
+        "queued mails": [json.dumps(j, default=str) for j in jobs if j.get("to") != "outside@example.com"],
     }
     for where, values in haystacks.items():
         for what, needle in needles.items():

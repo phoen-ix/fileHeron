@@ -5,6 +5,7 @@ formula-injection guard, a keyset cursor codec and a batched streaming loop
 (header, `yield_per(500)`, flush past 8 KiB, tail) - and analytics a fourth
 copy of the guard (audit 2026-11-08). Each export keeps its own columns.
 """
+
 from __future__ import annotations
 
 import base64

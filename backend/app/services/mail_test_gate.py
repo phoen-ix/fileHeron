@@ -29,6 +29,7 @@ The practical effect is that the prompt appears only when someone asks this
 installation to send its saved credential somewhere it has never sent it - a
 rare, deliberate act - and never on the everyday "did my config work?" click.
 """
+
 from __future__ import annotations
 
 from fastapi import Request
@@ -84,9 +85,17 @@ def guard_and_audit(
     exposes_stored_secret = reuses_stored_secret
 
     if exposes_stored_secret and not confirm_password:
-        _record(db, admin=admin, request=request, event_type=event_type,
-                target_id=target_id, host=host, port=port, tls_mode=tls_mode,
-                outcome="refused_step_up_required")
+        _record(
+            db,
+            admin=admin,
+            request=request,
+            event_type=event_type,
+            target_id=target_id,
+            host=host,
+            port=port,
+            tls_mode=tls_mode,
+            outcome="refused_step_up_required",
+        )
         db.commit()
         raise AppError(
             403,
@@ -102,9 +111,17 @@ def guard_and_audit(
         # The caller supplied a password, so nothing stored leaves the box.
         outcome = "allowed_own_credentials"
 
-    _record(db, admin=admin, request=request, event_type=event_type,
-            target_id=target_id, host=host, port=port, tls_mode=tls_mode,
-            outcome=outcome)
+    _record(
+        db,
+        admin=admin,
+        request=request,
+        event_type=event_type,
+        target_id=target_id,
+        host=host,
+        port=port,
+        tls_mode=tls_mode,
+        outcome=outcome,
+    )
     db.commit()
 
 

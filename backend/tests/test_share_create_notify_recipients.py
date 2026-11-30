@@ -7,6 +7,7 @@ observe the fan-out on an empty share, which is exactly the shape that let
 never looked at what it said. `land_file_and_announce` is the second half of the
 real flow.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -40,15 +41,11 @@ def _patch_email_capture(monkeypatch):
         if args and args[0] == "send_email_job":
             enqueued.append(kwargs)
 
-    monkeypatch.setattr(
-        "app.services.notification.job_queue.enqueue", _capture
-    )
+    monkeypatch.setattr("app.services.notification.job_queue.enqueue", _capture)
     return enqueued
 
 
-def test_default_kv_true_dispatches_to_direct_recipient(
-    make_user, db, monkeypatch
-):
+def test_default_kv_true_dispatches_to_direct_recipient(make_user, db, monkeypatch):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     rec = make_user(email="rec@test.local", role=UserRole.client)
     enqueued = _patch_email_capture(monkeypatch)
@@ -91,11 +88,7 @@ def test_explicit_false_skips_dispatch(make_user, db, monkeypatch):
     land_file_and_announce(db, sh, admin)
     db.commit()
 
-    rows = (
-        db.query(Notification)
-        .filter(Notification.user_id == rec.id)
-        .all()
-    )
+    rows = db.query(Notification).filter(Notification.user_id == rec.id).all()
     assert rows == []
     assert enqueued == []
 
@@ -122,9 +115,7 @@ def test_kv_false_no_field_skips_dispatch(make_user, db, monkeypatch):
     land_file_and_announce(db, sh, admin)
     db.commit()
 
-    assert (
-        db.query(Notification).filter(Notification.user_id == rec.id).count() == 0
-    )
+    assert db.query(Notification).filter(Notification.user_id == rec.id).count() == 0
     assert enqueued == []
 
 
@@ -152,18 +143,14 @@ def test_explicit_true_overrides_kv_false(make_user, db, monkeypatch):
     land_file_and_announce(db, sh, admin)
     db.commit()
 
-    assert (
-        db.query(Notification).filter(Notification.user_id == rec.id).count() == 1
-    )
+    assert db.query(Notification).filter(Notification.user_id == rec.id).count() == 1
 
 
 def test_group_fan_out_to_all_active_members(make_user, db, monkeypatch):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     alice = make_user(email="a@test.local", role=UserRole.client)
     bob = make_user(email="b@test.local", role=UserRole.client)
-    g = group_svc.create_group(
-        db, actor=admin, name="team", description=None, is_company_inbox=True
-    )
+    g = group_svc.create_group(db, actor=admin, name="team", description=None, is_company_inbox=True)
     db.commit()
     group_svc.add_member(db, actor=admin, group=g, user=alice)
     group_svc.add_member(db, actor=admin, group=g, user=bob)
@@ -182,9 +169,7 @@ def test_group_fan_out_to_all_active_members(make_user, db, monkeypatch):
 
     notified_user_ids = {
         n.user_id
-        for n in db.query(Notification)
-        .filter(Notification.category == NotificationCategory.share_created)
-        .all()
+        for n in db.query(Notification).filter(Notification.category == NotificationCategory.share_created).all()
     }
     assert notified_user_ids == {alice.id, bob.id}
     addresses = {kw.get("to") for kw in enqueued}
@@ -196,9 +181,7 @@ def test_group_fan_out_excludes_sender(make_user, db, monkeypatch):
     receive a self-notification."""
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     alice = make_user(email="a@test.local", role=UserRole.client)
-    g = group_svc.create_group(
-        db, actor=admin, name="team", description=None, is_company_inbox=True
-    )
+    g = group_svc.create_group(db, actor=admin, name="team", description=None, is_company_inbox=True)
     db.commit()
     group_svc.add_member(db, actor=admin, group=g, user=admin)
     group_svc.add_member(db, actor=admin, group=g, user=alice)
@@ -217,24 +200,16 @@ def test_group_fan_out_excludes_sender(make_user, db, monkeypatch):
 
     notified_user_ids = {
         n.user_id
-        for n in db.query(Notification)
-        .filter(Notification.category == NotificationCategory.share_created)
-        .all()
+        for n in db.query(Notification).filter(Notification.category == NotificationCategory.share_created).all()
     }
     assert notified_user_ids == {alice.id}
 
 
-def test_group_fan_out_excludes_disabled_member(
-    make_user, db, monkeypatch
-):
+def test_group_fan_out_excludes_disabled_member(make_user, db, monkeypatch):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     active = make_user(email="active@test.local", role=UserRole.client)
-    later_disabled = make_user(
-        email="dis@test.local", role=UserRole.client
-    )
-    g = group_svc.create_group(
-        db, actor=admin, name="team", description=None, is_company_inbox=True
-    )
+    later_disabled = make_user(email="dis@test.local", role=UserRole.client)
+    g = group_svc.create_group(db, actor=admin, name="team", description=None, is_company_inbox=True)
     db.commit()
     group_svc.add_member(db, actor=admin, group=g, user=active)
     # Add while active, then disable - mirrors the realistic lifecycle
@@ -257,24 +232,18 @@ def test_group_fan_out_excludes_disabled_member(
 
     notified_user_ids = {
         n.user_id
-        for n in db.query(Notification)
-        .filter(Notification.category == NotificationCategory.share_created)
-        .all()
+        for n in db.query(Notification).filter(Notification.category == NotificationCategory.share_created).all()
     }
     assert notified_user_ids == {active.id}
     assert later_disabled.email not in {kw.get("to") for kw in enqueued}
 
 
-def test_direct_and_group_overlap_dedupes_to_single_dispatch(
-    make_user, db, monkeypatch
-):
+def test_direct_and_group_overlap_dedupes_to_single_dispatch(make_user, db, monkeypatch):
     """User who is BOTH a direct recipient AND a group member should
     receive exactly one notification."""
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     overlap = make_user(email="o@test.local", role=UserRole.client)
-    g = group_svc.create_group(
-        db, actor=admin, name="team", description=None, is_company_inbox=True
-    )
+    g = group_svc.create_group(db, actor=admin, name="team", description=None, is_company_inbox=True)
     db.commit()
     group_svc.add_member(db, actor=admin, group=g, user=overlap)
     db.commit()
@@ -302,9 +271,7 @@ def test_direct_and_group_overlap_dedupes_to_single_dispatch(
     assert len(rows) == 1
 
 
-def test_recipient_with_off_preference_still_blocked_when_notify_true(
-    make_user, db, monkeypatch
-):
+def test_recipient_with_off_preference_still_blocked_when_notify_true(make_user, db, monkeypatch):
     """Per-user channel `off` is honoured by the dispatch funnel - confirms
     the new gate didn't bypass the funnel."""
     admin = make_user(email="admin@test.local", role=UserRole.admin)
@@ -330,27 +297,19 @@ def test_recipient_with_off_preference_still_blocked_when_notify_true(
     land_file_and_announce(db, sh, admin)
     db.commit()
 
-    assert (
-        db.query(Notification).filter(Notification.user_id == rec.id).count() == 0
-    )
+    assert db.query(Notification).filter(Notification.user_id == rec.id).count() == 0
     assert enqueued == []
 
 
 @pytest.mark.asyncio
-async def test_http_endpoint_passes_field_through(
-    make_user, db, client, login_as, monkeypatch
-):
+async def test_http_endpoint_passes_field_through(make_user, db, client, login_as, monkeypatch):
     """End-to-end via HTTP: payload field must reach the service."""
-    make_user(
-        email="admin@test.local", role=UserRole.admin, password="Pass12345678!"
-    )
+    make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     rec = make_user(email="rec@test.local", role=UserRole.client)
     enqueued = _patch_email_capture(monkeypatch)
     token, _ = await login_as("admin@test.local", "Pass12345678!")
 
-    expires_iso = (
-        datetime.now(tz=timezone.utc) + timedelta(days=1)
-    ).isoformat()
+    expires_iso = (datetime.now(tz=timezone.utc) + timedelta(days=1)).isoformat()
     resp = await client.post(
         "/api/shares",
         json={
@@ -364,9 +323,7 @@ async def test_http_endpoint_passes_field_through(
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 201, resp.text
-    assert (
-        db.query(Notification).filter(Notification.user_id == rec.id).count() == 0
-    )
+    assert db.query(Notification).filter(Notification.user_id == rec.id).count() == 0
     # First login can fire a `login_alert` to the sender; filter to
     # mails actually destined for the recipient - that's what this gate
     # is responsible for.

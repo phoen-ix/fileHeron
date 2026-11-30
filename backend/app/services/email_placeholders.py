@@ -14,6 +14,7 @@ Security notes:
   path (e.g. ``/reset-password/<token>``) so ``mail_log`` masking still redacts
   them at rest. The senders already build these links - we only pass them through.
 """
+
 from __future__ import annotations
 
 import html
@@ -68,255 +69,472 @@ _SUBJECT = Placeholder("[SUBJECT]", "Share subject", "The share's subject/title.
 _SHARE_LINK = Placeholder("[SHARE_LINK]", "Share link", "URL to open the share.", "share_url", kind="url")
 _LABEL = Placeholder("[LABEL]", "Secret label", "The label the sender gave the secret.", "label")
 _SECRET_LINK = Placeholder(
-    "[SECRET_DETAILS_LINK]", "Secret page", "URL to open the secret (sign-in required).",
-    "secret_url", kind="url",
+    "[SECRET_DETAILS_LINK]",
+    "Secret page",
+    "URL to open the secret (sign-in required).",
+    "secret_url",
+    kind="url",
 )
 _REQUESTER = Placeholder(
-    "[REQUESTER]", "Requester name", "Display name of the person asking for the secret.",
+    "[REQUESTER]",
+    "Requester name",
+    "Display name of the person asking for the secret.",
     "requester_name",
 )
 _ASKED_FOR = Placeholder("[ASKED_FOR]", "Asked for", "What the requester asks for.", "label")
 _NOTE = Placeholder("[NOTE]", "Note", "The requester's optional note.", "note")
 _SECRET_STATUS = Placeholder(
-    "[SECRET_DETAILS_LINK]", "Secret page", "URL of the secret's status page.",
-    "secret_url", kind="url",
+    "[SECRET_DETAILS_LINK]",
+    "Secret page",
+    "URL of the secret's status page.",
+    "secret_url",
+    kind="url",
 )
 
 
 REGISTRY: dict[str, TemplateSpec] = {
     # ---- Shares -----------------------------------------------------------
-    "share_created": TemplateSpec("share_created", "shares", _p(
-        _SENDER, _RECIPIENT,
-        Placeholder("[FILE_COUNT]", "File count", "Number of files in the share.", "file_count"),
-        _SUBJECT,
-        Placeholder("[MESSAGE]", "Message", "Optional message from the sender.", "message"),
-        Placeholder("[EXPIRES_AT]", "Expiry", "When the share expires.", "expires_at", kind="datetime"),
-        _SHARE_LINK,
-    )),
+    "share_created": TemplateSpec(
+        "share_created",
+        "shares",
+        _p(
+            _SENDER,
+            _RECIPIENT,
+            Placeholder("[FILE_COUNT]", "File count", "Number of files in the share.", "file_count"),
+            _SUBJECT,
+            Placeholder("[MESSAGE]", "Message", "Optional message from the sender.", "message"),
+            Placeholder("[EXPIRES_AT]", "Expiry", "When the share expires.", "expires_at", kind="datetime"),
+            _SHARE_LINK,
+        ),
+    ),
     # Sent to an address with NO account (share.external_recipients.enabled).
     # The link is the share's public link - a bearer credential - so it is an
     # auth_link: it must keep the canonical `/d/<token>` path mail_log masks.
     # Never a password placeholder: the password is not in the mail.
-    "share_link_external": TemplateSpec("share_link_external", "shares", _p(
-        _SENDER,
-        Placeholder("[FILE_COUNT]", "File count", "Number of files in the share.", "file_count"),
-        _SUBJECT,
-        Placeholder("[MESSAGE]", "Message", "Optional message from the sender.", "message"),
-        Placeholder("[EXPIRES_AT]", "Expiry", "When the share expires.", "expires_at", kind="datetime"),
-        Placeholder(
-            "[DOWNLOAD_LINK]", "Download link", "The share's public download link.",
-            "link_url", kind="url", required=True, auth_link=True,
+    "share_link_external": TemplateSpec(
+        "share_link_external",
+        "shares",
+        _p(
+            _SENDER,
+            Placeholder("[FILE_COUNT]", "File count", "Number of files in the share.", "file_count"),
+            _SUBJECT,
+            Placeholder("[MESSAGE]", "Message", "Optional message from the sender.", "message"),
+            Placeholder("[EXPIRES_AT]", "Expiry", "When the share expires.", "expires_at", kind="datetime"),
+            Placeholder(
+                "[DOWNLOAD_LINK]",
+                "Download link",
+                "The share's public download link.",
+                "link_url",
+                kind="url",
+                required=True,
+                auth_link=True,
+            ),
         ),
-    )),
-    "share_files_added": TemplateSpec("share_files_added", "shares", _p(
-        _SENDER, _RECIPIENT,
-        Placeholder("[FILE_COUNT]", "Added file count", "Number of newly added files.", "added_count"),
-        _SUBJECT, _SHARE_LINK,
-    )),
-    "share_expiring": TemplateSpec("share_expiring", "shares", _p(
-        _RECIPIENT, _SUBJECT,
-        Placeholder("[EXPIRES_AT]", "Expiry", "When the share expires.", "expires_at", kind="datetime"),
-        _SHARE_LINK,
-    )),
-    "share_pending_approval": TemplateSpec("share_pending_approval", "shares", _p(
-        _SENDER, _RECIPIENT, _SUBJECT, _SHARE_LINK,
-    )),
-    "share_approved": TemplateSpec("share_approved", "shares", _p(
-        _RECIPIENT, _SUBJECT, _SHARE_LINK,
-    )),
-    "share_rejected": TemplateSpec("share_rejected", "shares", _p(
-        _RECIPIENT, _SUBJECT,
-        Placeholder("[REASON]", "Rejection reason", "Why the share was rejected.", "reason"),
-        _SHARE_LINK,
-    )),
-    "public_link_downloaded": TemplateSpec("public_link_downloaded", "shares", _p(
-        Placeholder("[OWNER]", "Owner name", "Display name of the share owner.", "owner_name"),
-        _SUBJECT,
-        Placeholder("[FILENAME]", "File name", "Name of the downloaded file.", "filename"),
-        Placeholder("[FILE_SIZE]", "File size", "Size of the file in bytes.", "size_bytes"),
-        Placeholder("[DOWNLOADED_AT]", "Downloaded at", "When the download happened.", "at", kind="datetime"),
-        Placeholder(
-            "[DOWNLOADS_REMAINING]", "Downloads remaining", "Remaining downloads on the link.",
-            "downloads_remaining",
+    ),
+    "share_files_added": TemplateSpec(
+        "share_files_added",
+        "shares",
+        _p(
+            _SENDER,
+            _RECIPIENT,
+            Placeholder("[FILE_COUNT]", "Added file count", "Number of newly added files.", "added_count"),
+            _SUBJECT,
+            _SHARE_LINK,
         ),
-        _SHARE_LINK,
-    )),
+    ),
+    "share_expiring": TemplateSpec(
+        "share_expiring",
+        "shares",
+        _p(
+            _RECIPIENT,
+            _SUBJECT,
+            Placeholder("[EXPIRES_AT]", "Expiry", "When the share expires.", "expires_at", kind="datetime"),
+            _SHARE_LINK,
+        ),
+    ),
+    "share_pending_approval": TemplateSpec(
+        "share_pending_approval",
+        "shares",
+        _p(
+            _SENDER,
+            _RECIPIENT,
+            _SUBJECT,
+            _SHARE_LINK,
+        ),
+    ),
+    "share_approved": TemplateSpec(
+        "share_approved",
+        "shares",
+        _p(
+            _RECIPIENT,
+            _SUBJECT,
+            _SHARE_LINK,
+        ),
+    ),
+    "share_rejected": TemplateSpec(
+        "share_rejected",
+        "shares",
+        _p(
+            _RECIPIENT,
+            _SUBJECT,
+            Placeholder("[REASON]", "Rejection reason", "Why the share was rejected.", "reason"),
+            _SHARE_LINK,
+        ),
+    ),
+    "public_link_downloaded": TemplateSpec(
+        "public_link_downloaded",
+        "shares",
+        _p(
+            Placeholder("[OWNER]", "Owner name", "Display name of the share owner.", "owner_name"),
+            _SUBJECT,
+            Placeholder("[FILENAME]", "File name", "Name of the downloaded file.", "filename"),
+            Placeholder("[FILE_SIZE]", "File size", "Size of the file in bytes.", "size_bytes"),
+            Placeholder("[DOWNLOADED_AT]", "Downloaded at", "When the download happened.", "at", kind="datetime"),
+            Placeholder(
+                "[DOWNLOADS_REMAINING]",
+                "Downloads remaining",
+                "Remaining downloads on the link.",
+                "downloads_remaining",
+            ),
+            _SHARE_LINK,
+        ),
+    ),
     # ---- Secrets (v2.24.0) -------------------------------------------------
     # Never a placeholder for the content, or for the passphrase: neither is in
     # any render context. [LABEL] is what the sender chose to show.
-    "secret_received": TemplateSpec("secret_received", "secrets", _p(
-        _SENDER, _RECIPIENT, _LABEL,
-        Placeholder("[EXPIRES_AT]", "Expiry", "When the secret expires.", "expires_at", kind="datetime"),
-        Placeholder("[MAX_VIEWS]", "View limit", "How often it may be viewed.", "max_views"),
-        _SECRET_LINK,
-    )),
+    "secret_received": TemplateSpec(
+        "secret_received",
+        "secrets",
+        _p(
+            _SENDER,
+            _RECIPIENT,
+            _LABEL,
+            Placeholder("[EXPIRES_AT]", "Expiry", "When the secret expires.", "expires_at", kind="datetime"),
+            Placeholder("[MAX_VIEWS]", "View limit", "How often it may be viewed.", "max_views"),
+            _SECRET_LINK,
+        ),
+    ),
     # Mailed to an address with NO account. The link is the secret for whoever
     # opens it - an auth_link: the token rides `{SECRET_LINK_BASE_PATH}#<token>`,
     # the shape mail_log masks. Never a passphrase placeholder.
-    "secret_link_external": TemplateSpec("secret_link_external", "secrets", _p(
-        _SENDER, _LABEL,
-        Placeholder("[EXPIRES_AT]", "Expiry", "When the secret expires.", "expires_at", kind="datetime"),
-        Placeholder("[MAX_VIEWS]", "View limit", "How often it may be viewed.", "max_views"),
-        Placeholder(
-            "[SECRET_LINK]", "Secret link", "The link that opens the secret.",
-            "link_url", kind="url", required=True, auth_link=True,
+    "secret_link_external": TemplateSpec(
+        "secret_link_external",
+        "secrets",
+        _p(
+            _SENDER,
+            _LABEL,
+            Placeholder("[EXPIRES_AT]", "Expiry", "When the secret expires.", "expires_at", kind="datetime"),
+            Placeholder("[MAX_VIEWS]", "View limit", "How often it may be viewed.", "max_views"),
+            Placeholder(
+                "[SECRET_LINK]",
+                "Secret link",
+                "The link that opens the secret.",
+                "link_url",
+                kind="url",
+                required=True,
+                auth_link=True,
+            ),
         ),
-    )),
-    "secret_viewed": TemplateSpec("secret_viewed", "secrets", _p(
-        _RECIPIENT, _LABEL,
-        Placeholder("[VIEWER]", "Viewer", "Who viewed it (name, or the address).", "viewer"),
-        Placeholder("[VIEWED_AT]", "Viewed at", "When it was viewed.", "at", kind="datetime"),
-        Placeholder("[VIEWS_LEFT]", "Views left", "Views remaining for that recipient.", "views_left"),
-        Placeholder("[IP]", "IP address", "Address a link/address view came from.", "ip"),
-        _SECRET_STATUS,
-    )),
-    "secret_ended": TemplateSpec("secret_ended", "secrets", _p(
-        _RECIPIENT, _LABEL,
-        Placeholder("[VIEWS_USED]", "Views used", "How often it was viewed.", "views_used"),
-        _SECRET_STATUS,
-    )),
+    ),
+    "secret_viewed": TemplateSpec(
+        "secret_viewed",
+        "secrets",
+        _p(
+            _RECIPIENT,
+            _LABEL,
+            Placeholder("[VIEWER]", "Viewer", "Who viewed it (name, or the address).", "viewer"),
+            Placeholder("[VIEWED_AT]", "Viewed at", "When it was viewed.", "at", kind="datetime"),
+            Placeholder("[VIEWS_LEFT]", "Views left", "Views remaining for that recipient.", "views_left"),
+            Placeholder("[IP]", "IP address", "Address a link/address view came from.", "ip"),
+            _SECRET_STATUS,
+        ),
+    ),
+    "secret_ended": TemplateSpec(
+        "secret_ended",
+        "secrets",
+        _p(
+            _RECIPIENT,
+            _LABEL,
+            Placeholder("[VIEWS_USED]", "Views used", "How often it was viewed.", "views_used"),
+            _SECRET_STATUS,
+        ),
+    ),
     # Secret requests: someone asks for a secret. [ASKED_FOR] and [NOTE] are what
     # the requester chose to show whoever answers - never the answer itself.
-    "secret_requested": TemplateSpec("secret_requested", "secrets", _p(
-        _RECIPIENT, _REQUESTER, _ASKED_FOR, _NOTE,
-        Placeholder("[OPEN_UNTIL]", "Open until", "When the request closes.", "expires_at", kind="datetime"),
-        Placeholder(
-            "[REQUEST_LINK]", "Request page", "URL to answer the request (sign-in required).",
-            "request_url", kind="url",
+    "secret_requested": TemplateSpec(
+        "secret_requested",
+        "secrets",
+        _p(
+            _RECIPIENT,
+            _REQUESTER,
+            _ASKED_FOR,
+            _NOTE,
+            Placeholder("[OPEN_UNTIL]", "Open until", "When the request closes.", "expires_at", kind="datetime"),
+            Placeholder(
+                "[REQUEST_LINK]",
+                "Request page",
+                "URL to answer the request (sign-in required).",
+                "request_url",
+                kind="url",
+            ),
         ),
-    )),
+    ),
     # Mailed to an address with NO account. Whoever holds the link answers in
     # the requester's name - an auth_link: the token rides
     # `{REQUEST_LINK_BASE_PATH}#<token>`, the shape mail_log masks.
-    "secret_request_external": TemplateSpec("secret_request_external", "secrets", _p(
-        _REQUESTER, _ASKED_FOR, _NOTE,
-        Placeholder("[OPEN_UNTIL]", "Open until", "When the request closes.", "expires_at", kind="datetime"),
-        Placeholder(
-            "[ANSWER_LINK]", "Answer link", "The link to the page where the secret is entered.",
-            "link_url", kind="url", required=True, auth_link=True,
+    "secret_request_external": TemplateSpec(
+        "secret_request_external",
+        "secrets",
+        _p(
+            _REQUESTER,
+            _ASKED_FOR,
+            _NOTE,
+            Placeholder("[OPEN_UNTIL]", "Open until", "When the request closes.", "expires_at", kind="datetime"),
+            Placeholder(
+                "[ANSWER_LINK]",
+                "Answer link",
+                "The link to the page where the secret is entered.",
+                "link_url",
+                kind="url",
+                required=True,
+                auth_link=True,
+            ),
         ),
-    )),
-    "secret_request_update": TemplateSpec("secret_request_update", "secrets", _p(
-        _RECIPIENT, _ASKED_FOR,
-        Placeholder(
-            "[ANSWERED_BY]", "Answered by", "Who answered (name, the address, or empty for the link).",
-            "answered_by",
+    ),
+    "secret_request_update": TemplateSpec(
+        "secret_request_update",
+        "secrets",
+        _p(
+            _RECIPIENT,
+            _ASKED_FOR,
+            Placeholder(
+                "[ANSWERED_BY]",
+                "Answered by",
+                "Who answered (name, the address, or empty for the link).",
+                "answered_by",
+            ),
+            Placeholder(
+                "[SECRET_DETAILS_LINK]",
+                "Answer page",
+                "URL to open the answer, or the request.",
+                "secret_url",
+                kind="url",
+            ),
         ),
-        Placeholder(
-            "[SECRET_DETAILS_LINK]", "Answer page", "URL to open the answer, or the request.",
-            "secret_url", kind="url",
+    ),
+    "file_quarantined": TemplateSpec(
+        "file_quarantined",
+        "shares",
+        _p(
+            Placeholder("[UPLOADER]", "Uploader name", "Display name of who uploaded the file.", "uploader_name"),
+            Placeholder("[FILENAME]", "File name", "Name of the quarantined file.", "filename"),
+            Placeholder("[THREAT]", "Threat name", "Antivirus signature / threat name.", "signature"),
         ),
-    )),
-    "file_quarantined": TemplateSpec("file_quarantined", "shares", _p(
-        Placeholder("[UPLOADER]", "Uploader name", "Display name of who uploaded the file.", "uploader_name"),
-        Placeholder("[FILENAME]", "File name", "Name of the quarantined file.", "filename"),
-        Placeholder("[THREAT]", "Threat name", "Antivirus signature / threat name.", "signature"),
-    )),
-    "file_quarantine_released": TemplateSpec("file_quarantine_released", "shares", _p(
-        Placeholder("[UPLOADER]", "Uploader name", "Display name of who uploaded the file.", "uploader_name"),
-        Placeholder("[FILENAME]", "File name", "Name of the released file.", "filename"),
-        _SHARE_LINK,
-    )),
-    "file_quarantine_purged": TemplateSpec("file_quarantine_purged", "shares", _p(
-        Placeholder("[UPLOADER]", "Uploader name", "Display name of who uploaded the file.", "uploader_name"),
-        Placeholder("[FILENAME]", "File name", "Name of the removed file.", "filename"),
-    )),
+    ),
+    "file_quarantine_released": TemplateSpec(
+        "file_quarantine_released",
+        "shares",
+        _p(
+            Placeholder("[UPLOADER]", "Uploader name", "Display name of who uploaded the file.", "uploader_name"),
+            Placeholder("[FILENAME]", "File name", "Name of the released file.", "filename"),
+            _SHARE_LINK,
+        ),
+    ),
+    "file_quarantine_purged": TemplateSpec(
+        "file_quarantine_purged",
+        "shares",
+        _p(
+            Placeholder("[UPLOADER]", "Uploader name", "Display name of who uploaded the file.", "uploader_name"),
+            Placeholder("[FILENAME]", "File name", "Name of the removed file.", "filename"),
+        ),
+    ),
     # ---- Account ----------------------------------------------------------
-    "account_created": TemplateSpec("account_created", "account", _p(
-        Placeholder("[INVITER]", "Inviter name", "Display name of the inviter.", "inviter_name"),
-        Placeholder("[INVITEE]", "New account name", "Display name of the new account.", "invitee_name"),
-        Placeholder("[ROLE]", "Role", "Role assigned to the new account.", "invitee_role"),
-        Placeholder("[ACCOUNT_LINK]", "Account link", "URL to the user management page.", "account_url", kind="url"),
-    )),
-    "login_alert": TemplateSpec("login_alert", "account", _p(
-        Placeholder("[RECIPIENT]", "Recipient name", "Display name of the account owner.", "display_name"),
-        Placeholder("[LOGIN_AT]", "Sign-in time", "When the sign-in happened.", "at", kind="datetime"),
-        Placeholder("[METHOD]", "Sign-in method", "How they signed in (password/oidc/passkey).", "via"),
-        Placeholder("[DEVICE]", "Device", "Browser / device summary.", "ua_summary"),
-        Placeholder("[IP]", "IP address", "Real client IP of the sign-in.", "ip_address"),
-        Placeholder("[USER_AGENT]", "User agent", "Full raw User-Agent header.", "user_agent"),
-        Placeholder("[ACCOUNT_LINK]", "Account link", "URL to review account sessions.", "account_url", kind="url"),
-    )),
-    "oidc_linked": TemplateSpec("oidc_linked", "account", _p(
-        Placeholder("[RECIPIENT]", "Recipient name", "Display name of the account owner.", "user_name"),
-        Placeholder("[PROVIDER]", "Provider", "Name of the linked sign-in provider.", "provider_name"),
-        Placeholder("[ACCOUNT_LINK]", "Account link", "URL to review account settings.", "account_url", kind="url"),
-    )),
-    "session_evicted": TemplateSpec("session_evicted", "account", _p(
-        Placeholder("[RECIPIENT]", "Recipient name", "Display name of the account owner.", "display_name"),
-        Placeholder("[SESSION_COUNT]", "Evicted sessions", "Number of sessions signed out.", "count"),
-        Placeholder("[SESSION_CAP]", "Session cap", "Maximum allowed active sessions.", "cap"),
-    )),
+    "account_created": TemplateSpec(
+        "account_created",
+        "account",
+        _p(
+            Placeholder("[INVITER]", "Inviter name", "Display name of the inviter.", "inviter_name"),
+            Placeholder("[INVITEE]", "New account name", "Display name of the new account.", "invitee_name"),
+            Placeholder("[ROLE]", "Role", "Role assigned to the new account.", "invitee_role"),
+            Placeholder(
+                "[ACCOUNT_LINK]", "Account link", "URL to the user management page.", "account_url", kind="url"
+            ),
+        ),
+    ),
+    "login_alert": TemplateSpec(
+        "login_alert",
+        "account",
+        _p(
+            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the account owner.", "display_name"),
+            Placeholder("[LOGIN_AT]", "Sign-in time", "When the sign-in happened.", "at", kind="datetime"),
+            Placeholder("[METHOD]", "Sign-in method", "How they signed in (password/oidc/passkey).", "via"),
+            Placeholder("[DEVICE]", "Device", "Browser / device summary.", "ua_summary"),
+            Placeholder("[IP]", "IP address", "Real client IP of the sign-in.", "ip_address"),
+            Placeholder("[USER_AGENT]", "User agent", "Full raw User-Agent header.", "user_agent"),
+            Placeholder("[ACCOUNT_LINK]", "Account link", "URL to review account sessions.", "account_url", kind="url"),
+        ),
+    ),
+    "oidc_linked": TemplateSpec(
+        "oidc_linked",
+        "account",
+        _p(
+            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the account owner.", "user_name"),
+            Placeholder("[PROVIDER]", "Provider", "Name of the linked sign-in provider.", "provider_name"),
+            Placeholder("[ACCOUNT_LINK]", "Account link", "URL to review account settings.", "account_url", kind="url"),
+        ),
+    ),
+    "session_evicted": TemplateSpec(
+        "session_evicted",
+        "account",
+        _p(
+            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the account owner.", "display_name"),
+            Placeholder("[SESSION_COUNT]", "Evicted sessions", "Number of sessions signed out.", "count"),
+            Placeholder("[SESSION_CAP]", "Session cap", "Maximum allowed active sessions.", "cap"),
+        ),
+    ),
     # ---- Security / auth (token-bearing) ----------------------------------
-    "verify": TemplateSpec("verify", "security", _p(
-        Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-        Placeholder(
-            "[VERIFY_LINK]", "Verify link", "One-time link to confirm the email address.",
-            "verify_url", kind="url", required=True, auth_link=True,
+    "verify": TemplateSpec(
+        "verify",
+        "security",
+        _p(
+            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
+            Placeholder(
+                "[VERIFY_LINK]",
+                "Verify link",
+                "One-time link to confirm the email address.",
+                "verify_url",
+                kind="url",
+                required=True,
+                auth_link=True,
+            ),
         ),
-    )),
-    "reset_password": TemplateSpec("reset_password", "security", _p(
-        Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-        Placeholder(
-            "[RESET_LINK]", "Reset link", "One-time link to reset the password.",
-            "reset_url", kind="url", required=True, auth_link=True,
+    ),
+    "reset_password": TemplateSpec(
+        "reset_password",
+        "security",
+        _p(
+            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
+            Placeholder(
+                "[RESET_LINK]",
+                "Reset link",
+                "One-time link to reset the password.",
+                "reset_url",
+                kind="url",
+                required=True,
+                auth_link=True,
+            ),
         ),
-    )),
-    "invite": TemplateSpec("invite", "security", _p(
-        Placeholder("[RECIPIENT]", "Recipient name", "Expected name of the invited person.", "display_name_hint"),
-        Placeholder("[INVITER]", "Inviter name", "Display name of the inviter.", "inviter_display_name"),
-        Placeholder(
-            "[INVITE_LINK]", "Invite link", "One-time link to accept the invite.",
-            "register_url", kind="url", required=True, auth_link=True,
+    ),
+    "invite": TemplateSpec(
+        "invite",
+        "security",
+        _p(
+            Placeholder("[RECIPIENT]", "Recipient name", "Expected name of the invited person.", "display_name_hint"),
+            Placeholder("[INVITER]", "Inviter name", "Display name of the inviter.", "inviter_display_name"),
+            Placeholder(
+                "[INVITE_LINK]",
+                "Invite link",
+                "One-time link to accept the invite.",
+                "register_url",
+                kind="url",
+                required=True,
+                auth_link=True,
+            ),
         ),
-    )),
-    "lockout_warning": TemplateSpec("lockout_warning", "security", _p(
-        Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-        Placeholder("[LOCKED_UNTIL]", "Locked until", "When the lockout expires.", "locked_until"),
-        Placeholder("[IP]", "IP hint", "Approximate IP that triggered the lockout.", "ip_hint"),
-        Placeholder("[RESET_LINK]", "Password help link", "Link to the forgot-password page.", "reset_url", kind="url"),
-    )),
-    "email_change_confirm": TemplateSpec("email_change_confirm", "security", _p(
-        Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-        Placeholder("[NEW_EMAIL]", "New email", "The new email address being set.", "new_email"),
-        Placeholder(
-            "[CONFIRM_LINK]", "Confirm link", "One-time link to confirm the new address.",
-            "confirm_url", kind="url", required=True, auth_link=True,
+    ),
+    "lockout_warning": TemplateSpec(
+        "lockout_warning",
+        "security",
+        _p(
+            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
+            Placeholder("[LOCKED_UNTIL]", "Locked until", "When the lockout expires.", "locked_until"),
+            Placeholder("[IP]", "IP hint", "Approximate IP that triggered the lockout.", "ip_hint"),
+            Placeholder(
+                "[RESET_LINK]", "Password help link", "Link to the forgot-password page.", "reset_url", kind="url"
+            ),
         ),
-    )),
-    "email_change_verify_old": TemplateSpec("email_change_verify_old", "security", _p(
-        Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-        Placeholder("[NEW_EMAIL]", "New email", "The new email address being set.", "new_email"),
-        Placeholder(
-            "[CONFIRM_LINK]", "Confirm link", "One-time link to approve the change.",
-            "confirm_url", kind="url", required=True, auth_link=True,
+    ),
+    "email_change_confirm": TemplateSpec(
+        "email_change_confirm",
+        "security",
+        _p(
+            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
+            Placeholder("[NEW_EMAIL]", "New email", "The new email address being set.", "new_email"),
+            Placeholder(
+                "[CONFIRM_LINK]",
+                "Confirm link",
+                "One-time link to confirm the new address.",
+                "confirm_url",
+                kind="url",
+                required=True,
+                auth_link=True,
+            ),
         ),
-        Placeholder(
-            "[CANCEL_LINK]", "Cancel link", "One-time link to cancel the change.",
-            "cancel_url", kind="url", auth_link=True,
+    ),
+    "email_change_verify_old": TemplateSpec(
+        "email_change_verify_old",
+        "security",
+        _p(
+            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
+            Placeholder("[NEW_EMAIL]", "New email", "The new email address being set.", "new_email"),
+            Placeholder(
+                "[CONFIRM_LINK]",
+                "Confirm link",
+                "One-time link to approve the change.",
+                "confirm_url",
+                kind="url",
+                required=True,
+                auth_link=True,
+            ),
+            Placeholder(
+                "[CANCEL_LINK]",
+                "Cancel link",
+                "One-time link to cancel the change.",
+                "cancel_url",
+                kind="url",
+                auth_link=True,
+            ),
         ),
-    )),
-    "email_change_alert": TemplateSpec("email_change_alert", "security", _p(
-        Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-        Placeholder("[NEW_EMAIL]", "New email", "The new email address being set.", "new_email"),
-        Placeholder(
-            "[CANCEL_LINK]", "Cancel link", "One-time link to cancel the change (may be absent).",
-            "cancel_url", kind="url", auth_link=True,
+    ),
+    "email_change_alert": TemplateSpec(
+        "email_change_alert",
+        "security",
+        _p(
+            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
+            Placeholder("[NEW_EMAIL]", "New email", "The new email address being set.", "new_email"),
+            Placeholder(
+                "[CANCEL_LINK]",
+                "Cancel link",
+                "One-time link to cancel the change (may be absent).",
+                "cancel_url",
+                kind="url",
+                auth_link=True,
+            ),
+            Placeholder(
+                "[RESET_LINK]", "Password help link", "Link to the forgot-password page.", "reset_url", kind="url"
+            ),
         ),
-        Placeholder("[RESET_LINK]", "Password help link", "Link to the forgot-password page.", "reset_url", kind="url"),
-    )),
-    "email_change_completed": TemplateSpec("email_change_completed", "security", _p(
-        Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-        Placeholder("[NEW_EMAIL]", "New email", "The new (now current) email address.", "new_email"),
-        Placeholder("[LOGIN_LINK]", "Sign-in link", "Link to the sign-in page.", "login_url", kind="url"),
-    )),
+    ),
+    "email_change_completed": TemplateSpec(
+        "email_change_completed",
+        "security",
+        _p(
+            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
+            Placeholder("[NEW_EMAIL]", "New email", "The new (now current) email address.", "new_email"),
+            Placeholder("[LOGIN_LINK]", "Sign-in link", "Link to the sign-in page.", "login_url", kind="url"),
+        ),
+    ),
     # ---- System -----------------------------------------------------------
-    "release_available": TemplateSpec("release_available", "system", _p(
-        _RECIPIENT,
-        Placeholder("[VERSION]", "New version", "The newly available version.", "version"),
-        Placeholder("[RUNNING_VERSION]", "Running version", "The currently running version.", "running_version"),
-        Placeholder("[RELEASE_LINK]", "Release notes link", "URL to the release notes.", "release_url", kind="url"),
-    )),
+    "release_available": TemplateSpec(
+        "release_available",
+        "system",
+        _p(
+            _RECIPIENT,
+            Placeholder("[VERSION]", "New version", "The newly available version.", "version"),
+            Placeholder("[RUNNING_VERSION]", "Running version", "The currently running version.", "running_version"),
+            Placeholder("[RELEASE_LINK]", "Release notes link", "URL to the release notes.", "release_url", kind="url"),
+        ),
+    ),
 }
 
 
@@ -336,7 +554,7 @@ def format_dt_locale(value, locale_code: str = "en", tz_name: str | None = None)
     else:
         try:
             dt = datetime.fromisoformat(str(value))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             # Non-datetime input (e.g. a friendly [TOKEN] used when seeding the
             # editor's default body) - pass it through unchanged.
             return str(value)
@@ -402,8 +620,7 @@ def placeholders_for_ui(slug: str) -> list[dict]:
     ]
 
 
-def _format_value(p: Placeholder, ctx: dict, *, locale_code: str, tz_name: str,
-                  app_url: str, app_name: str) -> str:
+def _format_value(p: Placeholder, ctx: dict, *, locale_code: str, tz_name: str, app_url: str, app_name: str) -> str:
     """Resolve one placeholder to its raw (un-escaped) string value."""
     if p.context_key == "app_name":
         return app_name
@@ -418,7 +635,12 @@ def _format_value(p: Placeholder, ctx: dict, *, locale_code: str, tz_name: str,
 
 
 def build_substitutions(
-    slug: str, ctx: dict, *, locale_code: str, app_url: str, app_name: str,
+    slug: str,
+    ctx: dict,
+    *,
+    locale_code: str,
+    app_url: str,
+    app_name: str,
     site_timezone: str,
 ) -> tuple[dict[str, str], dict[str, str]]:
     """Return (text_values, html_values) keyed by token.
@@ -433,8 +655,12 @@ def build_substitutions(
         return text_values, html_values
     for p in spec.placeholders:
         raw = _format_value(
-            p, ctx, locale_code=locale_code, tz_name=site_timezone,
-            app_url=app_url, app_name=app_name,
+            p,
+            ctx,
+            locale_code=locale_code,
+            tz_name=site_timezone,
+            app_url=app_url,
+            app_name=app_name,
         )
         text_values[p.token] = raw
         # quote=True escapes quotes too, making it safe inside an href="" attr.

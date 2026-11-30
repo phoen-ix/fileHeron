@@ -12,6 +12,7 @@ notice that anything had happened. Silent, because the handler logs and returns.
 Fixed by sending each message independently and putting whatever restores access
 first (audit 2026-07-30).
 """
+
 from __future__ import annotations
 
 import pytest
@@ -76,9 +77,7 @@ def _applied_outcome(**kw):
 
 
 @pytest.mark.asyncio
-async def test_a_bounce_on_the_old_address_still_sends_the_set_password_link(
-    db, recorder
-):
+async def test_a_bounce_on_the_old_address_still_sends_the_set_password_link(db, recorder):
     await ec.dispatch_request_emails(db, _applied_outcome())
 
     kinds = {k for k, _to in recorder.sent}
@@ -104,7 +103,8 @@ async def test_nothing_is_dropped_when_every_address_works(db, monkeypatch):
     import app.services.email as email_svc
 
     for name in (
-        "send_email_change_alert", "send_password_reset_email",
+        "send_email_change_alert",
+        "send_password_reset_email",
         "send_email_change_completed",
     ):
         monkeypatch.setattr(email_svc, name, getattr(rec, name), raising=False)
@@ -123,8 +123,11 @@ async def test_pending_mode_confirm_survives_a_bounced_old_address(db, recorder)
     """The pending flow has the same shape: the confirm link is what moves it
     forward, and it must not depend on the old mailbox accepting mail."""
     outcome = _applied_outcome(
-        applied=False, mode="verify_new", new_token="ntok",
-        cancel_token="ctok", set_password_token=None,
+        applied=False,
+        mode="verify_new",
+        new_token="ntok",
+        cancel_token="ctok",
+        set_password_token=None,
     )
     await ec.dispatch_request_emails(db, outcome)
     assert ("send_email_change_confirm", "new@test.local") in recorder.sent
@@ -142,15 +145,21 @@ async def test_confirm_dispatch_is_also_isolated(db, monkeypatch):
 
     monkeypatch.setattr(email_svc, "send_password_reset_email", _boom, raising=False)
     monkeypatch.setattr(
-        email_svc, "send_email_change_completed",
-        rec.send_email_change_completed, raising=False,
+        email_svc,
+        "send_email_change_completed",
+        rec.send_email_change_completed,
+        raising=False,
     )
 
     await ec.dispatch_confirm_emails(
         db,
         ec.ConfirmOutcome(
-            applied=True, new_email="new@test.local", locale="en",
-            display_name="Dana", oidc_reset=True, set_password_token="tok",
+            applied=True,
+            new_email="new@test.local",
+            locale="en",
+            display_name="Dana",
+            oidc_reset=True,
+            set_password_token="tok",
         ),
     )
     assert ("send_email_change_completed", "new@test.local") in rec.sent

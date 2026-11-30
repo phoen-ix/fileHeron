@@ -5,6 +5,7 @@ domains that strict EmailStr (Pydantic + email-validator) reject. fileHeron
 hashes and stores emails for indexed lookup but never *delivers* via DNS, so
 strict deliverability validation is overkill and wrong for internal/dev use.
 """
+
 from __future__ import annotations
 
 from typing import Annotated

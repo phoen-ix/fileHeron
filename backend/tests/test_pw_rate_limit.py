@@ -2,6 +2,7 @@
 same per-IP rate limit as login/forgot/verify. The limiter itself is Redis-
 backed (fail-open without Redis), so we assert the gate is *wired* by forcing
 `check_ip_allowed` to deny and expecting a 429."""
+
 from __future__ import annotations
 
 import pytest

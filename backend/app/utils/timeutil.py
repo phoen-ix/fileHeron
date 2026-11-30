@@ -5,6 +5,7 @@ module is the single source of truth for "now" so the ~50 ad-hoc `_utcnow`
 redefinitions don't drift. JWT iat/exp need an AWARE value so `.timestamp()`
 returns the correct epoch - use `utc_now_aware()` there.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone

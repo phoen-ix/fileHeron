@@ -2,6 +2,7 @@
 
 One test per finding; each names what it would have cost.
 """
+
 from __future__ import annotations
 
 import re
@@ -29,15 +30,11 @@ async def test_a_locked_account_answers_401_to_a_wrong_password(client, db, make
 
     seen = set()
     for _ in range(10):
-        r = await client.post(
-            "/api/auth/login", json={"email": "real@test.local", "password": "nope"}
-        )
+        r = await client.post("/api/auth/login", json={"email": "real@test.local", "password": "nope"})
         seen.add(r.status_code)
     assert seen == {401}, f"a locked account announced itself: {seen}"
 
-    ghost = await client.post(
-        "/api/auth/login", json={"email": "ghost@test.local", "password": "nope"}
-    )
+    ghost = await client.post("/api/auth/login", json={"email": "ghost@test.local", "password": "nope"})
     assert ghost.status_code == 401
 
 
@@ -50,15 +47,11 @@ async def test_the_owner_of_a_locked_account_is_still_told(client, db, make_user
     make_user(email="owner@test.local", password=PW)
     db.commit()
     for _ in range(10):
-        await client.post(
-            "/api/auth/login", json={"email": "owner@test.local", "password": "nope"}
-        )
+        await client.post("/api/auth/login", json={"email": "owner@test.local", "password": "nope"})
     db.expire_all()
     assert db.query(User).filter(User.email == "owner@test.local").one().locked_until
 
-    r = await client.post(
-        "/api/auth/login", json={"email": "owner@test.local", "password": PW}
-    )
+    r = await client.post("/api/auth/login", json={"email": "owner@test.local", "password": PW})
     assert r.status_code == 423
     assert r.json()["code"] == "ACCOUNT_LOCKED"
     assert r.json()["details"]["locked_until"]
@@ -67,9 +60,7 @@ async def test_the_owner_of_a_locked_account_is_still_told(client, db, make_user
 # --- 2FA cannot become un-removable -----------------------------------------
 
 
-def test_2fa_can_be_disabled_with_a_recovery_code_when_the_secret_is_unreadable(
-    db, make_user, monkeypatch
-):
+def test_2fa_can_be_disabled_with_a_recovery_code_when_the_secret_is_unreadable(db, make_user, monkeypatch):
     """The JWT_SECRET-rotated-without-re-encrypting case the error's own
     docstring names. Sign-in with a recovery code worked; disabling 2FA,
     minting fresh codes and every admin remedy did not - so after the tenth
@@ -93,9 +84,7 @@ def test_2fa_can_be_disabled_with_a_recovery_code_when_the_secret_is_unreadable(
 
     monkeypatch.setattr(totp_svc, "verify_at_login", _boom)
 
-    totp_svc.disable(
-        db, user=user, password=PW, code_or_recovery="RECOVERY-1", request=None
-    )
+    totp_svc.disable(db, user=user, password=PW, code_or_recovery="RECOVERY-1", request=None)
     db.flush()
     assert db.query(UserTOTP).filter(UserTOTP.user_id == user.id).count() == 0
 
@@ -117,9 +106,7 @@ def test_a_wrong_recovery_code_still_fails(db, make_user, monkeypatch):
 
     monkeypatch.setattr(totp_svc, "verify_at_login", _boom)
     with pytest.raises(AppError) as exc:
-        totp_svc.disable(
-            db, user=user, password=PW, code_or_recovery="WRONG", request=None
-        )
+        totp_svc.disable(db, user=user, password=PW, code_or_recovery="WRONG", request=None)
     assert exc.value.code == "INVALID_TOTP"
 
 
@@ -142,8 +129,12 @@ async def test_an_unhandled_500_carries_the_security_headers_and_the_request_id(
     from app.middleware import errors
 
     scope = {
-        "type": "http", "method": "GET", "path": "/api/boom", "headers": [],
-        "query_string": b"", "client": ("127.0.0.1", 1234),
+        "type": "http",
+        "method": "GET",
+        "path": "/api/boom",
+        "headers": [],
+        "query_string": b"",
+        "client": ("127.0.0.1", 1234),
     }
     request = Request(scope)
     request.state.request_id = "req-abc123"
@@ -198,9 +189,7 @@ def test_a_stale_handoff_stamp_does_not_lift_manual_maintenance(db):
     from app.utils.timeutil import utc_now
 
     maintenance.set_enabled(db, True, actor=None)
-    maintenance.set_handoff_at(
-        db, (utc_now() - timedelta(days=14)).isoformat(), actor=None
-    )
+    maintenance.set_handoff_at(db, (utc_now() - timedelta(days=14)).isoformat(), actor=None)
     db.commit()
 
     assert maintenance.clear_maintenance_after_update(db) is False
@@ -221,25 +210,19 @@ def test_a_fresh_handoff_stamp_still_lifts_it(db):
 
 
 def test_the_executor_recreates_the_shim_after_the_job_is_terminal():
-    """"The perpetual shim never updates itself" held until v2.5.0 shipped a fix
+    """ "The perpetual shim never updates itself" held until v2.5.0 shipped a fix
     TO the shim, which then could not reach a single instance. Ordering is
     load-bearing: the new shim's startup sweep marks any non-terminal job
     failed."""
     from pathlib import Path
 
-    src = (
-        Path(__file__).resolve().parents[2] / "docker" / "updater-executor" / "run.py"
-    ).read_text()
+    src = (Path(__file__).resolve().parents[2] / "docker" / "updater-executor" / "run.py").read_text()
     # Matched as a pattern, not as one literal arg sequence: this asserted
     # `'"up", "-d", "updater-shim"'` verbatim and broke the moment `--no-deps`
     # was added between them, which changed nothing about the ORDERING this test
     # is named for. Tolerate extra flags and line breaks; keep the ordering pin.
     shim_up = re.compile(r'"up",\s*"-d",[^\]]*"updater-shim"', re.S)
     tail = src.split('write_job_field(status="healthy"')[-1]
-    assert shim_up.search(tail), (
-        "the shim is never recreated, so a shim fix cannot reach any instance"
-    )
+    assert shim_up.search(tail), "the shim is never recreated, so a shim fix cannot reach any instance"
     head = src.split('write_job_field(status="healthy"')[0]
-    assert not shim_up.search(head), (
-        "recreating the shim mid-job makes its replacement fail the job"
-    )
+    assert not shim_up.search(head), "recreating the shim mid-job makes its replacement fail the job"

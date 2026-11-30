@@ -1,6 +1,7 @@
 """Phase 1 self-update: version constant is wired through to user-facing
 endpoints. The constant is read from env at import time so a Docker
 rebuild with a new FH_VERSION arg is enough - no code edit needed."""
+
 from __future__ import annotations
 
 import importlib
@@ -40,6 +41,7 @@ def test_version_module_reads_from_env(monkeypatch):
     monkeypatch.setenv("FH_VERSION", "v9.9.9")
     monkeypatch.setenv("FH_GIT_SHA", "deadbeefcafe")
     from app import version as version_mod
+
     reloaded = importlib.reload(version_mod)
     try:
         assert reloaded.VERSION == "v9.9.9"

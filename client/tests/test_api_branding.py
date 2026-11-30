@@ -1,4 +1,5 @@
 """Branding logo fetch: bytes on 200, None on 404 / error (best-effort)."""
+
 from __future__ import annotations
 
 import httpx
@@ -29,8 +30,6 @@ def test_returns_none_on_404():
 
 @respx.mock
 def test_returns_none_on_transport_error():
-    respx.get(f"{SERVER}/api/branding/logo.png").mock(
-        side_effect=httpx.ConnectError("boom")
-    )
+    respx.get(f"{SERVER}/api/branding/logo.png").mock(side_effect=httpx.ConnectError("boom"))
     api = ApiClient(SERVER)
     assert branding_api.branding_logo_png(api) is None

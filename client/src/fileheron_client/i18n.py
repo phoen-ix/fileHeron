@@ -15,6 +15,7 @@ Conventions:
   ``users.locale`` from ``/me``; subsequent calls flip locale +
   reload. The Settings dialog re-packs after a swap so labels update.
 """
+
 from __future__ import annotations
 
 import json
@@ -40,8 +41,7 @@ _fallback_table: dict[str, Any] = {}
 def _load(code: str) -> dict[str, Any]:
     path = _LOCALES_DIR / f"{code}.json"
     if not path.is_file():
-        _log.warning("locale file missing: %s - falling back to %s",
-                     path, _DEFAULT_LOCALE)
+        _log.warning("locale file missing: %s - falling back to %s", path, _DEFAULT_LOCALE)
         return {}
     try:
         with path.open("r", encoding="utf-8") as f:
@@ -105,8 +105,7 @@ def t(key: str, **kwargs: Any) -> str:
     if val is None:
         val = _lookup(_fallback_table, key)
     if val is None:
-        _log.warning("i18n: missing key %r in both %s and %s",
-                     key, _active, _DEFAULT_LOCALE)
+        _log.warning("i18n: missing key %r in both %s and %s", key, _active, _DEFAULT_LOCALE)
         return key
     if not isinstance(val, str):
         _log.warning("i18n: key %r resolved to non-str %r", key, type(val))

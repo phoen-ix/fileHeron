@@ -7,6 +7,7 @@ provider saved with e.g. Keycloak's legacy `/auth/realms/x` path, whose
 discovery answers with the canonical issuer, tested green and then refused
 every login with OIDC_ISSUER_MISMATCH.
 """
+
 from __future__ import annotations
 
 import httpx
@@ -34,9 +35,7 @@ async def _admin_headers(make_user, login_as):
 
 
 @pytest.mark.asyncio
-async def test_probe_refuses_an_issuer_the_login_path_would_refuse(
-    make_user, client, login_as, monkeypatch
-):
+async def test_probe_refuses_an_issuer_the_login_path_would_refuse(make_user, client, login_as, monkeypatch):
     h = await _admin_headers(make_user, login_as)
     _serve_discovery(
         monkeypatch,

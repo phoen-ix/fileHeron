@@ -8,6 +8,7 @@ admin mail log keeps a masked copy. Outside production the whole mail is printed
 on purpose: `e2e/helpers.ts::tokenFromStdout` reads the reset and register tokens
 from exactly that printout, so it has to stay.
 """
+
 from __future__ import annotations
 
 import logging

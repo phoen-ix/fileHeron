@@ -14,6 +14,7 @@ backup is not a licence" to lose it - pointing at a live, log-in-able account.
 
 The receipt said the person was erased and the database said otherwise.
 """
+
 from __future__ import annotations
 
 from app.models.user import User, UserRole
@@ -46,7 +47,10 @@ def _backup_then_erase_then_import():
     subject_id = subject.id
 
     raw = cb.build_backup(
-        db, categories=_CATS, secret_mode="exclude", passphrase=None,
+        db,
+        categories=_CATS,
+        secret_mode="exclude",
+        passphrase=None,
         include_env=False,
     )
 
@@ -61,9 +65,9 @@ def _backup_then_erase_then_import():
 
 def test_the_erased_subject_is_not_recreated():
     db, subject_id, _ = _backup_then_erase_then_import()
-    assert db.query(User).filter(
-        User.email == "subject@test.local"
-    ).one_or_none() is None, "the import resurrected an erased subject"
+    assert db.query(User).filter(User.email == "subject@test.local").one_or_none() is None, (
+        "the import resurrected an erased subject"
+    )
 
 
 def test_the_tombstone_survives_the_import():
@@ -98,7 +102,10 @@ def test_an_ordinary_user_is_still_restored():
     _admin(db)
     _seed_subject(db, email="keeper@test.local")
     raw = cb.build_backup(
-        db, categories=_CATS, secret_mode="exclude", passphrase=None,
+        db,
+        categories=_CATS,
+        secret_mode="exclude",
+        passphrase=None,
         include_env=False,
     )
     tgt = _fresh_session()
@@ -106,6 +113,4 @@ def test_an_ordinary_user_is_still_restored():
     parsed = cb.parse_backup(raw, passphrase=None)
     cb.apply_backup(tgt, parsed=parsed, actor=tgt_actor, request=None)
     tgt.commit()
-    assert tgt.query(User).filter(
-        User.email == "keeper@test.local"
-    ).one_or_none() is not None
+    assert tgt.query(User).filter(User.email == "keeper@test.local").one_or_none() is not None

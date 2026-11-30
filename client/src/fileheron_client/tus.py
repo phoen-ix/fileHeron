@@ -15,6 +15,7 @@ Wire flow:
    ``Upload-Offset`` → resume PATCH from there. Retries with
    exponential backoff.
 """
+
 from __future__ import annotations
 
 import logging
@@ -185,7 +186,9 @@ def _send_chunk_with_retry(
             # used to abort the whole upload (audit 2026-11-08).
             logger.warning(
                 "tus PATCH got HTTP %d (attempt %d/%d); retrying",
-                resp.status_code, attempt + 1, MAX_RETRIES,
+                resp.status_code,
+                attempt + 1,
+                MAX_RETRIES,
             )
             if attempt + 1 < MAX_RETRIES:
                 time.sleep(BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS) - 1)])
@@ -226,6 +229,4 @@ def _send_chunk_with_retry(
             status_code=resp.status_code,
         )
 
-    raise TusError(
-        f"TUS PATCH failed after {MAX_RETRIES} retries at offset {expected_offset}"
-    )
+    raise TusError(f"TUS PATCH failed after {MAX_RETRIES} retries at offset {expected_offset}")

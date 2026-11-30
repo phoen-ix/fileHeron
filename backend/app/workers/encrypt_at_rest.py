@@ -10,6 +10,7 @@ must not freeze the worker's event loop - and a cancel (worker shutdown, job
 timeout) is passed into the thread, which stops between chunks and leaves the
 file for the next run.
 """
+
 from __future__ import annotations
 
 import asyncio

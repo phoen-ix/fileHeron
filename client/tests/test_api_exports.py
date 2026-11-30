@@ -10,6 +10,7 @@ structural test noticed, so this checks every such name, everywhere.
 
 The second half pins where that section lands once it does render.
 """
+
 from __future__ import annotations
 
 import ast
@@ -24,14 +25,8 @@ def _api_pkg_names() -> dict[str, list[str]]:
     for path in sorted(SRC.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Attribute)
-                and isinstance(node.value, ast.Name)
-                and node.value.id == "api_pkg"
-            ):
-                used.setdefault(node.attr, []).append(
-                    f"{path.relative_to(SRC)}:{node.lineno}"
-                )
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "api_pkg":
+                used.setdefault(node.attr, []).append(f"{path.relative_to(SRC)}:{node.lineno}")
     return used
 
 
@@ -39,13 +34,8 @@ def test_every_api_pkg_name_the_app_uses_is_exported():
     import fileheron_client.api as api
 
     used = _api_pkg_names()
-    assert len(used) >= 20 and "get_public_link" in used, (
-        f"the scan went vacuous: {sorted(used)}"
-    )
-    missing = {
-        name: where for name, where in used.items()
-        if name not in api.__all__ or not hasattr(api, name)
-    }
+    assert len(used) >= 20 and "get_public_link" in used, f"the scan went vacuous: {sorted(used)}"
+    missing = {name: where for name, where in used.items() if name not in api.__all__ or not hasattr(api, name)}
     assert not missing, (
         "called through api_pkg but not exported by fileheron_client.api "
         f"(fails only at call time, often silently in a worker): {missing}"
@@ -64,13 +54,15 @@ def test_the_public_link_section_is_placed_above_the_files():
     without `before=` it lands under the action buttons."""
     path = SRC / "ui" / "share_detail_view.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    cls = next(n for n in ast.walk(tree)
-               if isinstance(n, ast.ClassDef) and n.name == "ShareDetailView")
+    cls = next(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == "ShareDetailView")
     build = ast.unparse(_method(cls, "_build"))
     assert "self._files_heading = ctk.CTkLabel(outer, text=t('share_detail.files_heading')" in build
     render = _method(cls, "_render_public_link")
-    packs = [n for n in ast.walk(render) if isinstance(n, ast.Call)
-             and isinstance(n.func, ast.Attribute) and n.func.attr == "pack"]
+    packs = [
+        n
+        for n in ast.walk(render)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "pack"
+    ]
     targets = {ast.unparse(n.func.value): n for n in packs}
     assert {"self._pl_section_label", "self._pl_section"} <= set(targets)
     for name in ("self._pl_section_label", "self._pl_section"):
@@ -85,8 +77,7 @@ def test_the_action_row_keeps_its_place_on_a_short_window():
     row is packed first, at the bottom, before the file list."""
     path = SRC / "ui" / "share_detail_view.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    cls = next(n for n in ast.walk(tree)
-               if isinstance(n, ast.ClassDef) and n.name == "ShareDetailView")
+    cls = next(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == "ShareDetailView")
     build = ast.unparse(_method(cls, "_build"))
     row = build.find("btns.pack(side='bottom', fill='x')")
     heading = build.find("self._files_heading.pack(")

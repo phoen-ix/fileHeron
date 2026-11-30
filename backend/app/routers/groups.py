@@ -5,6 +5,7 @@ any authenticated user - it returns the groups they can target as a
 share recipient (clients see company-inbox groups; employees see their
 memberships + company-inbox groups; admins see everything).
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
@@ -44,10 +45,7 @@ def _to_response(group, member_count: int) -> GroupResponse:
 
 def _detail_response(db: Session, group) -> GroupDetailResponse:
     members = (
-        db.query(GroupMember)
-        .options(selectinload(GroupMember.user))
-        .filter(GroupMember.group_id == group.id)
-        .all()
+        db.query(GroupMember).options(selectinload(GroupMember.user)).filter(GroupMember.group_id == group.id).all()
     )
     items = [
         GroupMemberItem(
@@ -100,11 +98,7 @@ def recipient_targets(
     if me.role == UserRole.admin:
         groups = db.query(Group).order_by(Group.name, Group.id).all()
     elif me.role == UserRole.employee:
-        member_group_ids = (
-            db.query(GroupMember.group_id)
-            .filter(GroupMember.user_id == me.id)
-            .all()
-        )
+        member_group_ids = db.query(GroupMember.group_id).filter(GroupMember.user_id == me.id).all()
         ids = [g[0] for g in member_group_ids]
         # Always include company_inbox groups regardless of membership.
         groups = (
@@ -114,12 +108,7 @@ def recipient_targets(
             .all()
         )
     elif me.role == UserRole.client:
-        groups = (
-            db.query(Group)
-            .filter(Group.is_company_inbox.is_(True))
-            .order_by(Group.name, Group.id)
-            .all()
-        )
+        groups = db.query(Group).filter(Group.is_company_inbox.is_(True)).order_by(Group.name, Group.id).all()
     else:
         groups = []
     counts = _count_members_bulk(db, [g.id for g in groups])
@@ -231,13 +220,9 @@ def add_members_endpoint(
     found = {u.id: u for u in db.query(User).filter(User.id.in_(wanted)).all()}
     missing = [uid for uid in wanted if uid not in found]
     if missing:
-        raise AppError(
-            404, "USER_NOT_FOUND", f"User {missing[0]} does not exist."
-        )
+        raise AppError(404, "USER_NOT_FOUND", f"User {missing[0]} does not exist.")
     for uid in wanted:
-        group_svc.add_member(
-            db, actor=admin, group=g, user=found[uid], request=request
-        )
+        group_svc.add_member(db, actor=admin, group=g, user=found[uid], request=request)
     db.commit()
     return _detail_response(db, g)
 

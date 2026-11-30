@@ -3,6 +3,7 @@
 Also surfaces v1.1.6 read-only AV-engine info + manual reload at
 /api/admin/quarantine/{av-status,av-reload}.
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, status
@@ -81,9 +82,7 @@ def admin_quarantine_release(
 ) -> Response:
     file = _get_infected_file_or_404(db, file_id)
     share_id = file.share_id
-    quarantine_admin_svc.release(
-        db, admin=admin, file=file, reason=payload.reason, request=request
-    )
+    quarantine_admin_svc.release(db, admin=admin, file=file, reason=payload.reason, request=request)
     db.commit()
     # A release completes a share's readiness like a scan's verdict does: the
     # flag revoked the share before it was ever announced, so its recipients'
@@ -93,9 +92,7 @@ def admin_quarantine_release(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.delete(
-    "/files/{file_id}/quarantine", status_code=status.HTTP_204_NO_CONTENT
-)
+@router.delete("/files/{file_id}/quarantine", status_code=status.HTTP_204_NO_CONTENT)
 def admin_quarantine_purge(
     file_id: str,
     request: Request,

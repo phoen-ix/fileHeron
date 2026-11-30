@@ -9,6 +9,7 @@ authoritative reference; missing keys there are loud failures.
 Also asserts the JSON structures parse correctly + share the same
 top-level namespaces (no `share_detail` in en that's `shareDetail`
 in de, etc.)."""
+
 from __future__ import annotations
 
 import ast
@@ -93,11 +94,7 @@ def test_every_t_call_has_en_and_de_key() -> None:
                 missing_en.append((str(path.relative_to(ROOT)), key))
             if not _has_dotted(de, key):
                 missing_de.append((str(path.relative_to(ROOT)), key))
-    assert not missing_en, (
-        "Missing keys in locales/en.json (authoritative):\n  "
-        + "\n  ".join(f"{p}: {k}" for p, k in missing_en)
+    assert not missing_en, "Missing keys in locales/en.json (authoritative):\n  " + "\n  ".join(
+        f"{p}: {k}" for p, k in missing_en
     )
-    assert not missing_de, (
-        "Missing keys in locales/de.json:\n  "
-        + "\n  ".join(f"{p}: {k}" for p, k in missing_de)
-    )
+    assert not missing_de, "Missing keys in locales/de.json:\n  " + "\n  ".join(f"{p}: {k}" for p, k in missing_de)

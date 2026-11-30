@@ -33,6 +33,7 @@ one bare use that remains is deliberate and marked as such: the
 proceed far enough to compute the archive identity its real corroboration is
 keyed on, and the authoritative decision is taken a few lines later.)
 """
+
 from __future__ import annotations
 
 from typing import NamedTuple
@@ -61,7 +62,7 @@ def is_partial_continuation(request: Request) -> bool:
     spec = rng.strip().lower()
     if not spec.startswith("bytes="):
         return False
-    first = spec[len("bytes="):].split(",", 1)[0].strip()
+    first = spec[len("bytes=") :].split(",", 1)[0].strip()
     start = first.split("-", 1)[0].strip()
     # `_is_number`, not `.isdigit()`. This function runs BEFORE
     # `parse_single_range` on the download routes, so hardening only that one
@@ -182,8 +183,4 @@ def is_metadata_probe(header: str | None, total: int) -> bool:
         rng = parse_single_range(header, total)
     except UnsatisfiableRangeError:
         return False
-    return (
-        rng is not None
-        and rng.start == PROBE_OFFSET
-        and rng.length <= PROBE_MAX_BYTES
-    )
+    return rng is not None and rng.start == PROBE_OFFSET and rng.length <= PROBE_MAX_BYTES

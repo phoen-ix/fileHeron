@@ -13,6 +13,7 @@ Surfaces:
 
 Read-only. No mutating endpoints - the cron_tracker writes the rows.
 """
+
 from __future__ import annotations
 
 import logging
@@ -88,6 +89,7 @@ def _live_checks() -> dict:
     else:
         try:
             from ...services import av_scan
+
             out["av"] = {"status": "ok" if av_scan.ping() else "down", "error_type": None}
         except Exception as e:
             logger.warning("live check: clamav ping failed", exc_info=True)
@@ -125,10 +127,7 @@ def system_status(
         {
             "job_name": name,
             "last_run": _cron_row_dict(newest_runs.get(name)),
-            "last_24h": {
-                status: counts.get(name, {}).get(status, 0)
-                for status in ("success", "failure", "running")
-            },
+            "last_24h": {status: counts.get(name, {}).get(status, 0) for status in ("success", "failure", "running")},
         }
         for name in _KNOWN_CRONS
     ]
@@ -198,11 +197,7 @@ async def system_stream(
 
     if token:
         user_id, issued_at = sse_token_svc.verify_full(token)
-        user = (
-            db.query(User)
-            .filter(User.id == user_id, User.is_disabled.is_(False))
-            .one_or_none()
-        )
+        user = db.query(User).filter(User.id == user_id, User.is_disabled.is_(False)).one_or_none()
         # Same rule as the notifications stream: this token stands in for the
         # session, so a revoked session must not keep reading it.
         if user is not None:
@@ -212,6 +207,7 @@ async def system_stream(
                 raise AppError(401, "SESSION_REVOKED", "This session was revoked.")
     elif authorization and authorization.lower().startswith("bearer "):
         from ...services.auth import resolve_user_from_access_token
+
         jwt_str = authorization.split(" ", 1)[1].strip()
         user = resolve_user_from_access_token(db, jwt_str, settings)
     else:
@@ -231,9 +227,7 @@ async def system_stream(
     # this route was the one long-lived connection an admin could open without
     # limit, each holding a Redis pubsub subscription for 60s.
     if not sse_svc.try_acquire_admin_stream(user.id):
-        raise AppError(
-            429, "TOO_MANY_STREAMS", "Too many concurrent connections; close some tabs."
-        )
+        raise AppError(429, "TOO_MANY_STREAMS", "Too many concurrent connections; close some tabs.")
 
     admin_id = user.id
 
@@ -265,6 +259,7 @@ async def check_updates_now(
     Returns the same shape as the cron's result so the SPA can toast
     'found vX.Y.Z' / 'up to date' / error."""
     from ...services import release_check as release_check_svc
+
     return await release_check_svc.run_check(db, manual=True)
 
 
@@ -365,6 +360,7 @@ class UpdateApplyRequest(BaseModel):
         if v is None:
             return v
         from ...services.release_check import RELEASE_TAG_RE
+
         if not RELEASE_TAG_RE.fullmatch(v):
             raise ValueError("target_tag must be a release tag like v1.2.3")
         return v
@@ -405,9 +401,7 @@ def _refuse_downgrade(target_tag: str) -> None:
 
 
 @router.get("/system/update-status", response_model=UpdaterStatus)
-def update_status(
-    db: Session = Depends(get_db), _admin: User = Depends(get_current_admin)
-) -> dict:
+def update_status(db: Session = Depends(get_db), _admin: User = Depends(get_current_admin)) -> dict:
     """Read-only: what's the updater's current state? Returns
     {current_tag, rollback_target, job_in_progress} plus the two backup
     settings the Update dialog renders its checkbox from. Frontend polls
@@ -415,9 +409,7 @@ def update_status(
     from ...services import release_apply, settings_registry
 
     status = release_apply.get_version()
-    status["backup_default"] = bool(
-        settings_registry.effective(db, settings_registry.K.UPDATES_BACKUP_DEFAULT)
-    )
+    status["backup_default"] = bool(settings_registry.effective(db, settings_registry.K.UPDATES_BACKUP_DEFAULT))
     status["backup_on_db_change"] = bool(
         settings_registry.effective(db, settings_registry.K.UPDATES_BACKUP_ON_DB_CHANGE)
     )
@@ -449,12 +441,11 @@ def _resolve_backup(db: Session, requested: bool | None) -> bool:
 
 
 @router.get("/system/update-jobs/{job_id}", response_model=UpdaterJob)
-def update_job(
-    job_id: str, _admin: User = Depends(get_current_admin)
-) -> dict:
+def update_job(job_id: str, _admin: User = Depends(get_current_admin)) -> dict:
     """Poll a specific job. The SPA hits this on a short interval while
     `state` is one of {queued, pulling, restarting}."""
     from ...services import release_apply
+
     return release_apply.get_job(job_id)
 
 
@@ -478,6 +469,7 @@ def apply_update(
 
     if payload.postpone:
         from ...services import maintenance as maintenance_svc
+
         deadline = maintenance_svc.schedule_pending_update(
             db,
             target_tag=payload.target_tag,
@@ -506,6 +498,7 @@ def apply_update(
     # behind: drain_pending_update would otherwise re-fire it and the box could
     # boot stuck in maintenance mode. Clear both idempotently (no-op when none).
     from ...services import maintenance as maintenance_svc
+
     if maintenance_svc.get_pending_update(db) is not None:
         maintenance_svc.set_pending_update(db, None, actor=admin)
         maintenance_svc.set_enabled(db, False, actor=admin, request=request)
@@ -582,9 +575,7 @@ def apply_rollback(
 
 
 @router.get("/system/transfer-activity", response_model=TransferActivityResponse)
-def transfer_activity(
-    db: Session = Depends(get_db), _admin: User = Depends(get_current_admin)
-) -> dict:
+def transfer_activity(db: Session = Depends(get_db), _admin: User = Depends(get_current_admin)) -> dict:
     """Live in-flight uploads/downloads + any postponed-update record. Drives the
     Update dialog ('N transfers in progress') and the postponed banner."""
     from ...services import maintenance as maintenance_svc

@@ -16,6 +16,7 @@ to prevent.
 
 Both found in the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -46,8 +47,10 @@ def _fresh_session():
 
 def _admin(db, *, email="admin@test.local") -> User:
     u = User(
-        email=normalize_email(email), password_hash=argon2_hash("x"),
-        display_name="Admin", role=UserRole.admin,
+        email=normalize_email(email),
+        password_hash=argon2_hash("x"),
+        display_name="Admin",
+        role=UserRole.admin,
     )
     db.add(u)
     db.commit()
@@ -55,9 +58,7 @@ def _admin(db, *, email="admin@test.local") -> User:
 
 
 def _events(db, event_type) -> int:
-    return (
-        db.query(AuditLog).filter(AuditLog.event_type == event_type.value).count()
-    )
+    return db.query(AuditLog).filter(AuditLog.event_type == event_type.value).count()
 
 
 # --- found while fixing admin-10 --------------------------------------------
@@ -74,21 +75,26 @@ def test_exporting_logs_works_when_audit_rows_exist():
     src = _fresh_session()
     actor = _admin(src)
     record_audit_event(
-        src, event_type=AuditEventType.user_erased, actor_user_id=actor.id,
-        target_type="user", target_id="7", metadata={"reason": "gdpr"},
+        src,
+        event_type=AuditEventType.user_erased,
+        actor_user_id=actor.id,
+        target_type="user",
+        target_id="7",
+        metadata={"reason": "gdpr"},
     )
     src.commit()
 
     raw = cb.build_backup(
-        src, categories=["logs"], secret_mode="exclude", passphrase=None,
+        src,
+        categories=["logs"],
+        secret_mode="exclude",
+        passphrase=None,
         include_env=False,
     )
     payload = cb.parse_backup(raw, passphrase=None).payload
     rows = payload["logs"]["audit_log"]
     assert len(rows) == 1
-    assert rows[0]["extra"] == {"reason": "gdpr"}, (
-        "the renamed column did not round-trip"
-    )
+    assert rows[0]["extra"] == {"reason": "gdpr"}, "the renamed column did not round-trip"
 
 
 def test_a_payload_using_the_old_db_column_name_still_imports(db):
@@ -96,8 +102,7 @@ def test_a_payload_using_the_old_db_column_name_still_imports(db):
     alternative is a silently dropped field."""
     row = cb._build(
         AuditLog,
-        {"event_type": "user_erased", "target_type": "user", "target_id": "7",
-         "metadata_json": {"reason": "gdpr"}},
+        {"event_type": "user_erased", "target_type": "user", "target_id": "7", "metadata_json": {"reason": "gdpr"}},
         skip=frozenset({"id"}),
     )
     assert row.extra == {"reason": "gdpr"}
@@ -111,29 +116,28 @@ def test_import_keeps_erasure_receipts_that_predate_the_backup():
     legal record, not application state."""
     src = _fresh_session()
     _admin(src)
-    raw = cb.build_backup(
-        src, categories=CATS, secret_mode="exclude", passphrase=None, include_env=False
-    )
+    raw = cb.build_backup(src, categories=CATS, secret_mode="exclude", passphrase=None, include_env=False)
 
     tgt = _fresh_session()
     actor = _admin(tgt)
     record_audit_event(
-        tgt, event_type=AuditEventType.user_erased, actor_user_id=actor.id,
-        target_type="user", target_id="4242", metadata={"email": "gone@example.com"},
+        tgt,
+        event_type=AuditEventType.user_erased,
+        actor_user_id=actor.id,
+        target_type="user",
+        target_id="4242",
+        metadata={"email": "gone@example.com"},
     )
     tgt.commit()
     assert _events(tgt, AuditEventType.user_erased) == 1
 
-    cb.apply_backup(tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=actor,
-                    request=None)
+    cb.apply_backup(tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=actor, request=None)
     tgt.commit()
 
     assert _events(tgt, AuditEventType.user_erased) == 1, (
         "the import erased the record that a GDPR erasure was performed"
     )
-    row = tgt.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.user_erased.value
-    ).one()
+    row = tgt.query(AuditLog).filter(AuditLog.event_type == AuditEventType.user_erased.value).one()
     assert row.target_id == "4242"
 
 
@@ -142,21 +146,16 @@ def test_import_keeps_the_audit_rows_it_writes_itself():
     audit as they go, and both ran BEFORE the step-7 wipe deleted the lot."""
     src = _fresh_session()
     _admin(src)
-    raw = cb.build_backup(
-        src, categories=CATS, secret_mode="exclude", passphrase=None, include_env=False
-    )
+    raw = cb.build_backup(src, categories=CATS, secret_mode="exclude", passphrase=None, include_env=False)
 
     tgt = _fresh_session()
     actor = _admin(tgt)
     before = tgt.query(AuditLog).count()
 
-    cb.apply_backup(tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=actor,
-                    request=None)
+    cb.apply_backup(tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=actor, request=None)
     tgt.commit()
 
-    imported = tgt.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.config_backup_imported.value
-    ).count()
+    imported = tgt.query(AuditLog).filter(AuditLog.event_type == AuditEventType.config_backup_imported.value).count()
     total = tgt.query(AuditLog).count()
     assert total >= before, "the import shrank the audit trail"
     # The import's own event is written after apply_backup returns in the
@@ -169,26 +168,25 @@ def test_ordinary_audit_rows_are_still_replaced():
     would quietly turn it into a merge and make a restore non-deterministic."""
     src = _fresh_session()
     _admin(src)
-    raw = cb.build_backup(
-        src, categories=CATS, secret_mode="exclude", passphrase=None, include_env=False
-    )
+    raw = cb.build_backup(src, categories=CATS, secret_mode="exclude", passphrase=None, include_env=False)
 
     tgt = _fresh_session()
     actor = _admin(tgt)
     record_audit_event(
-        tgt, event_type=AuditEventType.login_success, actor_user_id=actor.id,
-        target_type="user", target_id=str(actor.id), metadata={},
+        tgt,
+        event_type=AuditEventType.login_success,
+        actor_user_id=actor.id,
+        target_type="user",
+        target_id=str(actor.id),
+        metadata={},
     )
     tgt.commit()
     assert _events(tgt, AuditEventType.login_success) == 1
 
-    cb.apply_backup(tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=actor,
-                    request=None)
+    cb.apply_backup(tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=actor, request=None)
     tgt.commit()
 
-    assert _events(tgt, AuditEventType.login_success) == 0, (
-        "a routine login event survived a REPLACE import"
-    )
+    assert _events(tgt, AuditEventType.login_success) == 0, "a routine login event survived a REPLACE import"
 
 
 def test_a_preserved_row_pointing_at_a_purged_user_does_not_break_the_import():
@@ -196,31 +194,32 @@ def test_a_preserved_row_pointing_at_a_purged_user_does_not_break_the_import():
     row must come back with a null actor rather than blowing up the restore."""
     src = _fresh_session()
     _admin(src)
-    raw = cb.build_backup(
-        src, categories=CATS, secret_mode="exclude", passphrase=None, include_env=False
-    )
+    raw = cb.build_backup(src, categories=CATS, secret_mode="exclude", passphrase=None, include_env=False)
 
     tgt = _fresh_session()
     actor = _admin(tgt)
     ghost = User(
-        email=normalize_email("ghost@test.local"), password_hash=argon2_hash("x"),
-        display_name="Ghost", role=UserRole.admin,
+        email=normalize_email("ghost@test.local"),
+        password_hash=argon2_hash("x"),
+        display_name="Ghost",
+        role=UserRole.admin,
     )
     tgt.add(ghost)
     tgt.commit()
     record_audit_event(
-        tgt, event_type=AuditEventType.user_erased, actor_user_id=ghost.id,
-        target_type="user", target_id="99", metadata={},
+        tgt,
+        event_type=AuditEventType.user_erased,
+        actor_user_id=ghost.id,
+        target_type="user",
+        target_id="99",
+        metadata={},
     )
     tgt.commit()
 
-    cb.apply_backup(tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=actor,
-                    request=None)
+    cb.apply_backup(tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=actor, request=None)
     tgt.commit()
 
-    row = tgt.query(AuditLog).filter(
-        AuditLog.event_type == AuditEventType.user_erased.value
-    ).one()
+    row = tgt.query(AuditLog).filter(AuditLog.event_type == AuditEventType.user_erased.value).one()
     assert row.target_id == "99"
     surviving = {u.id for u in tgt.query(User).all()}
     assert row.actor_user_id is None or row.actor_user_id in surviving
@@ -253,8 +252,7 @@ def test_malformed_log_row_is_rejected_up_front(db):
     with pytest.raises(AppError) as exc:
         cb._validate_backup_payload(
             _minimal_payload(
-                logs={"notifications": [{"user_id": 1, "category": "not-a-category",
-                                         "channel": "in_app"}]}
+                logs={"notifications": [{"user_id": 1, "category": "not-a-category", "channel": "in_app"}]}
             ),
             actor,
         )
@@ -265,11 +263,7 @@ def test_corrupt_logo_bytes_are_rejected_up_front(db):
     actor = _admin(db)
     with pytest.raises(AppError) as exc:
         cb._validate_backup_payload(
-            _minimal_payload(
-                settings_branding={
-                    "branding_logo": {"present": True, "png_b64": "!!!not base64!!!"}
-                }
-            ),
+            _minimal_payload(settings_branding={"branding_logo": {"present": True, "png_b64": "!!!not base64!!!"}}),
             actor,
         )
     assert exc.value.code == "BACKUP_CORRUPT"
@@ -298,8 +292,11 @@ def test_a_real_backup_with_every_category_still_validates(db):
     src = _fresh_session()
     _admin(src)
     raw = cb.build_backup(
-        src, categories=CATS + ["oidc_webhooks"], secret_mode="exclude",
-        passphrase=None, include_env=False,
+        src,
+        categories=CATS + ["oidc_webhooks"],
+        secret_mode="exclude",
+        passphrase=None,
+        include_env=False,
     )
     parsed = cb.parse_backup(raw, passphrase=None)
     cb._validate_backup_payload(parsed.payload, _admin(db))
@@ -324,4 +321,3 @@ def test_preview_refuses_a_corrupt_backup_like_the_import_does(db):
         cb.preview_backup(db, parsed, actor=actor)
     assert exc.value.status_code == 400
     assert exc.value.code == "BACKUP_CORRUPT"
-

@@ -9,6 +9,7 @@ this half did not until 2026-11-08. ``api/shares.get_public_link`` likewise
 swallowed every exception including ``SessionExpiredError`` - the one the UI
 layer is built to intercept - so an expired session showed a share page that
 simply never had a link."""
+
 from __future__ import annotations
 
 import ast
@@ -53,17 +54,13 @@ def test_the_downloadable_flag_is_the_clean_state_alone() -> None:
 
 def test_get_public_link_lets_a_session_expiry_through() -> None:
     tree = ast.parse(SHARES_API.read_text(encoding="utf-8"))
-    fn = next(
-        n for n in ast.walk(tree)
-        if isinstance(n, ast.FunctionDef) and n.name == "get_public_link"
-    )
+    fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "get_public_link")
     tries = [n for n in ast.walk(fn) if isinstance(n, ast.Try)]
     assert tries, "get_public_link no longer has a try/except"
     handlers = tries[0].handlers
     names = [getattr(h.type, "id", None) if h.type is not None else None for h in handlers]
     assert "SessionExpiredError" in names, (
-        f"get_public_link catches {names}: a bare `except Exception` swallows the "
-        "session expiry the UI must see"
+        f"get_public_link catches {names}: a bare `except Exception` swallows the session expiry the UI must see"
     )
     expiry = handlers[names.index("SessionExpiredError")]
     assert any(isinstance(s, ast.Raise) for s in expiry.body), "the SessionExpiredError handler must re-raise"

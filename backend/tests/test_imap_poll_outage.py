@@ -8,6 +8,7 @@ server now alerts only once the mailbox has not answered for TRANSIENT_GRACE;
 August's hours-long outages still alert, and so does anything that will not fix
 itself (a refused login, a TLS fault, a name that does not exist).
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -36,8 +37,12 @@ def connect_failure(monkeypatch):
 
     monkeypatch.setattr(imap_client.socket, "getaddrinfo", _no_dns)
     cfg = ImapConfig(
-        host="mail.example.com", port=993, user="u", password="p",
-        tls_mode="implicit", mailbox="INBOX",
+        host="mail.example.com",
+        port=993,
+        user="u",
+        password="p",
+        tls_mode="implicit",
+        mailbox="INBOX",
     )
 
     def wrap(original: OSError) -> OSError:
@@ -137,15 +142,19 @@ async def test_the_cron_lets_one_blip_pass_and_alerts_on_an_outage(db, monkeypat
     job = worker.imap_poll.__wrapped__  # the body, without @track_cron's bookkeeping
 
     s.set_value(
-        db, key=s.Keys.IMAP_LAST_SUCCESS_AT,
-        value=(utc_now() - timedelta(minutes=5)).isoformat(), actor=None,
+        db,
+        key=s.Keys.IMAP_LAST_SUCCESS_AT,
+        value=(utc_now() - timedelta(minutes=5)).isoformat(),
+        actor=None,
     )
     db.commit()
     assert (await job({}))["transient"] is True  # returned, not raised
 
     s.set_value(
-        db, key=s.Keys.IMAP_LAST_SUCCESS_AT,
-        value=(utc_now() - timedelta(minutes=20)).isoformat(), actor=None,
+        db,
+        key=s.Keys.IMAP_LAST_SUCCESS_AT,
+        value=(utc_now() - timedelta(minutes=20)).isoformat(),
+        actor=None,
     )
     db.commit()
     with pytest.raises(worker.InboundPollError):

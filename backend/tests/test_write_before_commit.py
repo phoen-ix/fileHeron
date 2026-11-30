@@ -25,6 +25,7 @@ admin-11 / dos-7  `_daily` materialised every row in the window to produce ~90
 
 From the 2026-07-30 audit.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -42,9 +43,7 @@ def test_the_locator_is_recorded_before_the_bytes_move():
     src = inspect.getsource(file_svc.finalize_to_disk)
     record_at = src.index("file.storage_path = locator")
     move_at = src.index("backend.finalize(str(src), locator)")
-    assert record_at < move_at, (
-        "the tusd file is still consumed before the row knows where it went"
-    )
+    assert record_at < move_at, "the tusd file is still consumed before the row knows where it went"
 
 
 def test_the_state_flip_still_happens_after_the_move():
@@ -103,9 +102,7 @@ def test_inbound_attachments_register_the_compensation():
     from app.services import inbound_mail
 
     src = inspect.getsource(inbound_mail)
-    assert "run_after_rollback" in src, (
-        "an inbound attachment blob can still be orphaned by a failed poll commit"
-    )
+    assert "run_after_rollback" in src, "an inbound attachment blob can still be orphaned by a failed poll commit"
 
 
 # --- tests-18 ---------------------------------------------------------------
@@ -170,11 +167,7 @@ def test_no_module_re_declares_the_stored_state_list_inline():
                 continue
             names = set()
             for el in node.elts:
-                if (
-                    isinstance(el, ast.Attribute)
-                    and isinstance(el.value, ast.Name)
-                    and el.value.id == "FileState"
-                ):
+                if isinstance(el, ast.Attribute) and isinstance(el.value, ast.Name) and el.value.id == "FileState":
                     names.add(el.attr)
             if names != members:
                 continue
@@ -202,9 +195,7 @@ def test_that_scan_can_actually_see_an_inline_copy():
     found = {
         el.attr
         for el in node.elts
-        if isinstance(el, ast.Attribute)
-        and isinstance(el.value, ast.Name)
-        and el.value.id == "FileState"
+        if isinstance(el, ast.Attribute) and isinstance(el.value, ast.Name) and el.value.id == "FileState"
     }
     assert found == members, "the inline-copy matcher no longer matches one"
 

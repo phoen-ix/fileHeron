@@ -9,6 +9,7 @@ read the metadata - which is frequently the sensitive part on its own
 Expiry, requires_password and downloads_remaining stay visible: the unlock
 screen needs them to render.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -46,8 +47,12 @@ def locked_link(db, make_user, tmp_path):
     )
     db.commit()
     created = public_link_svc.create_link(
-        db, actor=owner, share=share, password="correct horse battery staple",
-        download_limit=None, notify_on_download=False,
+        db,
+        actor=owner,
+        share=share,
+        password="correct horse battery staple",
+        download_limit=None,
+        notify_on_download=False,
     )
     db.commit()
     return created.plaintext_token
@@ -79,15 +84,15 @@ async def test_locked_link_still_renders_the_unlock_screen(client, locked_link):
 
 
 @pytest.mark.asyncio
-async def test_link_without_a_password_still_shows_everything(
-    client, db, make_user, tmp_path
-):
+async def test_link_without_a_password_still_shows_everything(client, db, make_user, tmp_path):
     """Control: a link with no password was never gated and must not become so -
     that is the normal sharing case."""
     owner = make_user(email="owner2@test.local", role=UserRole.employee)
     share = Share(
-        created_by_id=owner.id, kind=ShareKind.outbound,
-        state=ShareState.active, subject="Public deck",
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
+        subject="Public deck",
     )
     db.add(share)
     db.commit()
@@ -95,15 +100,23 @@ async def test_link_without_a_password_still_shows_everything(
     p.write_bytes(b"y" * 5)
     db.add(
         File(
-            share_id=share.id, original_filename="deck.pdf", mime_type="application/pdf",
-            size_bytes=5, storage_path=str(p), state=FileState.clean,
+            share_id=share.id,
+            original_filename="deck.pdf",
+            mime_type="application/pdf",
+            size_bytes=5,
+            storage_path=str(p),
+            state=FileState.clean,
             uploaded_by_id=owner.id,
         )
     )
     db.commit()
     created = public_link_svc.create_link(
-        db, actor=owner, share=share, password=None,
-        download_limit=None, notify_on_download=False,
+        db,
+        actor=owner,
+        share=share,
+        password=None,
+        download_limit=None,
+        notify_on_download=False,
     )
     db.commit()
 

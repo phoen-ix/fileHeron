@@ -12,6 +12,7 @@ that, which is precisely what the original objection assumed it could not know.
 
 The distinction is the whole test: flag above the ceiling, never below it.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -38,10 +39,7 @@ def _run_backfill(conn) -> int:
     from alembic.operations import Operations
 
     path = (
-        _pathlib.Path(__file__).resolve().parents[1]
-        / "alembic"
-        / "versions"
-        / "202607310001_backfill_av_unscanned.py"
+        _pathlib.Path(__file__).resolve().parents[1] / "alembic" / "versions" / "202607310001_backfill_av_unscanned.py"
     )
     spec = importlib.util.spec_from_file_location("_bf_rev", path)
     module = importlib.util.module_from_spec(spec)
@@ -55,9 +53,7 @@ def _run_backfill(conn) -> int:
 
 
 def _count_flagged(conn) -> int:
-    return conn.execute(
-        text("SELECT COUNT(*) FROM files WHERE av_unscanned = 1")
-    ).scalar_one()
+    return conn.execute(text("SELECT COUNT(*) FROM files WHERE av_unscanned = 1")).scalar_one()
 
 
 @pytest.fixture
@@ -131,9 +127,7 @@ def test_a_row_exactly_at_the_ceiling_is_left_alone(db, rows):
     assert not _flagged(db, rows["at_ceiling_clean"])
 
 
-@pytest.mark.parametrize(
-    "case", ["above_infected", "above_deleted", "above_unscanned_state"]
-)
+@pytest.mark.parametrize("case", ["above_infected", "above_deleted", "above_unscanned_state"])
 def test_only_clean_rows_are_touched(db, rows, case):
     """`infected` and `deleted` are verdicts of their own, and
     `ready_unscanned` has not been decided yet - the AV worker owns that row and

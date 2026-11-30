@@ -6,6 +6,7 @@ byte readers of the storage backend (`.open`, `.local_path`) are referenced only
 by the modules that check `enc_version` first, pinned GENERICALLY over every
 module in app/, and the scan entry point is checked to stream the plaintext.
 """
+
 from __future__ import annotations
 
 import ast
@@ -39,8 +40,10 @@ def _raw_reader_refs() -> set[str]:
             if not (isinstance(node, ast.Attribute) and node.attr in {"open", "local_path"}):
                 continue
             recv = node.value
-            name = recv.id if isinstance(recv, ast.Name) else (
-                ast.unparse(recv.func) if isinstance(recv, ast.Call) else ""
+            name = (
+                recv.id
+                if isinstance(recv, ast.Name)
+                else (ast.unparse(recv.func) if isinstance(recv, ast.Call) else "")
             )
             if "backend" in name:
                 found.add(str(path.relative_to(APP)))
@@ -68,8 +71,14 @@ def _file_row(db, make_user, data: bytes):
     sh = Share(created_by_id=u.id, kind=ShareKind.outbound, state=ShareState.active, expires_at=utc_now())
     db.add(sh)
     db.flush()
-    f = File(share_id=sh.id, original_filename="a.bin", size_bytes=len(data),
-             uploaded_by_id=u.id, state=FileState.clean, storage_path=store_plain(data))
+    f = File(
+        share_id=sh.id,
+        original_filename="a.bin",
+        size_bytes=len(data),
+        uploaded_by_id=u.id,
+        state=FileState.clean,
+        storage_path=store_plain(data),
+    )
     db.add(f)
     db.commit()
     return f

@@ -11,6 +11,7 @@ during event substitution). v0.4.11 fixed that by renaming the
 attribute to ``self._app_root`` everywhere, so the
 ``class CTkDnD(ctk.CTk, TkinterDnD.DnDWrapper)`` mixin pattern
 works cleanly now."""
+
 from __future__ import annotations
 
 import customtkinter as ctk

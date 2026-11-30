@@ -10,6 +10,7 @@ Two harness facts make these tests possible, and both are easy to trip over:
    test files green without touching them - and it means a blocking test must
    pass an explicit public `client=`.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -64,9 +65,7 @@ def _enable(db, **over):
     keys = settings_svc.Keys
     for field, value in values.items():
         key = getattr(keys, f"SCAN_GUARD_{field.upper()}")
-        stored = (
-            ("true" if value else "false") if isinstance(value, bool) else str(value)
-        )
+        stored = ("true" if value else "false") if isinstance(value, bool) else str(value)
         settings_svc.set_value(db, key=key, value=stored, actor=None)
     db.commit()
     sg.reset_cache()
@@ -83,9 +82,7 @@ async def _settled():
 
 
 @pytest.mark.asyncio
-async def test_a_blocked_response_is_indistinguishable_from_a_real_404(
-    db, app_with_db, scanner_client
-):
+async def test_a_blocked_response_is_indistinguishable_from_a_real_404(db, app_with_db, scanner_client):
     """The whole point of answering 404. Anything that differs is an oracle: a
     scanner learns which of its proxies are burned and can binary-search the
     threshold, and someone spoofed into a block gets free confirmation."""
@@ -144,8 +141,10 @@ async def test_an_allowlisted_source_is_never_refused(db, scanner_client):
 
     _enable(db)
     settings_svc.set_value(
-        db, key=settings_svc.Keys.SCAN_GUARD_ALLOWLIST,
-        value=f"{SCANNER}/32", actor=None,
+        db,
+        key=settings_svc.Keys.SCAN_GUARD_ALLOWLIST,
+        value=f"{SCANNER}/32",
+        actor=None,
     )
     # Commit BEFORE anything calls into the guard. The cache refresh opens its
     # own SessionLocal, and under the test harness's StaticPool every session
@@ -160,9 +159,7 @@ async def test_an_allowlisted_source_is_never_refused(db, scanner_client):
 
 
 @pytest.mark.asyncio
-async def test_a_blocked_request_writes_no_error_log_row_and_enqueues_nothing(
-    db, scanner_client, monkeypatch
-):
+async def test_a_blocked_request_writes_no_error_log_row_and_enqueues_nothing(db, scanner_client, monkeypatch):
     """The feedback loop, closed structurally rather than suppressed. A blocked
     scanner keeps hammering; if each refusal re-entered the error path it would
     manufacture unbounded error_log rows and ARQ jobs - a self-DoS caused by the
@@ -190,7 +187,8 @@ async def test_a_bait_path_blocks_the_source(db, scanner_client, monkeypatch):
 
     _enable(db)
     monkeypatch.setattr(
-        rate_limit, "check_ip_allowed",
+        rate_limit,
+        "check_ip_allowed",
         lambda bucket, ip, limit=0, window_sec=0: bucket != "scanguard",
     )
     assert (await scanner_client.get("/.env")).status_code == 404
@@ -202,9 +200,7 @@ async def test_a_bait_path_blocks_the_source(db, scanner_client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_loopback_is_never_blocked_however_hard_it_probes(
-    db, client, monkeypatch
-):
+async def test_loopback_is_never_blocked_however_hard_it_probes(db, client, monkeypatch):
     """`client` is the default fixture, whose scope client is 127.0.0.1 - which is
     also what the frontend nginx, tusd, the updater and the compose healthcheck
     look like when FORWARDED_ALLOW_IPS is pinned as this repo's docs advise."""
@@ -212,7 +208,8 @@ async def test_loopback_is_never_blocked_however_hard_it_probes(
 
     _enable(db)
     monkeypatch.setattr(
-        rate_limit, "check_ip_allowed",
+        rate_limit,
+        "check_ip_allowed",
         lambda bucket, ip, limit=0, window_sec=0: bucket != "scanguard",
     )
     for _ in range(5):
@@ -221,9 +218,7 @@ async def test_loopback_is_never_blocked_however_hard_it_probes(
 
 
 @pytest.mark.asyncio
-async def test_an_authenticated_user_is_never_blocked(
-    db, app_with_db, make_user, login_as, monkeypatch
-):
+async def test_an_authenticated_user_is_never_blocked(db, app_with_db, make_user, login_as, monkeypatch):
     """What stops the product blocking its own users for using it.
 
     The positive control at the end is the whole point of this test's shape:
@@ -238,7 +233,8 @@ async def test_an_authenticated_user_is_never_blocked(
     _enable(db, signal_api_404=True, min_distinct_paths=1)
     make_user(email="u@test.local", role=UserRole.employee, password=PW)
     monkeypatch.setattr(
-        rate_limit, "check_ip_allowed",
+        rate_limit,
+        "check_ip_allowed",
         lambda bucket, ip, limit=0, window_sec=0: bucket.startswith("scanblock"),
     )
     monkeypatch.setattr(sg, "_distinct_paths_seen", lambda ip, path, window: 99)
@@ -247,17 +243,13 @@ async def test_an_authenticated_user_is_never_blocked(
         transport=ASGITransport(app=app_with_db, client=(SCANNER, 51234)),
         base_url="http://test",
     ) as ac:
-        login = await ac.post(
-            "/api/auth/login", json={"email": "u@test.local", "password": PW}
-        )
+        login = await ac.post("/api/auth/login", json={"email": "u@test.local", "password": PW})
         token = login.json()["access_token"]
         # A route that EXISTS and 404s (no such share). That matters: the
         # `authenticated` mark is set by the auth dependency, which only runs
         # for a request that matched a route - see the test below.
         for _ in range(5):
-            resp = await ac.get(
-                "/api/shares/nope", headers={"Authorization": f"Bearer {token}"}
-            )
+            resp = await ac.get("/api/shares/nope", headers={"Authorization": f"Bearer {token}"})
             assert resp.status_code == 404, resp.text
         await _settled()
         assert db.query(IpBlock).count() == 0, "an authenticated user was blocked"
@@ -272,9 +264,7 @@ async def test_an_authenticated_user_is_never_blocked(
 
 
 @pytest.mark.asyncio
-async def test_a_404_on_an_unrouted_path_cannot_be_exempted_by_a_session(
-    db, app_with_db, make_user, monkeypatch
-):
+async def test_a_404_on_an_unrouted_path_cannot_be_exempted_by_a_session(db, app_with_db, make_user, monkeypatch):
     """A known, bounded limit of the `authenticated` short-circuit.
 
     `scope["state"]["user_id"]` is set by the auth DEPENDENCY, and dependencies
@@ -293,7 +283,8 @@ async def test_a_404_on_an_unrouted_path_cannot_be_exempted_by_a_session(
     _enable(db, signal_api_404=True, min_distinct_paths=1)
     make_user(email="u2@test.local", role=UserRole.employee, password=PW)
     monkeypatch.setattr(
-        rate_limit, "check_ip_allowed",
+        rate_limit,
+        "check_ip_allowed",
         lambda bucket, ip, limit=0, window_sec=0: bucket.startswith("scanblock"),
     )
     monkeypatch.setattr(sg, "_distinct_paths_seen", lambda ip, path, window: 99)
@@ -302,13 +293,9 @@ async def test_a_404_on_an_unrouted_path_cannot_be_exempted_by_a_session(
         transport=ASGITransport(app=app_with_db, client=(SCANNER, 51234)),
         base_url="http://test",
     ) as ac:
-        login = await ac.post(
-            "/api/auth/login", json={"email": "u2@test.local", "password": PW}
-        )
+        login = await ac.post("/api/auth/login", json={"email": "u2@test.local", "password": PW})
         token = login.json()["access_token"]
-        resp = await ac.get(
-            "/api/definitely-not-a-route", headers={"Authorization": f"Bearer {token}"}
-        )
+        resp = await ac.get("/api/definitely-not-a-route", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 404
     await _settled()
     assert db.query(IpBlock).filter(IpBlock.subject == SCANNER).count() == 1
@@ -322,9 +309,11 @@ async def test_the_new_block_ceiling_is_honoured(db, scanner_client, monkeypatch
 
     _enable(db)
     monkeypatch.setattr(
-        rate_limit, "check_ip_allowed",
-        lambda bucket, ip, limit=0, window_sec=0: bucket == "scanblock" and False
-        or bucket not in ("scanguard", "scanblock"),
+        rate_limit,
+        "check_ip_allowed",
+        lambda bucket, ip, limit=0, window_sec=0: (
+            bucket == "scanblock" and False or bucket not in ("scanguard", "scanblock")
+        ),
     )
     await scanner_client.get("/.env")
     await _settled()
@@ -448,7 +437,7 @@ class _FakeRedis:
 
     def zrange(self, key, start, stop):
         ordered = sorted(self.store.get(key, {}), key=lambda m: self.store[key][m])
-        return ordered[start:stop + 1]
+        return ordered[start : stop + 1]
 
     def zrangebyscore(self, key, lo, hi):
         cutoff = float(str(hi).lstrip("("))
@@ -481,9 +470,7 @@ def _real_ip_counter(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_a_normal_2fa_login_never_earns_an_offence(
-    db, app_with_db, make_user, _real_ip_counter
-):
+async def test_a_normal_2fa_login_never_earns_an_offence(db, app_with_db, make_user, _real_ip_counter):
     """The defect that made this signal unusable.
 
     A TOTP-enrolled user posting their password gets 401 TOTP_REQUIRED - the
@@ -510,9 +497,7 @@ async def test_a_normal_2fa_login_never_earns_an_offence(
         base_url="http://test",
     ) as ac:
         for _ in range(6):
-            resp = await ac.post(
-                "/api/auth/login", json={"email": "tw@test.local", "password": PW}
-            )
+            resp = await ac.post("/api/auth/login", json={"email": "tw@test.local", "password": PW})
             assert resp.status_code == 401
             assert resp.json()["code"] == "TOTP_REQUIRED"
         await _settled()
@@ -532,9 +517,7 @@ async def test_a_normal_2fa_login_never_earns_an_offence(
 
 
 @pytest.mark.asyncio
-async def test_credential_guessing_blocks_at_the_auth_threshold(
-    db, app_with_db, _real_ip_counter
-):
+async def test_credential_guessing_blocks_at_the_auth_threshold(db, app_with_db, _real_ip_counter):
     """Guessing against an address with no account: the failures stay
     INVALID_CREDENTIALS (no account to lock, so no 423 conversion)."""
     _enable_auth_guard(db)
@@ -572,17 +555,14 @@ async def test_credential_guessing_blocks_at_the_auth_threshold(
 
 
 @pytest.mark.asyncio
-async def test_the_scan_and_credential_budgets_do_not_pool(
-    db, app_with_db, _real_ip_counter
-):
+async def test_the_scan_and_credential_budgets_do_not_pool(db, app_with_db, _real_ip_counter):
     """Two bait probes plus one password typo must not add up to a block.
 
     Pooling put the typo - which legitimate users produce constantly - in charge
     of a threshold sized for bait paths, which they never touch."""
     # Scan budget 3, credential budget 5 - deliberately different, which is the
     # whole point: one number cannot serve both.
-    _enable(db, signal_probe_path=True, signal_auth_failure=True,
-            threshold=3, auth_threshold=AUTH_FLOOR)
+    _enable(db, signal_probe_path=True, signal_auth_failure=True, threshold=3, auth_threshold=AUTH_FLOOR)
 
     async with AsyncClient(
         transport=ASGITransport(app=app_with_db, client=(SCANNER, 51234)),
@@ -612,9 +592,7 @@ async def test_the_scan_and_credential_budgets_do_not_pool(
 
 
 @pytest.mark.asyncio
-async def test_a_shared_office_with_real_logins_is_not_blocked(
-    db, app_with_db, make_user, _real_ip_counter
-):
+async def test_a_shared_office_with_real_logins_is_not_blocked(db, app_with_db, make_user, _real_ip_counter):
     """The NAT case. Successful logins from the same address, across more than
     one account, explain the failures - so the block is withheld."""
     _enable_auth_guard(db)
@@ -626,9 +604,7 @@ async def test_a_shared_office_with_real_logins_is_not_blocked(
         base_url="http://test",
     ) as ac:
         for email in ("a@office.local", "b@office.local"):
-            ok = await ac.post(
-                "/api/auth/login", json={"email": email, "password": PW}
-            )
+            ok = await ac.post("/api/auth/login", json={"email": email, "password": PW})
             assert ok.status_code == 200, ok.text
         for _ in range(6):
             await ac.post(
@@ -641,9 +617,7 @@ async def test_a_shared_office_with_real_logins_is_not_blocked(
 
 
 @pytest.mark.asyncio
-async def test_one_account_cannot_launder_a_stuffer(
-    db, app_with_db, make_user, _real_ip_counter
-):
+async def test_one_account_cannot_launder_a_stuffer(db, app_with_db, make_user, _real_ip_counter):
     """The mirror of the test above, and the reason the exemption needs TWO
     accounts: otherwise anyone holding one valid login scripts successes from
     their own address and grinds every other account for free."""
@@ -655,9 +629,7 @@ async def test_one_account_cannot_launder_a_stuffer(
         base_url="http://test",
     ) as ac:
         for _ in range(3):
-            ok = await ac.post(
-                "/api/auth/login", json={"email": "mine@test.local", "password": PW}
-            )
+            ok = await ac.post("/api/auth/login", json={"email": "mine@test.local", "password": PW})
             assert ok.status_code == 200
         for _ in range(6):
             await ac.post(
@@ -670,9 +642,7 @@ async def test_one_account_cannot_launder_a_stuffer(
 
 
 @pytest.mark.asyncio
-async def test_stale_successes_do_not_launder_todays_failures(
-    db, app_with_db, make_user, _real_ip_counter
-):
+async def test_stale_successes_do_not_launder_todays_failures(db, app_with_db, make_user, _real_ip_counter):
     """Freshness, the same rule network escalation learned: the successes have
     to be inside the window the failures are counted over."""
     from datetime import timedelta
@@ -684,10 +654,14 @@ async def test_stale_successes_do_not_launder_todays_failures(
     old = utc_now() - timedelta(seconds=600)
     for email in ("a@office.local", "b@office.local"):
         for _ in range(5):
-            db.add(LoginAttempt(
-                email=email, ip=SCANNER, attempted_at=old,
-                outcome=LoginOutcome.success.value,
-            ))
+            db.add(
+                LoginAttempt(
+                    email=email,
+                    ip=SCANNER,
+                    attempted_at=old,
+                    outcome=LoginOutcome.success.value,
+                )
+            )
     db.commit()
 
     async with AsyncClient(
@@ -705,9 +679,7 @@ async def test_stale_successes_do_not_launder_todays_failures(
 
 
 @pytest.mark.asyncio
-async def test_an_expired_session_refreshing_is_never_brute_force(
-    db, app_with_db, _real_ip_counter
-):
+async def test_an_expired_session_refreshing_is_never_brute_force(db, app_with_db, _real_ip_counter):
     """`/api/auth/refresh` 401s once per expired tab, and a bearer-less API call
     401s on every route. Neither is a credential submission - which is why the
     prefixes are exact and `/api/auth/` is never used as a blanket."""
@@ -735,9 +707,7 @@ async def test_an_expired_session_refreshing_is_never_brute_force(
 
 
 @pytest.mark.asyncio
-async def test_releasing_a_block_does_not_leave_it_re_arming(
-    db, app_with_db, make_user, login_as, _real_ip_counter
-):
+async def test_releasing_a_block_does_not_leave_it_re_arming(db, app_with_db, make_user, login_as, _real_ip_counter):
     """A release must also forget the counter that produced the block.
 
     Otherwise the source is still sitting at the threshold for the rest of the
@@ -769,18 +739,12 @@ async def test_releasing_a_block_does_not_leave_it_re_arming(
         )
         await _settled()
 
-    live = (
-        db.query(IpBlock)
-        .filter(IpBlock.subject == SCANNER, IpBlock.released_at.is_(None))
-        .count()
-    )
+    live = db.query(IpBlock).filter(IpBlock.subject == SCANNER, IpBlock.released_at.is_(None)).count()
     assert live == 0, "the released source was re-blocked off a stale counter"
 
 
 @pytest.mark.asyncio
-async def test_an_offence_puts_the_source_on_the_watchlist_then_takes_it_off(
-    db, app_with_db, _real_ip_counter
-):
+async def test_an_offence_puts_the_source_on_the_watchlist_then_takes_it_off(db, app_with_db, _real_ip_counter):
     """The `note_offence -> _watch_note` wiring, end to end.
 
     Worth its own test because `_watch_note` swallows everything: with a fake
@@ -816,9 +780,7 @@ async def test_an_offence_puts_the_source_on_the_watchlist_then_takes_it_off(
 
 
 @pytest.mark.asyncio
-async def test_a_mapped_address_office_is_still_recognised_as_shared(
-    db, app_with_db, make_user, _real_ip_counter
-):
+async def test_a_mapped_address_office_is_still_recognised_as_shared(db, app_with_db, make_user, _real_ip_counter):
     """The two sides of the shared-egress join must use the same address form.
 
     The guard counts offences against the NORMALISED address
@@ -837,9 +799,7 @@ async def test_a_mapped_address_office_is_still_recognised_as_shared(
         base_url="http://test",
     ) as ac:
         for email in ("a@office.local", "b@office.local"):
-            ok = await ac.post(
-                "/api/auth/login", json={"email": email, "password": PW}
-            )
+            ok = await ac.post("/api/auth/login", json={"email": email, "password": PW})
             assert ok.status_code == 200, ok.text
         for _ in range(AUTH_FLOOR + 1):
             await ac.post(
@@ -848,6 +808,4 @@ async def test_a_mapped_address_office_is_still_recognised_as_shared(
             )
         await _settled()
 
-    assert db.query(IpBlock).count() == 0, (
-        "a mapped-address office was blocked despite its own successful logins"
-    )
+    assert db.query(IpBlock).count() == 0, "a mapped-address office was blocked despite its own successful logins"

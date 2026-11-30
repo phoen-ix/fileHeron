@@ -2,6 +2,7 @@
 on 2026-11-07: the invite resend and admin-activate actions, the SSE stream
 token, the update-job poll, the manual release check and the ClamAV status.
 One happy path and one refusal each."""
+
 from __future__ import annotations
 
 import pytest
@@ -32,9 +33,7 @@ async def _invite(client, headers, email="invitee@test.local"):
 
 
 @pytest.mark.asyncio
-async def test_resend_invite_extends_the_expiry_and_404s_an_unknown_id(
-    client, db, make_user, login_as
-):
+async def test_resend_invite_extends_the_expiry_and_404s_an_unknown_id(client, db, make_user, login_as):
     headers = await _admin(make_user, login_as)
     await _invite(client, headers)
     invite = db.query(InviteToken).filter(InviteToken.email == "invitee@test.local").one()
@@ -51,9 +50,7 @@ async def test_resend_invite_extends_the_expiry_and_404s_an_unknown_id(
 
 
 @pytest.mark.asyncio
-async def test_activate_invite_creates_the_user_and_consumes_the_invite(
-    client, db, make_user, login_as
-):
+async def test_activate_invite_creates_the_user_and_consumes_the_invite(client, db, make_user, login_as):
     headers = await _admin(make_user, login_as)
     await _invite(client, headers, email="direct@test.local")
     invite = db.query(InviteToken).filter(InviteToken.email == "direct@test.local").one()
@@ -71,17 +68,13 @@ async def test_activate_invite_creates_the_user_and_consumes_the_invite(
     assert db.get(InviteToken, invite.id).used_at is not None
 
     # Already used: a second activation must not mint a second account.
-    r = await client.post(
-        f"/api/admin/invites/{invite.id}/activate", json={}, headers=headers
-    )
+    r = await client.post(f"/api/admin/invites/{invite.id}/activate", json={}, headers=headers)
     assert r.status_code >= 400, r.text
     assert db.query(User).filter(User.email == "direct@test.local").count() == 1
 
 
 @pytest.mark.asyncio
-async def test_activating_an_invite_hands_the_admin_a_link_that_sets_the_password(
-    client, db, make_user, login_as
-):
+async def test_activating_an_invite_hands_the_admin_a_link_that_sets_the_password(client, db, make_user, login_as):
     """An activated account has a random password nobody knows, and the dialog
     said "They can sign in via SSO immediately" - which a staff account cannot
     (it is never linked to SSO by email). The person had no way in except
@@ -96,9 +89,7 @@ async def test_activating_an_invite_hands_the_admin_a_link_that_sets_the_passwor
     await _invite(client, headers, email="noway@test.local")
     invite = db.query(InviteToken).filter(InviteToken.email == "noway@test.local").one()
 
-    r = await client.post(
-        f"/api/admin/invites/{invite.id}/activate", json={"display_name": "Nora"}, headers=headers
-    )
+    r = await client.post(f"/api/admin/invites/{invite.id}/activate", json={"display_name": "Nora"}, headers=headers)
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["email"] == "noway@test.local" and body["display_name"] == "Nora"
@@ -109,7 +100,7 @@ async def test_activating_an_invite_hands_the_admin_a_link_that_sets_the_passwor
     # What the admin was handed is what gets the person in.
     done = await client.post(
         "/api/auth/reset-password",
-        json={"token": body["set_password_url"][len(prefix):], "new_password": "BrandNew!Pass9word"},
+        json={"token": body["set_password_url"][len(prefix) :], "new_password": "BrandNew!Pass9word"},
     )
     assert done.status_code == 200, done.text
     signed_in = await client.post(
@@ -132,15 +123,11 @@ async def test_invite_actions_need_an_admin(client, db, make_user, login_as):
 
 
 @pytest.mark.asyncio
-async def test_stream_token_is_minted_for_a_signed_in_user_only(
-    client, db, make_user, login_as
-):
+async def test_stream_token_is_minted_for_a_signed_in_user_only(client, db, make_user, login_as):
     make_user(email="sse@test.local", password=ADMIN_PW)
     token, _ = await login_as("sse@test.local", ADMIN_PW)
 
-    r = await client.get(
-        "/api/notifications/stream-token", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/notifications/stream-token", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
     assert isinstance(r.json()["token"], str) and r.json()["token"]
 
@@ -151,9 +138,7 @@ async def test_stream_token_is_minted_for_a_signed_in_user_only(
 
 
 @pytest.mark.asyncio
-async def test_update_job_poll_returns_the_normalised_record_or_404(
-    client, db, make_user, login_as, monkeypatch
-):
+async def test_update_job_poll_returns_the_normalised_record_or_404(client, db, make_user, login_as, monkeypatch):
     from app.services import release_apply
 
     headers = await _admin(make_user, login_as)
@@ -176,9 +161,7 @@ async def test_update_job_poll_returns_the_normalised_record_or_404(
 
 
 @pytest.mark.asyncio
-async def test_manual_release_check_runs_the_checker_and_needs_an_admin(
-    client, db, make_user, login_as, monkeypatch
-):
+async def test_manual_release_check_runs_the_checker_and_needs_an_admin(client, db, make_user, login_as, monkeypatch):
     from app.services import release_check
 
     calls: list[bool] = []
@@ -197,9 +180,7 @@ async def test_manual_release_check_runs_the_checker_and_needs_an_admin(
 
     make_user(email="cli@test.local", password=ADMIN_PW)
     token, _ = await login_as("cli@test.local", ADMIN_PW)
-    r = await client.post(
-        "/api/admin/system/check-updates", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.post("/api/admin/system/check-updates", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
 
 
@@ -207,9 +188,7 @@ async def test_manual_release_check_runs_the_checker_and_needs_an_admin(
 
 
 @pytest.mark.asyncio
-async def test_av_status_reports_the_engine_and_needs_an_admin(
-    client, db, make_user, login_as, monkeypatch
-):
+async def test_av_status_reports_the_engine_and_needs_an_admin(client, db, make_user, login_as, monkeypatch):
     from app.services import av_scan
 
     monkeypatch.setattr(
@@ -235,9 +214,7 @@ async def test_av_status_reports_the_engine_and_needs_an_admin(
 
     make_user(email="cli2@test.local", password=ADMIN_PW)
     token, _ = await login_as("cli2@test.local", ADMIN_PW)
-    r = await client.get(
-        "/api/admin/quarantine/av-status", headers={"Authorization": f"Bearer {token}"}
-    )
+    r = await client.get("/api/admin/quarantine/av-status", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
 
 

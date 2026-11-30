@@ -1,4 +1,5 @@
 """/api/admin/audit-log - list + streaming CSV export."""
+
 from __future__ import annotations
 
 import json
@@ -166,11 +167,7 @@ def list_audit(
             )
         )
         total = 0  # counting "remaining below the cursor" is rarely worth the scan
-        rows = (
-            q.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-            .limit(page_size)
-            .all()
-        )
+        rows = q.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(page_size).all()
         effective_page = 1
     else:
         total = q.count()

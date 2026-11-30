@@ -34,6 +34,7 @@ Security boundaries:
   202607040001 dropped. A reader could believe an IdP group grants
   admin. It never has since that migration.
 """
+
 from __future__ import annotations
 
 import logging
@@ -103,16 +104,16 @@ async def discovery(provider: OIDCProvider) -> dict[str, Any]:
     # SSRF guard: block loopback / link-local (metadata) / multicast etc.
     # allow_private=True - self-hosted IdPs on a private LAN are legitimate.
     assert_public_http_url(
-        url, allow_private=True,
+        url,
+        allow_private=True,
         require_https=not settings.OIDC_ALLOW_INSECURE_HTTP,
     )
     try:
-        doc = await fetch_json_capped(
-            "GET", url, max_bytes=DISCOVERY_MAX_BYTES, http_timeout_sec=5.0
-        )
+        doc = await fetch_json_capped("GET", url, max_bytes=DISCOVERY_MAX_BYTES, http_timeout_sec=5.0)
     except ResponseTooLargeError as e:
         raise AppError(
-            503, "OIDC_DISCOVERY_TOO_LARGE",
+            503,
+            "OIDC_DISCOVERY_TOO_LARGE",
             "Identity provider discovery document is too large.",
         ) from e
     except httpx.HTTPError as e:
@@ -124,16 +125,10 @@ async def discovery(provider: OIDCProvider) -> dict[str, Any]:
     # OIDC_UNAVAILABLE this function otherwise promises (audit 2026-07-30). A
     # JSON value that is not an object is the same fault.
     except ValueError as e:
-        logger.warning(
-            "OIDC discovery returned a non-JSON body provider=%s", provider.id
-        )
-        raise AppError(
-            503, "OIDC_UNAVAILABLE", "Identity provider is unreachable."
-        ) from e
+        logger.warning("OIDC discovery returned a non-JSON body provider=%s", provider.id)
+        raise AppError(503, "OIDC_UNAVAILABLE", "Identity provider is unreachable.") from e
     if not isinstance(doc, dict):
-        logger.warning(
-            "OIDC discovery returned a non-object body provider=%s", provider.id
-        )
+        logger.warning("OIDC discovery returned a non-object body provider=%s", provider.id)
         raise AppError(503, "OIDC_UNAVAILABLE", "Identity provider is unreachable.")
     # The discovery document's `issuer` MUST equal the issuer we fetched it from
     # (OIDC Discovery spec); otherwise a tampered/rogue discovery endpoint could
@@ -142,7 +137,9 @@ async def discovery(provider: OIDCProvider) -> dict[str, Any]:
     if doc_issuer != issuer:
         logger.warning(
             "OIDC discovery issuer mismatch provider=%s: doc=%r expected=%r",
-            provider.id, doc_issuer, issuer,
+            provider.id,
+            doc_issuer,
+            issuer,
         )
         raise AppError(502, "OIDC_ISSUER_MISMATCH", "Identity provider discovery issuer mismatch.")
     _DISCOVERY_CACHE[key] = (time.monotonic(), doc)
@@ -154,6 +151,7 @@ def reset_discovery_cache() -> None:
     _DISCOVERY_CACHE.clear()
     # Local import to avoid the circular at module load.
     from . import jwks as jwks_svc
+
     jwks_svc.reset_cache()
 
 
@@ -163,6 +161,7 @@ def invalidate_provider_cache(provider_id: str) -> None:
             _DISCOVERY_CACHE.pop(k, None)
     # Same provider may have rotated its JWKS too.
     from . import jwks as jwks_svc
+
     jwks_svc.forget(provider_id)
 
 
@@ -188,9 +187,7 @@ def _redirect_uri(provider: OIDCProvider, *, kind: str = "login") -> str:
     return f"{base}/api/auth/oidc/callback/{provider.id}"
 
 
-async def build_authorize_url(
-    provider: OIDCProvider, *, kind: str = "login"
-) -> tuple[str, str, str]:
+async def build_authorize_url(provider: OIDCProvider, *, kind: str = "login") -> tuple[str, str, str]:
     """Returns (authorize_url, state, nonce). Caller stores both
     `state` and `nonce` in a short-lived cookie. State is checked
     against the query param on callback; nonce is checked against the
@@ -220,9 +217,7 @@ async def build_authorize_url(
     return f"{auth_endpoint}?{qs}", state, nonce
 
 
-async def _exchange_code(
-    provider: OIDCProvider, code: str, *, kind: str = "login"
-) -> dict[str, Any]:
+async def _exchange_code(provider: OIDCProvider, code: str, *, kind: str = "login") -> dict[str, Any]:
     doc = await discovery(provider)
     token_url = doc.get("token_endpoint")
     if not token_url:
@@ -230,7 +225,8 @@ async def _exchange_code(
     # Defence in depth: a malicious discovery doc can't redirect the
     # client-secret-bearing token POST at an internal service.
     assert_public_http_url(
-        token_url, allow_private=True,
+        token_url,
+        allow_private=True,
         require_https=not settings.OIDC_ALLOW_INSECURE_HTTP,
     )
     secret = get_client_secret(provider)
@@ -252,16 +248,10 @@ async def _exchange_code(
         logger.warning("OIDC token exchange failed provider=%s: %s", provider.id, e)
         raise AppError(401, "OIDC_TOKEN_EXCHANGE_FAILED", "Token exchange failed.") from e
     except ValueError as e:
-        logger.warning(
-            "OIDC token endpoint returned a non-JSON body provider=%s", provider.id
-        )
-        raise AppError(
-            401, "OIDC_TOKEN_EXCHANGE_FAILED", "Token exchange failed."
-        ) from e
+        logger.warning("OIDC token endpoint returned a non-JSON body provider=%s", provider.id)
+        raise AppError(401, "OIDC_TOKEN_EXCHANGE_FAILED", "Token exchange failed.") from e
     if not isinstance(body, dict):
-        logger.warning(
-            "OIDC token endpoint returned a non-object body provider=%s", provider.id
-        )
+        logger.warning("OIDC token endpoint returned a non-object body provider=%s", provider.id)
         raise AppError(401, "OIDC_TOKEN_EXCHANGE_FAILED", "Token exchange failed.")
     return body
 
@@ -360,16 +350,12 @@ async def _verify_id_token(
     # would raise here anyway (and that SQLite hides). Checked here because this
     # is the one path both handle_callback and handle_connect_callback take.
     if len(str(claims.get("sub", ""))) > _OIDC_SUBJECT_MAX:
-        raise AppError(
-            401, "OIDC_BAD_ID_TOKEN", "ID token subject is too long."
-        )
+        raise AppError(401, "OIDC_BAD_ID_TOKEN", "ID token subject is too long.")
 
     return claims
 
 
-def _extract_email(
-    claims: dict[str, Any], provider: OIDCProvider
-) -> tuple[str | None, bool]:
+def _extract_email(claims: dict[str, Any], provider: OIDCProvider) -> tuple[str | None, bool]:
     """Resolve (email, verified) from ID-token claims, with per-IdP heuristics.
 
     Standard OIDC: read ``email`` and ``email_verified`` directly. That works
@@ -446,9 +432,7 @@ def _notify_account_linked(db: Session, *, user: User, provider: OIDCProvider) -
             email_to=user.email,
         )
     except Exception:
-        logger.warning(
-            "oidc_linked notification failed for user=%s", user.id, exc_info=True
-        )
+        logger.warning("oidc_linked notification failed for user=%s", user.id, exc_info=True)
 
 
 async def handle_callback(
@@ -474,9 +458,7 @@ async def handle_callback(
         raise AppError(401, "OIDC_STATE_MISMATCH", "OIDC state mismatch - try again.")
 
     token_resp = await _exchange_code(provider, code, kind="login")
-    claims = await _verify_token_response(
-        provider, token_resp, expected_nonce=expected_nonce
-    )
+    claims = await _verify_token_response(provider, token_resp, expected_nonce=expected_nonce)
     sub = str(claims["sub"])
 
     # 1. (provider, sub) → existing link.
@@ -509,12 +491,7 @@ async def handle_callback(
     # mis-link the account (finding M7). The locked re-read is the gate.
     if email and email_verified:
         em_hash = normalize_email(email)
-        local = (
-            db.query(User)
-            .filter(User.email == em_hash)
-            .with_for_update()
-            .one_or_none()
-        )
+        local = db.query(User).filter(User.email == em_hash).with_for_update().one_or_none()
         # Exact, whatever the column collation says (see services/user_lookup):
         # a verified `kevin@exämple.com` at an IdP is not `kevin@example.com`.
         if local is not None and local.email != em_hash:
@@ -601,9 +578,7 @@ async def handle_connect_callback(
         )
 
     token_resp = await _exchange_code(provider, code, kind="connect")
-    claims = await _verify_token_response(
-        provider, token_resp, expected_nonce=expected_nonce
-    )
+    claims = await _verify_token_response(provider, token_resp, expected_nonce=expected_nonce)
     sub = str(claims["sub"])
 
     email, email_verified = _extract_email(claims, provider)
@@ -676,4 +651,3 @@ def unlink(db: Session, *, user: User, request=None) -> None:
         metadata={"provider_id": prev_provider_id},
         request=request,
     )
-

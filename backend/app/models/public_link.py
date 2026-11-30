@@ -13,6 +13,7 @@ also use to email the owner on lockout).
 Counter: `downloads_remaining` is NULL = unlimited; otherwise decrements
 atomically on each successful file download.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -55,37 +56,23 @@ class PublicLink(Base):
         index=True,
         unique=True,  # one public link per share - keeps the URL story simple
     )
-    token_hash: Mapped[str] = mapped_column(
-        String(64), nullable=False, unique=True, index=True
-    )
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
     # Fernet-encrypted plaintext token, stored so the share owner can
     # re-view the URL on /share/{id} without having to revoke +
     # recreate. Lookup still goes through token_hash; this column is
     # owner-display only. Nullable for legacy rows created before this
     # column shipped (their plaintext is irrecoverable from the hash).
-    token_encrypted: Mapped[str | None] = mapped_column(
-        String(255), nullable=True
-    )
+    token_encrypted: Mapped[str | None] = mapped_column(String(255), nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     download_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
     downloads_remaining: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    notify_on_download: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False
-    )
+    notify_on_download: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
-    locked_until: Mapped[datetime | None] = mapped_column(
-        DateTime(), nullable=True
-    )
-    revoked_at: Mapped[datetime | None] = mapped_column(
-        DateTime(), nullable=True
-    )
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
 
-    created_by_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(), nullable=False, default=utc_now
-    )
+    created_by_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)
 
     share: Mapped[Share] = relationship("Share")
     created_by: Mapped[User] = relationship("User", foreign_keys=[created_by_id])

@@ -42,6 +42,7 @@ would trade a total outage for zero security gain.
 
 **Nothing here may raise.** Every entry point is wrapped and defaults to "allow".
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -175,14 +176,16 @@ _CREDENTIAL_PREFIXES = (
 #                         locked account with WRONG passwords still earns
 #                         countable INVALID_CREDENTIALS, while the real owner
 #                         retrying their correct password gets uncounted 423s.
-_COUNTABLE_AUTH_CODES = frozenset({
-    "INVALID_CREDENTIALS",
-    "INVALID_TOTP",
-    "INVALID_RECOVERY",
-    "INVALID_RECOVERY_CODE",
-    "WEBAUTHN_UNKNOWN_CREDENTIAL",
-    "WEBAUTHN_VERIFY_FAILED",
-})
+_COUNTABLE_AUTH_CODES = frozenset(
+    {
+        "INVALID_CREDENTIALS",
+        "INVALID_TOTP",
+        "INVALID_RECOVERY",
+        "INVALID_RECOVERY_CODE",
+        "WEBAUTHN_UNKNOWN_CREDENTIAL",
+        "WEBAUTHN_VERIFY_FAILED",
+    }
+)
 
 _CACHE_TTL_SEC = 15.0
 _cache_lock = threading.Lock()
@@ -619,8 +622,8 @@ def _distinct_paths_seen(ip: str, path: str, window_sec: int) -> int | None:
 # keyspace under another tenant's load is exactly the latency tax the hot path
 # was designed to avoid paying.
 _WATCH_COUNT_KEY = "fh:scanguard:watch:count"  # ZSET  ip -> offences
-_WATCH_SEEN_KEY = "fh:scanguard:watch:seen"    # ZSET  ip -> epoch last seen
-_WATCH_META_KEY = "fh:scanguard:watch:meta"    # HASH  ip -> {sig, path}
+_WATCH_SEEN_KEY = "fh:scanguard:watch:seen"  # ZSET  ip -> epoch last seen
+_WATCH_META_KEY = "fh:scanguard:watch:meta"  # HASH  ip -> {sig, path}
 _WATCH_MAX = 512
 _WATCH_PATH_MAX = 200
 
@@ -671,9 +674,7 @@ def _watch_note(ip: str, signal: str, path: str, window_sec: int, snap: dict) ->
             # the same reason `_distinct_paths_seen` carries an ignore.
             overflow: Any = redis.zrange(_WATCH_COUNT_KEY, 0, card - _WATCH_MAX - 1)
             if overflow:
-                _watch_forget(*[
-                    m.decode() if isinstance(m, bytes) else m for m in overflow
-                ])
+                _watch_forget(*[m.decode() if isinstance(m, bytes) else m for m in overflow])
     except Exception:
         logger.warning("scan_guard: watchlist write failed", exc_info=True)
 
@@ -795,9 +796,7 @@ def note_offence(ip: str, signal: str, path: str) -> None:
             # office we are about to exempt does not burn a ceiling slot that a
             # real scanner then cannot consume. One indexed query, and only ever
             # at a threshold crossing.
-            if signal == SIGNAL_AUTH_FAILURE and _shared_egress_suppresses(
-                db, ip, window
-            ):
+            if signal == SIGNAL_AUTH_FAILURE and _shared_egress_suppresses(db, ip, window):
                 logger.info(
                     "scan_guard: auth-failure block suppressed for %s (shared egress)",
                     ip,
@@ -809,12 +808,12 @@ def note_offence(ip: str, signal: str, path: str) -> None:
             # manufacture ten thousand block rows or ten thousand collateral
             # victims.
             if not rate_limit.check_ip_allowed(
-                "scanblock", "global",
-                limit=int(snap["max_new_blocks_per_min"]), window_sec=60,
+                "scanblock",
+                "global",
+                limit=int(snap["max_new_blocks_per_min"]),
+                window_sec=60,
             ):
-                logger.warning(
-                    "scan_guard: new-block ceiling reached; not blocking %s", ip
-                )
+                logger.warning("scan_guard: new-block ceiling reached; not blocking %s", ip)
                 return
 
             apply_block(db, subject=ip, reason=signal, last_path=path, snap=snap)
@@ -874,9 +873,7 @@ def _shared_egress_suppresses(db: Session, ip: str, window_sec: int) -> bool:
     from .anomaly import _looks_like_shared_egress
 
     cutoff = utc_now() - timedelta(seconds=window_sec)
-    base = db.query(LoginAttempt).filter(
-        LoginAttempt.ip == ip, LoginAttempt.attempted_at >= cutoff
-    )
+    base = db.query(LoginAttempt).filter(LoginAttempt.ip == ip, LoginAttempt.attempted_at >= cutoff)
     successes = (
         base.with_entities(func.count(sa_distinct(LoginAttempt.email)))
         .filter(LoginAttempt.outcome == LoginOutcome.success.value)
@@ -994,8 +991,7 @@ def apply_block(
             if note is not None:
                 live.note = note
             db.flush()
-            _audit_block(db, live, minutes=mins, strikes=live.strikes,
-                         actor_id=actor_id, request=request, revised=True)
+            _audit_block(db, live, minutes=mins, strikes=live.strikes, actor_id=actor_id, request=request, revised=True)
             return live
         else:
             # Extend rather than insert, so the table stays one row per live
@@ -1025,8 +1021,7 @@ def apply_block(
     db.flush()
 
     _maybe_notify_block(db, row, snap)
-    _audit_block(db, row, minutes=mins, strikes=strikes, actor_id=actor_id,
-                 request=request)
+    _audit_block(db, row, minutes=mins, strikes=strikes, actor_id=actor_id, request=request)
 
     if not is_network:
         # It is a block now; it does not also belong on the pre-threshold list.
@@ -1038,8 +1033,14 @@ def apply_block(
 
 
 def _audit_block(
-    db: Session, row, *, minutes: int, strikes: int,
-    actor_id: int | None, request=None, revised: bool = False,
+    db: Session,
+    row,
+    *,
+    minutes: int,
+    strikes: int,
+    actor_id: int | None,
+    request=None,
+    revised: bool = False,
 ) -> None:
     """One definition, so a block created and a block revised by an admin are
     recorded the same way. Revising used to write nothing at all."""
@@ -1047,8 +1048,12 @@ def _audit_block(
     from .audit import record_audit_event
 
     metadata = {
-        "subject": row.subject, "reason": row.reason, "minutes": minutes,
-        "strikes": strikes, "is_network": row.is_network, "source": row.source,
+        "subject": row.subject,
+        "reason": row.reason,
+        "minutes": minutes,
+        "strikes": strikes,
+        "is_network": row.is_network,
+        "source": row.source,
     }
     if revised:
         metadata["revised"] = True
@@ -1078,6 +1083,7 @@ def _maybe_notify_block(db: Session, row, snap: dict) -> None:
         return
     try:
         from . import admin_alerts, rate_limit
+
         # `detail` and `at` are the generic slots ops_alert.txt.j2 already
         # renders; without them the mail would name the subject and drop why it
         # was blocked and until when. The structured keys stay for the in-app row.
@@ -1097,13 +1103,13 @@ def _maybe_notify_block(db: Session, row, snap: dict) -> None:
         # an admin one line of context, and the bell + /admin/settings/scan-guard
         # still carry every block.
         email_ok = rate_limit.check_ip_allowed(
-            "scanguard_notify", "global",
-            limit=_NOTIFY_EMAIL_PER_HOUR, window_sec=3600,
+            "scanguard_notify",
+            "global",
+            limit=_NOTIFY_EMAIL_PER_HOUR,
+            window_sec=3600,
         )
         if not email_ok:
-            logger.warning(
-                "scan_guard: block-email ceiling reached; in-app only for %s", row.subject
-            )
+            logger.warning("scan_guard: block-email ceiling reached; in-app only for %s", row.subject)
         admin_alerts.notify_admins(
             db,
             payload=payload,
@@ -1114,9 +1120,7 @@ def _maybe_notify_block(db: Session, row, snap: dict) -> None:
         logger.warning("scan_guard: block notification failed", exc_info=True)
 
 
-def _maybe_escalate_network(
-    db: Session, *, network: str, snap: dict, lookback
-) -> None:
+def _maybe_escalate_network(db: Session, *, network: str, snap: dict, lookback) -> None:
     """Block a whole /24 (or /64) once enough DISTINCT addresses in it have been
     blocked.
 
@@ -1221,8 +1225,7 @@ def _network_contains_allowlisted(network: str, allow_nets: tuple) -> bool:
         net = ipaddress.ip_network(network, strict=False)
     except ValueError:
         return True  # unparseable: refuse to escalate
-    return any(n.subnet_of(net) or net.subnet_of(n) for n in allow_nets
-               if n.version == net.version)
+    return any(n.subnet_of(net) or net.subnet_of(n) for n in allow_nets if n.version == net.version)
 
 
 def release(
@@ -1277,15 +1280,10 @@ def release_all(db: Session, *, actor_id: int | None, request=None) -> int:
     would lift ten blocks and record none of them.
     """
     now = utc_now()
-    live = (
-        db.query(IpBlock)
-        .filter(IpBlock.released_at.is_(None), IpBlock.expires_at > now)
-        .all()
-    )
+    live = db.query(IpBlock).filter(IpBlock.released_at.is_(None), IpBlock.expires_at > now).all()
     released = 0
     for row in live:
-        if release(db, block_id=row.id, actor_id=actor_id,
-                   request=request) is not None:
+        if release(db, block_id=row.id, actor_id=actor_id, request=request) is not None:
             released += 1
     return released
 
@@ -1308,9 +1306,7 @@ def _normalize_entry(entry: str) -> str:
     try:
         net = ipaddress.ip_network(entry.strip(), strict=False)
     except ValueError:
-        raise AppError(
-            400, "ALLOWLIST_INVALID", f"Not an address or CIDR: {entry}"
-        ) from None
+        raise AppError(400, "ALLOWLIST_INVALID", f"Not an address or CIDR: {entry}") from None
     # Unwrap an IPv4-mapped single address. Request IPs are normalised at the
     # door, so a `::ffff:8.8.8.8` entry would list as valid, audit, and exempt
     # nobody - `ip_address("8.8.8.8") in ip_network("::ffff:8.8.8.8/128")` is
@@ -1356,9 +1352,7 @@ def _allowlist_write(db: Session, entries: list[str], *, actor) -> None:
             "ALLOWLIST_FULL",
             "The allowlist is full. Remove an entry before adding another.",
         )
-    settings_svc.set_value(
-        db, key=K.SCAN_GUARD_ALLOWLIST, value=csv or None, actor=actor
-    )
+    settings_svc.set_value(db, key=K.SCAN_GUARD_ALLOWLIST, value=csv or None, actor=actor)
 
 
 def _lock_allowlist_row(db: Session) -> None:
@@ -1377,12 +1371,7 @@ def _lock_allowlist_row(db: Session) -> None:
     """
     from ..models.app_setting import AppSetting
 
-    (
-        db.query(AppSetting)
-        .filter(AppSetting.key == K.SCAN_GUARD_ALLOWLIST)
-        .with_for_update()
-        .one_or_none()
-    )
+    (db.query(AppSetting).filter(AppSetting.key == K.SCAN_GUARD_ALLOWLIST).with_for_update().one_or_none())
 
 
 def allowlist_add(db: Session, *, entry: str, actor, request=None) -> dict:
@@ -1472,9 +1461,7 @@ def allowlist_remove(db: Session, *, entry: str, actor, request=None) -> dict:
     return allowlist_entries(db)
 
 
-def release_and_allow(
-    db: Session, *, block_id: int, actor, request=None
-) -> tuple[IpBlock, dict]:
+def release_and_allow(db: Session, *, block_id: int, actor, request=None) -> tuple[IpBlock, dict]:
     """Release a block AND allowlist its subject, as one decision.
 
     Both halves share the caller's transaction, so a failure in either (a full
@@ -1488,9 +1475,7 @@ def release_and_allow(
     """
     from ..middleware.errors import AppError
 
-    row = release(
-        db, block_id=block_id, actor_id=getattr(actor, "id", None), request=request
-    )
+    row = release(db, block_id=block_id, actor_id=getattr(actor, "id", None), request=request)
     if row is None:
         raise AppError(404, "IP_BLOCK_NOT_FOUND", "No such active block.")
     entries = allowlist_add(db, entry=row.subject, actor=actor, request=request)
@@ -1531,13 +1516,8 @@ def watchlist(db: Session, *, limit: int = 50) -> dict:
         # address the retention rule says should be gone.
         _watch_prune(redis, int(snap["window_sec"]))
 
-        rows: Any = redis.zrevrange(
-            _WATCH_COUNT_KEY, 0, max(0, limit - 1), withscores=True
-        )
-        members = [
-            (m.decode() if isinstance(m, bytes) else m, int(score))
-            for m, score in rows
-        ]
+        rows: Any = redis.zrevrange(_WATCH_COUNT_KEY, 0, max(0, limit - 1), withscores=True)
+        members = [(m.decode() if isinstance(m, bytes) else m, int(score)) for m, score in rows]
         if not members:
             out["available"] = True
             return out
@@ -1560,16 +1540,15 @@ def watchlist(db: Session, *, limit: int = 50) -> dict:
                 except Exception:
                     meta = {}
             ts = seen.get(ip)
-            items.append({
-                "ip": ip,
-                "offences": offences,
-                "last_signal": meta.get("sig"),
-                "last_path": meta.get("p"),
-                "last_seen": (
-                    datetime.fromtimestamp(ts, tz=UTC).replace(tzinfo=None)
-                    if ts else None
-                ),
-            })
+            items.append(
+                {
+                    "ip": ip,
+                    "offences": offences,
+                    "last_signal": meta.get("sig"),
+                    "last_path": meta.get("p"),
+                    "last_seen": (datetime.fromtimestamp(ts, tz=UTC).replace(tzinfo=None) if ts else None),
+                }
+            )
         out["items"] = items
         out["available"] = True
     except Exception:
@@ -1602,9 +1581,7 @@ def blocks_covering(db: Session, ip: str) -> list[IpBlock]:
     addr = ipaddress.ip_address(normalize_ip(ip) or ip)
     rows = (
         db.query(IpBlock)
-        .filter(
-            (IpBlock.subject == str(addr)) | (IpBlock.is_network.is_(True))
-        )
+        .filter((IpBlock.subject == str(addr)) | (IpBlock.is_network.is_(True)))
         # Same ordering as the covers branch of `list_blocks`, tiebreaker
         # included: two differently-ordered 5000-row windows would intersect to
         # something neither query intended.
@@ -1669,22 +1646,16 @@ def list_blocks(
         rows = query.order_by(*ordering).limit(_COVERS_SCAN_LIMIT).all()
         if len(rows) == _COVERS_SCAN_LIMIT:
             logger.warning(
-                "scan_guard: 'covers' search hit the %d-row scan limit; an older "
-                "covering block may not be listed",
+                "scan_guard: 'covers' search hit the %d-row scan limit; an older covering block may not be listed",
                 _COVERS_SCAN_LIMIT,
             )
         matched = [r for r in rows if r.id in covering_ids]
         total = len(matched)
         start = (page - 1) * page_size
-        return matched[start:start + page_size], total
+        return matched[start : start + page_size], total
 
     total = query.count()
-    rows = (
-        query.order_by(*ordering)
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-        .all()
-    )
+    rows = query.order_by(*ordering).offset((page - 1) * page_size).limit(page_size).all()
     return rows, total
 
 
@@ -1712,8 +1683,7 @@ def update_settings(
     from ..middleware.errors import AppError
 
     if values.get("enabled") and not any(
-        values.get(k)
-        for k in ("signal_probe_path", "signal_api_404", "signal_auth_failure")
+        values.get(k) for k in ("signal_probe_path", "signal_api_404", "signal_auth_failure")
     ):
         raise AppError(
             400,
@@ -1758,17 +1728,13 @@ def update_settings(
         K.SCAN_GUARD_MAX_NEW_BLOCKS_PER_MIN: "max_new_blocks_per_min",
         K.SCAN_GUARD_NETWORK_PREFIX_V6: "network_prefix_v6",
     }
-    prefix_changed = (
-        "network_prefix_v6" in values
-        and int(values["network_prefix_v6"])
-        != int(settings_registry.effective(db, K.SCAN_GUARD_NETWORK_PREFIX_V6))
+    prefix_changed = "network_prefix_v6" in values and int(values["network_prefix_v6"]) != int(
+        settings_registry.effective(db, K.SCAN_GUARD_NETWORK_PREFIX_V6)
     )
     changed: list[str] = []
     for key, field in bools.items():
         if field in values:
-            settings_svc.set_value(
-                db, key=key, value="true" if values[field] else "false", actor=actor
-            )
+            settings_svc.set_value(db, key=key, value="true" if values[field] else "false", actor=actor)
             changed.append(key)
     for key, field in strs.items():
         if field in values:
@@ -1816,10 +1782,15 @@ def update_settings(
             )
             .all()
         ):
-            if release(
-                db, block_id=row.id, actor_id=getattr(actor, "id", None),
-                via="v6_prefix_changed",
-            ) is not None:
+            if (
+                release(
+                    db,
+                    block_id=row.id,
+                    actor_id=getattr(actor, "id", None),
+                    via="v6_prefix_changed",
+                )
+                is not None
+            ):
                 released += 1
         if released:
             changed.append(f"released_network_blocks={released}")

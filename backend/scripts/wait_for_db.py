@@ -10,6 +10,7 @@ instead of a misleading "DB never became reachable".
 
 Usage: python -m scripts.wait_for_db [attempts]   (exit 0 = reachable)
 """
+
 from __future__ import annotations
 
 import os

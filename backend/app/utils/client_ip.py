@@ -20,6 +20,7 @@ or runs nginx on :443 directly, hands the caller control of that value. Blocking
 therefore never acts on an address that is not globally routable - see
 `is_blockable`, and the note in `docker/traefik/README.md`.
 """
+
 from __future__ import annotations
 
 import ipaddress

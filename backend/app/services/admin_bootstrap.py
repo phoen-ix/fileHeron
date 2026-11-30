@@ -14,6 +14,7 @@ made a deliberate demotion or disablement of that one account self-reverting -
 see the comment on the guard for why the sticky `setup.completed_at` flag is the
 right authority for both.
 """
+
 from __future__ import annotations
 
 import logging
@@ -104,9 +105,7 @@ def bootstrap_admin_if_configured(db: Session) -> None:
 
         old_role = user.role
         user.role = UserRole.admin
-        cleaned = connection_svc.cleanup_connections_for_role_change(
-            db, target=user, old_role=old_role
-        )
+        cleaned = connection_svc.cleanup_connections_for_role_change(db, target=user, old_role=old_role)
         if cleaned:
             metadata["connections_pruned"] = cleaned
         changed = True

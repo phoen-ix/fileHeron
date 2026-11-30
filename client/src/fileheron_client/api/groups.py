@@ -4,6 +4,7 @@ Backend endpoint: GET /api/groups/recipient-targets - returns the
 groups the caller can target in a share (role-scoped server-side:
 admins see all; employees see their memberships + every
 company_inbox; clients see only company_inbox groups)."""
+
 from __future__ import annotations
 
 from ..models import GroupListResponse

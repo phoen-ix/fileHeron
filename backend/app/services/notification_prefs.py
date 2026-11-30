@@ -23,6 +23,7 @@ and notices. Its topics are listed one row each, keyed `ops_alert:<reason>` in
 an update, and stored in `user_notification_topic_preferences`; a category row
 stored before the split stays the fallback for every topic without a row.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -59,6 +60,7 @@ def topic_of(category: NotificationCategory, payload: dict) -> str | None:
         return None
     reason = payload.get("reason")
     return reason if isinstance(reason, str) else None
+
 
 # Security-critical categories. They appear in the manage UI (so the user knows
 # they exist) but can never be switched off - disabling them would suppress
@@ -137,11 +139,7 @@ def hidden_categories(db: Session, user: User) -> set[NotificationCategory]:
 def list_preferences(db: Session, user: User) -> list[PrefRow]:
     """Effective preference for every visible category (defaults applied at
     read time). Locked categories report their forced default channel."""
-    rows = (
-        db.query(UserNotificationPreference)
-        .filter(UserNotificationPreference.user_id == user.id)
-        .all()
-    )
+    rows = db.query(UserNotificationPreference).filter(UserNotificationPreference.user_id == user.id).all()
     by_cat = {r.category: r.channel for r in rows}
     by_topic = {
         (r.category, r.topic): r.channel
@@ -196,9 +194,7 @@ def _set(db: Session, user_id: int, category: NotificationCategory, channel: Not
         .one_or_none()
     )
     if existing is None:
-        db.add(
-            UserNotificationPreference(user_id=user_id, category=category, channel=channel)
-        )
+        db.add(UserNotificationPreference(user_id=user_id, category=category, channel=channel))
     else:
         existing.channel = channel
 
@@ -216,11 +212,7 @@ def _set_topic(
         .one_or_none()
     )
     if existing is None:
-        db.add(
-            UserNotificationTopicPreference(
-                user_id=user_id, category=category, topic=topic, channel=channel
-            )
-        )
+        db.add(UserNotificationTopicPreference(user_id=user_id, category=category, topic=topic, channel=channel))
     else:
         existing.channel = channel
 
@@ -273,15 +265,14 @@ def update_preferences(
 
     for key, chan_val in prefs.items():
         cat_key, _, topic = key.partition(TOPIC_SEP)
-        if cat_key not in valid_cats or (
-            topic and topic not in topics_of(NotificationCategory(cat_key))
-        ):
+        if cat_key not in valid_cats or (topic and topic not in topics_of(NotificationCategory(cat_key))):
             raise AppError(400, "INVALID_CATEGORY", f"Unknown notification category: {key}")
         if chan_val not in valid_chans:
             raise AppError(400, "INVALID_CHANNEL", f"Unknown channel: {chan_val}")
         if cat_key in locked_vals:
             raise AppError(
-                400, "LOCKED_CATEGORY",
+                400,
+                "LOCKED_CATEGORY",
                 "This notification is required for account security and cannot be disabled.",
             )
 
@@ -316,7 +307,8 @@ def unsubscribe_category(
         raise AppError(400, "INVALID_CATEGORY", f"Unknown notification category: {category_value}")
     if category in LOCKED_CATEGORIES:
         raise AppError(
-            400, "LOCKED_CATEGORY",
+            400,
+            "LOCKED_CATEGORY",
             "This notification is required for account security and cannot be disabled.",
         )
     if category in NO_ONE_CLICK_CATEGORIES:
@@ -324,7 +316,8 @@ def unsubscribe_category(
         # already delivered carry a live `?off=` link and a one-click URL for
         # these, and those must stop working too.
         raise AppError(
-            400, "NO_ONE_CLICK_UNSUBSCRIBE",
+            400,
+            "NO_ONE_CLICK_UNSUBSCRIBE",
             "This alert reports that the instance itself is broken, so it "
             "cannot be switched off from an email. Change it in your "
             "notification preferences.",
@@ -340,9 +333,7 @@ def unsubscribe_category(
     )
     prior = existing.channel if existing is not None else _default_channel(category)
     _set(db, user.id, category, NotificationChannel.off)
-    _audit_change(
-        db, user, key=category.value, old=prior, new=NotificationChannel.off, via=via, request=request
-    )
+    _audit_change(db, user, key=category.value, old=prior, new=NotificationChannel.off, via=via, request=request)
     return prior
 
 

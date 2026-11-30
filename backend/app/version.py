@@ -10,6 +10,7 @@ The CI workflow (`server-release.yml`) passes both args on `v*` tag
 push. Local `docker compose build` without args keeps the placeholders,
 which is what we want for source-mode development.
 """
+
 from __future__ import annotations
 
 import os

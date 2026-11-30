@@ -9,6 +9,7 @@ an http(s) URL with a host is handed to the browser.
 
 Kept tkinter-free so it is importable and unit-testable on the Linux CI leg.
 """
+
 from __future__ import annotations
 
 import webbrowser

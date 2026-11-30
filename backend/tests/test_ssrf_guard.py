@@ -1,4 +1,5 @@
 """Regression: assert_public_http_url blocks SSRF targets (finding M3)."""
+
 from __future__ import annotations
 
 import pytest
@@ -10,11 +11,11 @@ from app.utils.net import assert_public_http_url
 @pytest.mark.parametrize(
     "url",
     [
-        "http://127.0.0.1:6379/",          # loopback / internal redis
-        "http://localhost/",                # loopback by name
-        "https://169.254.169.254/latest/", # cloud metadata (link-local)
-        "http://[::1]:8000/",               # IPv6 loopback
-        "http://0.0.0.0/",                  # unspecified
+        "http://127.0.0.1:6379/",  # loopback / internal redis
+        "http://localhost/",  # loopback by name
+        "https://169.254.169.254/latest/",  # cloud metadata (link-local)
+        "http://[::1]:8000/",  # IPv6 loopback
+        "http://0.0.0.0/",  # unspecified
     ],
 )
 def test_blocks_non_routable(url):

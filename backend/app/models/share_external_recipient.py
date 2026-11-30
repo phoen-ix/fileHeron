@@ -13,6 +13,7 @@ mailing the same address twice.
 never mails it - the sender sends the link themselves. It is not governed by
 the share's "notify recipients" flag, which is about account recipients.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -49,8 +50,6 @@ class ShareExternalRecipient(Base):
     email: Mapped[str] = mapped_column(EMAIL_COLUMN_TYPE, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)
     notified_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
-    send_link: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True, server_default="1"
-    )
+    send_link: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="1")
 
     share: Mapped[Share] = relationship("Share", back_populates="external_recipients")

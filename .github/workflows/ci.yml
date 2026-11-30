@@ -86,7 +86,7 @@ jobs:
       # The alembic downgrade roundtrip stays skipped here (it needs a real
       # MariaDB); it runs in the dedicated `alembic-roundtrip` job below.
       - name: Pytest
-        run: pytest -q -p no:cacheprovider -rs --durations=15
+        run: pytest -q -p no:cacheprovider -rs --durations=15 --cov=app --cov-report=
 
   # Exercises every migration's downgrade() up->down->up against a real MariaDB -
   # the engine prod uses. The main suite can't (SQLite can't run the MySQL DDL),

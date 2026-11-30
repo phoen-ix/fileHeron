@@ -142,6 +142,9 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
+# Coverage gate: the unit suite measured 90.6% of app/ on 2026-11-30 (MariaDB/Valkey tests skipped). It applies to a
+# run that measures (`--cov=app`: CI's backend-tests, `make test-backend`); a run of a few files passes no --cov.
+addopts = "--cov-fail-under=90"
 # Every warning fails the run. A model FK cycle made sorted_tables and
 # compare_metadata silently skip the constraints involved, alembic.ini carried a
 # key alembic had deprecated, three migrations handed sqlite3 a raw datetime and

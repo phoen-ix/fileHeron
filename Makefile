@@ -33,7 +33,7 @@ test: test-backend test-frontend
 # Assumes `cd backend && pip install --require-hashes --no-deps -r requirements-dev.lock`
 # (see CONTRIBUTING.md). In-memory SQLite via conftest - no running services needed.
 test-backend:
-	cd backend && python -m pytest -q
+	cd backend && python -m pytest -q --cov=app --cov-report=
 
 test-frontend:
 	cd frontend && npm run test

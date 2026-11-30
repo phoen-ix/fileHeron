@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test'
+import { defineConfig, devices } from '@playwright/test';
 
 /* The stack is brought up (docker compose) by the CI job / the developer before
  * `playwright test`; global-setup just waits for it to answer. baseURL is the
@@ -18,4 +18,4 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-})
+});

@@ -1,27 +1,27 @@
 <script setup lang="ts">
-  import { ref } from 'vue'
-  import { useI18n } from 'vue-i18n'
+import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-  import { getFilePreviewSettings, updateFilePreviewSettings } from '@/api/admin'
-  import { useSettingsSection } from '@/composables/useSettingsSection'
-  import { useAuthStore } from '@/stores/auth'
-  import SettingsSectionForm from '@/components/admin/SettingsSectionForm.vue'
+import { getFilePreviewSettings, updateFilePreviewSettings } from '@/api/admin';
+import { useSettingsSection } from '@/composables/useSettingsSection';
+import { useAuthStore } from '@/stores/auth';
+import SettingsSectionForm from '@/components/admin/SettingsSectionForm.vue';
 
-  const { t } = useI18n()
-  const auth = useAuthStore()
+const { t } = useI18n();
+const auth = useAuthStore();
 
-  const enabled = ref(true)
-  const { loading, saving, errorMsg, onSave } = useSettingsSection({
-    load: getFilePreviewSettings,
-    save: () => updateFilePreviewSettings({ enabled: enabled.value }),
-    apply: (data) => {
-      enabled.value = data.enabled
-    },
-    // Refresh /me so the Preview buttons in share views reflect the change
-    // without a manual reload.
-    afterSave: () => auth.refreshMe(),
-    savedToastKey: 'admin_file_preview.saved_toast',
-  })
+const enabled = ref(true);
+const { loading, saving, errorMsg, onSave } = useSettingsSection({
+  load: getFilePreviewSettings,
+  save: () => updateFilePreviewSettings({ enabled: enabled.value }),
+  apply: (data) => {
+    enabled.value = data.enabled;
+  },
+  // Refresh /me so the Preview buttons in share views reflect the change
+  // without a manual reload.
+  afterSave: () => auth.refreshMe(),
+  savedToastKey: 'admin_file_preview.saved_toast',
+});
 </script>
 
 <template>
@@ -45,8 +45,8 @@
 </template>
 
 <style scoped>
-  .types-note {
-    margin: 0;
-    max-width: 64ch;
-  }
+.types-note {
+  margin: 0;
+  max-width: 64ch;
+}
 </style>

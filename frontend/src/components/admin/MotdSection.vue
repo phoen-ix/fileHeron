@@ -1,27 +1,27 @@
 <script setup lang="ts">
-  import { ref } from 'vue'
-  import { useI18n } from 'vue-i18n'
+import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-  import { getMotdSettings, updateMotdSettings } from '@/api/admin'
-  import { useSettingsSection } from '@/composables/useSettingsSection'
-  import SettingsSectionForm from '@/components/admin/SettingsSectionForm.vue'
+import { getMotdSettings, updateMotdSettings } from '@/api/admin';
+import { useSettingsSection } from '@/composables/useSettingsSection';
+import SettingsSectionForm from '@/components/admin/SettingsSectionForm.vue';
 
-  const { t } = useI18n()
+const { t } = useI18n();
 
-  const enabled = ref(false)
-  const text = ref('')
+const enabled = ref(false);
+const text = ref('');
 
-  const MAX_LEN = 500
+const MAX_LEN = 500;
 
-  const { loading, saving, errorMsg, onSave } = useSettingsSection({
-    load: getMotdSettings,
-    save: () => updateMotdSettings({ enabled: enabled.value, text: text.value }),
-    apply: (data) => {
-      enabled.value = data.enabled
-      text.value = data.text
-    },
-    savedToastKey: 'admin_motd.saved_toast',
-  })
+const { loading, saving, errorMsg, onSave } = useSettingsSection({
+  load: getMotdSettings,
+  save: () => updateMotdSettings({ enabled: enabled.value, text: text.value }),
+  apply: (data) => {
+    enabled.value = data.enabled;
+    text.value = data.text;
+  },
+  savedToastKey: 'admin_motd.saved_toast',
+});
 </script>
 
 <template>
@@ -57,9 +57,9 @@
 </template>
 
 <style scoped>
-  .motd-textarea {
-    resize: vertical;
-    min-height: 4em;
-    font-family: var(--fh-font-body);
-  }
+.motd-textarea {
+  resize: vertical;
+  min-height: 4em;
+  font-family: var(--fh-font-body);
+}
 </style>

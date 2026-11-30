@@ -1,112 +1,112 @@
 <script setup lang="ts">
-  /* Admin › Sharing › Secrets › Policy (v2.24.0). The instance switch, the two
-   * policy gates, the wrong-passphrase rule, and - through TunableFields - the
-   * ceilings and throttle numbers, which the registry's one writer saves. A tab
-   * of AdminTabShell, which renders the page header. */
-  import { onMounted, ref } from 'vue'
-  import { useI18n } from 'vue-i18n'
+/* Admin › Sharing › Secrets › Policy (v2.24.0). The instance switch, the two
+ * policy gates, the wrong-passphrase rule, and - through TunableFields - the
+ * ceilings and throttle numbers, which the registry's one writer saves. A tab
+ * of AdminTabShell, which renders the page header. */
+import { onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-  import { listGroups } from '@/api/groups'
-  import { getSecretPolicy, updateSecretPolicy } from '@/api/secrets'
-  import SecretPolicySide from '@/components/admin/SecretPolicySide.vue'
-  import TunableFields from '@/components/admin/TunableFields.vue'
-  import { useApiError } from '@/composables/useApiError'
-  import { useAuthStore } from '@/stores/auth'
-  import { useUiStore } from '@/stores/ui'
-  import type {
-    GroupResponse,
-    PassphraseFailureMode,
-    SecretAllowedGroup,
-    SecretAllowedUser,
-    SecretPolicyMode,
-    SecretPolicyResponse,
-    SecretPolicySide as SideResponse,
-  } from '@/types/api'
+import { listGroups } from '@/api/groups';
+import { getSecretPolicy, updateSecretPolicy } from '@/api/secrets';
+import SecretPolicySide from '@/components/admin/SecretPolicySide.vue';
+import TunableFields from '@/components/admin/TunableFields.vue';
+import { useApiError } from '@/composables/useApiError';
+import { useAuthStore } from '@/stores/auth';
+import { useUiStore } from '@/stores/ui';
+import type {
+  GroupResponse,
+  PassphraseFailureMode,
+  SecretAllowedGroup,
+  SecretAllowedUser,
+  SecretPolicyMode,
+  SecretPolicyResponse,
+  SecretPolicySide as SideResponse,
+} from '@/types/api';
 
-  interface SideModel {
-    mode: SecretPolicyMode
-    users: SecretAllowedUser[]
-    groups: SecretAllowedGroup[]
+interface SideModel {
+  mode: SecretPolicyMode;
+  users: SecretAllowedUser[];
+  groups: SecretAllowedGroup[];
+}
+
+const { t } = useI18n();
+const { describe } = useApiError();
+const ui = useUiStore();
+const auth = useAuthStore();
+
+const loading = ref(true);
+const saving = ref(false);
+const errorMsg = ref<string | null>(null);
+const enabled = ref(false);
+const send = ref<SideModel>({ mode: 'everyone', users: [], groups: [] });
+const external = ref<SideModel>({ mode: 'employees_admins', users: [], groups: [] });
+const failureMode = ref<PassphraseFailureMode>('lock');
+const groups = ref<GroupResponse[]>([]);
+
+// Out of the organisation is never a client's to do, so "everyone" would
+// only mean "all staff" here - offered as such, not as a third option.
+const EXTERNAL_MODES: SecretPolicyMode[] = ['employees_admins', 'admins_only'];
+const SEND_MODES: SecretPolicyMode[] = ['everyone', 'employees_admins', 'admins_only'];
+const FAILURE_MODES: PassphraseFailureMode[] = ['lock', 'burn'];
+
+function side(s: SideResponse, external = false): SideModel {
+  return {
+    mode: external && s.mode === 'everyone' ? 'employees_admins' : s.mode,
+    users: s.allowed_users,
+    groups: s.allowed_groups,
+  };
+}
+
+function apply(data: SecretPolicyResponse) {
+  enabled.value = data.enabled;
+  send.value = side(data.send);
+  external.value = side(data.external, true);
+  failureMode.value = data.passphrase_failure_mode;
+}
+
+async function load() {
+  loading.value = true;
+  errorMsg.value = null;
+  try {
+    const [{ data }, { data: g }] = await Promise.all([getSecretPolicy(), listGroups()]);
+    apply(data);
+    groups.value = g.items;
+  } catch (err) {
+    errorMsg.value = describe(err);
+  } finally {
+    loading.value = false;
   }
+}
 
-  const { t } = useI18n()
-  const { describe } = useApiError()
-  const ui = useUiStore()
-  const auth = useAuthStore()
+function payload(s: SideModel) {
+  return {
+    mode: s.mode,
+    allowed_user_ids: s.users.map((u) => u.id),
+    allowed_group_ids: s.groups.map((g) => g.id),
+  };
+}
 
-  const loading = ref(true)
-  const saving = ref(false)
-  const errorMsg = ref<string | null>(null)
-  const enabled = ref(false)
-  const send = ref<SideModel>({ mode: 'everyone', users: [], groups: [] })
-  const external = ref<SideModel>({ mode: 'employees_admins', users: [], groups: [] })
-  const failureMode = ref<PassphraseFailureMode>('lock')
-  const groups = ref<GroupResponse[]>([])
-
-  // Out of the organisation is never a client's to do, so "everyone" would
-  // only mean "all staff" here - offered as such, not as a third option.
-  const EXTERNAL_MODES: SecretPolicyMode[] = ['employees_admins', 'admins_only']
-  const SEND_MODES: SecretPolicyMode[] = ['everyone', 'employees_admins', 'admins_only']
-  const FAILURE_MODES: PassphraseFailureMode[] = ['lock', 'burn']
-
-  function side(s: SideResponse, external = false): SideModel {
-    return {
-      mode: external && s.mode === 'everyone' ? 'employees_admins' : s.mode,
-      users: s.allowed_users,
-      groups: s.allowed_groups,
-    }
+async function onSave() {
+  saving.value = true;
+  errorMsg.value = null;
+  try {
+    const { data } = await updateSecretPolicy({
+      enabled: enabled.value,
+      send: payload(send.value),
+      external: payload(external.value),
+      passphrase_failure_mode: failureMode.value,
+    });
+    apply(data);
+    await auth.refreshMe();
+    ui.pushToast(t('admin_settings_secrets.saved_toast'), 'success');
+  } catch (err) {
+    errorMsg.value = describe(err);
+  } finally {
+    saving.value = false;
   }
+}
 
-  function apply(data: SecretPolicyResponse) {
-    enabled.value = data.enabled
-    send.value = side(data.send)
-    external.value = side(data.external, true)
-    failureMode.value = data.passphrase_failure_mode
-  }
-
-  async function load() {
-    loading.value = true
-    errorMsg.value = null
-    try {
-      const [{ data }, { data: g }] = await Promise.all([getSecretPolicy(), listGroups()])
-      apply(data)
-      groups.value = g.items
-    } catch (err) {
-      errorMsg.value = describe(err)
-    } finally {
-      loading.value = false
-    }
-  }
-
-  function payload(s: SideModel) {
-    return {
-      mode: s.mode,
-      allowed_user_ids: s.users.map((u) => u.id),
-      allowed_group_ids: s.groups.map((g) => g.id),
-    }
-  }
-
-  async function onSave() {
-    saving.value = true
-    errorMsg.value = null
-    try {
-      const { data } = await updateSecretPolicy({
-        enabled: enabled.value,
-        send: payload(send.value),
-        external: payload(external.value),
-        passphrase_failure_mode: failureMode.value,
-      })
-      apply(data)
-      await auth.refreshMe()
-      ui.pushToast(t('admin_settings_secrets.saved_toast'), 'success')
-    } catch (err) {
-      errorMsg.value = describe(err)
-    } finally {
-      saving.value = false
-    }
-  }
-
-  onMounted(load)
+onMounted(load);
 </script>
 
 <template>
@@ -176,53 +176,53 @@
 </template>
 
 <style scoped>
-  .intro {
-    margin: var(--fh-space-2) 0 var(--fh-space-3);
-    max-width: 64ch;
-  }
-  .loading {
-    color: var(--fh-subtle);
-    padding: var(--fh-space-4) 0;
-  }
-  .policy-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-4);
-  }
-  .failure-mode {
-    border: 1px solid var(--fh-rule);
-    border-radius: var(--fh-radius-sm);
-    padding: var(--fh-space-3);
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-    margin: 0;
-  }
-  .mode-option {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--fh-space-2);
-    cursor: pointer;
-  }
-  .mode-option > span {
-    display: flex;
-    flex-direction: column;
-  }
-  .mode-name {
-    font-weight: 500;
-  }
-  .mode-help {
-    font-size: var(--fh-text-body-sm);
-    color: var(--fh-subtle);
-  }
-  .section-h2 {
-    font-family: var(--fh-font-display);
-    font-size: 1.25rem;
-    font-weight: 400;
-    margin: 0 0 var(--fh-space-2);
-  }
-  .actions {
-    display: flex;
-    gap: var(--fh-space-3);
-  }
+.intro {
+  margin: var(--fh-space-2) 0 var(--fh-space-3);
+  max-width: 64ch;
+}
+.loading {
+  color: var(--fh-subtle);
+  padding: var(--fh-space-4) 0;
+}
+.policy-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-4);
+}
+.failure-mode {
+  border: 1px solid var(--fh-rule);
+  border-radius: var(--fh-radius-sm);
+  padding: var(--fh-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+  margin: 0;
+}
+.mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fh-space-2);
+  cursor: pointer;
+}
+.mode-option > span {
+  display: flex;
+  flex-direction: column;
+}
+.mode-name {
+  font-weight: 500;
+}
+.mode-help {
+  font-size: var(--fh-text-body-sm);
+  color: var(--fh-subtle);
+}
+.section-h2 {
+  font-family: var(--fh-font-display);
+  font-size: 1.25rem;
+  font-weight: 400;
+  margin: 0 0 var(--fh-space-2);
+}
+.actions {
+  display: flex;
+  gap: var(--fh-space-3);
+}
 </style>

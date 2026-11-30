@@ -1,26 +1,26 @@
 <script setup lang="ts">
-  import { nextTick, ref, watch } from 'vue'
-  import { useI18n } from 'vue-i18n'
+import { nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-  import { useUiStore } from '@/stores/ui'
-  import ModalShell from '@/components/ModalShell.vue'
+import { useUiStore } from '@/stores/ui';
+import ModalShell from '@/components/ModalShell.vue';
 
-  const ui = useUiStore()
-  const { t } = useI18n()
+const ui = useUiStore();
+const { t } = useI18n();
 
-  const confirmBtn = ref<HTMLButtonElement | null>(null)
+const confirmBtn = ref<HTMLButtonElement | null>(null);
 
-  // Move focus onto the confirm button when the dialog opens so keyboard users
-  // land inside it (and Enter confirms).
-  watch(
-    () => ui.confirmState?.open,
-    async (open) => {
-      if (open) {
-        await nextTick()
-        confirmBtn.value?.focus()
-      }
-    },
-  )
+// Move focus onto the confirm button when the dialog opens so keyboard users
+// land inside it (and Enter confirms).
+watch(
+  () => ui.confirmState?.open,
+  async (open) => {
+    if (open) {
+      await nextTick();
+      confirmBtn.value?.focus();
+    }
+  },
+);
 </script>
 
 <template>
@@ -51,21 +51,21 @@
 </template>
 
 <style scoped>
-  .modal-h2 {
-    font-family: var(--fh-font-display);
-    font-size: 1.25rem;
-    margin: 0 0 var(--fh-space-2);
-  }
+.modal-h2 {
+  font-family: var(--fh-font-display);
+  font-size: 1.25rem;
+  margin: 0 0 var(--fh-space-2);
+}
 
-  .message {
-    margin: 0 0 var(--fh-space-4);
-    color: var(--fh-ink);
-    line-height: 1.5;
-  }
+.message {
+  margin: 0 0 var(--fh-space-4);
+  color: var(--fh-ink);
+  line-height: 1.5;
+}
 
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--fh-space-3);
-  }
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--fh-space-3);
+}
 </style>

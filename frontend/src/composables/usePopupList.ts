@@ -10,35 +10,35 @@
  * One rule: `show` on focus and on typing, `close` on Escape and on a pick,
  * `closeSoon` on blur - late enough for a mousedown on an option to run first,
  * and dropped if the list is shown again meanwhile. */
-import { onScopeDispose, ref } from 'vue'
+import { onScopeDispose, ref } from 'vue';
 
-export const BLUR_CLOSE_MS = 120
+export const BLUR_CLOSE_MS = 120;
 
 export function usePopupList() {
-  const open = ref(false)
-  let timer: ReturnType<typeof setTimeout> | null = null
+  const open = ref(false);
+  let timer: ReturnType<typeof setTimeout> | null = null;
 
   function cancelClose() {
-    if (timer) clearTimeout(timer)
-    timer = null
+    if (timer) clearTimeout(timer);
+    timer = null;
   }
 
   function show() {
-    cancelClose()
-    open.value = true
+    cancelClose();
+    open.value = true;
   }
 
   function close() {
-    cancelClose()
-    open.value = false
+    cancelClose();
+    open.value = false;
   }
 
   function closeSoon() {
-    cancelClose()
-    timer = setTimeout(close, BLUR_CLOSE_MS)
+    cancelClose();
+    timer = setTimeout(close, BLUR_CLOSE_MS);
   }
 
-  onScopeDispose(cancelClose)
+  onScopeDispose(cancelClose);
 
-  return { open, show, close, closeSoon }
+  return { open, show, close, closeSoon };
 }

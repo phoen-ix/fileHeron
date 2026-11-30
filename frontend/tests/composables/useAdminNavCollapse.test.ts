@@ -2,22 +2,22 @@
  * harness with a real memory router + i18n + pinia; only `@/api/account` is
  * mocked so toggles don't hit the network. */
 
-import { defineComponent, h, nextTick } from 'vue'
-import { mount } from '@vue/test-utils'
-import { createPinia, setActivePinia, type Pinia } from 'pinia'
-import { createI18n } from 'vue-i18n'
-import { createMemoryHistory, createRouter, type Router } from 'vue-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, nextTick } from 'vue';
+import { mount } from '@vue/test-utils';
+import { createPinia, setActivePinia, type Pinia } from 'pinia';
+import { createI18n } from 'vue-i18n';
+import { createMemoryHistory, createRouter, type Router } from 'vue-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import * as accountApi from '@/api/account'
-import { ADMIN_NAV } from '@/config/adminNav'
-import { useAdminNavCollapse } from '@/composables/useAdminNavCollapse'
-import en from '@/i18n/locales/en.json'
-import { useAuthStore } from '@/stores/auth'
-import { useUiStore } from '@/stores/ui'
-import type { AdminNavCollapseMode } from '@/types/api'
+import * as accountApi from '@/api/account';
+import { ADMIN_NAV } from '@/config/adminNav';
+import { useAdminNavCollapse } from '@/composables/useAdminNavCollapse';
+import en from '@/i18n/locales/en.json';
+import { useAuthStore } from '@/stores/auth';
+import { useUiStore } from '@/stores/ui';
+import type { AdminNavCollapseMode } from '@/types/api';
 
-vi.mock('@/api/account')
+vi.mock('@/api/account');
 
 const BASE_ME = {
   id: 1,
@@ -46,15 +46,13 @@ const BASE_ME = {
   can_send_secrets: false,
   can_send_secrets_external: false,
   secret_limits: null,
-}
+};
 
 // Shared mutable "server" state so getMe echoes back what the last persist
 // wrote (mirrors how the real backend + refreshMe stay in sync).
-let currentMe: typeof BASE_ME
+let currentMe: typeof BASE_ME;
 
-const allNames = [
-  ...new Set(ADMIN_NAV.flatMap((c) => c.items.flatMap((i) => i.matchNames))),
-]
+const allNames = [...new Set(ADMIN_NAV.flatMap((c) => c.items.flatMap((i) => i.matchNames)))];
 
 function makeRouter(): Router {
   return createRouter({
@@ -67,144 +65,138 @@ function makeRouter(): Router {
         component: { template: '<div/>' },
       })),
     ],
-  })
+  });
 }
 
-type Api = ReturnType<typeof useAdminNavCollapse>
+type Api = ReturnType<typeof useAdminNavCollapse>;
 
 async function setup(
   me: Partial<typeof BASE_ME>,
   routeName: string,
 ): Promise<{ api: Api; pinia: Pinia; router: Router }> {
-  const pinia = createPinia()
-  setActivePinia(pinia)
-  currentMe = { ...BASE_ME, ...me }
-  const auth = useAuthStore()
-  auth.user = { ...currentMe }
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  currentMe = { ...BASE_ME, ...me };
+  const auth = useAuthStore();
+  auth.user = { ...currentMe };
 
-  const router = makeRouter()
-  await router.push({ name: routeName })
-  await router.isReady()
+  const router = makeRouter();
+  await router.push({ name: routeName });
+  await router.isReady();
 
-  let api!: Api
+  let api!: Api;
   const Harness = defineComponent({
     setup() {
-      api = useAdminNavCollapse()
-      return () => h('div')
+      api = useAdminNavCollapse();
+      return () => h('div');
     },
-  })
-  mount(Harness, { global: { plugins: [pinia, router, makeI18n()] } })
-  await nextTick()
-  return { api, pinia, router }
+  });
+  mount(Harness, { global: { plugins: [pinia, router, makeI18n()] } });
+  await nextTick();
+  return { api, pinia, router };
 }
 
 function makeI18n() {
-  return createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } })
+  return createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } });
 }
 
 beforeEach(() => {
-  vi.mocked(accountApi.getMe).mockImplementation(
-    async () => ({ data: currentMe }) as never,
-  )
-  vi.mocked(accountApi.updateAdminNavOpenCategories).mockImplementation(
-    async (open: string[]) => {
-      currentMe = { ...currentMe, admin_nav_open_categories: open }
-      return { data: currentMe } as never
-    },
-  )
-})
+  vi.mocked(accountApi.getMe).mockImplementation(async () => ({ data: currentMe }) as never);
+  vi.mocked(accountApi.updateAdminNavOpenCategories).mockImplementation(async (open: string[]) => {
+    currentMe = { ...currentMe, admin_nav_open_categories: open };
+    return { data: currentMe } as never;
+  });
+});
 
 afterEach(() => {
-  vi.clearAllMocks()
-})
+  vi.clearAllMocks();
+});
 
 describe('initial open-set', () => {
   it('accordion + null persisted opens nothing (no active category)', async () => {
-    const { api } = await setup({ admin_nav_collapse_mode: 'accordion' }, 'root')
-    expect(api.isOpen('people')).toBe(false)
-    expect(api.isOpen('system')).toBe(false)
-  })
+    const { api } = await setup({ admin_nav_collapse_mode: 'accordion' }, 'root');
+    expect(api.isOpen('people')).toBe(false);
+    expect(api.isOpen('system')).toBe(false);
+  });
 
   it('expanded + null persisted opens every category', async () => {
-    const { api } = await setup({ admin_nav_collapse_mode: 'expanded' }, 'root')
+    const { api } = await setup({ admin_nav_collapse_mode: 'expanded' }, 'root');
     for (const c of ['people', 'sharing', 'email', 'security', 'site', 'system'] as const) {
-      expect(api.isOpen(c)).toBe(true)
+      expect(api.isOpen(c)).toBe(true);
     }
-  })
+  });
 
   it('honors a non-null persisted set verbatim', async () => {
     const { api } = await setup(
       { admin_nav_collapse_mode: 'accordion', admin_nav_open_categories: ['sharing'] },
       'root',
-    )
-    expect(api.isOpen('sharing')).toBe(true)
-    expect(api.isOpen('people')).toBe(false)
-  })
-})
+    );
+    expect(api.isOpen('sharing')).toBe(true);
+    expect(api.isOpen('people')).toBe(false);
+  });
+});
 
 describe('navigation auto-expand', () => {
   it('accordion opens only the active route category', async () => {
-    const { api } = await setup({ admin_nav_collapse_mode: 'accordion' }, 'admin-mail-log')
-    expect(api.isOpen('email')).toBe(true)
-    expect(api.isOpen('people')).toBe(false)
-  })
+    const { api } = await setup({ admin_nav_collapse_mode: 'accordion' }, 'admin-mail-log');
+    expect(api.isOpen('email')).toBe(true);
+    expect(api.isOpen('people')).toBe(false);
+  });
 
   it('manual keeps prior categories open when navigating', async () => {
     const { api } = await setup(
       { admin_nav_collapse_mode: 'manual', admin_nav_open_categories: ['people'] },
       'admin-mail-log',
-    )
-    expect(api.isOpen('people')).toBe(true)
-    expect(api.isOpen('email')).toBe(true)
-  })
+    );
+    expect(api.isOpen('people')).toBe(true);
+    expect(api.isOpen('email')).toBe(true);
+  });
 
   it('maps a detail route to its parent category', async () => {
-    const { api } = await setup({ admin_nav_collapse_mode: 'accordion' }, 'admin-user-detail')
-    expect(api.isOpen('people')).toBe(true)
-  })
-})
+    const { api } = await setup({ admin_nav_collapse_mode: 'accordion' }, 'admin-user-detail');
+    expect(api.isOpen('people')).toBe(true);
+  });
+});
 
 describe('toggle', () => {
   it('accordion keeps at most one open and persists', async () => {
-    const { api } = await setup({ admin_nav_collapse_mode: 'accordion' }, 'root')
-    await api.toggle('people')
-    expect(api.isOpen('people')).toBe(true)
+    const { api } = await setup({ admin_nav_collapse_mode: 'accordion' }, 'root');
+    await api.toggle('people');
+    expect(api.isOpen('people')).toBe(true);
 
-    await api.toggle('sharing')
-    expect(api.isOpen('sharing')).toBe(true)
-    expect(api.isOpen('people')).toBe(false)
+    await api.toggle('sharing');
+    expect(api.isOpen('sharing')).toBe(true);
+    expect(api.isOpen('people')).toBe(false);
 
-    await api.toggle('sharing')
-    expect(api.isOpen('sharing')).toBe(false)
+    await api.toggle('sharing');
+    expect(api.isOpen('sharing')).toBe(false);
 
-    expect(accountApi.updateAdminNavOpenCategories).toHaveBeenLastCalledWith([])
-  })
+    expect(accountApi.updateAdminNavOpenCategories).toHaveBeenLastCalledWith([]);
+  });
 
   it('manual toggles categories independently', async () => {
-    const { api } = await setup({ admin_nav_collapse_mode: 'manual' }, 'root')
-    await api.toggle('people')
-    await api.toggle('sharing')
-    expect(api.isOpen('people')).toBe(true)
-    expect(api.isOpen('sharing')).toBe(true)
+    const { api } = await setup({ admin_nav_collapse_mode: 'manual' }, 'root');
+    await api.toggle('people');
+    await api.toggle('sharing');
+    expect(api.isOpen('people')).toBe(true);
+    expect(api.isOpen('sharing')).toBe(true);
 
-    await api.toggle('people')
-    expect(api.isOpen('people')).toBe(false)
-    expect(api.isOpen('sharing')).toBe(true)
+    await api.toggle('people');
+    expect(api.isOpen('people')).toBe(false);
+    expect(api.isOpen('sharing')).toBe(true);
     // Persisted in canonical order.
-    expect(accountApi.updateAdminNavOpenCategories).toHaveBeenLastCalledWith(['sharing'])
-  })
+    expect(accountApi.updateAdminNavOpenCategories).toHaveBeenLastCalledWith(['sharing']);
+  });
 
   it('reverts + toasts on a persist failure', async () => {
-    const { api, pinia } = await setup({ admin_nav_collapse_mode: 'manual' }, 'root')
-    setActivePinia(pinia)
-    const ui = useUiStore()
-    const toast = vi.spyOn(ui, 'pushToast')
-    vi.mocked(accountApi.updateAdminNavOpenCategories).mockRejectedValueOnce(
-      new Error('boom'),
-    )
+    const { api, pinia } = await setup({ admin_nav_collapse_mode: 'manual' }, 'root');
+    setActivePinia(pinia);
+    const ui = useUiStore();
+    const toast = vi.spyOn(ui, 'pushToast');
+    vi.mocked(accountApi.updateAdminNavOpenCategories).mockRejectedValueOnce(new Error('boom'));
 
-    await api.toggle('people')
-    expect(api.isOpen('people')).toBe(false) // reverted
-    expect(toast).toHaveBeenCalledWith(expect.any(String), 'error')
-  })
-})
+    await api.toggle('people');
+    expect(api.isOpen('people')).toBe(false); // reverted
+    expect(toast).toHaveBeenCalledWith(expect.any(String), 'error');
+  });
+});

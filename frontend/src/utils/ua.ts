@@ -3,7 +3,7 @@
  * UA string. Shared by the account session list and the admin session table.
  */
 export function uaShort(ua: string | null, fallback = ''): string {
-  if (!ua) return fallback
+  if (!ua) return fallback;
   const br = ua.includes('Edg/')
     ? 'Edge'
     : ua.includes('Chrome/')
@@ -16,7 +16,7 @@ export function uaShort(ua: string | null, fallback = ''): string {
             ? 'curl'
             : /python|httpx/i.test(ua)
               ? 'Python'
-              : 'Browser'
+              : 'Browser';
   // Mobile first: Android user agents carry "Linux; Android" and iOS ones
   // "like Mac OS X", so testing Linux/macOS first labelled every phone session
   // "Linux" or "macOS" - in the very lists people read to decide what to revoke.
@@ -30,6 +30,6 @@ export function uaShort(ua: string | null, fallback = ''): string {
           ? 'macOS'
           : ua.includes('Linux')
             ? 'Linux'
-            : ''
-  return os ? `${br} · ${os}` : br
+            : '';
+  return os ? `${br} · ${os}` : br;
 }

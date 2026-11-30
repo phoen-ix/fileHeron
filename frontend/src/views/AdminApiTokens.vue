@@ -1,207 +1,198 @@
 <script setup lang="ts">
-  import { onMounted, ref, watch } from 'vue'
-  import { useI18n } from 'vue-i18n'
+import { onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-  import {
-    adminCreateApiToken,
-    adminDisableApiToken,
-    adminListApiTokens,
-    adminReactivateApiToken,
-    adminRevokeApiToken,
-  } from '@/api/admin'
-  import { searchUsers } from '@/api/users'
-  import ExpiryPicker from '@/components/ExpiryPicker.vue'
-  import Pager from '@/components/Pager.vue'
-  import StepUpDialog from '@/components/StepUpDialog.vue'
-  import { useApiError } from '@/composables/useApiError'
-  import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
-  import { usePaginatedList } from '@/composables/usePaginatedList'
-  import { useSiteDateFormat } from '@/composables/useSiteDateFormat'
-  import { useSuggestions } from '@/composables/useSuggestions'
-  import { useCopyToClipboard } from '@/composables/useCopyToClipboard'
-  import { useUiStore } from '@/stores/ui'
-  import { defaultTokenExpiryLocal, siteLocalIsoToUtcIso } from '@/utils/datetime'
-  import { TOKEN_EXPIRY_PRESETS, TOKEN_SCOPE_GROUPS, scopeLabelKey } from '@/utils/tokenScopes'
-  import type {
-    AdminApiTokenItem,
-    CreateApiTokenResponse,
-    TokenStatus,
-    UserSearchItem,
-  } from '@/types/api'
+import {
+  adminCreateApiToken,
+  adminDisableApiToken,
+  adminListApiTokens,
+  adminReactivateApiToken,
+  adminRevokeApiToken,
+} from '@/api/admin';
+import { searchUsers } from '@/api/users';
+import ExpiryPicker from '@/components/ExpiryPicker.vue';
+import Pager from '@/components/Pager.vue';
+import StepUpDialog from '@/components/StepUpDialog.vue';
+import { useApiError } from '@/composables/useApiError';
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch';
+import { usePaginatedList } from '@/composables/usePaginatedList';
+import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
+import { useSuggestions } from '@/composables/useSuggestions';
+import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
+import { useUiStore } from '@/stores/ui';
+import { defaultTokenExpiryLocal, siteLocalIsoToUtcIso } from '@/utils/datetime';
+import { TOKEN_EXPIRY_PRESETS, TOKEN_SCOPE_GROUPS, scopeLabelKey } from '@/utils/tokenScopes';
+import type { AdminApiTokenItem, CreateApiTokenResponse, TokenStatus, UserSearchItem } from '@/types/api';
 
-  const { t } = useI18n()
-  const { formatDate } = useSiteDateFormat()
-  const { describe } = useApiError()
-  const ui = useUiStore()
+const { t } = useI18n();
+const { formatDate } = useSiteDateFormat();
+const { describe } = useApiError();
+const ui = useUiStore();
 
-  const q = ref('')
-  const status = ref<TokenStatus | ''>('')
-  const busyTokenId = ref<number | null>(null)
+const q = ref('');
+const status = ref<TokenStatus | ''>('');
+const busyTokenId = ref<number | null>(null);
 
-  const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } =
-    usePaginatedList<AdminApiTokenItem>(({ page, pageSize }) =>
-      adminListApiTokens({
-        q: q.value || undefined,
-        status: status.value || undefined,
-        page,
-        page_size: pageSize,
-      }).then((r) => r.data),
-    )
+const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } = usePaginatedList<AdminApiTokenItem>(
+  ({ page, pageSize }) =>
+    adminListApiTokens({
+      q: q.value || undefined,
+      status: status.value || undefined,
+      page,
+      page_size: pageSize,
+    }).then((r) => r.data),
+);
 
-  useDebouncedSearch(q, resetAndLoad)
-  watch(status, resetAndLoad)
+useDebouncedSearch(q, resetAndLoad);
+watch(status, resetAndLoad);
 
-  async function onDisable(item: AdminApiTokenItem) {
-    busyTokenId.value = item.id
-    try {
-      const { data } = await adminDisableApiToken(item.id)
-      items.value = items.value.map((t) => (t.id === data.id ? data : t))
-      ui.pushToast(t('admin_api_tokens.toast.disabled'), 'success')
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      busyTokenId.value = null
-    }
+async function onDisable(item: AdminApiTokenItem) {
+  busyTokenId.value = item.id;
+  try {
+    const { data } = await adminDisableApiToken(item.id);
+    items.value = items.value.map((t) => (t.id === data.id ? data : t));
+    ui.pushToast(t('admin_api_tokens.toast.disabled'), 'success');
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    busyTokenId.value = null;
   }
+}
 
-  async function onReactivate(item: AdminApiTokenItem) {
-    busyTokenId.value = item.id
-    try {
-      const { data } = await adminReactivateApiToken(item.id)
-      items.value = items.value.map((t) => (t.id === data.id ? data : t))
-      ui.pushToast(t('admin_api_tokens.toast.reactivated'), 'success')
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      busyTokenId.value = null
-    }
+async function onReactivate(item: AdminApiTokenItem) {
+  busyTokenId.value = item.id;
+  try {
+    const { data } = await adminReactivateApiToken(item.id);
+    items.value = items.value.map((t) => (t.id === data.id ? data : t));
+    ui.pushToast(t('admin_api_tokens.toast.reactivated'), 'success');
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    busyTokenId.value = null;
   }
+}
 
-  async function onRevoke(item: AdminApiTokenItem) {
-    if (!(await ui.confirm({ message: t('admin_api_tokens.revoke_confirm'), danger: true }))) return
-    busyTokenId.value = item.id
-    try {
-      await adminRevokeApiToken(item.id)
-      await load()
-      ui.pushToast(t('admin_api_tokens.toast.revoked'), 'success')
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      busyTokenId.value = null
-    }
+async function onRevoke(item: AdminApiTokenItem) {
+  if (!(await ui.confirm({ message: t('admin_api_tokens.revoke_confirm'), danger: true }))) return;
+  busyTokenId.value = item.id;
+  try {
+    await adminRevokeApiToken(item.id);
+    await load();
+    ui.pushToast(t('admin_api_tokens.toast.revoked'), 'success');
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    busyTokenId.value = null;
   }
+}
 
-  // --- Generate token for user (inline form) ------------------------------
+// --- Generate token for user (inline form) ------------------------------
 
-  const showCreateForm = ref(false)
-  const userQuery = ref('')
-  const userSearch = useSuggestions(
-    (query: string) => searchUsers(query).then((r) => r.data.items),
-    {
-      minLength: 2,
-    },
-  )
-  const userSuggestions = userSearch.results
-  const selectedUser = ref<UserSearchItem | null>(null)
-  const newName = ref('')
-  // Re-auth, in a dialog: this route mints a token for ANY user, so it is the
-  // one a stolen admin session would reach for.
-  const stepUpOpen = ref(false)
-  const stepUpError = ref<string | null>(null)
-  // Least-privilege, matching ApiTokenPanel.vue. These were "never expires" +
-  // "unrestricted", so an admin who filled in name + user + password handed out a
-  // permanent full-access credential acting as that user - and nothing revokes
-  // API tokens on password reset or "sign out other sessions". The target user
-  // cannot see or revoke what was minted for them from their own panel either,
-  // which makes this the stronger case of the two, not the weaker one. Both wide
-  // options remain one click away; they just have to be chosen.
-  const tokenExpiresAt = ref<string | null>(defaultTokenExpiryLocal())
-  const scopeMode = ref<'full' | 'limited'>('limited')
-  const selectedScopes = ref<string[]>([])
-  const creating = ref(false)
-  const createError = ref<string | null>(null)
-  function scopeLabel(scope: string): string {
-    return t(scopeLabelKey(scope))
+const showCreateForm = ref(false);
+const userQuery = ref('');
+const userSearch = useSuggestions((query: string) => searchUsers(query).then((r) => r.data.items), {
+  minLength: 2,
+});
+const userSuggestions = userSearch.results;
+const selectedUser = ref<UserSearchItem | null>(null);
+const newName = ref('');
+// Re-auth, in a dialog: this route mints a token for ANY user, so it is the
+// one a stolen admin session would reach for.
+const stepUpOpen = ref(false);
+const stepUpError = ref<string | null>(null);
+// Least-privilege, matching ApiTokenPanel.vue. These were "never expires" +
+// "unrestricted", so an admin who filled in name + user + password handed out a
+// permanent full-access credential acting as that user - and nothing revokes
+// API tokens on password reset or "sign out other sessions". The target user
+// cannot see or revoke what was minted for them from their own panel either,
+// which makes this the stronger case of the two, not the weaker one. Both wide
+// options remain one click away; they just have to be chosen.
+const tokenExpiresAt = ref<string | null>(defaultTokenExpiryLocal());
+const scopeMode = ref<'full' | 'limited'>('limited');
+const selectedScopes = ref<string[]>([]);
+const creating = ref(false);
+const createError = ref<string | null>(null);
+function scopeLabel(scope: string): string {
+  return t(scopeLabelKey(scope));
+}
+const plaintextResult = ref<CreateApiTokenResponse | null>(null);
+const { copy, copied } = useCopyToClipboard();
+watch(userQuery, () => {
+  if (selectedUser.value && selectedUser.value.display_name === userQuery.value) {
+    return;
   }
-  const plaintextResult = ref<CreateApiTokenResponse | null>(null)
-  const { copy, copied } = useCopyToClipboard()
-  watch(userQuery, () => {
-    if (selectedUser.value && selectedUser.value.display_name === userQuery.value) {
-      return
-    }
-    // The text no longer names the picked user, so the pick is stale. Dropping it
-    // here is what makes "type over the box and press Enter" fail closed: it used
-    // to submit the PREVIOUS selection, so an admin who typed "ali", clicked
-    // Alice, then retyped "Bob" and submitted handed Bob a full-privilege token
-    // acting as Alice - with every audit row attributing his actions to her, and
-    // nothing on screen naming the owner (audit #2).
-    selectedUser.value = null
-    userSearch.search(userQuery.value)
-  })
+  // The text no longer names the picked user, so the pick is stale. Dropping it
+  // here is what makes "type over the box and press Enter" fail closed: it used
+  // to submit the PREVIOUS selection, so an admin who typed "ali", clicked
+  // Alice, then retyped "Bob" and submitted handed Bob a full-privilege token
+  // acting as Alice - with every audit row attributing his actions to her, and
+  // nothing on screen naming the owner (audit #2).
+  selectedUser.value = null;
+  userSearch.search(userQuery.value);
+});
 
-  function pickUser(u: UserSearchItem) {
-    selectedUser.value = u
-    userQuery.value = u.display_name
-    // Also drops an answer still in flight, which refilled the list.
-    userSearch.clear()
+function pickUser(u: UserSearchItem) {
+  selectedUser.value = u;
+  userQuery.value = u.display_name;
+  // Also drops an answer still in flight, which refilled the list.
+  userSearch.clear();
+}
+
+function resetCreateForm() {
+  showCreateForm.value = false;
+  userQuery.value = '';
+  userSearch.clear();
+  selectedUser.value = null;
+  newName.value = '';
+  tokenExpiresAt.value = defaultTokenExpiryLocal();
+  scopeMode.value = 'limited';
+  selectedScopes.value = [];
+  createError.value = null;
+}
+
+function openStepUp() {
+  if (!selectedUser.value) {
+    createError.value = t('admin_api_tokens.no_user_selected');
+    return;
   }
+  createError.value = null;
+  stepUpError.value = null;
+  stepUpOpen.value = true;
+}
 
-  function resetCreateForm() {
-    showCreateForm.value = false
-    userQuery.value = ''
-    userSearch.clear()
-    selectedUser.value = null
-    newName.value = ''
-    tokenExpiresAt.value = defaultTokenExpiryLocal()
-    scopeMode.value = 'limited'
-    selectedScopes.value = []
-    createError.value = null
+async function onCreateForUser(password: string) {
+  if (!selectedUser.value) return;
+  creating.value = true;
+  stepUpError.value = null;
+  try {
+    const { data } = await adminCreateApiToken({
+      target_user_id: selectedUser.value.user_id,
+      name: newName.value,
+      expires_at: tokenExpiresAt.value === null ? null : siteLocalIsoToUtcIso(tokenExpiresAt.value),
+      scopes: scopeMode.value === 'full' ? null : selectedScopes.value,
+      password,
+    });
+    stepUpOpen.value = false;
+    plaintextResult.value = data;
+    resetCreateForm();
+    await load();
+  } catch (err) {
+    stepUpError.value = describe(err);
+  } finally {
+    creating.value = false;
   }
+}
 
-  function openStepUp() {
-    if (!selectedUser.value) {
-      createError.value = t('admin_api_tokens.no_user_selected')
-      return
-    }
-    createError.value = null
-    stepUpError.value = null
-    stepUpOpen.value = true
-  }
+function copyPlaintext() {
+  // A blocked clipboard leaves the token on screen to select.
+  if (plaintextResult.value) void copy(plaintextResult.value.plaintext_token);
+}
 
-  async function onCreateForUser(password: string) {
-    if (!selectedUser.value) return
-    creating.value = true
-    stepUpError.value = null
-    try {
-      const { data } = await adminCreateApiToken({
-        target_user_id: selectedUser.value.user_id,
-        name: newName.value,
-        expires_at:
-          tokenExpiresAt.value === null ? null : siteLocalIsoToUtcIso(tokenExpiresAt.value),
-        scopes: scopeMode.value === 'full' ? null : selectedScopes.value,
-        password,
-      })
-      stepUpOpen.value = false
-      plaintextResult.value = data
-      resetCreateForm()
-      await load()
-    } catch (err) {
-      stepUpError.value = describe(err)
-    } finally {
-      creating.value = false
-    }
-  }
+function dismissPlaintext() {
+  plaintextResult.value = null;
+}
 
-  function copyPlaintext() {
-    // A blocked clipboard leaves the token on screen to select.
-    if (plaintextResult.value) void copy(plaintextResult.value.plaintext_token)
-  }
-
-  function dismissPlaintext() {
-    plaintextResult.value = null
-  }
-
-  onMounted(load)
+onMounted(load);
 </script>
 
 <template>
@@ -267,15 +258,13 @@
         <label class="radio-row">
           <input v-model="scopeMode" type="radio" value="full" :disabled="creating" />
           <span
-            ><strong>{{ t('api_tokens.scope_full') }}</strong> -
-            {{ t('api_tokens.scope_full_help') }}</span
+            ><strong>{{ t('api_tokens.scope_full') }}</strong> - {{ t('api_tokens.scope_full_help') }}</span
           >
         </label>
         <label class="radio-row">
           <input v-model="scopeMode" type="radio" value="limited" :disabled="creating" />
           <span
-            ><strong>{{ t('api_tokens.scope_limited') }}</strong> -
-            {{ t('api_tokens.scope_limited_help') }}</span
+            ><strong>{{ t('api_tokens.scope_limited') }}</strong> - {{ t('api_tokens.scope_limited_help') }}</span
           >
         </label>
         <div v-if="scopeMode === 'limited'" class="scope-groups">
@@ -297,12 +286,7 @@
         <button
           type="submit"
           class="fh-btn"
-          :disabled="
-            creating ||
-            !selectedUser ||
-            !newName ||
-            (scopeMode === 'limited' && selectedScopes.length === 0)
-          "
+          :disabled="creating || !selectedUser || !newName || (scopeMode === 'limited' && selectedScopes.length === 0)"
         >
           {{ creating ? t('common.loading') : t('admin_api_tokens.create_submit') }}
         </button>
@@ -408,11 +392,7 @@
               <td class="fh-mono">{{ formatDate(item.last_used_at) }}</td>
               <td class="fh-mono">{{ formatDate(item.created_at) }}</td>
               <td class="fh-mono">
-                {{
-                  item.expires_at
-                    ? formatDate(item.expires_at)
-                    : t('admin_api_tokens.never_expires')
-                }}
+                {{ item.expires_at ? formatDate(item.expires_at) : t('admin_api_tokens.never_expires') }}
               </td>
               <td>
                 <div class="actions">
@@ -460,231 +440,231 @@
 </template>
 
 <style scoped>
-  .create-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-    max-width: 520px;
-    margin-bottom: var(--fh-space-4);
-    padding-bottom: var(--fh-space-4);
-    border-bottom: 1px solid var(--fh-hairline);
-  }
+.create-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+  max-width: 520px;
+  margin-bottom: var(--fh-space-4);
+  padding-bottom: var(--fh-space-4);
+  border-bottom: 1px solid var(--fh-hairline);
+}
 
-  .form-h2 {
-    font-family: var(--fh-font-display);
-    font-size: 1.25rem;
-    margin: 0 0 var(--fh-space-2);
-  }
+.form-h2 {
+  font-family: var(--fh-font-display);
+  font-size: 1.25rem;
+  margin: 0 0 var(--fh-space-2);
+}
 
-  .form-actions {
-    display: flex;
-    gap: var(--fh-space-3);
-    align-items: baseline;
-    margin-top: var(--fh-space-2);
-  }
+.form-actions {
+  display: flex;
+  gap: var(--fh-space-3);
+  align-items: baseline;
+  margin-top: var(--fh-space-2);
+}
 
-  .scopes-field {
-    border: var(--fh-border);
-    border-radius: var(--fh-radius-sm);
-    padding: var(--fh-space-3);
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-    margin: 0;
-  }
+.scopes-field {
+  border: var(--fh-border);
+  border-radius: var(--fh-radius-sm);
+  padding: var(--fh-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+  margin: 0;
+}
 
-  .radio-row,
-  .scopes-field .check {
-    display: flex;
-    align-items: baseline;
-    gap: var(--fh-space-2);
-    font-size: var(--fh-text-body-sm);
-  }
+.radio-row,
+.scopes-field .check {
+  display: flex;
+  align-items: baseline;
+  gap: var(--fh-space-2);
+  font-size: var(--fh-text-body-sm);
+}
 
-  .scope-groups {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--fh-space-4);
-    margin-top: var(--fh-space-1);
-    padding-left: var(--fh-space-3);
-  }
+.scope-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fh-space-4);
+  margin-top: var(--fh-space-1);
+  padding-left: var(--fh-space-3);
+}
 
-  .scope-group {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-1);
-  }
+.scope-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-1);
+}
 
-  .scope-group-title {
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--fh-subtle);
-  }
+.scope-group-title {
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--fh-subtle);
+}
 
-  .token-scopes-cell {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--fh-space-1);
-    margin-top: var(--fh-space-1);
-    max-width: 320px;
-  }
+.token-scopes-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fh-space-1);
+  margin-top: var(--fh-space-1);
+  max-width: 320px;
+}
 
-  .scope-chip {
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    padding: 0.1rem 0.5rem;
-    border: var(--fh-border);
-    border-radius: var(--fh-radius-sm);
-    background: var(--fh-paper-raised);
-    color: var(--fh-ink-soft);
-  }
+.scope-chip {
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  padding: 0.1rem 0.5rem;
+  border: var(--fh-border);
+  border-radius: var(--fh-radius-sm);
+  background: var(--fh-paper-raised);
+  color: var(--fh-ink-soft);
+}
 
-  .scope-chip.full {
-    color: var(--fh-subtle);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-  }
+.scope-chip.full {
+  color: var(--fh-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
 
-  .user-suggestions {
-    list-style: none;
-    margin: var(--fh-space-1) 0 0;
-    padding: 0;
-    border: 1px solid var(--fh-hairline);
-    background: var(--fh-paper-raised);
-    max-height: 220px;
-    overflow-y: auto;
-  }
+.user-suggestions {
+  list-style: none;
+  margin: var(--fh-space-1) 0 0;
+  padding: 0;
+  border: 1px solid var(--fh-hairline);
+  background: var(--fh-paper-raised);
+  max-height: 220px;
+  overflow-y: auto;
+}
 
-  .user-suggest {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: var(--fh-space-2);
-    width: 100%;
-    background: none;
-    border: none;
-    text-align: left;
-    cursor: pointer;
-    font: inherit;
-  }
+.user-suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--fh-space-2);
+  width: 100%;
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
 
-  .user-suggest:hover {
-    background: var(--fh-paper-sunk);
-  }
+.user-suggest:hover {
+  background: var(--fh-paper-sunk);
+}
 
-  .plaintext-box {
-    margin-bottom: var(--fh-space-4);
-    padding: var(--fh-space-4);
-    background: var(--fh-accent-soft);
-    border: var(--fh-border);
-    border-left: 2px solid var(--fh-accent);
-    border-radius: var(--fh-radius-sm);
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-  }
+.plaintext-box {
+  margin-bottom: var(--fh-space-4);
+  padding: var(--fh-space-4);
+  background: var(--fh-accent-soft);
+  border: var(--fh-border);
+  border-left: 2px solid var(--fh-accent);
+  border-radius: var(--fh-radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+}
 
-  .plaintext-eyebrow {
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
-    color: var(--fh-subtle);
-  }
+.plaintext-eyebrow {
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--fh-subtle);
+}
 
-  .plaintext-token {
-    background: var(--fh-paper);
-    padding: var(--fh-space-3);
-    border: var(--fh-border);
-    border-radius: var(--fh-radius-sm);
-    font-size: var(--fh-text-mono-md);
-    word-break: break-all;
-    white-space: pre-wrap;
-    margin: 0;
-    user-select: all;
-  }
+.plaintext-token {
+  background: var(--fh-paper);
+  padding: var(--fh-space-3);
+  border: var(--fh-border);
+  border-radius: var(--fh-radius-sm);
+  font-size: var(--fh-text-mono-md);
+  word-break: break-all;
+  white-space: pre-wrap;
+  margin: 0;
+  user-select: all;
+}
 
-  .plaintext-actions {
-    display: flex;
-    gap: var(--fh-space-3);
-  }
+.plaintext-actions {
+  display: flex;
+  gap: var(--fh-space-3);
+}
 
-  .filters {
-    display: flex;
-    gap: var(--fh-space-3);
-    margin-bottom: var(--fh-space-4);
-    align-items: baseline;
-  }
+.filters {
+  display: flex;
+  gap: var(--fh-space-3);
+  margin-bottom: var(--fh-space-4);
+  align-items: baseline;
+}
 
-  .search {
-    flex: 1;
-    max-width: 360px;
-  }
+.search {
+  flex: 1;
+  max-width: 360px;
+}
 
-  .status-select {
-    font: inherit;
-    background: transparent;
-    border: var(--fh-border-strong);
-    border-radius: var(--fh-radius-sm);
-    padding: 4px 8px;
-    color: var(--fh-ink);
-  }
+.status-select {
+  font: inherit;
+  background: transparent;
+  border: var(--fh-border-strong);
+  border-radius: var(--fh-radius-sm);
+  padding: 4px 8px;
+  color: var(--fh-ink);
+}
 
-  .loading {
-    color: var(--fh-subtle);
-    padding: var(--fh-space-5) 0;
-  }
+.loading {
+  color: var(--fh-subtle);
+  padding: var(--fh-space-5) 0;
+}
 
-  .token-table {
-    width: 100%;
-    border-collapse: collapse;
-  }
+.token-table {
+  width: 100%;
+  border-collapse: collapse;
+}
 
-  .token-table th,
-  .token-table td {
-    text-align: left;
-    padding: var(--fh-space-2) var(--fh-space-3);
-    border-bottom: 1px solid var(--fh-rule);
-    vertical-align: top;
-  }
+.token-table th,
+.token-table td {
+  text-align: left;
+  padding: var(--fh-space-2) var(--fh-space-3);
+  border-bottom: 1px solid var(--fh-rule);
+  vertical-align: top;
+}
 
-  .token-table th {
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--fh-subtle);
-    font-weight: 500;
-  }
+.token-table th {
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fh-subtle);
+  font-weight: 500;
+}
 
-  .row-name {
-    font-weight: 500;
-  }
+.row-name {
+  font-weight: 500;
+}
 
-  .row-hint {
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-subtle);
-  }
+.row-hint {
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-subtle);
+}
 
-  .actions-col {
-    width: 1%;
-    white-space: nowrap;
-  }
+.actions-col {
+  width: 1%;
+  white-space: nowrap;
+}
 
-  .actions {
-    display: flex;
-    gap: var(--fh-space-2);
-    white-space: nowrap;
-    justify-content: flex-end;
-  }
+.actions {
+  display: flex;
+  gap: var(--fh-space-2);
+  white-space: nowrap;
+  justify-content: flex-end;
+}
 
-  .fh-btn-text.danger {
-    color: var(--fh-danger);
-  }
+.fh-btn-text.danger {
+  color: var(--fh-danger);
+}
 
-  .empty {
-    margin: var(--fh-space-3) 0;
-  }
+.empty {
+  margin: var(--fh-space-3) 0;
+}
 </style>

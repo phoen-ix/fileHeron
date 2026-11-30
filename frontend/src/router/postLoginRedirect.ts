@@ -10,15 +10,15 @@
  * sessionStorage so it dies with the tab, and same-origin paths only so the
  * stored value can never become an open redirect.
  */
-export const POST_LOGIN_REDIRECT_KEY = 'fh_post_login_redirect'
+export const POST_LOGIN_REDIRECT_KEY = 'fh_post_login_redirect';
 
 export function takePostLoginRedirect(): string | null {
   try {
-    const raw = window.sessionStorage?.getItem(POST_LOGIN_REDIRECT_KEY)
-    window.sessionStorage?.removeItem(POST_LOGIN_REDIRECT_KEY)
-    if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return null
-    return raw
+    const raw = window.sessionStorage?.getItem(POST_LOGIN_REDIRECT_KEY);
+    window.sessionStorage?.removeItem(POST_LOGIN_REDIRECT_KEY);
+    if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return null;
+    return raw;
   } catch {
-    return null
+    return null;
   }
 }

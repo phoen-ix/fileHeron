@@ -5,65 +5,65 @@
  * ArrayBuffers. We bridge here. */
 
 function b64urlToBuf(b64url: string): ArrayBuffer {
-  const pad = '='.repeat((4 - (b64url.length % 4)) % 4)
-  const b64 = (b64url + pad).replace(/-/g, '+').replace(/_/g, '/')
-  const bin = atob(b64)
-  const bytes = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-  return bytes.buffer
+  const pad = '='.repeat((4 - (b64url.length % 4)) % 4);
+  const b64 = (b64url + pad).replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
 }
 
 function bufToB64url(buf: ArrayBuffer | Uint8Array): string {
-  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf)
-  let bin = ''
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export function isWebAuthnSupported(): boolean {
-  return typeof window !== 'undefined' && !!window.PublicKeyCredential
+  return typeof window !== 'undefined' && !!window.PublicKeyCredential;
 }
 
 /** Whether the browser can offer passkeys in the email field's autofill
  *  (`mediation: 'conditional'`). False wherever the check itself is missing. */
 export async function isConditionalMediationAvailable(): Promise<boolean> {
-  if (!isWebAuthnSupported()) return false
+  if (!isWebAuthnSupported()) return false;
   const check = (
     window.PublicKeyCredential as unknown as {
-      isConditionalMediationAvailable?: () => Promise<boolean>
+      isConditionalMediationAvailable?: () => Promise<boolean>;
     }
-  ).isConditionalMediationAvailable
-  if (typeof check !== 'function') return false
+  ).isConditionalMediationAvailable;
+  if (typeof check !== 'function') return false;
   try {
-    return await check.call(window.PublicKeyCredential)
+    return await check.call(window.PublicKeyCredential);
   } catch {
-    return false
+    return false;
   }
 }
 
 export interface RegisterOptions {
-  challenge: string
-  rp: { id: string; name: string }
-  user: { id: string; name: string; displayName: string }
-  pubKeyCredParams: { alg: number; type: 'public-key' }[]
-  excludeCredentials?: { id: string; type: 'public-key'; transports?: string[] }[]
+  challenge: string;
+  rp: { id: string; name: string };
+  user: { id: string; name: string; displayName: string };
+  pubKeyCredParams: { alg: number; type: 'public-key' }[];
+  excludeCredentials?: { id: string; type: 'public-key'; transports?: string[] }[];
   authenticatorSelection?: {
-    userVerification?: 'required' | 'preferred' | 'discouraged'
-    residentKey?: 'required' | 'preferred' | 'discouraged'
-  }
-  attestation?: 'none' | 'indirect' | 'direct'
-  timeout?: number
+    userVerification?: 'required' | 'preferred' | 'discouraged';
+    residentKey?: 'required' | 'preferred' | 'discouraged';
+  };
+  attestation?: 'none' | 'indirect' | 'direct';
+  timeout?: number;
   /** Passed through as-is - `credProps` asks the browser whether the passkey
    *  was stored on the device, the kind that can sign in without a password. */
-  extensions?: AuthenticationExtensionsClientInputs
+  extensions?: AuthenticationExtensionsClientInputs;
 }
 
 export interface AuthOptions {
-  challenge: string
-  rpId: string
-  allowCredentials?: { id: string; type: 'public-key'; transports?: string[] }[]
-  userVerification?: 'required' | 'preferred' | 'discouraged'
-  timeout?: number
+  challenge: string;
+  rpId: string;
+  allowCredentials?: { id: string; type: 'public-key'; transports?: string[] }[];
+  userVerification?: 'required' | 'preferred' | 'discouraged';
+  timeout?: number;
 }
 
 /** The server's request options (py_webauthn's JSON shape) as AuthOptions. */
@@ -74,7 +74,7 @@ export function authOptionsFrom(raw: Record<string, unknown>): AuthOptions {
     allowCredentials: raw.allowCredentials as AuthOptions['allowCredentials'],
     userVerification: raw.userVerification as AuthOptions['userVerification'],
     timeout: raw.timeout as number | undefined,
-  }
+  };
 }
 
 export async function performRegistration(serverOptions: RegisterOptions) {
@@ -96,13 +96,13 @@ export async function performRegistration(serverOptions: RegisterOptions) {
     attestation: serverOptions.attestation,
     timeout: serverOptions.timeout ?? 60000,
     extensions: serverOptions.extensions,
-  }
+  };
 
   const cred = (await navigator.credentials.create({
     publicKey,
-  })) as PublicKeyCredential | null
-  if (!cred) throw new Error('No credential returned')
-  const r = cred.response as AuthenticatorAttestationResponse
+  })) as PublicKeyCredential | null;
+  if (!cred) throw new Error('No credential returned');
+  const r = cred.response as AuthenticatorAttestationResponse;
 
   return {
     id: cred.id,
@@ -111,13 +111,10 @@ export async function performRegistration(serverOptions: RegisterOptions) {
     response: {
       attestationObject: bufToB64url(r.attestationObject),
       clientDataJSON: bufToB64url(r.clientDataJSON),
-      transports:
-        (
-          r as AuthenticatorAttestationResponse & { getTransports?(): string[] }
-        ).getTransports?.() ?? [],
+      transports: (r as AuthenticatorAttestationResponse & { getTransports?(): string[] }).getTransports?.() ?? [],
     },
     clientExtensionResults: cred.getClientExtensionResults(),
-  }
+  };
 }
 
 /** `mediation: 'conditional'` makes the request wait for the user to pick a
@@ -137,15 +134,15 @@ export async function performAuthentication(
     })),
     userVerification: serverOptions.userVerification,
     timeout: serverOptions.timeout ?? 60000,
-  }
+  };
 
   const cred = (await navigator.credentials.get({
     publicKey,
     ...(opts.mediation ? { mediation: opts.mediation } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
-  })) as PublicKeyCredential | null
-  if (!cred) throw new Error('No credential returned')
-  const r = cred.response as AuthenticatorAssertionResponse
+  })) as PublicKeyCredential | null;
+  if (!cred) throw new Error('No credential returned');
+  const r = cred.response as AuthenticatorAssertionResponse;
 
   return {
     id: cred.id,
@@ -158,5 +155,5 @@ export async function performAuthentication(
       userHandle: r.userHandle ? bufToB64url(r.userHandle) : null,
     },
     clientExtensionResults: cred.getClientExtensionResults(),
-  }
+  };
 }

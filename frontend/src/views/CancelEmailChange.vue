@@ -1,16 +1,14 @@
 <script setup lang="ts">
-  import AuthCanvas from '@/components/AuthCanvas.vue'
-  import { cancelEmailChange } from '@/api/auth'
-  import { useMailedLinkAction } from '@/composables/useMailedLinkAction'
+import AuthCanvas from '@/components/AuthCanvas.vue';
+import { cancelEmailChange } from '@/api/auth';
+import { useMailedLinkAction } from '@/composables/useMailedLinkAction';
 
-  const { state, error, act } = useMailedLinkAction((token) => cancelEmailChange({ token }))
+const { state, error, act } = useMailedLinkAction((token) => cancelEmailChange({ token }));
 </script>
 
 <template>
   <AuthCanvas>
-    <span class="fh-eyebrow fh-rise" data-stagger="1"
-      >/ {{ $t('cancel_email_change.eyebrow') }}</span
-    >
+    <span class="fh-eyebrow fh-rise" data-stagger="1">/ {{ $t('cancel_email_change.eyebrow') }}</span>
 
     <template v-if="state === 'ready'">
       <h1 class="fh-display fh-rise" data-stagger="2">
@@ -50,9 +48,7 @@
       <div class="fh-notice fh-rise" data-stagger="2" data-tone="error" role="alert">
         {{ error }}
       </div>
-      <RouterLink to="/login" class="fh-btn-text fh-rise" data-stagger="3">
-        ← {{ $t('common.back') }}
-      </RouterLink>
+      <RouterLink to="/login" class="fh-btn-text fh-rise" data-stagger="3"> ← {{ $t('common.back') }} </RouterLink>
     </template>
   </AuthCanvas>
 </template>

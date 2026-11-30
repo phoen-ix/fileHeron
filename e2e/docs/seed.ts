@@ -1,4 +1,4 @@
-import { ADMIN, BASE, apiFetch, apiLogin, enroll2FA } from '../helpers'
+import { ADMIN, BASE, apiFetch, apiLogin, enroll2FA } from '../helpers';
 
 /* The demo organisation the docs tour photographs. Seeded through the public
  * API only, so it runs against any stack: the docs stack
@@ -12,16 +12,16 @@ import { ADMIN, BASE, apiFetch, apiLogin, enroll2FA } from '../helpers'
  * That is also why the passwords are fixed rather than `freshPassword()` - a
  * re-run has to be able to sign in as the users a previous run created. */
 
-export const ADMIN_EMAIL = process.env.DOCS_ADMIN_EMAIL ?? ADMIN.email
-export const ADMIN_PASSWORD = process.env.DOCS_ADMIN_PASSWORD ?? ADMIN.password
-export const PASSWORD = 'Heron-docs-tour-7Kq2!'
-export const LINK_PASSWORD = 'riverside-rev-c'
+export const ADMIN_EMAIL = process.env.DOCS_ADMIN_EMAIL ?? ADMIN.email;
+export const ADMIN_PASSWORD = process.env.DOCS_ADMIN_PASSWORD ?? ADMIN.password;
+export const PASSWORD = 'Heron-docs-tour-7Kq2!';
+export const LINK_PASSWORD = 'riverside-rev-c';
 
-type Role = 'admin' | 'employee' | 'client'
+type Role = 'admin' | 'employee' | 'client';
 export interface Persona {
-  email: string
-  displayName: string
-  role: Role
+  email: string;
+  displayName: string;
+  role: Role;
 }
 
 export const PEOPLE = {
@@ -35,31 +35,31 @@ export const PEOPLE = {
   },
   julia: { email: 'julia.novak@novak-legal.example', displayName: 'Julia Novak', role: 'client' },
   elena: { email: 'elena.rossi@studio-rossi.example', displayName: 'Elena Rossi', role: 'client' },
-} satisfies Record<string, Persona>
+} satisfies Record<string, Persona>;
 
-const MB = 1024 * 1024
+const MB = 1024 * 1024;
 
 interface DemoFile {
-  name: string
-  bytes: number
-  type: string
+  name: string;
+  bytes: number;
+  type: string;
 }
 
 interface DemoShare {
-  subject: string
-  message?: string
-  files: DemoFile[]
-  to: { users?: (keyof typeof PEOPLE)[]; groups?: string[] }
-  expiresInDays: number | null
-  publicLink?: { password: string; download_limit: number }
-  end?: 'expire' | 'revoke'
+  subject: string;
+  message?: string;
+  files: DemoFile[];
+  to: { users?: (keyof typeof PEOPLE)[]; groups?: string[] };
+  expiresInDays: number | null;
+  publicLink?: { password: string; download_limit: number };
+  end?: 'expire' | 'revoke';
 }
 
-const RIVERSIDE = 'Project Riverside'
-const NOVAK = 'Novak Legal'
+const RIVERSIDE = 'Project Riverside';
+const NOVAK = 'Novak Legal';
 
 /** The hero: the share the README opens with. */
-export const HERO_SUBJECT = 'Riverside - construction drawings, rev C'
+export const HERO_SUBJECT = 'Riverside - construction drawings, rev C';
 
 const LUKAS_SHARES: DemoShare[] = [
   // Oldest first: the outbox sorts newest first, so the hero ends up on top.
@@ -111,7 +111,7 @@ const LUKAS_SHARES: DemoShare[] = [
     expiresInDays: 14,
     publicLink: { password: LINK_PASSWORD, download_limit: 10 },
   },
-]
+];
 
 const MARTIN_INBOUND: DemoShare = {
   subject: 'Signed building permit',
@@ -122,68 +122,68 @@ const MARTIN_INBOUND: DemoShare = {
   ],
   to: {},
   expiresInDays: 30,
-}
+};
 
 /** Sophie's share, created AFTER approval is switched on, so it is held. */
-export const HELD_SUBJECT = 'Facade samples - pricing'
+export const HELD_SUBJECT = 'Facade samples - pricing';
 const SOPHIE_HELD: DemoShare = {
   subject: HELD_SUBJECT,
   message: 'Martin, pricing for the three facade samples we discussed on site.',
   files: [{ name: 'Facade sample pricing.pdf', bytes: 0.9 * MB, type: 'application/pdf' }],
   to: { users: ['martin'] },
   expiresInDays: 7,
-}
+};
 
-export const SECRET_LABEL = 'Site office Wi-Fi'
-export const REQUEST_LABEL = 'Data room password'
-export const SSO_NAME = 'Heron Demo SSO'
-export const TOKEN_NAME = 'Desktop client - office PC'
+export const SECRET_LABEL = 'Site office Wi-Fi';
+export const REQUEST_LABEL = 'Data room password';
+export const SSO_NAME = 'Heron Demo SSO';
+export const TOKEN_NAME = 'Desktop client - office PC';
 
 export interface Demo {
   /** Lukas's access token, minted during the seed - a later sign-in would
    * add a session, an audit row and a new-device mail to the shots. */
-  lukasToken: string
-  heroShareId: string
-  heroLinkToken: string
-  heldShareId: string
-  users: Record<keyof typeof PEOPLE, number>
-  groupId: number
-  secretId: string
-  secretLinkToken: string
-  requestId: string
-  requestLinkToken: string
-  ssoId: string
+  lukasToken: string;
+  heroShareId: string;
+  heroLinkToken: string;
+  heldShareId: string;
+  users: Record<keyof typeof PEOPLE, number>;
+  groupId: number;
+  secretId: string;
+  secretLinkToken: string;
+  requestId: string;
+  requestLinkToken: string;
+  ssoId: string;
 }
 
 async function ok(r: Response, what: string): Promise<Response> {
-  if (!r.ok) throw new Error(`[docs seed] ${what} failed: ${r.status} ${await r.text()}`)
-  return r
+  if (!r.ok) throw new Error(`[docs seed] ${what} failed: ${r.status} ${await r.text()}`);
+  return r;
 }
 
 async function json<T>(r: Response, what: string): Promise<T> {
-  return (await (await ok(r, what)).json()) as T
+  return (await (await ok(r, what)).json()) as T;
 }
 
 /** A file whose first bytes match its extension, so the backend records the
  * same type a real upload would get; the rest is filler. */
 export function fileBytes(f: DemoFile): Uint8Array<ArrayBuffer> {
-  const buf = new Uint8Array(Math.round(f.bytes))
+  const buf = new Uint8Array(Math.round(f.bytes));
   const magic = f.name.endsWith('.pdf')
     ? '%PDF-1.7\n'
     : f.name.endsWith('.zip') || f.name.endsWith('.docx') || f.name.endsWith('.xlsx')
       ? 'PK\x03\x04'
-      : ''
-  for (let i = 0; i < magic.length; i++) buf[i] = magic.charCodeAt(i)
-  return buf
+      : '';
+  for (let i = 0; i < magic.length; i++) buf[i] = magic.charCodeAt(i);
+  return buf;
 }
 
 async function ensureUser(admin: string, p: Persona): Promise<number> {
   const list = await json<{ items: { id: number; email: string }[] }>(
     await apiFetch(admin, `/api/admin/users?q=${encodeURIComponent(p.email)}`),
     `look up ${p.email}`,
-  )
-  const found = list.items.find((u) => u.email === p.email)
-  if (found) return found.id
+  );
+  const found = list.items.find((u) => u.email === p.email);
+  if (found) return found.id;
   const created = await json<{ id: number }>(
     await apiFetch(admin, '/api/admin/users', {
       method: 'POST',
@@ -195,21 +195,16 @@ async function ensureUser(admin: string, p: Persona): Promise<number> {
       }),
     }),
     `create ${p.email}`,
-  )
-  return created.id
+  );
+  return created.id;
 }
 
-async function ensureGroup(
-  admin: string,
-  name: string,
-  description: string,
-  memberIds: number[],
-): Promise<number> {
+async function ensureGroup(admin: string, name: string, description: string, memberIds: number[]): Promise<number> {
   const list = await json<{ items: { id: number; name: string }[] }>(
     await apiFetch(admin, '/api/groups'),
     'list groups',
-  )
-  let id = list.items.find((g) => g.name === name)?.id
+  );
+  let id = list.items.find((g) => g.name === name)?.id;
   if (id === undefined) {
     id = (
       await json<{ id: number }>(
@@ -219,7 +214,7 @@ async function ensureGroup(
         }),
         `create group ${name}`,
       )
-    ).id
+    ).id;
   }
   // Adding a member twice is harmless; the endpoint answers with the group.
   await ok(
@@ -228,16 +223,16 @@ async function ensureGroup(
       body: JSON.stringify({ user_ids: memberIds }),
     }),
     `add members to ${name}`,
-  )
-  return id
+  );
+  return id;
 }
 
 async function findShare(token: string, box: 'outbox' | 'inbox', subject: string): Promise<string | null> {
   const list = await json<{ items: { id: string; subject: string | null }[] }>(
     await apiFetch(token, `/api/shares?box=${box}&q=${encodeURIComponent(subject)}`),
     `find share ${subject}`,
-  )
-  return list.items.find((s) => s.subject === subject)?.id ?? null
+  );
+  return list.items.find((s) => s.subject === subject)?.id ?? null;
 }
 
 async function createShare(
@@ -246,11 +241,10 @@ async function createShare(
   ids: { users: Record<string, number>; groups: Record<string, number> },
   kind: 'outbound' | 'inbound',
 ): Promise<string> {
-  const existing = await findShare(token, 'outbox', s.subject)
-  if (existing) return existing
+  const existing = await findShare(token, 'outbox', s.subject);
+  if (existing) return existing;
 
-  const expiresAt =
-    s.expiresInDays === null ? null : new Date(Date.now() + s.expiresInDays * 86_400_000).toISOString()
+  const expiresAt = s.expiresInDays === null ? null : new Date(Date.now() + s.expiresInDays * 86_400_000).toISOString();
   const created = await json<{ id: string }>(
     await apiFetch(token, '/api/shares', {
       method: 'POST',
@@ -267,12 +261,12 @@ async function createShare(
       }),
     }),
     `create share ${s.subject}`,
-  )
-  const fileIds: string[] = []
+  );
+  const fileIds: string[] = [];
   for (const f of s.files) {
-    const form = new FormData()
-    form.append('share_id', created.id)
-    form.append('file', new Blob([fileBytes(f)], { type: f.type }), f.name)
+    const form = new FormData();
+    form.append('share_id', created.id);
+    form.append('file', new Blob([fileBytes(f)], { type: f.type }), f.name);
     const upload = await json<{ file_id: string }>(
       await fetch(`${BASE}/api/uploads/direct`, {
         method: 'POST',
@@ -280,8 +274,8 @@ async function createShare(
         body: form,
       }),
       `upload ${f.name}`,
-    )
-    fileIds.push(upload.file_id)
+    );
+    fileIds.push(upload.file_id);
   }
   // The batch-complete signal the SPA sends: it announces the share now.
   // Without it the once-a-minute sweep announces it at some point during the
@@ -292,17 +286,17 @@ async function createShare(
       body: JSON.stringify({ notify: true, file_ids: fileIds }),
     }),
     `announce ${s.subject}`,
-  )
+  );
   if (s.end === 'expire') {
-    await ok(await apiFetch(token, `/api/shares/${created.id}/expire`, { method: 'POST' }), 'expire')
+    await ok(await apiFetch(token, `/api/shares/${created.id}/expire`, { method: 'POST' }), 'expire');
   } else if (s.end === 'revoke') {
-    await ok(await apiFetch(token, `/api/shares/${created.id}`, { method: 'DELETE' }), 'revoke')
+    await ok(await apiFetch(token, `/api/shares/${created.id}`, { method: 'DELETE' }), 'revoke');
   }
-  return created.id
+  return created.id;
 }
 
 export async function seedDemo(): Promise<Demo> {
-  const admin = await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD)
+  const admin = await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD);
 
   await ok(
     await apiFetch(admin, '/api/account/display-name', {
@@ -310,7 +304,7 @@ export async function seedDemo(): Promise<Demo> {
       body: JSON.stringify({ display_name: 'Anna Berger' }),
     }),
     'rename the admin',
-  )
+  );
   // Link URLs on the share page read the site URL, so they look like a real
   // instance's instead of localhost.
   await ok(
@@ -322,7 +316,7 @@ export async function seedDemo(): Promise<Demo> {
       }),
     }),
     'site settings',
-  )
+  );
   // In the render check the journey specs ran first, and forced-2fa leaves
   // employees required to enrol - which would stop Lukas at /account/2fa.
   await ok(
@@ -331,28 +325,24 @@ export async function seedDemo(): Promise<Demo> {
       body: JSON.stringify({ required_roles: [], required_group_ids: [] }),
     }),
     '2FA policy',
-  )
+  );
 
-  const users = {} as Record<keyof typeof PEOPLE, number>
+  const users = {} as Record<keyof typeof PEOPLE, number>;
   for (const [key, p] of Object.entries(PEOPLE)) {
-    users[key as keyof typeof PEOPLE] = await ensureUser(admin, p)
+    users[key as keyof typeof PEOPLE] = await ensureUser(admin, p);
   }
 
   const groups: Record<string, number> = {
-    [RIVERSIDE]: await ensureGroup(
-      admin,
-      RIVERSIDE,
-      'Everyone working on the Riverside residential project.',
-      [users.lukas, users.sophie, users.martin],
-    ),
-    [NOVAK]: await ensureGroup(admin, NOVAK, 'Due diligence with Novak Legal.', [
+    [RIVERSIDE]: await ensureGroup(admin, RIVERSIDE, 'Everyone working on the Riverside residential project.', [
       users.lukas,
-      users.julia,
+      users.sophie,
+      users.martin,
     ]),
-  }
-  const ids = { users, groups }
+    [NOVAK]: await ensureGroup(admin, NOVAK, 'Due diligence with Novak Legal.', [users.lukas, users.julia]),
+  };
+  const ids = { users, groups };
 
-  const lukas = await apiLogin(PEOPLE.lukas.email, PASSWORD)
+  const lukas = await apiLogin(PEOPLE.lukas.email, PASSWORD);
   // The German shot switches Lukas to `de`; a re-run starts from English.
   await ok(
     await apiFetch(lukas, '/api/account/locale', {
@@ -360,15 +350,15 @@ export async function seedDemo(): Promise<Demo> {
       body: JSON.stringify({ locale: 'en' }),
     }),
     'reset locale',
-  )
-  let heroShareId = ''
+  );
+  let heroShareId = '';
   for (const s of LUKAS_SHARES) {
-    const id = await createShare(lukas, s, ids, 'outbound')
-    if (s.subject === HERO_SUBJECT) heroShareId = id
+    const id = await createShare(lukas, s, ids, 'outbound');
+    if (s.subject === HERO_SUBJECT) heroShareId = id;
   }
 
-  const martin = await apiLogin(PEOPLE.martin.email, PASSWORD)
-  await createShare(martin, MARTIN_INBOUND, ids, 'inbound')
+  const martin = await apiLogin(PEOPLE.martin.email, PASSWORD);
+  await createShare(martin, MARTIN_INBOUND, ids, 'inbound');
 
   // Approval goes on last, so only Sophie's share is held.
   await ok(
@@ -383,33 +373,33 @@ export async function seedDemo(): Promise<Demo> {
       }),
     }),
     'enable share approval',
-  )
-  const sophie = await apiLogin(PEOPLE.sophie.email, PASSWORD)
-  const heldShareId = await createShare(sophie, SOPHIE_HELD, ids, 'outbound')
+  );
+  const sophie = await apiLogin(PEOPLE.sophie.email, PASSWORD);
+  const heldShareId = await createShare(sophie, SOPHIE_HELD, ids, 'outbound');
 
   const link = await json<{ url: string | null }>(
     await apiFetch(lukas, `/api/shares/${heroShareId}/public-link`),
     'read the hero link',
-  )
-  if (!link.url) throw new Error('[docs seed] the hero share has no re-viewable link URL')
-  const heroLinkToken = link.url.split('/d/')[1]!
+  );
+  if (!link.url) throw new Error('[docs seed] the hero share has no re-viewable link URL');
+  const heroLinkToken = link.url.split('/d/')[1]!;
 
-  await seedExtras(admin)
+  await seedExtras(admin);
   // Thomas signs in with a second factor; once enrolled, his password alone
   // is refused.
   const thomas = await fetch(`${BASE}/api/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email: PEOPLE.thomas.email, password: PASSWORD }),
-  })
-  if (thomas.ok && (await thomas.json()).access_token) await enroll2FA(PEOPLE.thomas.email, PASSWORD)
-  await ensureApiToken(lukas)
-  const secret = await ensureSecret(lukas, users.martin)
-  const request = await ensureSecretRequest(lukas, users.julia)
+  });
+  if (thomas.ok && (await thomas.json()).access_token) await enroll2FA(PEOPLE.thomas.email, PASSWORD);
+  await ensureApiToken(lukas);
+  const secret = await ensureSecret(lukas, users.martin);
+  const request = await ensureSecretRequest(lukas, users.julia);
   const sso = await json<{ items: { id: string; name: string }[] }>(
     await apiFetch(admin, '/api/admin/settings/sso/providers'),
     'list SSO providers',
-  )
+  );
   const ssoId =
     sso.items.find((p) => p.name === SSO_NAME)?.id ??
     (
@@ -427,7 +417,7 @@ export async function seedDemo(): Promise<Demo> {
         }),
         'create SSO provider',
       )
-    ).id
+    ).id;
 
   return {
     lukasToken: lukas,
@@ -439,7 +429,7 @@ export async function seedDemo(): Promise<Demo> {
     ...secret,
     ...request,
     ssoId,
-  }
+  };
 }
 
 /** Settings the extra screens need: secrets on, the legal pages written. */
@@ -454,7 +444,7 @@ async function seedExtras(admin: string): Promise<void> {
       }),
     }),
     'enable secrets',
-  )
+  );
   await ok(
     await apiFetch(admin, '/api/admin/settings/legal', {
       method: 'PUT',
@@ -474,19 +464,16 @@ async function seedExtras(admin: string): Promise<void> {
       }),
     }),
     'legal pages',
-  )
+  );
 }
 
-const linkToken = (url: string | null | undefined, sep: string): string => url?.split(sep)[1] ?? ''
+const linkToken = (url: string | null | undefined, sep: string): string => url?.split(sep)[1] ?? '';
 
-async function ensureSecret(
-  lukas: string,
-  martinId: number,
-): Promise<{ secretId: string; secretLinkToken: string }> {
+async function ensureSecret(lukas: string, martinId: number): Promise<{ secretId: string; secretLinkToken: string }> {
   const sent = await json<{ items: { id: string; label: string | null }[] }>(
     await apiFetch(lukas, `/api/secrets?box=sent&q=${encodeURIComponent(SECRET_LABEL)}`),
     'list secrets',
-  )
+  );
   const secretId =
     sent.items.find((s) => s.label === SECRET_LABEL)?.id ??
     (
@@ -503,12 +490,12 @@ async function ensureSecret(
         }),
         'create secret',
       )
-    ).id
+    ).id;
   const links = await json<{ items: { kind: string; url: string | null }[] }>(
     await apiFetch(lukas, `/api/secrets/${secretId}/links`),
     'secret links',
-  )
-  return { secretId, secretLinkToken: linkToken(links.items.find((l) => l.url)?.url, '#') }
+  );
+  return { secretId, secretLinkToken: linkToken(links.items.find((l) => l.url)?.url, '#') };
 }
 
 async function ensureSecretRequest(
@@ -518,7 +505,7 @@ async function ensureSecretRequest(
   const mine = await json<{ items: { id: string; label: string }[] }>(
     await apiFetch(lukas, `/api/secret-requests?box=mine&q=${encodeURIComponent(REQUEST_LABEL)}`),
     'list secret requests',
-  )
+  );
   const requestId =
     mine.items.find((r) => r.label === REQUEST_LABEL)?.id ??
     (
@@ -536,20 +523,20 @@ async function ensureSecretRequest(
         }),
         'create secret request',
       )
-    ).id
+    ).id;
   const links = await json<{ items: { url: string | null }[] }>(
     await apiFetch(lukas, `/api/secret-requests/${requestId}/links`),
     'secret request links',
-  )
-  return { requestId, requestLinkToken: linkToken(links.items.find((l) => l.url)?.url, '#') }
+  );
+  return { requestId, requestLinkToken: linkToken(links.items.find((l) => l.url)?.url, '#') };
 }
 
 async function ensureApiToken(lukas: string): Promise<void> {
   const mine = await json<{ items: { name: string }[] }>(
     await apiFetch(lukas, '/api/account/api-tokens'),
     'list API tokens',
-  )
-  if (mine.items.some((t) => t.name === TOKEN_NAME)) return
+  );
+  if (mine.items.some((t) => t.name === TOKEN_NAME)) return;
   await ok(
     await apiFetch(lukas, '/api/account/api-tokens', {
       method: 'POST',
@@ -561,5 +548,5 @@ async function ensureApiToken(lukas: string): Promise<void> {
       }),
     }),
     'create API token',
-  )
+  );
 }

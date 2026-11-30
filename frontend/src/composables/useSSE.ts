@@ -30,20 +30,20 @@
  * /api/admin/system/stream which tripped the host's fail2ban
  * traefik-auth jail (10/hour) and banned the admin's IP for 24h.
  */
-import { onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue';
 
-type SSEUrlFactory = (lastEventId: string | null) => string | Promise<string>
+type SSEUrlFactory = (lastEventId: string | null) => string | Promise<string>;
 
 interface UseSSEOptions {
-  url: string | SSEUrlFactory
-  onMessage: (event: MessageEvent) => void
-  onOpen?: () => void
-  onError?: (e: Event) => void
+  url: string | SSEUrlFactory;
+  onMessage: (event: MessageEvent) => void;
+  onOpen?: () => void;
+  onError?: (e: Event) => void;
 }
 
-const RECONNECT_BASE_MS = 1500
-const RECONNECT_CAP_MS = 30_000
-const MAX_CONSECUTIVE_ERRORS = 5
+const RECONNECT_BASE_MS = 1500;
+const RECONNECT_CAP_MS = 30_000;
+const MAX_CONSECUTIVE_ERRORS = 5;
 // After giving up, keep trying at a LOW rate rather than never again.
 //
 // Five failures at the backoff above is ~22 seconds - shorter than a routine
@@ -53,119 +53,119 @@ const MAX_CONSECUTIVE_ERRORS = 5
 // jail at 10 requests/hour, which one attempt a minute at a single endpoint
 // does not approach; and the `givenUp` flag stays set so the UI can still say
 // so (audit #2).
-const RETRY_AFTER_GIVEUP_MS = 60_000
+const RETRY_AFTER_GIVEUP_MS = 60_000;
 
 export function useSSE(opts: UseSSEOptions) {
-  const connected = ref(false)
-  const givenUp = ref(false)
-  const lastEventId = ref<string | null>(null)
-  let es: EventSource | null = null
-  let reconnectTimer: number | null = null
-  let reconnectAttempt = 0
-  let consecutiveErrors = 0
-  let stopped = false
+  const connected = ref(false);
+  const givenUp = ref(false);
+  const lastEventId = ref<string | null>(null);
+  let es: EventSource | null = null;
+  let reconnectTimer: number | null = null;
+  let reconnectAttempt = 0;
+  let consecutiveErrors = 0;
+  let stopped = false;
   // True between start() and the EventSource actually existing - see _connect.
-  let connecting = false
+  let connecting = false;
 
   function _appendLastId(url: string): string {
-    if (!lastEventId.value) return url
-    const sep = url.includes('?') ? '&' : '?'
-    return `${url}${sep}last_event_id=${encodeURIComponent(lastEventId.value)}`
+    if (!lastEventId.value) return url;
+    const sep = url.includes('?') ? '&' : '?';
+    return `${url}${sep}last_event_id=${encodeURIComponent(lastEventId.value)}`;
   }
 
   async function _resolveUrl(): Promise<string> {
     if (typeof opts.url === 'function') {
       // Factory is responsible for whatever auth params it wants;
       // we still tack on last_event_id so server-side catch-up works.
-      const base = await opts.url(lastEventId.value)
-      return _appendLastId(base)
+      const base = await opts.url(lastEventId.value);
+      return _appendLastId(base);
     }
-    return _appendLastId(opts.url)
+    return _appendLastId(opts.url);
   }
 
   async function _connect() {
     // NOT gated on `givenUp`: the slow retry above deliberately runs after it
     // is set, so the flag means "degraded, telling the user" rather than
     // "dead forever". `stopped` is still absolute.
-    if (stopped) return
-    givenUp.value = false
+    if (stopped) return;
+    givenUp.value = false;
     // Set BEFORE the first await: the URL factory is async (it mints a signed
     // token), so `es` stays null across that await and three synchronous
     // start() calls would each get past an `es === null` check and open their
     // own EventSource.
-    connecting = true
-    let u: string
+    connecting = true;
+    let u: string;
     try {
-      u = await _resolveUrl()
+      u = await _resolveUrl();
     } catch {
-      connecting = false
+      connecting = false;
       // URL factory rejected (e.g. token mint failed because the user
       // logged out). Treat as a soft error and back off - but count
       // toward the give-up budget so a permanently-broken token route
       // doesn't loop indefinitely.
-      _onFailure()
-      return
+      _onFailure();
+      return;
     }
-    connecting = false
+    connecting = false;
     // stop() may have run while the token was being minted (a logout, an
     // unmount); opening now would leak a stream nothing can close, delivering
     // the previous user's events for up to 60 s.
-    if (stopped) return
-    es = new EventSource(u, { withCredentials: true })
+    if (stopped) return;
+    es = new EventSource(u, { withCredentials: true });
     es.onopen = () => {
-      connected.value = true
-      reconnectAttempt = 0 // reset backoff on successful open
-      consecutiveErrors = 0
-      opts.onOpen?.()
-    }
+      connected.value = true;
+      reconnectAttempt = 0; // reset backoff on successful open
+      consecutiveErrors = 0;
+      opts.onOpen?.();
+    };
     es.onmessage = (e) => {
-      if (e.lastEventId) lastEventId.value = e.lastEventId
-      opts.onMessage(e)
-    }
+      if (e.lastEventId) lastEventId.value = e.lastEventId;
+      opts.onMessage(e);
+    };
     // Custom event types: forward as MessageEvent.
     es.addEventListener('notification', (e) => {
-      const me = e
-      if (me.lastEventId) lastEventId.value = me.lastEventId
-      opts.onMessage(me)
-    })
+      const me = e;
+      if (me.lastEventId) lastEventId.value = me.lastEventId;
+      opts.onMessage(me);
+    });
     es.onerror = (e) => {
-      connected.value = false
-      opts.onError?.(e)
-      es?.close()
-      es = null
-      _onFailure()
-    }
+      connected.value = false;
+      opts.onError?.(e);
+      es?.close();
+      es = null;
+      _onFailure();
+    };
   }
 
   function _onFailure() {
-    consecutiveErrors += 1
+    consecutiveErrors += 1;
     if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
-      givenUp.value = true
+      givenUp.value = true;
       if (reconnectTimer !== null) {
-        window.clearTimeout(reconnectTimer)
-        reconnectTimer = null
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
       }
       if (!stopped) {
         reconnectTimer = window.setTimeout(() => {
-          reconnectTimer = null
-          consecutiveErrors = 0
-          reconnectAttempt = 0
-          _connect()
-        }, RETRY_AFTER_GIVEUP_MS)
+          reconnectTimer = null;
+          consecutiveErrors = 0;
+          reconnectAttempt = 0;
+          _connect();
+        }, RETRY_AFTER_GIVEUP_MS);
       }
-      return
+      return;
     }
-    _scheduleReconnect()
+    _scheduleReconnect();
   }
 
   function _scheduleReconnect() {
-    if (stopped || reconnectTimer !== null) return
-    const delay = Math.min(RECONNECT_CAP_MS, RECONNECT_BASE_MS * 2 ** Math.min(reconnectAttempt, 5))
-    reconnectAttempt += 1
+    if (stopped || reconnectTimer !== null) return;
+    const delay = Math.min(RECONNECT_CAP_MS, RECONNECT_BASE_MS * 2 ** Math.min(reconnectAttempt, 5));
+    reconnectAttempt += 1;
     reconnectTimer = window.setTimeout(() => {
-      reconnectTimer = null
-      void _connect()
-    }, delay)
+      reconnectTimer = null;
+      void _connect();
+    }, delay);
   }
 
   function start() {
@@ -176,7 +176,7 @@ export function useSSE(opts: UseSSEOptions) {
     // the reconnect traffic, and delivered every notification twice (audit
     // 2026-07-30, fe-correct-1). The visibilitychange handler is a third
     // caller, which is exactly the shape this guard is for.
-    if ((es !== null || connecting) && !stopped) return
+    if ((es !== null || connecting) && !stopped) return;
     // A pending reconnect is exactly the state the guard above lets through:
     // `onerror` closes the stream, nulls `es` and SCHEDULES a retry, and
     // NotificationBell's visibilitychange handler calls start() precisely
@@ -186,29 +186,29 @@ export function useSSE(opts: UseSSEOptions) {
     // current one. Duplicate notifications and a burned stream slot for the
     // tab's lifetime, which is the very thing the guard exists to prevent.
     if (reconnectTimer !== null) {
-      window.clearTimeout(reconnectTimer)
-      reconnectTimer = null
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
     }
-    stopped = false
-    givenUp.value = false
-    reconnectAttempt = 0
-    consecutiveErrors = 0
-    void _connect()
+    stopped = false;
+    givenUp.value = false;
+    reconnectAttempt = 0;
+    consecutiveErrors = 0;
+    void _connect();
   }
 
   function stop() {
-    stopped = true
-    connecting = false
+    stopped = true;
+    connecting = false;
     if (reconnectTimer !== null) {
-      window.clearTimeout(reconnectTimer)
-      reconnectTimer = null
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
     }
-    es?.close()
-    es = null
-    connected.value = false
+    es?.close();
+    es = null;
+    connected.value = false;
   }
 
-  onBeforeUnmount(stop)
+  onBeforeUnmount(stop);
 
-  return { connected, givenUp, lastEventId, start, stop }
+  return { connected, givenUp, lastEventId, start, stop };
 }

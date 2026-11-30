@@ -4,19 +4,19 @@
  * login - which a lockout prevents - so an admin could only tell them to wait.
  * The page shows "locked until <time>" and an Unlock now button while the lock
  * is in force; the server answers the unlock with the user, so both go away. */
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
-import { createI18n } from 'vue-i18n'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { createI18n } from 'vue-i18n';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import en from '@/i18n/locales/en.json'
+import en from '@/i18n/locales/en.json';
 
 const api = vi.hoisted(() => ({
   getUser: vi.fn(),
   unlockUser: vi.fn(),
   forcePasswordReset: vi.fn(),
-}))
-const empty = { data: { items: [], total: 0, page: 1, page_size: 50 } }
+}));
+const empty = { data: { items: [], total: 0, page: 1, page_size: 50 } };
 vi.mock('@/api/admin', () => ({
   getUser: (id: number) => api.getUser(id),
   unlockUser: (id: number) => api.unlockUser(id),
@@ -32,14 +32,14 @@ vi.mock('@/api/admin', () => ({
   erasureReceiptPdf: vi.fn(),
   forcePasswordReset: (id: number) => api.forcePasswordReset(id),
   updateUser: vi.fn(),
-}))
+}));
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: '7' } }),
   useRouter: () => ({ push: vi.fn() }),
-}))
+}));
 
-import { useUiStore } from '@/stores/ui'
-import AdminUserDetail from '@/views/AdminUserDetail.vue'
+import { useUiStore } from '@/stores/ui';
+import AdminUserDetail from '@/views/AdminUserDetail.vue';
 
 function user(lockedUntil: string | null) {
   return {
@@ -56,11 +56,11 @@ function user(lockedUntil: string | null) {
     has_2fa: false,
     email_verified: true,
     locked_until: lockedUntil,
-  }
+  };
 }
 
 function mountPage() {
-  const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } })
+  const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } });
   return mount(AdminUserDetail, {
     global: {
       plugins: [i18n],
@@ -72,85 +72,85 @@ function mountPage() {
         StepUpDialog: true,
       },
     },
-  })
+  });
 }
 
 beforeEach(() => {
-  setActivePinia(createPinia())
-  api.getUser.mockReset()
-  api.unlockUser.mockReset()
-  api.forcePasswordReset.mockReset()
-})
+  setActivePinia(createPinia());
+  api.getUser.mockReset();
+  api.unlockUser.mockReset();
+  api.forcePasswordReset.mockReset();
+});
 
 describe('AdminUserDetail lockout', () => {
   it('shows the lock and an Unlock now button while it is in force', async () => {
-    api.getUser.mockResolvedValue({ data: user('2030-01-01T10:00:00') })
-    const w = mountPage()
-    await flushPromises()
-    expect(w.find('[data-testid="locked-pill"]').exists()).toBe(true)
-    expect(w.find('[data-testid="unlock-btn"]').text()).toBe(en.admin_user_detail.unlock)
-  })
+    api.getUser.mockResolvedValue({ data: user('2030-01-01T10:00:00') });
+    const w = mountPage();
+    await flushPromises();
+    expect(w.find('[data-testid="locked-pill"]').exists()).toBe(true);
+    expect(w.find('[data-testid="unlock-btn"]').text()).toBe(en.admin_user_detail.unlock);
+  });
 
   it('unlocks after a confirm, and the pill and button go', async () => {
-    api.getUser.mockResolvedValue({ data: user('2030-01-01T10:00:00') })
-    api.unlockUser.mockResolvedValue({ data: user(null) })
-    const w = mountPage()
-    await flushPromises()
-    const ui = useUiStore()
-    vi.spyOn(ui, 'confirm').mockResolvedValue(true)
-    const toast = vi.spyOn(ui, 'pushToast')
+    api.getUser.mockResolvedValue({ data: user('2030-01-01T10:00:00') });
+    api.unlockUser.mockResolvedValue({ data: user(null) });
+    const w = mountPage();
+    await flushPromises();
+    const ui = useUiStore();
+    vi.spyOn(ui, 'confirm').mockResolvedValue(true);
+    const toast = vi.spyOn(ui, 'pushToast');
 
-    await w.find('[data-testid="unlock-btn"]').trigger('click')
-    await flushPromises()
-    expect(api.unlockUser).toHaveBeenCalledWith(7)
-    expect(w.find('[data-testid="locked-pill"]').exists()).toBe(false)
-    expect(w.find('[data-testid="unlock-btn"]').exists()).toBe(false)
-    expect(toast).toHaveBeenCalledWith(en.admin_user_detail.unlocked_toast, 'success')
-  })
+    await w.find('[data-testid="unlock-btn"]').trigger('click');
+    await flushPromises();
+    expect(api.unlockUser).toHaveBeenCalledWith(7);
+    expect(w.find('[data-testid="locked-pill"]').exists()).toBe(false);
+    expect(w.find('[data-testid="unlock-btn"]').exists()).toBe(false);
+    expect(toast).toHaveBeenCalledWith(en.admin_user_detail.unlocked_toast, 'success');
+  });
 
   it('a declined confirm unlocks nothing', async () => {
-    api.getUser.mockResolvedValue({ data: user('2030-01-01T10:00:00') })
-    const w = mountPage()
-    await flushPromises()
-    vi.spyOn(useUiStore(), 'confirm').mockResolvedValue(false)
-    await w.find('[data-testid="unlock-btn"]').trigger('click')
-    await flushPromises()
-    expect(api.unlockUser).not.toHaveBeenCalled()
-  })
+    api.getUser.mockResolvedValue({ data: user('2030-01-01T10:00:00') });
+    const w = mountPage();
+    await flushPromises();
+    vi.spyOn(useUiStore(), 'confirm').mockResolvedValue(false);
+    await w.find('[data-testid="unlock-btn"]').trigger('click');
+    await flushPromises();
+    expect(api.unlockUser).not.toHaveBeenCalled();
+  });
 
   it('an account that is not locked shows neither', async () => {
-    api.getUser.mockResolvedValue({ data: user(null) })
-    const w = mountPage()
-    await flushPromises()
-    expect(w.find('[data-testid="locked-pill"]').exists()).toBe(false)
-    expect(w.find('[data-testid="unlock-btn"]').exists()).toBe(false)
-  })
-})
+    api.getUser.mockResolvedValue({ data: user(null) });
+    const w = mountPage();
+    await flushPromises();
+    expect(w.find('[data-testid="locked-pill"]').exists()).toBe(false);
+    expect(w.find('[data-testid="unlock-btn"]').exists()).toBe(false);
+  });
+});
 
 // Under the heading "Password reset link" the page showed the bare token: the
 // admin had nothing to pass on (found by an e2e chain, 2026-11-21).
 describe('AdminUserDetail forced password reset', () => {
   it('shows the link to hand over, not the token inside it', async () => {
-    api.getUser.mockResolvedValue({ data: user(null) })
+    api.getUser.mockResolvedValue({ data: user(null) });
     api.forcePasswordReset.mockResolvedValue({
       data: {
         plaintext_token: 'tok-abc',
         reset_url: 'https://files.example.test/reset-password/tok-abc',
         expires_at: '2030-01-01T10:00:00',
       },
-    })
-    const w = mountPage()
-    await flushPromises()
-    vi.spyOn(useUiStore(), 'confirm').mockResolvedValue(true)
+    });
+    const w = mountPage();
+    await flushPromises();
+    vi.spyOn(useUiStore(), 'confirm').mockResolvedValue(true);
 
     await w
       .findAll('button')
       .find((b) => b.text() === en.admin_user_detail.force_reset)!
-      .trigger('click')
-    await flushPromises()
+      .trigger('click');
+    await flushPromises();
 
-    const box = w.find('.reset-box')
-    expect(box.text()).toContain(en.admin_user_detail.reset_eyebrow)
-    expect(box.find('.token').text()).toBe('https://files.example.test/reset-password/tok-abc')
-  })
-})
+    const box = w.find('.reset-box');
+    expect(box.text()).toContain(en.admin_user_detail.reset_eyebrow);
+    expect(box.find('.token').text()).toBe('https://files.example.test/reset-password/tok-abc');
+  });
+});

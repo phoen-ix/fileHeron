@@ -1,4 +1,4 @@
-import api, { createBareClient } from './client'
+import api, { createBareClient } from './client';
 import type {
   CreatePublicLinkRequest,
   CreatePublicLinkResponse,
@@ -6,16 +6,16 @@ import type {
   PublicLinkResponse,
   PublicShareResponse,
   UpdatePublicLinkRequest,
-} from '@/types/api'
+} from '@/types/api';
 
 /* Authed: managed from ShareDetail. */
 
 export function createPublicLink(shareId: string, payload: CreatePublicLinkRequest) {
-  return api.post<CreatePublicLinkResponse>(`/shares/${shareId}/public-link`, payload)
+  return api.post<CreatePublicLinkResponse>(`/shares/${shareId}/public-link`, payload);
 }
 
 export function getPublicLink(shareId: string) {
-  return api.get<PublicLinkResponse>(`/shares/${shareId}/public-link`)
+  return api.get<PublicLinkResponse>(`/shares/${shareId}/public-link`);
 }
 
 /** Change the download limit; the link keeps its address. `clear` = unlimited. */
@@ -23,12 +23,12 @@ export function updatePublicLink(shareId: string, opts: { limit: number | null; 
   const body: UpdatePublicLinkRequest = {
     download_limit: opts.clear ? null : opts.limit,
     download_limit_clear: opts.clear,
-  }
-  return api.patch<PublicLinkResponse>(`/shares/${shareId}/public-link`, body)
+  };
+  return api.patch<PublicLinkResponse>(`/shares/${shareId}/public-link`, body);
 }
 
 export function revokePublicLink(shareId: string) {
-  return api.delete(`/shares/${shareId}/public-link`)
+  return api.delete(`/shares/${shareId}/public-link`);
 }
 
 /* Anonymous: the user-facing URL is /d/{token} (handled by the SPA),
@@ -38,14 +38,14 @@ export function revokePublicLink(shareId: string) {
  * FastAPI. */
 
 // The unlock cookie rides on subsequent calls.
-const publicClient = createBareClient('/', { withCredentials: true })
+const publicClient = createBareClient('/', { withCredentials: true });
 
 export function fetchPublicShare(token: string) {
-  return publicClient.get<PublicShareResponse>(`/api/public/${token}`)
+  return publicClient.get<PublicShareResponse>(`/api/public/${token}`);
 }
 
 export function unlockPublicShare(token: string, password: string) {
-  return publicClient.post<{ ok: boolean }>(`/api/public/${token}/unlock`, { password })
+  return publicClient.post<{ ok: boolean }>(`/api/public/${token}/unlock`, { password });
 }
 
 /** The URL a Download click navigates to. A download through a link is
@@ -56,7 +56,7 @@ export function unlockPublicShare(token: string, password: string) {
 export function getPublicDownloadUrl(token: string, fileId: string | null) {
   return publicClient.post<PublicDownloadTicketResponse>(`/api/public/${token}/download-ticket`, {
     file_id: fileId,
-  })
+  });
 }
 
 export function publicPreviewUrl(token: string, fileId: string): string {
@@ -64,5 +64,5 @@ export function publicPreviewUrl(token: string, fileId: string): string {
   // cookie rides on the same-origin subresource request (path-scoped to
   // /api/public/{token}); the endpoint serves it inline without consuming
   // the link's download budget.
-  return `/api/public/${token}/files/${fileId}/preview`
+  return `/api/public/${token}/files/${fileId}/preview`;
 }

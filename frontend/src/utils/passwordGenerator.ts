@@ -7,13 +7,13 @@
  * planting a character at a predictable position. */
 
 export interface PasswordOptions {
-  length: number
-  lower: boolean
-  upper: boolean
-  digits: boolean
-  symbols: boolean
+  length: number;
+  lower: boolean;
+  upper: boolean;
+  digits: boolean;
+  symbols: boolean;
   /** Leave out characters people confuse when reading aloud or retyping. */
-  avoidAmbiguous: boolean
+  avoidAmbiguous: boolean;
 }
 
 export const DEFAULT_PASSWORD_OPTIONS: PasswordOptions = {
@@ -23,37 +23,37 @@ export const DEFAULT_PASSWORD_OPTIONS: PasswordOptions = {
   digits: true,
   symbols: true,
   avoidAmbiguous: true,
-}
+};
 
-export const MIN_LENGTH = 8
-export const MAX_LENGTH = 64
+export const MIN_LENGTH = 8;
+export const MAX_LENGTH = 64;
 
-const AMBIGUOUS = new Set('0O1lI|`\'"'.split(''))
+const AMBIGUOUS = new Set('0O1lI|`\'"'.split(''));
 const SETS = {
   lower: 'abcdefghijklmnopqrstuvwxyz',
   upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
   digits: '0123456789',
   symbols: '!#$%&*+-=?@^_~.,:;()[]{}<>/',
-} as const
+} as const;
 
 function classes(opts: PasswordOptions): string[] {
   const picked = (Object.keys(SETS) as (keyof typeof SETS)[])
     .filter((k) => opts[k])
-    .map((k) => [...SETS[k]].filter((c) => !opts.avoidAmbiguous || !AMBIGUOUS.has(c)).join(''))
-  return picked.length ? picked : [SETS.lower]
+    .map((k) => [...SETS[k]].filter((c) => !opts.avoidAmbiguous || !AMBIGUOUS.has(c)).join(''));
+  return picked.length ? picked : [SETS.lower];
 }
 
 /** Fills a buffer with random values - `crypto.getRandomValues` in the app,
  *  a scripted source in tests. */
-export type RandomFill = (buf: Uint32Array<ArrayBuffer>) => unknown
+export type RandomFill = (buf: Uint32Array<ArrayBuffer>) => unknown;
 
 /** A uniform index in [0, n). */
 export function randomIndex(n: number, rand: RandomFill): number {
-  const limit = Math.floor(0x1_0000_0000 / n) * n
-  const buf = new Uint32Array(1)
+  const limit = Math.floor(0x1_0000_0000 / n) * n;
+  const buf = new Uint32Array(1);
   for (;;) {
-    rand(buf)
-    if (buf[0] < limit) return buf[0] % n
+    rand(buf);
+    if (buf[0] < limit) return buf[0] % n;
   }
 }
 
@@ -61,12 +61,12 @@ export function generatePassword(
   opts: PasswordOptions = DEFAULT_PASSWORD_OPTIONS,
   rand: RandomFill = (buf) => crypto.getRandomValues(buf),
 ): string {
-  const sets = classes(opts)
-  const alphabet = sets.join('')
-  const length = Math.min(MAX_LENGTH, Math.max(MIN_LENGTH, Math.round(opts.length)))
+  const sets = classes(opts);
+  const alphabet = sets.join('');
+  const length = Math.min(MAX_LENGTH, Math.max(MIN_LENGTH, Math.round(opts.length)));
   for (;;) {
-    let out = ''
-    for (let i = 0; i < length; i++) out += alphabet[randomIndex(alphabet.length, rand)]
-    if (sets.every((set) => [...out].some((c) => set.includes(c)))) return out
+    let out = '';
+    for (let i = 0; i < length; i++) out += alphabet[randomIndex(alphabet.length, rand)];
+    if (sets.every((set) => [...out].some((c) => set.includes(c)))) return out;
   }
 }

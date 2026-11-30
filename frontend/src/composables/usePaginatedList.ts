@@ -22,62 +22,62 @@
  *   thanks to the guard, but two round trips per keystroke. `resetAndLoad()`
  *   does it once, so a view never writes `page.value = 1` itself.
  */
-import { ref, watch, type Ref } from 'vue'
+import { ref, watch, type Ref } from 'vue';
 
-import { useApiError } from '@/composables/useApiError'
+import { useApiError } from '@/composables/useApiError';
 
 interface PaginatedResult<T> {
-  items: T[]
-  total?: number
+  items: T[];
+  total?: number;
 }
 
 export function usePaginatedList<T>(
   fetcher: (params: { page: number; pageSize: number }) => Promise<PaginatedResult<T>>,
   opts: {
-    pageSize?: number
+    pageSize?: number;
     /** Runs after a page landed in `items` - for page-scoped UI state (an
      *  expanded row's id means nothing on the next page). */
-    onLoaded?: (data: PaginatedResult<T>) => void
+    onLoaded?: (data: PaginatedResult<T>) => void;
   } = {},
 ) {
-  const { describe } = useApiError()
-  const items = ref<T[]>([]) as Ref<T[]>
-  const total = ref(0)
-  const page = ref(1)
-  const pageSize = ref(opts.pageSize ?? 50)
-  const loading = ref(true)
-  const errorMsg = ref<string | null>(null)
+  const { describe } = useApiError();
+  const items = ref<T[]>([]) as Ref<T[]>;
+  const total = ref(0);
+  const page = ref(1);
+  const pageSize = ref(opts.pageSize ?? 50);
+  const loading = ref(true);
+  const errorMsg = ref<string | null>(null);
   // Monotonic request token: rapid page/filter changes fire overlapping load()s;
   // discard any whose response arrives after a newer one was started, so a slow
   // earlier page can't overwrite the current results.
-  let seq = 0
+  let seq = 0;
 
   async function load() {
-    const mine = ++seq
-    loading.value = true
-    errorMsg.value = null
+    const mine = ++seq;
+    loading.value = true;
+    errorMsg.value = null;
     try {
-      const data = await fetcher({ page: page.value, pageSize: pageSize.value })
-      if (mine !== seq) return
-      items.value = data.items
-      total.value = data.total ?? data.items.length
-      opts.onLoaded?.(data)
+      const data = await fetcher({ page: page.value, pageSize: pageSize.value });
+      if (mine !== seq) return;
+      items.value = data.items;
+      total.value = data.total ?? data.items.length;
+      opts.onLoaded?.(data);
     } catch (err) {
-      if (mine !== seq) return
-      errorMsg.value = describe(err)
+      if (mine !== seq) return;
+      errorMsg.value = describe(err);
     } finally {
-      if (mine === seq) loading.value = false
+      if (mine === seq) loading.value = false;
     }
   }
 
   /** Back to page 1 and reload, exactly once - for a filter or sort change. */
   function resetAndLoad() {
     if (page.value !== 1)
-      page.value = 1 // the watcher below loads
-    else void load()
+      page.value = 1; // the watcher below loads
+    else void load();
   }
 
-  watch(page, () => void load())
+  watch(page, () => void load());
 
-  return { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad }
+  return { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad };
 }

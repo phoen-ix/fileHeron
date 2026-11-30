@@ -13,33 +13,30 @@
  *  here. A file picked or dropped on its own has neither. The server cleans
  *  whatever arrives; this only finds it. */
 export function folderOf(file: File): string | null {
-  const path =
-    (file as File & { relativePath?: string | null }).relativePath || file.webkitRelativePath || ''
-  const parts = path.split(/[\\/]/).filter((p) => p !== '')
-  parts.pop()
-  return parts.length > 0 ? parts.join('/') : null
+  const path = (file as File & { relativePath?: string | null }).relativePath || file.webkitRelativePath || '';
+  const parts = path.split(/[\\/]/).filter((p) => p !== '');
+  parts.pop();
+  return parts.length > 0 ? parts.join('/') : null;
 }
 
 export interface FolderGroup<T> {
-  dir: string | null
-  files: T[]
+  dir: string | null;
+  files: T[];
 }
 
 /** Group a listing by folder, keeping the order it arrived in: the first time
  *  a folder appears decides where its group sits. */
-export function groupByFolder<T extends { relative_dir?: string | null }>(
-  files: readonly T[],
-): FolderGroup<T>[] {
-  const groups = new Map<string, FolderGroup<T>>()
+export function groupByFolder<T extends { relative_dir?: string | null }>(files: readonly T[]): FolderGroup<T>[] {
+  const groups = new Map<string, FolderGroup<T>>();
   for (const f of files) {
-    const dir = f.relative_dir || null
-    const key = dir ?? ''
-    let group = groups.get(key)
+    const dir = f.relative_dir || null;
+    const key = dir ?? '';
+    let group = groups.get(key);
     if (!group) {
-      group = { dir, files: [] }
-      groups.set(key, group)
+      group = { dir, files: [] };
+      groups.set(key, group);
     }
-    group.files.push(f)
+    group.files.push(f);
   }
-  return [...groups.values()]
+  return [...groups.values()];
 }

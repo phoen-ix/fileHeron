@@ -1,4 +1,4 @@
-import type { RouteLocationNormalizedLoaded } from 'vue-router'
+import type { RouteLocationNormalizedLoaded } from 'vue-router';
 
 /**
  * Keys for the two RouterViews that decide what REMOUNTS on navigation.
@@ -15,10 +15,10 @@ import type { RouteLocationNormalizedLoaded } from 'vue-router'
  * switching between the tabs of one page does not, so the tab strip survives.
  */
 export function appViewKey(route: RouteLocationNormalizedLoaded): string {
-  return route.matched[0]?.path === '/admin' ? '/admin' : route.path
+  return route.matched[0]?.path === '/admin' ? '/admin' : route.path;
 }
 
 export function adminChildViewKey(route: RouteLocationNormalizedLoaded): string {
-  const record = route.matched[1]?.path ?? route.path
-  return `${record}|${JSON.stringify(route.params)}`
+  const record = route.matched[1]?.path ?? route.path;
+  return `${record}|${JSON.stringify(route.params)}`;
 }

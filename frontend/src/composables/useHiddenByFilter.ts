@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref } from 'vue';
 
 /* Why a filtered list is empty.
  *
@@ -11,8 +11,8 @@ import { ref } from 'vue'
  * unfiltered one, costs no extra request. */
 export function useHiddenByFilter() {
   /** The list is empty only because of the filter or the search. */
-  const hiddenByFilter = ref(false)
-  let asked = 0
+  const hiddenByFilter = ref(false);
+  let asked = 0;
 
   /** Pass a loaded page through; `countAll` is asked only when it is empty and
    * `narrowed`. A slower, older answer never overwrites a newer one. */
@@ -21,11 +21,11 @@ export function useHiddenByFilter() {
     narrowed: boolean,
     countAll: () => Promise<number>,
   ): Promise<T> {
-    const mine = ++asked
-    const hidden = (page.total ?? 0) === 0 && narrowed ? (await countAll()) > 0 : false
-    if (mine === asked) hiddenByFilter.value = hidden
-    return page
+    const mine = ++asked;
+    const hidden = (page.total ?? 0) === 0 && narrowed ? (await countAll()) > 0 : false;
+    if (mine === asked) hiddenByFilter.value = hidden;
+    return page;
   }
 
-  return { hiddenByFilter, check }
+  return { hiddenByFilter, check };
 }

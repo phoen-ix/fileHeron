@@ -1,104 +1,101 @@
-import api from './client'
+import api from './client';
 
-export type OIDCPreset = 'entra' | 'google' | 'authentik' | 'keycloak' | 'custom'
+export type OIDCPreset = 'entra' | 'google' | 'authentik' | 'keycloak' | 'custom';
 
 export interface OIDCProviderItem {
-  id: string
-  name: string
-  preset: OIDCPreset
-  issuer_url: string
-  client_id: string
-  client_secret_set: boolean
-  redirect_uri: string
-  enabled: boolean
-  user_count: number
-  created_at: string
-  updated_at: string
+  id: string;
+  name: string;
+  preset: OIDCPreset;
+  issuer_url: string;
+  client_id: string;
+  client_secret_set: boolean;
+  redirect_uri: string;
+  enabled: boolean;
+  user_count: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface OIDCProviderListResponse {
-  items: OIDCProviderItem[]
+  items: OIDCProviderItem[];
 }
 
 export interface CreateOIDCProviderRequest {
-  name: string
-  preset: OIDCPreset
-  issuer_url: string
-  client_id: string
-  client_secret: string
-  redirect_uri?: string
-  enabled?: boolean
+  name: string;
+  preset: OIDCPreset;
+  issuer_url: string;
+  client_id: string;
+  client_secret: string;
+  redirect_uri?: string;
+  enabled?: boolean;
 }
 
 export interface UpdateOIDCProviderRequest {
-  name?: string
-  preset?: OIDCPreset
-  issuer_url?: string
-  client_id?: string
+  name?: string;
+  preset?: OIDCPreset;
+  issuer_url?: string;
+  client_id?: string;
   /** null/undefined = leave unchanged; '' = clear; other = replace. */
-  client_secret?: string | null
-  redirect_uri?: string
-  enabled?: boolean
+  client_secret?: string | null;
+  redirect_uri?: string;
+  enabled?: boolean;
 }
 
 export interface TestConnectionResponse {
-  ok: boolean
-  issuer?: string
-  authorization_endpoint?: string
-  token_endpoint?: string
-  error?: string
+  ok: boolean;
+  issuer?: string;
+  authorization_endpoint?: string;
+  token_endpoint?: string;
+  error?: string;
 }
 
 export interface PresetField {
-  key: string
-  label: string
-  placeholder: string
+  key: string;
+  label: string;
+  placeholder: string;
 }
 
 export interface PresetMeta {
-  preset: OIDCPreset
-  label: string
-  issuer?: string | null
-  issuer_template?: string | null
-  issuer_template_fields: PresetField[]
-  notes: string
+  preset: OIDCPreset;
+  label: string;
+  issuer?: string | null;
+  issuer_template?: string | null;
+  issuer_template_fields: PresetField[];
+  notes: string;
 }
 
 export interface PresetsResponse {
-  presets: PresetMeta[]
+  presets: PresetMeta[];
 }
 
 export function listProviders() {
-  return api.get<OIDCProviderListResponse>('/admin/settings/sso/providers')
+  return api.get<OIDCProviderListResponse>('/admin/settings/sso/providers');
 }
 
 export function getProvider(id: string) {
-  return api.get<OIDCProviderItem>(`/admin/settings/sso/providers/${id}`)
+  return api.get<OIDCProviderItem>(`/admin/settings/sso/providers/${id}`);
 }
 
 export function createProvider(payload: CreateOIDCProviderRequest) {
-  return api.post<OIDCProviderItem>('/admin/settings/sso/providers', payload)
+  return api.post<OIDCProviderItem>('/admin/settings/sso/providers', payload);
 }
 
 export function updateProvider(id: string, payload: UpdateOIDCProviderRequest) {
-  return api.patch<OIDCProviderItem>(`/admin/settings/sso/providers/${id}`, payload)
+  return api.patch<OIDCProviderItem>(`/admin/settings/sso/providers/${id}`, payload);
 }
 
 export function deleteProvider(id: string) {
-  return api.delete(`/admin/settings/sso/providers/${id}`)
+  return api.delete(`/admin/settings/sso/providers/${id}`);
 }
 
 export function testProviderConnection(id: string, payload: { issuer_url?: string }) {
-  return api.post<TestConnectionResponse>(
-    `/admin/settings/sso/providers/${id}/test-connection`,
-    payload,
-  )
+  return api.post<TestConnectionResponse>(`/admin/settings/sso/providers/${id}/test-connection`, payload);
 }
 
 export function testDiscovery(payload: { issuer_url?: string }) {
-  return api.post<TestConnectionResponse>('/admin/settings/sso/test-discovery', payload)
+  return api.post<TestConnectionResponse>('/admin/settings/sso/test-discovery', payload);
 }
 
 export function listPresets() {
-  return api.get<PresetsResponse>('/admin/settings/sso/presets')
+  return api.get<PresetsResponse>('/admin/settings/sso/presets');
 }

@@ -1,232 +1,232 @@
 <script setup lang="ts">
-  import { computed, onMounted, ref, watch } from 'vue'
-  import { useI18n } from 'vue-i18n'
-  import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
 
-  import {
-    createProvider,
-    deleteProvider,
-    getProvider,
-    listPresets,
-    testDiscovery,
-    testProviderConnection,
-    updateProvider,
-    type OIDCPreset,
-    type OIDCProviderItem,
-    type PresetMeta,
-    type TestConnectionResponse,
-  } from '@/api/settings'
-  import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
-  import { useApiError } from '@/composables/useApiError'
-  import { useUiStore } from '@/stores/ui'
+import {
+  createProvider,
+  deleteProvider,
+  getProvider,
+  listPresets,
+  testDiscovery,
+  testProviderConnection,
+  updateProvider,
+  type OIDCPreset,
+  type OIDCProviderItem,
+  type PresetMeta,
+  type TestConnectionResponse,
+} from '@/api/settings';
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import { useApiError } from '@/composables/useApiError';
+import { useUiStore } from '@/stores/ui';
 
-  const { t } = useI18n()
-  const { describe } = useApiError()
-  const ui = useUiStore()
-  const route = useRoute()
-  const router = useRouter()
+const { t } = useI18n();
+const { describe } = useApiError();
+const ui = useUiStore();
+const route = useRoute();
+const router = useRouter();
 
-  const isEdit = computed(() => typeof route.params.id === 'string' && route.params.id.length > 0)
-  const providerId = computed(() => (route.params.id as string) || '')
+const isEdit = computed(() => typeof route.params.id === 'string' && route.params.id.length > 0);
+const providerId = computed(() => (route.params.id as string) || '');
 
-  const presets = ref<PresetMeta[]>([])
-  const loading = ref(true)
-  const saving = ref(false)
-  const testing = ref(false)
-  const deleting = ref(false)
-  const testResult = ref<TestConnectionResponse | null>(null)
-  const errorMsg = ref<string | null>(null)
-  const current = ref<OIDCProviderItem | null>(null)
+const presets = ref<PresetMeta[]>([]);
+const loading = ref(true);
+const saving = ref(false);
+const testing = ref(false);
+const deleting = ref(false);
+const testResult = ref<TestConnectionResponse | null>(null);
+const errorMsg = ref<string | null>(null);
+const current = ref<OIDCProviderItem | null>(null);
 
-  interface FormState {
-    name: string
-    preset: OIDCPreset
-    issuer_url: string
-    client_id: string
-    client_secret: string
-    redirect_uri: string
-    enabled: boolean
+interface FormState {
+  name: string;
+  preset: OIDCPreset;
+  issuer_url: string;
+  client_id: string;
+  client_secret: string;
+  redirect_uri: string;
+  enabled: boolean;
+}
+
+const form = ref<FormState>({
+  name: '',
+  preset: 'custom',
+  issuer_url: '',
+  client_id: '',
+  client_secret: '',
+  redirect_uri: '',
+  enabled: true,
+});
+
+// Preset helper inputs (tenant/host/realm/slug). Bound to the form
+// fields so changing them triggers a re-render of issuer_url.
+const helperFields = ref<Record<string, string>>({});
+
+const activePreset = computed<PresetMeta | null>(() => {
+  return presets.value.find((p) => p.preset === form.value.preset) ?? null;
+});
+
+function applyPresetDefaults() {
+  const p = activePreset.value;
+  if (!p) return;
+  // Reset helper fields when switching presets.
+  helperFields.value = Object.fromEntries(p.issuer_template_fields.map((f) => [f.key, '']));
+  // For Google (fixed issuer), populate it directly.
+  if (p.issuer && !form.value.issuer_url) {
+    form.value.issuer_url = p.issuer;
   }
+}
 
-  const form = ref<FormState>({
-    name: '',
-    preset: 'custom',
-    issuer_url: '',
-    client_id: '',
-    client_secret: '',
-    redirect_uri: '',
-    enabled: true,
-  })
+watch(
+  () => form.value.preset,
+  () => {
+    applyPresetDefaults();
+    rebuildIssuerFromHelpers();
+  },
+);
 
-  // Preset helper inputs (tenant/host/realm/slug). Bound to the form
-  // fields so changing them triggers a re-render of issuer_url.
-  const helperFields = ref<Record<string, string>>({})
+watch(
+  helperFields,
+  () => {
+    rebuildIssuerFromHelpers();
+  },
+  { deep: true },
+);
 
-  const activePreset = computed<PresetMeta | null>(() => {
-    return presets.value.find((p) => p.preset === form.value.preset) ?? null
-  })
+function rebuildIssuerFromHelpers() {
+  const p = activePreset.value;
+  if (!p) return;
+  if (p.issuer) {
+    form.value.issuer_url = p.issuer;
+    return;
+  }
+  if (!p.issuer_template) return;
+  // Only auto-rebuild if every required helper has a value, otherwise
+  // leave whatever the user typed manually.
+  const allFilled = p.issuer_template_fields.every(
+    (f) => helperFields.value[f.key] && helperFields.value[f.key].trim() !== '',
+  );
+  if (!allFilled) return;
+  let url = p.issuer_template;
+  for (const f of p.issuer_template_fields) {
+    url = url.replaceAll(`{${f.key}}`, encodeURIComponent(helperFields.value[f.key]));
+  }
+  form.value.issuer_url = url;
+}
 
-  function applyPresetDefaults() {
-    const p = activePreset.value
-    if (!p) return
-    // Reset helper fields when switching presets.
-    helperFields.value = Object.fromEntries(p.issuer_template_fields.map((f) => [f.key, '']))
-    // For Google (fixed issuer), populate it directly.
-    if (p.issuer && !form.value.issuer_url) {
-      form.value.issuer_url = p.issuer
+async function loadPresets() {
+  const { data } = await listPresets();
+  presets.value = data.presets;
+}
+
+async function loadProvider() {
+  const { data } = await getProvider(providerId.value);
+  current.value = data;
+  form.value.name = data.name;
+  form.value.preset = data.preset;
+  form.value.issuer_url = data.issuer_url;
+  form.value.client_id = data.client_id;
+  form.value.client_secret = '';
+  form.value.redirect_uri = data.redirect_uri;
+  form.value.enabled = data.enabled;
+}
+
+async function init() {
+  loading.value = true;
+  errorMsg.value = null;
+  try {
+    await loadPresets();
+    if (isEdit.value) {
+      await loadProvider();
+    } else {
+      applyPresetDefaults();
     }
+  } catch (err) {
+    errorMsg.value = describe(err);
+  } finally {
+    loading.value = false;
   }
+}
 
-  watch(
-    () => form.value.preset,
-    () => {
-      applyPresetDefaults()
-      rebuildIssuerFromHelpers()
-    },
-  )
-
-  watch(
-    helperFields,
-    () => {
-      rebuildIssuerFromHelpers()
-    },
-    { deep: true },
-  )
-
-  function rebuildIssuerFromHelpers() {
-    const p = activePreset.value
-    if (!p) return
-    if (p.issuer) {
-      form.value.issuer_url = p.issuer
-      return
+async function onTest() {
+  testing.value = true;
+  testResult.value = null;
+  try {
+    const issuer = form.value.issuer_url.trim();
+    if (isEdit.value) {
+      const { data } = await testProviderConnection(providerId.value, {
+        issuer_url: issuer || undefined,
+      });
+      testResult.value = data;
+    } else {
+      const { data } = await testDiscovery({ issuer_url: issuer || undefined });
+      testResult.value = data;
     }
-    if (!p.issuer_template) return
-    // Only auto-rebuild if every required helper has a value, otherwise
-    // leave whatever the user typed manually.
-    const allFilled = p.issuer_template_fields.every(
-      (f) => helperFields.value[f.key] && helperFields.value[f.key].trim() !== '',
-    )
-    if (!allFilled) return
-    let url = p.issuer_template
-    for (const f of p.issuer_template_fields) {
-      url = url.replaceAll(`{${f.key}}`, encodeURIComponent(helperFields.value[f.key]))
-    }
-    form.value.issuer_url = url
+  } catch (err) {
+    testResult.value = { ok: false, error: describe(err) };
+  } finally {
+    testing.value = false;
   }
+}
 
-  async function loadPresets() {
-    const { data } = await listPresets()
-    presets.value = data.presets
-  }
-
-  async function loadProvider() {
-    const { data } = await getProvider(providerId.value)
-    current.value = data
-    form.value.name = data.name
-    form.value.preset = data.preset
-    form.value.issuer_url = data.issuer_url
-    form.value.client_id = data.client_id
-    form.value.client_secret = ''
-    form.value.redirect_uri = data.redirect_uri
-    form.value.enabled = data.enabled
-  }
-
-  async function init() {
-    loading.value = true
-    errorMsg.value = null
-    try {
-      await loadPresets()
-      if (isEdit.value) {
-        await loadProvider()
-      } else {
-        applyPresetDefaults()
+async function onSave() {
+  saving.value = true;
+  errorMsg.value = null;
+  try {
+    if (isEdit.value) {
+      await updateProvider(providerId.value, {
+        name: form.value.name,
+        preset: form.value.preset,
+        issuer_url: form.value.issuer_url,
+        client_id: form.value.client_id,
+        // null = leave unchanged.
+        client_secret: form.value.client_secret === '' ? null : form.value.client_secret,
+        redirect_uri: form.value.redirect_uri,
+        enabled: form.value.enabled,
+      });
+      ui.pushToast(t('admin_sso_edit.saved_toast'), 'success');
+      await loadProvider();
+    } else {
+      if (!form.value.client_secret) {
+        errorMsg.value = t('admin_sso_edit.secret_required_on_create');
+        return;
       }
-    } catch (err) {
-      errorMsg.value = describe(err)
-    } finally {
-      loading.value = false
+      const { data } = await createProvider({
+        name: form.value.name,
+        preset: form.value.preset,
+        issuer_url: form.value.issuer_url,
+        client_id: form.value.client_id,
+        client_secret: form.value.client_secret,
+        redirect_uri: form.value.redirect_uri,
+        enabled: form.value.enabled,
+      });
+      ui.pushToast(t('admin_sso_edit.created_toast'), 'success');
+      await router.replace({ name: 'admin-settings-sso-edit', params: { id: data.id } });
     }
+  } catch (err) {
+    errorMsg.value = describe(err);
+  } finally {
+    saving.value = false;
   }
+}
 
-  async function onTest() {
-    testing.value = true
-    testResult.value = null
-    try {
-      const issuer = form.value.issuer_url.trim()
-      if (isEdit.value) {
-        const { data } = await testProviderConnection(providerId.value, {
-          issuer_url: issuer || undefined,
-        })
-        testResult.value = data
-      } else {
-        const { data } = await testDiscovery({ issuer_url: issuer || undefined })
-        testResult.value = data
-      }
-    } catch (err) {
-      testResult.value = { ok: false, error: describe(err) }
-    } finally {
-      testing.value = false
-    }
+async function onDelete() {
+  if (!isEdit.value) return;
+  if (!(await ui.confirm({ message: t('admin_sso_edit.delete_confirm'), danger: true }))) return;
+  deleting.value = true;
+  errorMsg.value = null;
+  try {
+    await deleteProvider(providerId.value);
+    ui.pushToast(t('admin_sso_edit.deleted_toast'), 'success');
+    await router.replace({ name: 'admin-settings-sso' });
+  } catch (err) {
+    errorMsg.value = describe(err);
+  } finally {
+    deleting.value = false;
   }
+}
 
-  async function onSave() {
-    saving.value = true
-    errorMsg.value = null
-    try {
-      if (isEdit.value) {
-        await updateProvider(providerId.value, {
-          name: form.value.name,
-          preset: form.value.preset,
-          issuer_url: form.value.issuer_url,
-          client_id: form.value.client_id,
-          // null = leave unchanged.
-          client_secret: form.value.client_secret === '' ? null : form.value.client_secret,
-          redirect_uri: form.value.redirect_uri,
-          enabled: form.value.enabled,
-        })
-        ui.pushToast(t('admin_sso_edit.saved_toast'), 'success')
-        await loadProvider()
-      } else {
-        if (!form.value.client_secret) {
-          errorMsg.value = t('admin_sso_edit.secret_required_on_create')
-          return
-        }
-        const { data } = await createProvider({
-          name: form.value.name,
-          preset: form.value.preset,
-          issuer_url: form.value.issuer_url,
-          client_id: form.value.client_id,
-          client_secret: form.value.client_secret,
-          redirect_uri: form.value.redirect_uri,
-          enabled: form.value.enabled,
-        })
-        ui.pushToast(t('admin_sso_edit.created_toast'), 'success')
-        await router.replace({ name: 'admin-settings-sso-edit', params: { id: data.id } })
-      }
-    } catch (err) {
-      errorMsg.value = describe(err)
-    } finally {
-      saving.value = false
-    }
-  }
-
-  async function onDelete() {
-    if (!isEdit.value) return
-    if (!(await ui.confirm({ message: t('admin_sso_edit.delete_confirm'), danger: true }))) return
-    deleting.value = true
-    errorMsg.value = null
-    try {
-      await deleteProvider(providerId.value)
-      ui.pushToast(t('admin_sso_edit.deleted_toast'), 'success')
-      await router.replace({ name: 'admin-settings-sso' })
-    } catch (err) {
-      errorMsg.value = describe(err)
-    } finally {
-      deleting.value = false
-    }
-  }
-
-  onMounted(init)
+onMounted(init);
 </script>
 
 <template>
@@ -290,12 +290,7 @@
 
       <label class="fh-field">
         <span class="fh-field-label">{{ t('admin_sso_edit.client_id') }}</span>
-        <input
-          v-model.trim="form.client_id"
-          class="fh-field-input fh-field-mono"
-          type="text"
-          required
-        />
+        <input v-model.trim="form.client_id" class="fh-field-input fh-field-mono" type="text" required />
       </label>
 
       <label class="fh-field">
@@ -359,11 +354,7 @@
         >
           {{ deleting ? t('common.loading') : t('admin_sso_edit.delete_button') }}
         </button>
-        <button
-          type="button"
-          class="fh-btn-ghost fh-btn"
-          @click="router.push({ name: 'admin-settings-sso' })"
-        >
+        <button type="button" class="fh-btn-ghost fh-btn" @click="router.push({ name: 'admin-settings-sso' })">
           {{ t('common.cancel') }}
         </button>
       </div>
@@ -372,43 +363,43 @@
 </template>
 
 <style scoped>
-  .sso-edit {
-    max-width: none;
-  }
+.sso-edit {
+  max-width: none;
+}
 
-  .loading {
-    color: var(--fh-subtle);
-    padding: var(--fh-space-4) 0;
-  }
+.loading {
+  color: var(--fh-subtle);
+  padding: var(--fh-space-4) 0;
+}
 
-  .sso-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-    margin-top: var(--fh-space-3);
-  }
+.sso-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+  margin-top: var(--fh-space-3);
+}
 
-  .fh-field--inline {
-    flex-direction: row;
-    align-items: center;
-    gap: var(--fh-space-2);
-  }
+.fh-field--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--fh-space-2);
+}
 
-  .test-detail {
-    margin-top: var(--fh-space-2);
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-ink-soft);
-    word-break: break-all;
-  }
+.test-detail {
+  margin-top: var(--fh-space-2);
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-ink-soft);
+  word-break: break-all;
+}
 
-  .actions {
-    display: flex;
-    gap: var(--fh-space-3);
-    margin-top: var(--fh-space-4);
-    flex-wrap: wrap;
-  }
+.actions {
+  display: flex;
+  gap: var(--fh-space-3);
+  margin-top: var(--fh-space-4);
+  flex-wrap: wrap;
+}
 
-  .fh-btn-danger {
-    color: var(--fh-danger, #b91c1c);
-  }
+.fh-btn-danger {
+  color: var(--fh-danger, #b91c1c);
+}
 </style>

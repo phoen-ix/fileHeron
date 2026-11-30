@@ -1,22 +1,22 @@
 <script setup lang="ts">
-  import { ref } from 'vue'
-  import { useI18n } from 'vue-i18n'
+import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-  import { getUpdatesSettings, updateUpdatesSettings } from '@/api/admin'
-  import { useSettingsSection } from '@/composables/useSettingsSection'
-  import SettingsSectionForm from '@/components/admin/SettingsSectionForm.vue'
+import { getUpdatesSettings, updateUpdatesSettings } from '@/api/admin';
+import { useSettingsSection } from '@/composables/useSettingsSection';
+import SettingsSectionForm from '@/components/admin/SettingsSectionForm.vue';
 
-  const { t } = useI18n()
+const { t } = useI18n();
 
-  const apiUrl = ref('')
-  const { loading, saving, errorMsg, onSave } = useSettingsSection({
-    load: getUpdatesSettings,
-    save: () => updateUpdatesSettings({ api_url: apiUrl.value.trim() }),
-    apply: (data) => {
-      apiUrl.value = data.api_url
-    },
-    savedToastKey: 'admin_updates.saved_toast',
-  })
+const apiUrl = ref('');
+const { loading, saving, errorMsg, onSave } = useSettingsSection({
+  load: getUpdatesSettings,
+  save: () => updateUpdatesSettings({ api_url: apiUrl.value.trim() }),
+  apply: (data) => {
+    apiUrl.value = data.api_url;
+  },
+  savedToastKey: 'admin_updates.saved_toast',
+});
 </script>
 
 <template>
@@ -42,9 +42,7 @@
 
     <p class="fh-field-help">
       {{ t('admin_updates.schedule_moved') }}
-      <RouterLink :to="{ name: 'admin-scheduled-tasks' }">{{
-        t('admin.nav.scheduled_tasks')
-      }}</RouterLink>
+      <RouterLink :to="{ name: 'admin-scheduled-tasks' }">{{ t('admin.nav.scheduled_tasks') }}</RouterLink>
     </p>
   </SettingsSectionForm>
 </template>

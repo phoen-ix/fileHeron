@@ -1,21 +1,21 @@
 /* Translates an axios error envelope into a user-readable message via i18n.
  * Falls back gracefully through: known code -> server error text -> generic
  * message. */
-import { useI18n } from 'vue-i18n'
+import { useI18n } from 'vue-i18n';
 
-import { asEnvelope } from '@/api/client'
+import { asEnvelope } from '@/api/client';
 
 export function useApiError() {
-  const { t, te } = useI18n()
+  const { t, te } = useI18n();
 
   function describe(err: unknown): string {
-    const env = asEnvelope(err)
+    const env = asEnvelope(err);
     if (env) {
-      const key = `errors.${env.code}`
-      if (te(key)) return t(key)
-      return env.error ?? t('errors.generic')
+      const key = `errors.${env.code}`;
+      if (te(key)) return t(key);
+      return env.error ?? t('errors.generic');
     }
-    return t('errors.generic')
+    return t('errors.generic');
   }
 
   /**
@@ -32,22 +32,22 @@ export function useApiError() {
    * `describe`.
    */
   async function describeBlob(err: unknown): Promise<string> {
-    const body = (err as { response?: { data?: unknown } })?.response?.data
+    const body = (err as { response?: { data?: unknown } })?.response?.data;
     if (body instanceof Blob) {
       try {
-        const text = await body.text()
-        const parsed = JSON.parse(text) as { code?: string; error?: string }
+        const text = await body.text();
+        const parsed = JSON.parse(text) as { code?: string; error?: string };
         if (typeof parsed?.code === 'string') {
-          const key = `errors.${parsed.code}`
-          if (te(key)) return t(key)
-          return parsed.error ?? t('errors.generic')
+          const key = `errors.${parsed.code}`;
+          if (te(key)) return t(key);
+          return parsed.error ?? t('errors.generic');
         }
       } catch {
         /* not JSON, or unreadable - fall through to the generic path */
       }
     }
-    return describe(err)
+    return describe(err);
   }
 
-  return { describe, describeBlob }
+  return { describe, describeBlob };
 }

@@ -20,19 +20,19 @@
  * across its row, that element IS the empty space beside the label. The e2e
  * route sweeps check both halves with a real mouse on every page
  * (`expectPreciseFieldLabels`). */
-const NOT_THE_LABEL = '.fh-field-help, .fh-field-error'
+const NOT_THE_LABEL = '.fh-field-help, .fh-field-error';
 
 function isToggle(control: Element): boolean {
-  return control instanceof HTMLInputElement && ['checkbox', 'radio'].includes(control.type)
+  return control instanceof HTMLInputElement && ['checkbox', 'radio'].includes(control.type);
 }
 
 export function installFieldLabelGuard(root: Document = document): void {
   root.addEventListener('click', (event) => {
-    const target = event.target instanceof Element ? event.target : null
-    const label = target?.closest('label')
-    const control = label?.control
-    if (!target || !label || !control || !label.contains(control) || isToggle(control)) return
-    const aside = target.closest(NOT_THE_LABEL)
-    if (target === label || (aside && label.contains(aside))) event.preventDefault()
-  })
+    const target = event.target instanceof Element ? event.target : null;
+    const label = target?.closest('label');
+    const control = label?.control;
+    if (!target || !label || !control || !label.contains(control) || isToggle(control)) return;
+    const aside = target.closest(NOT_THE_LABEL);
+    if (target === label || (aside && label.contains(aside))) event.preventDefault();
+  });
 }

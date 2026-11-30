@@ -1,7 +1,7 @@
-import path from 'node:path'
+import path from 'node:path';
 
-import vue from '@vitejs/plugin-vue'
-import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue';
+import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [vue()],
@@ -36,11 +36,11 @@ export default defineConfig({
         headers: {},
         configure: (proxy) => {
           proxy.on('proxyReq', (proxyReq, req) => {
-            const original = req.headers.host
-            if (original) proxyReq.setHeader('X-Forwarded-Host', original)
-          })
+            const original = req.headers.host;
+            if (original) proxyReq.setHeader('X-Forwarded-Host', original);
+          });
         },
       },
     },
   },
-})
+});

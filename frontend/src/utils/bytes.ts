@@ -1,4 +1,4 @@
-import { i18n } from '@/i18n'
+import { i18n } from '@/i18n';
 
 /**
  * Human-readable byte size - the single source of truth for every view.
@@ -18,21 +18,21 @@ import { i18n } from '@/i18n'
  * Renders e.g. "0 B", "512 B", "1.5 KB" / "1,5 KB", "240 MB", "3.2 GB".
  */
 export function formatBytes(n: number | null | undefined): string {
-  if (!n || n < 0) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let v = n
-  let i = 0
+  if (!n || n < 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = n;
+  let i = 0;
   while (v >= 1024 && i < units.length - 1) {
-    v /= 1024
-    i += 1
+    v /= 1024;
+    i += 1;
   }
   // Whole numbers for bytes and for large values (>= 100); one decimal
   // otherwise. Same rule as before - only the separator is locale-aware.
-  const digits = v >= 100 || i === 0 ? 0 : 1
-  const locale = i18n.global.locale.value ?? 'en'
+  const digits = v >= 100 || i === 0 ? 0 : 1;
+  const locale = i18n.global.locale.value ?? 'en';
   const rendered = new Intl.NumberFormat(locale, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
-  }).format(v)
-  return `${rendered} ${units[i]}`
+  }).format(v);
+  return `${rendered} ${units[i]}`;
 }

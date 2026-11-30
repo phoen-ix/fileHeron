@@ -2,9 +2,9 @@
  * HTML <-> ProseMirror document conversion. The editor's external value is an
  * HTML string; these are the only bridge between that and the doc model.
  */
-import { DOMParser, DOMSerializer, type Node as PMNode } from 'prosemirror-model'
+import { DOMParser, DOMSerializer, type Node as PMNode } from 'prosemirror-model';
 
-import { schema } from './schema'
+import { schema } from './schema';
 
 /** Parse an HTML fragment into a ProseMirror document (unknown markup dropped).
  *
@@ -22,13 +22,13 @@ import { schema } from './schema'
  * event handlers in it never execute and resource URLs are never fetched. This
  * is the same reason sanitiser libraries parse into an inert document.
  */
-const inertDoc = document.implementation.createHTMLDocument('richtext')
+const inertDoc = document.implementation.createHTMLDocument('richtext');
 
 export function htmlToDoc(html: string): PMNode {
-  const el = inertDoc.createElement('div')
-  el.innerHTML = html || ''
-  stripTableWidths(el)
-  return DOMParser.fromSchema(schema).parse(el)
+  const el = inertDoc.createElement('div');
+  el.innerHTML = html || '';
+  stripTableWidths(el);
+  return DOMParser.fromSchema(schema).parse(el);
 }
 
 /** Drop column widths from pasted tables.
@@ -45,19 +45,21 @@ export function htmlToDoc(html: string): PMNode {
  * of what HTML is allowed - the backend's - and makes the editor show what will
  * actually be stored. */
 function stripTableWidths(root: HTMLElement): void {
-  root.querySelectorAll('colgroup, col').forEach((el) => { el.remove(); })
+  root.querySelectorAll('colgroup, col').forEach((el) => {
+    el.remove();
+  });
   root.querySelectorAll('td[width], th[width]').forEach((el) => {
-    el.removeAttribute('width')
-  })
-  root
-    .querySelectorAll('table[style], td[style], th[style], col[style]')
-    .forEach((el) => { el.removeAttribute('style'); })
+    el.removeAttribute('width');
+  });
+  root.querySelectorAll('table[style], td[style], th[style], col[style]').forEach((el) => {
+    el.removeAttribute('style');
+  });
 }
 
 /** Serialise a ProseMirror document back to an HTML string. */
 export function docToHtml(doc: PMNode): string {
-  const fragment = DOMSerializer.fromSchema(schema).serializeFragment(doc.content)
-  const div = document.createElement('div')
-  div.appendChild(fragment)
-  return div.innerHTML
+  const fragment = DOMSerializer.fromSchema(schema).serializeFragment(doc.content);
+  const div = document.createElement('div');
+  div.appendChild(fragment);
+  return div.innerHTML;
 }

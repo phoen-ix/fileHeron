@@ -17,11 +17,7 @@
         <li v-for="c in credentials" :key="c.id" class="cred-row">
           <div class="cred-name">
             {{ c.name }}
-            <span
-              v-if="site.passkeySignin && c.discoverable"
-              class="fh-pill"
-              data-testid="passkey-signs-in-alone"
-            >
+            <span v-if="site.passkeySignin && c.discoverable" class="fh-pill" data-testid="passkey-signs-in-alone">
               {{ t('webauthn.signs_in_alone') }}
             </span>
           </div>
@@ -31,18 +27,11 @@
             </span>
             <span class="fh-mono">
               {{
-                c.last_used_at
-                  ? t('webauthn.last_used', { d: formatDate(c.last_used_at) })
-                  : t('webauthn.never_used')
+                c.last_used_at ? t('webauthn.last_used', { d: formatDate(c.last_used_at) }) : t('webauthn.never_used')
               }}
             </span>
           </div>
-          <button
-            type="button"
-            class="fh-btn-text danger"
-            :disabled="busy"
-            @click="openRemove(c.id)"
-          >
+          <button type="button" class="fh-btn-text danger" :disabled="busy" @click="openRemove(c.id)">
             {{ t('webauthn.remove') }}
           </button>
         </li>
@@ -102,241 +91,237 @@
 </template>
 
 <script setup lang="ts">
-  import { onMounted, ref } from 'vue'
-  import { useI18n } from 'vue-i18n'
+import { onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-  import {
-    deleteCredential,
-    listCredentials,
-    registerBegin,
-    registerComplete,
-    type WebAuthnCredentialItem,
-  } from '@/api/webauthn'
-  import StepUpDialog from '@/components/StepUpDialog.vue'
-  import { useApiError } from '@/composables/useApiError'
-  import { useSiteDateFormat } from '@/composables/useSiteDateFormat'
-  import {
-    isWebAuthnSupported,
-    performRegistration,
-    type RegisterOptions,
-  } from '@/composables/useWebAuthn'
-  import { useSiteStore } from '@/stores/site'
-  import { useUiStore } from '@/stores/ui'
+import {
+  deleteCredential,
+  listCredentials,
+  registerBegin,
+  registerComplete,
+  type WebAuthnCredentialItem,
+} from '@/api/webauthn';
+import StepUpDialog from '@/components/StepUpDialog.vue';
+import { useApiError } from '@/composables/useApiError';
+import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
+import { isWebAuthnSupported, performRegistration, type RegisterOptions } from '@/composables/useWebAuthn';
+import { useSiteStore } from '@/stores/site';
+import { useUiStore } from '@/stores/ui';
 
-  const { t } = useI18n()
-  const site = useSiteStore()
-  const { formatDate } = useSiteDateFormat()
-  const { describe } = useApiError()
-  const ui = useUiStore()
+const { t } = useI18n();
+const site = useSiteStore();
+const { formatDate } = useSiteDateFormat();
+const { describe } = useApiError();
+const ui = useUiStore();
 
-  const credentials = ref<WebAuthnCredentialItem[]>([])
-  const supported = ref(true)
-  const busy = ref(false)
-  const errorMsg = ref<string | null>(null)
-  const adding = ref(false)
-  const newName = ref('')
-  const stepUpOpen = ref(false)
-  const stepUpError = ref<string | null>(null)
-  const stepUpMode = ref<'register' | 'remove'>('register')
-  const removeTarget = ref<number | null>(null)
+const credentials = ref<WebAuthnCredentialItem[]>([]);
+const supported = ref(true);
+const busy = ref(false);
+const errorMsg = ref<string | null>(null);
+const adding = ref(false);
+const newName = ref('');
+const stepUpOpen = ref(false);
+const stepUpError = ref<string | null>(null);
+const stepUpMode = ref<'register' | 'remove'>('register');
+const removeTarget = ref<number | null>(null);
 
-  function cancelAdd() {
-    adding.value = false
-    newName.value = ''
-    errorMsg.value = null
+function cancelAdd() {
+  adding.value = false;
+  newName.value = '';
+  errorMsg.value = null;
+}
+
+function openStepUp() {
+  errorMsg.value = null;
+  stepUpError.value = null;
+  stepUpMode.value = 'register';
+  stepUpOpen.value = true;
+}
+
+function openRemove(id: number) {
+  errorMsg.value = null;
+  stepUpError.value = null;
+  stepUpMode.value = 'remove';
+  removeTarget.value = id;
+  stepUpOpen.value = true;
+}
+
+function onStepUpConfirm(password: string) {
+  if (stepUpMode.value === 'remove') void onRemove(password);
+  else void onRegister(password);
+}
+
+async function load() {
+  try {
+    const { data } = await listCredentials();
+    credentials.value = data.items;
+  } catch {
+    /* non-fatal - section may just stay empty */
   }
+}
 
-  function openStepUp() {
-    errorMsg.value = null
-    stepUpError.value = null
-    stepUpMode.value = 'register'
-    stepUpOpen.value = true
+async function onRegister(password: string) {
+  errorMsg.value = null;
+  stepUpError.value = null;
+  busy.value = true;
+  // The password is only checked here; a wrong one stays in the dialog. Past
+  // it the browser's own passkey prompt takes over, and its outcome is shown
+  // on the page as before.
+  let data: Awaited<ReturnType<typeof registerBegin>>['data'];
+  try {
+    data = (await registerBegin(password)).data;
+  } catch (err) {
+    stepUpError.value = describe(err);
+    busy.value = false;
+    return;
   }
-
-  function openRemove(id: number) {
-    errorMsg.value = null
-    stepUpError.value = null
-    stepUpMode.value = 'remove'
-    removeTarget.value = id
-    stepUpOpen.value = true
-  }
-
-  function onStepUpConfirm(password: string) {
-    if (stepUpMode.value === 'remove') void onRemove(password)
-    else void onRegister(password)
-  }
-
-  async function load() {
-    try {
-      const { data } = await listCredentials()
-      credentials.value = data.items
-    } catch {
-      /* non-fatal - section may just stay empty */
+  stepUpOpen.value = false;
+  try {
+    // The server returns the options under {options: ...}; py_webauthn's
+    // options_to_json shape uses the standard keys (challenge, rp, user, …).
+    const opts = data.options;
+    // py_webauthn options_to_json renames to camelCase already.
+    const cred = await performRegistration({
+      challenge: opts.challenge as string,
+      rp: opts.rp as { id: string; name: string },
+      user: opts.user as { id: string; name: string; displayName: string },
+      pubKeyCredParams: (opts.pubKeyCredParams || opts.pub_key_cred_params) as {
+        alg: number;
+        type: 'public-key';
+      }[],
+      excludeCredentials: (opts.excludeCredentials || opts.exclude_credentials) as
+        { id: string; type: 'public-key'; transports?: string[] }[] | undefined,
+      authenticatorSelection: (opts.authenticatorSelection || opts.authenticator_selection) as
+        | {
+            userVerification?: 'required' | 'preferred' | 'discouraged';
+            residentKey?: 'required' | 'preferred' | 'discouraged';
+          }
+        | undefined,
+      attestation: opts.attestation as 'none' | 'indirect' | 'direct' | undefined,
+      extensions: opts.extensions as RegisterOptions['extensions'],
+    });
+    await registerComplete(newName.value, cred);
+    adding.value = false;
+    newName.value = '';
+    ui.pushToast(t('webauthn.added_toast'), 'success');
+    await load();
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === 'NotAllowedError') {
+      errorMsg.value = t('webauthn.cancelled');
+    } else if (err instanceof DOMException && err.name === 'InvalidStateError') {
+      // The browser refuses an authenticator already in excludeCredentials.
+      errorMsg.value = t('webauthn.already_registered');
+    } else if (err instanceof DOMException) {
+      // describe() only knows API envelopes, so every other browser-side
+      // WebAuthn failure read "Something went wrong"; its own message was the
+      // dead right-hand side of `describe(err) || ...`.
+      errorMsg.value = err.message || describe(err);
+    } else {
+      errorMsg.value = describe(err);
     }
+  } finally {
+    busy.value = false;
   }
+}
 
-  async function onRegister(password: string) {
-    errorMsg.value = null
-    stepUpError.value = null
-    busy.value = true
-    // The password is only checked here; a wrong one stays in the dialog. Past
-    // it the browser's own passkey prompt takes over, and its outcome is shown
-    // on the page as before.
-    let data: Awaited<ReturnType<typeof registerBegin>>['data']
-    try {
-      data = (await registerBegin(password)).data
-    } catch (err) {
-      stepUpError.value = describe(err)
-      busy.value = false
-      return
-    }
-    stepUpOpen.value = false
-    try {
-      // The server returns the options under {options: ...}; py_webauthn's
-      // options_to_json shape uses the standard keys (challenge, rp, user, …).
-      const opts = data.options
-      // py_webauthn options_to_json renames to camelCase already.
-      const cred = await performRegistration({
-        challenge: opts.challenge as string,
-        rp: opts.rp as { id: string; name: string },
-        user: opts.user as { id: string; name: string; displayName: string },
-        pubKeyCredParams: (opts.pubKeyCredParams || opts.pub_key_cred_params) as {
-          alg: number
-          type: 'public-key'
-        }[],
-        excludeCredentials: (opts.excludeCredentials || opts.exclude_credentials) as
-          { id: string; type: 'public-key'; transports?: string[] }[] | undefined,
-        authenticatorSelection: (opts.authenticatorSelection || opts.authenticator_selection) as
-          | {
-              userVerification?: 'required' | 'preferred' | 'discouraged'
-              residentKey?: 'required' | 'preferred' | 'discouraged'
-            }
-          | undefined,
-        attestation: opts.attestation as 'none' | 'indirect' | 'direct' | undefined,
-        extensions: opts.extensions as RegisterOptions['extensions'],
-      })
-      await registerComplete(newName.value, cred)
-      adding.value = false
-      newName.value = ''
-      ui.pushToast(t('webauthn.added_toast'), 'success')
-      await load()
-    } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        errorMsg.value = t('webauthn.cancelled')
-      } else if (err instanceof DOMException && err.name === 'InvalidStateError') {
-        // The browser refuses an authenticator already in excludeCredentials.
-        errorMsg.value = t('webauthn.already_registered')
-      } else if (err instanceof DOMException) {
-        // describe() only knows API envelopes, so every other browser-side
-        // WebAuthn failure read "Something went wrong"; its own message was the
-        // dead right-hand side of `describe(err) || ...`.
-        errorMsg.value = err.message || describe(err)
-      } else {
-        errorMsg.value = describe(err)
-      }
-    } finally {
-      busy.value = false
-    }
+async function onRemove(password: string) {
+  const id = removeTarget.value;
+  if (id === null) return;
+  stepUpError.value = null;
+  busy.value = true;
+  try {
+    await deleteCredential(id, password);
+    stepUpOpen.value = false;
+    removeTarget.value = null;
+    credentials.value = credentials.value.filter((c) => c.id !== id);
+    ui.pushToast(t('webauthn.removed_toast'), 'success');
+  } catch (err) {
+    // A wrong password (403 INVALID_PASSWORD) stays in the dialog, like the
+    // register path; so does any other failure, so retrying is one click.
+    stepUpError.value = describe(err);
+  } finally {
+    busy.value = false;
   }
+}
 
-  async function onRemove(password: string) {
-    const id = removeTarget.value
-    if (id === null) return
-    stepUpError.value = null
-    busy.value = true
-    try {
-      await deleteCredential(id, password)
-      stepUpOpen.value = false
-      removeTarget.value = null
-      credentials.value = credentials.value.filter((c) => c.id !== id)
-      ui.pushToast(t('webauthn.removed_toast'), 'success')
-    } catch (err) {
-      // A wrong password (403 INVALID_PASSWORD) stays in the dialog, like the
-      // register path; so does any other failure, so retrying is one click.
-      stepUpError.value = describe(err)
-    } finally {
-      busy.value = false
-    }
-  }
-
-  onMounted(() => {
-    supported.value = isWebAuthnSupported()
-    if (supported.value) void load()
-  })
+onMounted(() => {
+  supported.value = isWebAuthnSupported();
+  if (supported.value) void load();
+});
 </script>
 
 <style scoped>
-  .webauthn-panel {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-  }
+.webauthn-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+}
 
-  .panel-h3 {
-    font-family: var(--fh-font-display);
-    font-size: 1.5rem;
-    font-weight: 400;
-    margin: 0 0 var(--fh-space-2);
-  }
+.panel-h3 {
+  font-family: var(--fh-font-display);
+  font-size: 1.5rem;
+  font-weight: 400;
+  margin: 0 0 var(--fh-space-2);
+}
 
-  .intro {
-    margin: 0 0 var(--fh-space-3);
-    max-width: 60ch;
-  }
+.intro {
+  margin: 0 0 var(--fh-space-3);
+  max-width: 60ch;
+}
 
-  .cred-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    border-top: var(--fh-border);
-  }
+.cred-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--fh-border);
+}
 
+.cred-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: var(--fh-space-3);
+  align-items: center;
+  padding: var(--fh-space-3) 0;
+  border-bottom: var(--fh-border);
+}
+
+.cred-name {
+  color: var(--fh-ink);
+}
+
+.cred-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fh-space-3);
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-subtle);
+}
+
+.empty {
+  margin: var(--fh-space-3) 0;
+}
+
+.add-form {
+  background: var(--fh-paper-raised);
+  border: var(--fh-border);
+  border-radius: var(--fh-radius-sm);
+  padding: var(--fh-space-3);
+  margin: var(--fh-space-3) 0;
+}
+
+.actions {
+  display: flex;
+  gap: var(--fh-space-3);
+  margin-top: var(--fh-space-3);
+}
+
+.fh-btn-text.danger {
+  color: var(--fh-danger);
+}
+
+@media (max-width: 720px) {
   .cred-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
-    gap: var(--fh-space-3);
-    align-items: center;
-    padding: var(--fh-space-3) 0;
-    border-bottom: var(--fh-border);
+    grid-template-columns: 1fr;
   }
-
-  .cred-name {
-    color: var(--fh-ink);
-  }
-
-  .cred-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--fh-space-3);
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-subtle);
-  }
-
-  .empty {
-    margin: var(--fh-space-3) 0;
-  }
-
-  .add-form {
-    background: var(--fh-paper-raised);
-    border: var(--fh-border);
-    border-radius: var(--fh-radius-sm);
-    padding: var(--fh-space-3);
-    margin: var(--fh-space-3) 0;
-  }
-
-  .actions {
-    display: flex;
-    gap: var(--fh-space-3);
-    margin-top: var(--fh-space-3);
-  }
-
-  .fh-btn-text.danger {
-    color: var(--fh-danger);
-  }
-
-  @media (max-width: 720px) {
-    .cred-row {
-      grid-template-columns: 1fr;
-    }
-  }
+}
 </style>

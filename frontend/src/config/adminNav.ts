@@ -17,50 +17,43 @@
  *  - a new page goes into the category of its task, and no category holds
  *    more than seven items. */
 
-import type { AdminNavCollapseMode } from '@/types/api'
+import type { AdminNavCollapseMode } from '@/types/api';
 
-export type AdminNavCategoryKey = 'people' | 'sharing' | 'email' | 'security' | 'site' | 'system'
+export type AdminNavCategoryKey = 'people' | 'sharing' | 'email' | 'security' | 'site' | 'system';
 
 export interface AdminNavTab {
   /** Leaf route the tab links to. Must also appear in the item's matchNames. */
-  routeName: string
+  routeName: string;
   /** i18n key for the tab label. */
-  labelKey: string
+  labelKey: string;
 }
 
 export interface AdminNavItem {
   /** Route the sidebar link targets (the page, or its first tab). */
-  routeName: string
+  routeName: string;
   /** i18n key for the link label - and the page title, and the crumb leaf. */
-  labelKey: string
+  labelKey: string;
   /** Route names that light up this item + auto-expand its category - its own
    *  route plus any detail/child routes and tab leaves (which RouterLink can't
    *  match alone). vue-router's `route.name` is always the LEAF record's name,
    *  so a tab leaf missing here gives a page whose sidebar highlights nothing. */
-  matchNames: string[]
+  matchNames: string[];
   /** Present ⇒ the route is a tab shell (`views/AdminTabShell.vue`) and the
    *  page header renders these as a tablist. */
-  tabs?: AdminNavTab[]
+  tabs?: AdminNavTab[];
   /** Live count badge rendered next to the label. */
-  badge?: 'inbox_unread'
+  badge?: 'inbox_unread';
 }
 
 interface AdminNavCategory {
-  key: AdminNavCategoryKey
-  labelKey: string
-  items: AdminNavItem[]
+  key: AdminNavCategoryKey;
+  labelKey: string;
+  items: AdminNavItem[];
 }
 
 /** Canonical category order - mirrors
  *  `services/account_prefs.ADMIN_NAV_CATEGORIES_ORDER`. */
-export const ADMIN_CATEGORY_KEYS: AdminNavCategoryKey[] = [
-  'people',
-  'sharing',
-  'email',
-  'security',
-  'site',
-  'system',
-]
+export const ADMIN_CATEGORY_KEYS: AdminNavCategoryKey[] = ['people', 'sharing', 'email', 'security', 'site', 'system'];
 
 /** The landing page at /admin. Sits above the categories in the sidebar and
  *  belongs to none of them. */
@@ -68,7 +61,7 @@ export const ADMIN_OVERVIEW: AdminNavItem = {
   routeName: 'admin-overview',
   labelKey: 'admin.nav.overview',
   matchNames: ['admin-overview'],
-}
+};
 
 export const ADMIN_NAV: AdminNavCategory[] = [
   {
@@ -303,19 +296,19 @@ export const ADMIN_NAV: AdminNavCategory[] = [
       },
     ],
   },
-]
+];
 
 /** Maps every match-name (including detail routes and tab leaves) to its
  *  category key. The Overview has no category and is deliberately absent. */
 export const routeNameToCategory: Record<string, AdminNavCategoryKey> = (() => {
-  const map: Record<string, AdminNavCategoryKey> = {}
+  const map: Record<string, AdminNavCategoryKey> = {};
   for (const cat of ADMIN_NAV) {
     for (const item of cat.items) {
-      for (const name of item.matchNames) map[name] = cat.key
+      for (const name of item.matchNames) map[name] = cat.key;
     }
   }
-  return map
-})()
+  return map;
+})();
 
 /** Every route name the sidebar knows about - pinned against the router so a
  *  new admin route cannot ship without a sidebar home (or a page whose
@@ -323,44 +316,41 @@ export const routeNameToCategory: Record<string, AdminNavCategoryKey> = (() => {
 export const ADMIN_ROUTE_NAMES: ReadonlySet<string> = new Set([
   ...ADMIN_OVERVIEW.matchNames,
   ...ADMIN_NAV.flatMap((c) => c.items.flatMap((i) => i.matchNames)),
-])
+]);
 
 export interface AdminNavMatch {
   /** null for the Overview. */
-  category: AdminNavCategory | null
-  item: AdminNavItem
+  category: AdminNavCategory | null;
+  item: AdminNavItem;
   /** The tab the current route is, when the item has tabs. */
-  tab: AdminNavTab | null
+  tab: AdminNavTab | null;
 }
 
 /** Resolves the current route name to its sidebar item (and tab). */
 export function findNavItem(routeName: string | symbol | null | undefined): AdminNavMatch | null {
-  if (typeof routeName !== 'string') return null
+  if (typeof routeName !== 'string') return null;
   if (ADMIN_OVERVIEW.matchNames.includes(routeName)) {
-    return { category: null, item: ADMIN_OVERVIEW, tab: null }
+    return { category: null, item: ADMIN_OVERVIEW, tab: null };
   }
   for (const category of ADMIN_NAV) {
-    const item = category.items.find((i) => i.matchNames.includes(routeName))
+    const item = category.items.find((i) => i.matchNames.includes(routeName));
     if (item) {
-      const tab = item.tabs?.find((t) => t.routeName === routeName) ?? null
-      return { category, item, tab }
+      const tab = item.tabs?.find((t) => t.routeName === routeName) ?? null;
+      return { category, item, tab };
     }
   }
-  return null
+  return null;
 }
 
 /** The default open-set for a mode when nothing is persisted: expanded opens
  *  all categories; accordion/manual start with none (the active route's
  *  category is then auto-expanded on navigation). */
 export function defaultOpenCategoriesFor(mode: AdminNavCollapseMode): AdminNavCategoryKey[] {
-  return mode === 'expanded' ? [...ADMIN_CATEGORY_KEYS] : []
+  return mode === 'expanded' ? [...ADMIN_CATEGORY_KEYS] : [];
 }
 
 /** True when the current route should highlight this item. Tolerates the
  *  symbol/null/undefined shapes that `route.name` can take in templates. */
-export function isItemActive(
-  item: AdminNavItem,
-  routeName: string | symbol | null | undefined,
-): boolean {
-  return typeof routeName === 'string' && item.matchNames.includes(routeName)
+export function isItemActive(item: AdminNavItem, routeName: string | symbol | null | undefined): boolean {
+  return typeof routeName === 'string' && item.matchNames.includes(routeName);
 }

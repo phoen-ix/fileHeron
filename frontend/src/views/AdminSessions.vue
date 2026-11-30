@@ -1,90 +1,86 @@
 <script setup lang="ts">
-  import { onMounted, ref, watch } from 'vue'
-  import { useI18n } from 'vue-i18n'
+import { onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-  import { adminListSessions, adminRevokeSession, adminRevokeUserSessions } from '@/api/admin'
-  import Pager from '@/components/Pager.vue'
-  import { useApiError } from '@/composables/useApiError'
-  import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
-  import { usePaginatedList } from '@/composables/usePaginatedList'
-  import { useSiteDateFormat } from '@/composables/useSiteDateFormat'
-  import { useTableSort } from '@/composables/useTableSort'
-  import { useUiStore } from '@/stores/ui'
-  import type { AdminSessionRow } from '@/types/api'
-  import { uaShort } from '@/utils/ua'
+import { adminListSessions, adminRevokeSession, adminRevokeUserSessions } from '@/api/admin';
+import Pager from '@/components/Pager.vue';
+import { useApiError } from '@/composables/useApiError';
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch';
+import { usePaginatedList } from '@/composables/usePaginatedList';
+import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
+import { useTableSort } from '@/composables/useTableSort';
+import { useUiStore } from '@/stores/ui';
+import type { AdminSessionRow } from '@/types/api';
+import { uaShort } from '@/utils/ua';
 
-  const { t } = useI18n()
-  const { formatDate } = useSiteDateFormat()
-  const { describe } = useApiError()
-  const ui = useUiStore()
+const { t } = useI18n();
+const { formatDate } = useSiteDateFormat();
+const { describe } = useApiError();
+const ui = useUiStore();
 
-  const q = ref('')
-  const includeInactive = ref(false)
-  const revokingId = ref<number | null>(null)
-  const revokingUserId = ref<number | null>(null)
+const q = ref('');
+const includeInactive = ref(false);
+const revokingId = ref<number | null>(null);
+const revokingUserId = ref<number | null>(null);
 
-  const sort = useTableSort({ defaultBy: 'last_used_at', defaultDir: 'asc' })
+const sort = useTableSort({ defaultBy: 'last_used_at', defaultDir: 'asc' });
 
-  const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } =
-    usePaginatedList<AdminSessionRow>(({ page, pageSize }) =>
-      adminListSessions({
-        q: q.value || undefined,
-        include_inactive: includeInactive.value || undefined,
-        sort: sort.sortBy.value as 'created_at' | 'last_used_at' | 'expires_at',
-        direction: sort.sortDir.value,
-        page,
-        page_size: pageSize,
-      }).then((r) => r.data),
-    )
+const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } = usePaginatedList<AdminSessionRow>(
+  ({ page, pageSize }) =>
+    adminListSessions({
+      q: q.value || undefined,
+      include_inactive: includeInactive.value || undefined,
+      sort: sort.sortBy.value as 'created_at' | 'last_used_at' | 'expires_at',
+      direction: sort.sortDir.value,
+      page,
+      page_size: pageSize,
+    }).then((r) => r.data),
+);
 
-  useDebouncedSearch(q, resetAndLoad)
-  // A new sort order or filter starts from page 1 - page N of a different
-  // ordering is not "the same rows, re-sorted".
-  watch([includeInactive, sort.sortBy, sort.sortDir], resetAndLoad)
+useDebouncedSearch(q, resetAndLoad);
+// A new sort order or filter starts from page 1 - page N of a different
+// ordering is not "the same rows, re-sorted".
+watch([includeInactive, sort.sortBy, sort.sortDir], resetAndLoad);
 
-  async function onRevoke(s: AdminSessionRow) {
-    if (revokingId.value) return
-    const who = s.user_display_name || s.user_email || `#${s.user_id}`
-    if (!(await ui.confirm({ message: t('admin_sessions.revoke_confirm', { who }), danger: true })))
-      return
-    revokingId.value = s.id
-    try {
-      await adminRevokeSession(s.id)
-      ui.pushToast(t('admin_sessions.revoked_toast'), 'success')
-      await load()
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      revokingId.value = null
-    }
+async function onRevoke(s: AdminSessionRow) {
+  if (revokingId.value) return;
+  const who = s.user_display_name || s.user_email || `#${s.user_id}`;
+  if (!(await ui.confirm({ message: t('admin_sessions.revoke_confirm', { who }), danger: true }))) return;
+  revokingId.value = s.id;
+  try {
+    await adminRevokeSession(s.id);
+    ui.pushToast(t('admin_sessions.revoked_toast'), 'success');
+    await load();
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    revokingId.value = null;
   }
+}
 
-  async function onRevokeAll(s: AdminSessionRow) {
-    if (revokingUserId.value) return
-    const who = s.user_display_name || s.user_email || `#${s.user_id}`
-    if (
-      !(await ui.confirm({
-        message: t('admin_sessions.revoke_all_confirm', { who }),
-        danger: true,
-      }))
-    )
-      return
-    revokingUserId.value = s.user_id
-    try {
-      const { data } = await adminRevokeUserSessions(s.user_id)
-      ui.pushToast(
-        t('admin_sessions.revoked_all_toast', { n: data.revoked }, data.revoked),
-        'success',
-      )
-      await load()
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      revokingUserId.value = null
-    }
+async function onRevokeAll(s: AdminSessionRow) {
+  if (revokingUserId.value) return;
+  const who = s.user_display_name || s.user_email || `#${s.user_id}`;
+  if (
+    !(await ui.confirm({
+      message: t('admin_sessions.revoke_all_confirm', { who }),
+      danger: true,
+    }))
+  )
+    return;
+  revokingUserId.value = s.user_id;
+  try {
+    const { data } = await adminRevokeUserSessions(s.user_id);
+    ui.pushToast(t('admin_sessions.revoked_all_toast', { n: data.revoked }, data.revoked), 'success');
+    await load();
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    revokingUserId.value = null;
   }
+}
 
-  onMounted(load)
+onMounted(load);
 </script>
 
 <template>
@@ -157,10 +153,7 @@
         <tbody>
           <tr v-for="s in items" :key="s.id" :class="{ inactive: !s.is_active }">
             <td>
-              <RouterLink
-                class="row-name user-link"
-                :to="{ name: 'admin-user-detail', params: { id: s.user_id } }"
-              >
+              <RouterLink class="row-name user-link" :to="{ name: 'admin-user-detail', params: { id: s.user_id } }">
                 {{ s.user_display_name || `#${s.user_id}` }}
               </RouterLink>
               <div class="fh-mono row-hint">
@@ -170,11 +163,7 @@
             <td>
               {{ uaShort(s.created_ua, t('admin_sessions.unknown_device')) }}
               <span v-if="!s.is_active" class="fh-pill" data-state="danger">
-                {{
-                  s.revoked_at
-                    ? t('admin_sessions.state_revoked')
-                    : t('admin_sessions.state_expired')
-                }}
+                {{ s.revoked_at ? t('admin_sessions.state_revoked') : t('admin_sessions.state_expired') }}
               </span>
             </td>
             <td class="fh-mono">{{ s.created_ip || '-' }}</td>
@@ -214,117 +203,117 @@
 </template>
 
 <style scoped>
-  .total-count {
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-subtle);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-  }
+.total-count {
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
 
-  .intro {
-    margin: var(--fh-space-2) 0 var(--fh-space-3);
-    max-width: 64ch;
-  }
+.intro {
+  margin: var(--fh-space-2) 0 var(--fh-space-3);
+  max-width: 64ch;
+}
 
-  .filters {
-    display: flex;
-    gap: var(--fh-space-3);
-    margin-bottom: var(--fh-space-4);
-    align-items: baseline;
-    flex-wrap: wrap;
-  }
+.filters {
+  display: flex;
+  gap: var(--fh-space-3);
+  margin-bottom: var(--fh-space-4);
+  align-items: baseline;
+  flex-wrap: wrap;
+}
 
-  .search {
-    flex: 1;
-    max-width: 360px;
-  }
+.search {
+  flex: 1;
+  max-width: 360px;
+}
 
-  .toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--fh-space-2);
-    font-size: var(--fh-text-body-sm);
-    color: var(--fh-subtle);
-    cursor: pointer;
-  }
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fh-space-2);
+  font-size: var(--fh-text-body-sm);
+  color: var(--fh-subtle);
+  cursor: pointer;
+}
 
-  .loading {
-    color: var(--fh-subtle);
-    padding: var(--fh-space-5) 0;
-  }
+.loading {
+  color: var(--fh-subtle);
+  padding: var(--fh-space-5) 0;
+}
 
-  .sessions-table {
-    width: 100%;
-    border-collapse: collapse;
-  }
+.sessions-table {
+  width: 100%;
+  border-collapse: collapse;
+}
 
-  .sessions-table th,
-  .sessions-table td {
-    text-align: left;
-    padding: var(--fh-space-2) var(--fh-space-3);
-    border-bottom: 1px solid var(--fh-rule);
-    vertical-align: top;
-  }
+.sessions-table th,
+.sessions-table td {
+  text-align: left;
+  padding: var(--fh-space-2) var(--fh-space-3);
+  border-bottom: 1px solid var(--fh-rule);
+  vertical-align: top;
+}
 
-  .sessions-table th {
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--fh-subtle);
-    font-weight: 500;
-    user-select: none;
-  }
+.sessions-table th {
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fh-subtle);
+  font-weight: 500;
+  user-select: none;
+}
 
-  .sessions-table th[role='button'] {
-    cursor: pointer;
-  }
+.sessions-table th[role='button'] {
+  cursor: pointer;
+}
 
-  .sessions-table th[role='button']:hover {
-    color: var(--fh-ink);
-  }
+.sessions-table th[role='button']:hover {
+  color: var(--fh-ink);
+}
 
-  .sort-ind {
-    display: inline-block;
-    width: 1ch;
-    margin-left: 2px;
-    color: var(--fh-accent);
-  }
+.sort-ind {
+  display: inline-block;
+  width: 1ch;
+  margin-left: 2px;
+  color: var(--fh-accent);
+}
 
-  tr.inactive {
-    opacity: 0.55;
-  }
+tr.inactive {
+  opacity: 0.55;
+}
 
-  .row-name {
-    font-weight: 500;
-  }
+.row-name {
+  font-weight: 500;
+}
 
-  .user-link {
-    color: var(--fh-ink);
-    text-decoration: none;
-  }
+.user-link {
+  color: var(--fh-ink);
+  text-decoration: none;
+}
 
-  .user-link:hover {
-    color: var(--fh-accent);
-    text-decoration: underline;
-  }
+.user-link:hover {
+  color: var(--fh-accent);
+  text-decoration: underline;
+}
 
-  .row-hint {
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-subtle);
-  }
+.row-hint {
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-subtle);
+}
 
-  .actions {
-    display: flex;
-    gap: var(--fh-space-3);
-    white-space: nowrap;
-  }
+.actions {
+  display: flex;
+  gap: var(--fh-space-3);
+  white-space: nowrap;
+}
 
-  .revoke-btn {
-    color: var(--fh-accent);
-  }
+.revoke-btn {
+  color: var(--fh-accent);
+}
 
-  .empty {
-    margin: var(--fh-space-3) 0;
-  }
+.empty {
+  margin: var(--fh-space-3) 0;
+}
 </style>

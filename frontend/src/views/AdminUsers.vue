@@ -1,238 +1,231 @@
 <script setup lang="ts">
-  import { onMounted, ref, watch } from 'vue'
-  import { useI18n } from 'vue-i18n'
-  import { useRouter } from 'vue-router'
+import { onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 
-  import {
-    activateInvite,
-    listInvites,
-    listUsers,
-    regenerateInvite,
-    resendInvite,
-    revokeInvite,
-  } from '@/api/admin'
-  import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
-  import Pager from '@/components/Pager.vue'
-  import PasswordStrength from '@/components/PasswordStrength.vue'
-  import ModalShell from '@/components/ModalShell.vue'
-  import { useApiError } from '@/composables/useApiError'
-  import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
-  import { usePaginatedList } from '@/composables/usePaginatedList'
-  import { useInviteForm } from '@/composables/useInviteForm'
-  import { useSiteDateFormat } from '@/composables/useSiteDateFormat'
-  import { useCopyToClipboard } from '@/composables/useCopyToClipboard'
-  import { useUiStore } from '@/stores/ui'
-  import { formatBytes } from '@/utils/bytes'
-  import type { AdminInviteItem, AdminUserItem, UserRole } from '@/types/api'
+import { activateInvite, listInvites, listUsers, regenerateInvite, resendInvite, revokeInvite } from '@/api/admin';
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import Pager from '@/components/Pager.vue';
+import PasswordStrength from '@/components/PasswordStrength.vue';
+import ModalShell from '@/components/ModalShell.vue';
+import { useApiError } from '@/composables/useApiError';
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch';
+import { usePaginatedList } from '@/composables/usePaginatedList';
+import { useInviteForm } from '@/composables/useInviteForm';
+import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
+import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
+import { useUiStore } from '@/stores/ui';
+import { formatBytes } from '@/utils/bytes';
+import type { AdminInviteItem, AdminUserItem, UserRole } from '@/types/api';
 
-  const router = useRouter()
-  const { t } = useI18n()
-  const { formatDateOnly: formatDate } = useSiteDateFormat()
-  const { describe } = useApiError()
-  const ui = useUiStore()
+const router = useRouter();
+const { t } = useI18n();
+const { formatDateOnly: formatDate } = useSiteDateFormat();
+const { describe } = useApiError();
+const ui = useUiStore();
 
-  const q = ref('')
-  const role = ref<UserRole | ''>('')
+const q = ref('');
+const role = ref<UserRole | ''>('');
 
-  const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } =
-    usePaginatedList<AdminUserItem>(({ page, pageSize }) =>
-      listUsers({
-        q: q.value || undefined,
-        role: role.value || undefined,
-        page,
-        page_size: pageSize,
-      }).then((r) => r.data),
-    )
+const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } = usePaginatedList<AdminUserItem>(
+  ({ page, pageSize }) =>
+    listUsers({
+      q: q.value || undefined,
+      role: role.value || undefined,
+      page,
+      page_size: pageSize,
+    }).then((r) => r.data),
+);
 
-  useDebouncedSearch(q, resetAndLoad)
-  watch(role, resetAndLoad)
+useDebouncedSearch(q, resetAndLoad);
+watch(role, resetAndLoad);
 
-  function open(u: AdminUserItem) {
-    router.push({ name: 'admin-user-detail', params: { id: u.id } })
+function open(u: AdminUserItem) {
+  router.push({ name: 'admin-user-detail', params: { id: u.id } });
+}
+
+// --- Invite form (state + submit lifecycle in useInviteForm) -------------
+
+const {
+  showInviteForm,
+  inviteEmail,
+  inviteDisplayName,
+  inviteRole,
+  inviting,
+  inviteError,
+  availableGroups,
+  selectedGroupIds,
+  createDirectly,
+  invitePassword,
+  openInviteForm,
+  closeInviteForm,
+  toggleGroup,
+  onInvite,
+} = useInviteForm({ onUserCreated: load, onInviteSent: loadInvites });
+
+// --- Pending invites section ---------------------------------------------
+
+const invites = ref<AdminInviteItem[]>([]);
+const invitesLoading = ref(false);
+const invitesErrorMsg = ref<string | null>(null);
+
+// Modal state - only one of these is non-null at a time.
+const detailsInvite = ref<AdminInviteItem | null>(null);
+const activateInviteRow = ref<AdminInviteItem | null>(null);
+const activateDisplayName = ref('');
+const activateInProgress = ref(false);
+const activateError = ref<string | null>(null);
+const revokeInviteRow = ref<AdminInviteItem | null>(null);
+const revokeInProgress = ref(false);
+const actionInProgressId = ref<number | null>(null);
+
+async function loadInvites() {
+  invitesLoading.value = true;
+  invitesErrorMsg.value = null;
+  try {
+    const { data } = await listInvites({ state: 'all', page: 1, page_size: 100 });
+    invites.value = data.items;
+  } catch (err) {
+    invitesErrorMsg.value = describe(err);
+  } finally {
+    invitesLoading.value = false;
   }
+}
 
-  // --- Invite form (state + submit lifecycle in useInviteForm) -------------
+function inviteRowKey(inv: AdminInviteItem): number {
+  return inv.id;
+}
 
-  const {
-    showInviteForm,
-    inviteEmail,
-    inviteDisplayName,
-    inviteRole,
-    inviting,
-    inviteError,
-    availableGroups,
-    selectedGroupIds,
-    createDirectly,
-    invitePassword,
-    openInviteForm,
-    closeInviteForm,
-    toggleGroup,
-    onInvite,
-  } = useInviteForm({ onUserCreated: load, onInviteSent: loadInvites })
+function deriveDisplayName(email: string): string {
+  const local = email.split('@')[0] ?? '';
+  return local.replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
-  // --- Pending invites section ---------------------------------------------
+// A fresh link REPLACES the invite's token, so the link already emailed stops
+// working. This was a bare "Copy link" that rotated the token and then wrote the
+// clipboard: the emailed link died unannounced, and where the clipboard is
+// unavailable (plain-HTTP installs) or refuses after the await (Safari), nobody
+// was left holding a working link at all. Confirm first, then SHOW the link;
+// the clipboard is only a convenience.
+const freshInviteLink = ref<{ email: string; url: string } | null>(null);
+// An account activated directly has no usable password: the server answers
+// with a one-time link to set one. Shown on the page, not in the invites
+// section - that is gone once the last pending invitation was activated.
+const activatedLink = ref<{ email: string; url: string } | null>(null);
 
-  const invites = ref<AdminInviteItem[]>([])
-  const invitesLoading = ref(false)
-  const invitesErrorMsg = ref<string | null>(null)
-
-  // Modal state - only one of these is non-null at a time.
-  const detailsInvite = ref<AdminInviteItem | null>(null)
-  const activateInviteRow = ref<AdminInviteItem | null>(null)
-  const activateDisplayName = ref('')
-  const activateInProgress = ref(false)
-  const activateError = ref<string | null>(null)
-  const revokeInviteRow = ref<AdminInviteItem | null>(null)
-  const revokeInProgress = ref(false)
-  const actionInProgressId = ref<number | null>(null)
-
-  async function loadInvites() {
-    invitesLoading.value = true
-    invitesErrorMsg.value = null
-    try {
-      const { data } = await listInvites({ state: 'all', page: 1, page_size: 100 })
-      invites.value = data.items
-    } catch (err) {
-      invitesErrorMsg.value = describe(err)
-    } finally {
-      invitesLoading.value = false
-    }
+async function onCopyLink(inv: AdminInviteItem) {
+  const ok = await ui.confirm({
+    title: t('admin_users.invites.new_link.confirm_title'),
+    message: t('admin_users.invites.new_link.confirm_body', { email: inv.email }),
+    confirmLabel: t('admin_users.invites.new_link.confirm_action'),
+    danger: true,
+  });
+  if (!ok) return;
+  actionInProgressId.value = inv.id;
+  try {
+    const { data } = await regenerateInvite(inv.id);
+    freshInviteLink.value = { email: inv.email, url: data.url };
+    void loadInvites();
+    await copyFreshInviteLink();
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    actionInProgressId.value = null;
   }
+}
 
-  function inviteRowKey(inv: AdminInviteItem): number {
-    return inv.id
-  }
+const { copy } = useCopyToClipboard();
+async function copyFreshInviteLink() {
+  // A blocked clipboard: the link is on screen and the notice says to copy
+  // it by hand.
+  if (freshInviteLink.value && (await copy(freshInviteLink.value.url)))
+    ui.pushToast(t('admin_users.invites.toast.link_copied'), 'success');
+}
+async function copyActivatedLink() {
+  if (activatedLink.value && (await copy(activatedLink.value.url)))
+    ui.pushToast(t('admin_users.invites.toast.set_password_link_copied'), 'success');
+}
 
-  function deriveDisplayName(email: string): string {
-    const local = email.split('@')[0] ?? ''
-    return local.replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+async function onResend(inv: AdminInviteItem) {
+  actionInProgressId.value = inv.id;
+  try {
+    const { data } = await resendInvite(inv.id);
+    ui.pushToast(
+      t('admin_users.invites.toast.resent', {
+        expires: formatDate(data.expires_at),
+      }),
+      'success',
+    );
+    void loadInvites();
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    actionInProgressId.value = null;
   }
+}
 
-  // A fresh link REPLACES the invite's token, so the link already emailed stops
-  // working. This was a bare "Copy link" that rotated the token and then wrote the
-  // clipboard: the emailed link died unannounced, and where the clipboard is
-  // unavailable (plain-HTTP installs) or refuses after the await (Safari), nobody
-  // was left holding a working link at all. Confirm first, then SHOW the link;
-  // the clipboard is only a convenience.
-  const freshInviteLink = ref<{ email: string; url: string } | null>(null)
-  // An account activated directly has no usable password: the server answers
-  // with a one-time link to set one. Shown on the page, not in the invites
-  // section - that is gone once the last pending invitation was activated.
-  const activatedLink = ref<{ email: string; url: string } | null>(null)
+function openDetails(inv: AdminInviteItem) {
+  detailsInvite.value = inv;
+}
+function closeDetails() {
+  detailsInvite.value = null;
+}
 
-  async function onCopyLink(inv: AdminInviteItem) {
-    const ok = await ui.confirm({
-      title: t('admin_users.invites.new_link.confirm_title'),
-      message: t('admin_users.invites.new_link.confirm_body', { email: inv.email }),
-      confirmLabel: t('admin_users.invites.new_link.confirm_action'),
-      danger: true,
-    })
-    if (!ok) return
-    actionInProgressId.value = inv.id
-    try {
-      const { data } = await regenerateInvite(inv.id)
-      freshInviteLink.value = { email: inv.email, url: data.url }
-      void loadInvites()
-      await copyFreshInviteLink()
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      actionInProgressId.value = null
-    }
+function openRevoke(inv: AdminInviteItem) {
+  revokeInviteRow.value = inv;
+}
+function closeRevoke() {
+  revokeInviteRow.value = null;
+}
+async function onConfirmRevoke() {
+  if (!revokeInviteRow.value) return;
+  revokeInProgress.value = true;
+  try {
+    await revokeInvite(revokeInviteRow.value.id);
+    ui.pushToast(t('admin_users.invites.toast.deleted'), 'success');
+    closeRevoke();
+    void loadInvites();
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    revokeInProgress.value = false;
   }
+}
 
-  const { copy } = useCopyToClipboard()
-  async function copyFreshInviteLink() {
-    // A blocked clipboard: the link is on screen and the notice says to copy
-    // it by hand.
-    if (freshInviteLink.value && (await copy(freshInviteLink.value.url)))
-      ui.pushToast(t('admin_users.invites.toast.link_copied'), 'success')
+function openActivate(inv: AdminInviteItem) {
+  activateInviteRow.value = inv;
+  activateDisplayName.value = deriveDisplayName(inv.email);
+  activateError.value = null;
+}
+function closeActivate() {
+  activateInviteRow.value = null;
+  activateError.value = null;
+}
+async function onConfirmActivate() {
+  if (!activateInviteRow.value) return;
+  activateInProgress.value = true;
+  activateError.value = null;
+  try {
+    const { data } = await activateInvite(activateInviteRow.value.id, {
+      display_name: activateDisplayName.value || undefined,
+    });
+    activatedLink.value = { email: activateInviteRow.value.email, url: data.set_password_url };
+    ui.pushToast(t('admin_users.invites.toast.activated'), 'success');
+    closeActivate();
+    // Refresh both lists - invite row vanishes, new user appears.
+    void loadInvites();
+    void load();
+  } catch (err) {
+    activateError.value = describe(err);
+  } finally {
+    activateInProgress.value = false;
   }
-  async function copyActivatedLink() {
-    if (activatedLink.value && (await copy(activatedLink.value.url)))
-      ui.pushToast(t('admin_users.invites.toast.set_password_link_copied'), 'success')
-  }
+}
 
-  async function onResend(inv: AdminInviteItem) {
-    actionInProgressId.value = inv.id
-    try {
-      const { data } = await resendInvite(inv.id)
-      ui.pushToast(
-        t('admin_users.invites.toast.resent', {
-          expires: formatDate(data.expires_at),
-        }),
-        'success',
-      )
-      void loadInvites()
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      actionInProgressId.value = null
-    }
-  }
-
-  function openDetails(inv: AdminInviteItem) {
-    detailsInvite.value = inv
-  }
-  function closeDetails() {
-    detailsInvite.value = null
-  }
-
-  function openRevoke(inv: AdminInviteItem) {
-    revokeInviteRow.value = inv
-  }
-  function closeRevoke() {
-    revokeInviteRow.value = null
-  }
-  async function onConfirmRevoke() {
-    if (!revokeInviteRow.value) return
-    revokeInProgress.value = true
-    try {
-      await revokeInvite(revokeInviteRow.value.id)
-      ui.pushToast(t('admin_users.invites.toast.deleted'), 'success')
-      closeRevoke()
-      void loadInvites()
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      revokeInProgress.value = false
-    }
-  }
-
-  function openActivate(inv: AdminInviteItem) {
-    activateInviteRow.value = inv
-    activateDisplayName.value = deriveDisplayName(inv.email)
-    activateError.value = null
-  }
-  function closeActivate() {
-    activateInviteRow.value = null
-    activateError.value = null
-  }
-  async function onConfirmActivate() {
-    if (!activateInviteRow.value) return
-    activateInProgress.value = true
-    activateError.value = null
-    try {
-      const { data } = await activateInvite(activateInviteRow.value.id, {
-        display_name: activateDisplayName.value || undefined,
-      })
-      activatedLink.value = { email: activateInviteRow.value.email, url: data.set_password_url }
-      ui.pushToast(t('admin_users.invites.toast.activated'), 'success')
-      closeActivate()
-      // Refresh both lists - invite row vanishes, new user appears.
-      void loadInvites()
-      void load()
-    } catch (err) {
-      activateError.value = describe(err)
-    } finally {
-      activateInProgress.value = false
-    }
-  }
-
-  onMounted(() => {
-    void load()
-    void loadInvites()
-  })
+onMounted(() => {
+  void load();
+  void loadInvites();
+});
 </script>
 
 <template>
@@ -259,20 +252,12 @@
           required
         />
         <span class="fh-field-help">{{
-          createDirectly
-            ? t('admin_users.invite_email_help_direct')
-            : t('admin_users.invite_email_help')
+          createDirectly ? t('admin_users.invite_email_help_direct') : t('admin_users.invite_email_help')
         }}</span>
       </label>
       <label class="fh-field">
         <span class="fh-field-label">{{ t('admin_users.invite_display_name_label') }}</span>
-        <input
-          v-model.trim="inviteDisplayName"
-          class="fh-field-input"
-          type="text"
-          maxlength="120"
-          required
-        />
+        <input v-model.trim="inviteDisplayName" class="fh-field-input" type="text" maxlength="120" required />
         <span class="fh-field-help">{{ t('admin_users.invite_display_name_help') }}</span>
       </label>
       <label class="fh-field">
@@ -289,11 +274,7 @@
         <ul class="group-checks">
           <li v-for="g in availableGroups" :key="g.id">
             <label class="group-check">
-              <input
-                type="checkbox"
-                :checked="selectedGroupIds.includes(g.id)"
-                @change="toggleGroup(g.id)"
-              />
+              <input type="checkbox" :checked="selectedGroupIds.includes(g.id)" @change="toggleGroup(g.id)" />
               <span class="group-name">{{ g.name }}</span>
               <span v-if="g.is_company_inbox" class="fh-pill">
                 {{ t('admin_users.invite_groups_inbox') }}
@@ -326,12 +307,7 @@
         <button
           type="submit"
           class="fh-btn"
-          :disabled="
-            inviting ||
-            !inviteEmail ||
-            !inviteDisplayName ||
-            (createDirectly && invitePassword.length < 12)
-          "
+          :disabled="inviting || !inviteEmail || !inviteDisplayName || (createDirectly && invitePassword.length < 12)"
         >
           {{
             inviting
@@ -425,9 +401,7 @@
                 </td>
                 <td>
                   <span v-if="inv.invited_by_display_name">{{ inv.invited_by_display_name }}</span>
-                  <span v-else class="subtle fh-mono">{{
-                    t('admin_users.invites.invited_by_unknown')
-                  }}</span>
+                  <span v-else class="subtle fh-mono">{{ t('admin_users.invites.invited_by_unknown') }}</span>
                 </td>
                 <td class="fh-mono">{{ formatDate(inv.created_at) }}</td>
                 <td class="fh-mono">{{ formatDate(inv.expires_at) }}</td>
@@ -451,18 +425,10 @@
                   <button type="button" class="fh-btn-text inline-action" @click="openDetails(inv)">
                     {{ t('admin_users.invites.action.details') }}
                   </button>
-                  <button
-                    type="button"
-                    class="fh-btn-text inline-action"
-                    @click="openActivate(inv)"
-                  >
+                  <button type="button" class="fh-btn-text inline-action" @click="openActivate(inv)">
                     {{ t('admin_users.invites.action.activate') }}
                   </button>
-                  <button
-                    type="button"
-                    class="fh-btn-text inline-action danger"
-                    @click="openRevoke(inv)"
-                  >
+                  <button type="button" class="fh-btn-text inline-action danger" @click="openRevoke(inv)">
                     {{ t('admin_users.invites.action.delete') }}
                   </button>
                 </td>
@@ -509,13 +475,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr
-              v-for="u in items"
-              :key="u.id"
-              tabindex="0"
-              @click="open(u)"
-              @keydown.enter="open(u)"
-            >
+            <tr v-for="u in items" :key="u.id" tabindex="0" @click="open(u)" @keydown.enter="open(u)">
               <td class="fh-mono id-col">{{ u.id }}</td>
               <td>
                 <div class="row-name">{{ u.display_name }}</div>
@@ -534,9 +494,7 @@
                 <span v-else-if="u.requires_2fa" class="fh-pill" data-state="warn">{{
                   t('admin_users.status.needs_2fa')
                 }}</span>
-                <span v-else class="fh-pill" data-state="active">{{
-                  t('admin_users.status.active')
-                }}</span>
+                <span v-else class="fh-pill" data-state="active">{{ t('admin_users.status.active') }}</span>
               </td>
               <td>
                 <span v-if="u.has_2fa" class="fh-mono">on</span>
@@ -544,9 +502,7 @@
               </td>
               <td class="fh-mono storage-col">
                 {{ formatBytes(u.storage_used_bytes)
-                }}<span v-if="u.quota_bytes" class="subtle">
-                  / {{ formatBytes(u.quota_bytes) }}</span
-                >
+                }}<span v-if="u.quota_bytes" class="subtle"> / {{ formatBytes(u.quota_bytes) }}</span>
               </td>
               <td class="fh-mono">{{ formatDate(u.created_at) }}</td>
               <td class="fh-mono">{{ formatDate(u.last_login_at) }}</td>
@@ -586,9 +542,7 @@
             {{ detailsInvite.invited_by_display_name }}
             <span class="subtle fh-mono">(id={{ detailsInvite.invited_by_id }})</span>
           </span>
-          <span v-else class="subtle fh-mono">{{
-            t('admin_users.invites.invited_by_unknown')
-          }}</span>
+          <span v-else class="subtle fh-mono">{{ t('admin_users.invites.invited_by_unknown') }}</span>
         </dd>
         <dt>{{ t('admin_users.invites.details.created_at') }}</dt>
         <dd class="fh-mono">{{ formatDate(detailsInvite.created_at) }}</dd>
@@ -597,10 +551,7 @@
         <dt v-if="detailsInvite.initial_group_ids && detailsInvite.initial_group_ids.length">
           {{ t('admin_users.invites.details.initial_groups') }}
         </dt>
-        <dd
-          v-if="detailsInvite.initial_group_ids && detailsInvite.initial_group_ids.length"
-          class="fh-mono"
-        >
+        <dd v-if="detailsInvite.initial_group_ids && detailsInvite.initial_group_ids.length" class="fh-mono">
           {{ detailsInvite.initial_group_ids.join(', ') }}
         </dd>
       </dl>
@@ -629,27 +580,15 @@
         }}
       </p>
       <label class="fh-field">
-        <span class="fh-field-label">{{
-          t('admin_users.invites.activate.display_name_label')
-        }}</span>
-        <input
-          v-model.trim="activateDisplayName"
-          class="fh-field-input"
-          type="text"
-          maxlength="120"
-        />
+        <span class="fh-field-label">{{ t('admin_users.invites.activate.display_name_label') }}</span>
+        <input v-model.trim="activateDisplayName" class="fh-field-input" type="text" maxlength="120" />
         <span class="fh-field-help">{{ t('admin_users.invites.activate.display_name_help') }}</span>
       </label>
       <div v-if="activateError" class="fh-notice" role="alert" data-tone="error">
         {{ activateError }}
       </div>
       <div class="form-actions">
-        <button
-          type="button"
-          class="fh-btn"
-          :disabled="activateInProgress"
-          @click="onConfirmActivate"
-        >
+        <button type="button" class="fh-btn" :disabled="activateInProgress" @click="onConfirmActivate">
           {{ activateInProgress ? t('common.loading') : t('admin_users.invites.activate.confirm') }}
         </button>
         <button type="button" class="fh-btn-text" @click="closeActivate">
@@ -671,12 +610,7 @@
         {{ t('admin_users.invites.delete.body', { email: revokeInviteRow.email }) }}
       </p>
       <div class="form-actions">
-        <button
-          type="button"
-          class="fh-btn fh-btn--danger"
-          :disabled="revokeInProgress"
-          @click="onConfirmRevoke"
-        >
+        <button type="button" class="fh-btn fh-btn--danger" :disabled="revokeInProgress" @click="onConfirmRevoke">
           {{ revokeInProgress ? t('common.loading') : t('admin_users.invites.delete.confirm') }}
         </button>
         <button type="button" class="fh-btn-text" @click="closeRevoke">
@@ -688,248 +622,248 @@
 </template>
 
 <style scoped>
-  .filters {
-    display: flex;
-    gap: var(--fh-space-3);
-    margin-bottom: var(--fh-space-4);
-    align-items: baseline;
-  }
+.filters {
+  display: flex;
+  gap: var(--fh-space-3);
+  margin-bottom: var(--fh-space-4);
+  align-items: baseline;
+}
 
-  .invite-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-    max-width: 520px;
-    margin-bottom: var(--fh-space-4);
-    padding-bottom: var(--fh-space-4);
-    border-bottom: 1px solid var(--fh-hairline);
-  }
+.invite-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+  max-width: 520px;
+  margin-bottom: var(--fh-space-4);
+  padding-bottom: var(--fh-space-4);
+  border-bottom: 1px solid var(--fh-hairline);
+}
 
-  .form-h2 {
-    font-family: var(--fh-font-display);
-    font-size: 1.25rem;
-    margin: 0 0 var(--fh-space-2);
-  }
+.form-h2 {
+  font-family: var(--fh-font-display);
+  font-size: 1.25rem;
+  margin: 0 0 var(--fh-space-2);
+}
 
-  .form-actions {
-    display: flex;
-    gap: var(--fh-space-3);
-    align-items: baseline;
-    margin-top: var(--fh-space-2);
-  }
+.form-actions {
+  display: flex;
+  gap: var(--fh-space-3);
+  align-items: baseline;
+  margin-top: var(--fh-space-2);
+}
 
-  .group-checks {
-    list-style: none;
-    margin: var(--fh-space-1) 0 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-1);
-  }
+.group-checks {
+  list-style: none;
+  margin: var(--fh-space-1) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-1);
+}
 
-  .group-check {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--fh-space-2);
-    cursor: pointer;
-  }
+.group-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fh-space-2);
+  cursor: pointer;
+}
 
-  .fh-checkbox-row {
-    display: flex;
-    align-items: center;
-    gap: var(--fh-space-2);
-    cursor: pointer;
-    font-size: var(--fh-text-body-sm);
-  }
+.fh-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: var(--fh-space-2);
+  cursor: pointer;
+  font-size: var(--fh-text-body-sm);
+}
 
-  .group-name {
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-  }
+.group-name {
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+}
 
-  .search {
-    flex: 1;
-    max-width: 360px;
-  }
+.search {
+  flex: 1;
+  max-width: 360px;
+}
 
-  .role-select {
-    font: inherit;
-    background: transparent;
-    border: var(--fh-border-strong);
-    border-radius: var(--fh-radius-sm);
-    padding: 4px 8px;
-    color: var(--fh-ink);
-  }
+.role-select {
+  font: inherit;
+  background: transparent;
+  border: var(--fh-border-strong);
+  border-radius: var(--fh-radius-sm);
+  padding: 4px 8px;
+  color: var(--fh-ink);
+}
 
-  .loading {
-    color: var(--fh-subtle);
-    padding: var(--fh-space-5) 0;
-  }
+.loading {
+  color: var(--fh-subtle);
+  padding: var(--fh-space-5) 0;
+}
 
-  .user-table {
-    width: 100%;
-    border-collapse: collapse;
-  }
+.user-table {
+  width: 100%;
+  border-collapse: collapse;
+}
 
-  .user-table th {
-    text-align: left;
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--fh-subtle);
-    font-weight: 500;
-    padding: var(--fh-space-2) var(--fh-space-3) var(--fh-space-2) 0;
-    border-bottom: var(--fh-border);
-  }
+.user-table th {
+  text-align: left;
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fh-subtle);
+  font-weight: 500;
+  padding: var(--fh-space-2) var(--fh-space-3) var(--fh-space-2) 0;
+  border-bottom: var(--fh-border);
+}
 
-  .user-table tbody tr {
-    cursor: pointer;
-  }
+.user-table tbody tr {
+  cursor: pointer;
+}
 
-  .user-table tbody tr:hover {
-    background: var(--fh-paper-raised);
-  }
+.user-table tbody tr:hover {
+  background: var(--fh-paper-raised);
+}
 
-  .user-table tbody tr:focus-visible {
-    outline: 2px solid var(--fh-focus-ring);
-    outline-offset: -2px;
-  }
+.user-table tbody tr:focus-visible {
+  outline: 2px solid var(--fh-focus-ring);
+  outline-offset: -2px;
+}
 
-  .user-table td {
-    padding: var(--fh-space-3) var(--fh-space-3) var(--fh-space-3) 0;
-    border-bottom: var(--fh-border);
-    vertical-align: middle;
-  }
+.user-table td {
+  padding: var(--fh-space-3) var(--fh-space-3) var(--fh-space-3) 0;
+  border-bottom: var(--fh-border);
+  vertical-align: middle;
+}
 
-  .row-name {
-    color: var(--fh-ink);
-  }
+.row-name {
+  color: var(--fh-ink);
+}
 
-  .row-hint {
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-subtle);
-  }
+.row-hint {
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-subtle);
+}
 
-  .id-col {
-    width: 4rem;
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-subtle);
-  }
+.id-col {
+  width: 4rem;
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-subtle);
+}
 
-  .role {
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--fh-subtle);
-  }
+.role {
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fh-subtle);
+}
 
-  .subtle {
-    color: var(--fh-subtle);
-  }
+.subtle {
+  color: var(--fh-subtle);
+}
 
-  /* --- Pending invites section --- */
+/* --- Pending invites section --- */
 
-  .invites-section {
-    margin-bottom: var(--fh-space-5);
-  }
+.invites-section {
+  margin-bottom: var(--fh-space-5);
+}
 
-  .section-h2 {
-    font-family: var(--fh-font-display);
-    font-size: 1.1rem;
-    margin: 0 0 var(--fh-space-1);
-    color: var(--fh-ink);
-  }
+.section-h2 {
+  font-family: var(--fh-font-display);
+  font-size: 1.1rem;
+  margin: 0 0 var(--fh-space-1);
+  color: var(--fh-ink);
+}
 
-  .section-help {
-    margin-bottom: var(--fh-space-3);
-  }
+.section-help {
+  margin-bottom: var(--fh-space-3);
+}
 
-  .section-divider {
-    margin-top: var(--fh-space-4);
-    margin-bottom: var(--fh-space-4);
-  }
+.section-divider {
+  margin-top: var(--fh-space-4);
+  margin-bottom: var(--fh-space-4);
+}
 
-  .invites-table {
-    width: 100%;
-    border-collapse: collapse;
-  }
+.invites-table {
+  width: 100%;
+  border-collapse: collapse;
+}
 
-  .invites-table th {
-    text-align: left;
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--fh-subtle);
-    font-weight: 500;
-    padding: var(--fh-space-2) var(--fh-space-3) var(--fh-space-2) 0;
-    border-bottom: var(--fh-border);
-  }
+.invites-table th {
+  text-align: left;
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fh-subtle);
+  font-weight: 500;
+  padding: var(--fh-space-2) var(--fh-space-3) var(--fh-space-2) 0;
+  border-bottom: var(--fh-border);
+}
 
-  .invites-table td {
-    padding: var(--fh-space-3) var(--fh-space-3) var(--fh-space-3) 0;
-    border-bottom: var(--fh-border);
-    vertical-align: middle;
-    font-size: var(--fh-text-body-sm);
-  }
+.invites-table td {
+  padding: var(--fh-space-3) var(--fh-space-3) var(--fh-space-3) 0;
+  border-bottom: var(--fh-border);
+  vertical-align: middle;
+  font-size: var(--fh-text-body-sm);
+}
 
-  .actions-col {
-    text-align: right;
-    white-space: nowrap;
-  }
+.actions-col {
+  text-align: right;
+  white-space: nowrap;
+}
 
-  .inline-action {
-    font-size: var(--fh-text-body-sm);
-    margin-left: var(--fh-space-2);
-  }
+.inline-action {
+  font-size: var(--fh-text-body-sm);
+  margin-left: var(--fh-space-2);
+}
 
-  .inline-action.danger {
-    color: var(--fh-danger, #b91c1c);
-  }
+.inline-action.danger {
+  color: var(--fh-danger, #b91c1c);
+}
 
-  /* --- Modals --- */
+/* --- Modals --- */
 
-  .modal-h2 {
-    font-family: var(--fh-font-display);
-    font-size: 1.25rem;
-    margin: 0 0 var(--fh-space-3);
-  }
+.modal-h2 {
+  font-family: var(--fh-font-display);
+  font-size: 1.25rem;
+  margin: 0 0 var(--fh-space-3);
+}
 
-  .modal-body {
-    margin: 0 0 var(--fh-space-4);
-    color: var(--fh-ink);
-  }
+.modal-body {
+  margin: 0 0 var(--fh-space-4);
+  color: var(--fh-ink);
+}
 
-  .details-list {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: var(--fh-space-2) var(--fh-space-4);
-    margin: 0 0 var(--fh-space-4);
-  }
+.details-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--fh-space-2) var(--fh-space-4);
+  margin: 0 0 var(--fh-space-4);
+}
 
-  .details-list dt {
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--fh-subtle);
-  }
+.details-list dt {
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fh-subtle);
+}
 
-  .details-list dd {
-    margin: 0;
-  }
-  .fresh-link {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-    margin-bottom: var(--fh-space-3);
-  }
-  .fresh-link p {
-    margin: 0;
-  }
-  .fresh-link-actions {
-    display: flex;
-    gap: var(--fh-space-3);
-  }
+.details-list dd {
+  margin: 0;
+}
+.fresh-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+  margin-bottom: var(--fh-space-3);
+}
+.fresh-link p {
+  margin: 0;
+}
+.fresh-link-actions {
+  display: flex;
+  gap: var(--fh-space-3);
+}
 </style>

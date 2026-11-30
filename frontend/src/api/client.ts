@@ -16,9 +16,9 @@
  *   A replay that 401s again does sign out - see the `_retry` branch below.
  */
 
-import axios, { type AxiosError, type AxiosRequestConfig } from 'axios'
+import axios, { type AxiosError, type AxiosRequestConfig } from 'axios';
 
-import type { ApiErrorEnvelope, RefreshResponse } from '@/types/api'
+import type { ApiErrorEnvelope, RefreshResponse } from '@/types/api';
 
 declare module 'axios' {
   // Per-request opt-out: when true, a 401 that cannot be refreshed away does
@@ -32,13 +32,13 @@ declare module 'axios' {
   // a caller ever does need a 401 not to navigate - but the comment now says
   // what is true, so nobody relies on protection that is not there.
   interface AxiosRequestConfig {
-    _skipAuthLost?: boolean
+    _skipAuthLost?: boolean;
   }
 }
 
 /** Instance default: covers uploads, downloads and long list queries. Nothing to
  *  do with auth - the refresh has its own, much shorter budget below. */
-const REQUEST_TIMEOUT_MS = 30_000
+const REQUEST_TIMEOUT_MS = 30_000;
 
 const api = axios.create({
   baseURL: '/api',
@@ -49,7 +49,7 @@ const api = axios.create({
   // `Query(default_factory=list)` only matches the repeated form;
   // the bracket form silently disappears, leaving the filter unapplied.
   paramsSerializer: { indexes: null },
-})
+});
 
 /** A bare axios for the anonymous routes: the public share, secret and
  *  notification-subscription pages, the passkey ceremonies, telemetry, the
@@ -64,27 +64,27 @@ export function createBareClient(baseURL: string, opts: { withCredentials?: bool
     timeout: REQUEST_TIMEOUT_MS,
     paramsSerializer: { indexes: null },
     ...opts,
-  })
+  });
 }
 
 // Set by the auth store on login + refresh; cleared on logout.
-let accessToken: string | null = null
+let accessToken: string | null = null;
 
 export function setAccessToken(token: string | null) {
-  accessToken = token
+  accessToken = token;
 }
 
 export function getAccessToken(): string | null {
-  return accessToken
+  return accessToken;
 }
 
 api.interceptors.request.use((config) => {
   if (accessToken && !config.headers?.has?.('Authorization')) {
-    config.headers = config.headers ?? {}
-    config.headers.Authorization = `Bearer ${accessToken}`
+    config.headers = config.headers ?? {};
+    config.headers.Authorization = `Bearer ${accessToken}`;
   }
-  return config
-})
+  return config;
+});
 
 /* --- cross-tab refresh lock ----------------------------------------------- */
 
@@ -118,13 +118,13 @@ api.interceptors.request.use((config) => {
  * it fixes.
  */
 
-const REFRESH_LOCK = 'fh:refresh-lock'
+const REFRESH_LOCK = 'fh:refresh-lock';
 
 /* A refresh is a bodyless POST and one DB round-trip - sub-second when healthy.
  * If it has not answered in 8s the server is not well, and `unavailable` is the
  * right verdict, which now costs the user nothing because it no longer signs
  * anyone out. Failing fast is also what keeps the lock below short. */
-const REFRESH_TIMEOUT_MS = 8_000
+const REFRESH_TIMEOUT_MS = 8_000;
 
 /* THE HOLDER MUST NEVER OUTLIVE ITS OWN LOCK. `tryAcquireStorageLock` treats a
  * record older than the TTL as abandoned and overwrites it, so a TTL shorter
@@ -142,9 +142,9 @@ const REFRESH_TIMEOUT_MS = 8_000
  * answered 401, while a timeout yields 'unavailable' and does not retry - but
  * that argument stops holding the moment someone retries 'unavailable' too, and
  * nothing would go red. */
-const LOCK_TTL_MS = 2 * REFRESH_TIMEOUT_MS + 2_000
-const LOCK_WAIT_MAX_MS = LOCK_TTL_MS + 2_000 // > TTL, so a crashed holder always frees it
-const LOCK_POLL_MS = 40
+const LOCK_TTL_MS = 2 * REFRESH_TIMEOUT_MS + 2_000;
+const LOCK_WAIT_MAX_MS = LOCK_TTL_MS + 2_000; // > TTL, so a crashed holder always frees it
+const LOCK_POLL_MS = 40;
 
 /** Exported solely so the test can pin the ordering above. The relationship is
  *  the thing that broke, and it is not observable from outside otherwise: a
@@ -153,24 +153,27 @@ export const __refreshTimings = Object.freeze({
   REFRESH_TIMEOUT_MS,
   LOCK_TTL_MS,
   LOCK_WAIT_MAX_MS,
-})
+});
 
-interface LockRecord { id: string; at: number }
+interface LockRecord {
+  id: string;
+  at: number;
+}
 
 function readLock(): LockRecord | null {
   try {
-    const raw = localStorage.getItem(REFRESH_LOCK)
-    if (!raw) return null
-    const rec = JSON.parse(raw) as LockRecord
-    return typeof rec?.id === 'string' && typeof rec?.at === 'number' ? rec : null
+    const raw = localStorage.getItem(REFRESH_LOCK);
+    if (!raw) return null;
+    const rec = JSON.parse(raw) as LockRecord;
+    return typeof rec?.id === 'string' && typeof rec?.at === 'number' ? rec : null;
   } catch {
-    return null
+    return null;
   }
 }
 
 function tryAcquireStorageLock(id: string): boolean {
   try {
-    const held = readLock()
+    const held = readLock();
     // `age < TTL` alone treats a FUTURE timestamp as freshly held, and nothing
     // can clear it - releaseStorageLock only removes a record whose id matches
     // its own. An NTP correction or a VM/laptop resume stepping the clock back
@@ -179,41 +182,41 @@ function tryAcquireStorageLock(id: string): boolean {
     // sleep is exactly when clocks get stepped, and is the scenario this lock
     // was written for. A record from the future is nonsense: treat it as stale.
     if (held) {
-      const age = Date.now() - held.at
-      if (age >= 0 && age < LOCK_TTL_MS) return false
+      const age = Date.now() - held.at;
+      if (age >= 0 && age < LOCK_TTL_MS) return false;
     }
-    localStorage.setItem(REFRESH_LOCK, JSON.stringify({ id, at: Date.now() }))
+    localStorage.setItem(REFRESH_LOCK, JSON.stringify({ id, at: Date.now() }));
     // localStorage has no compare-and-swap, so read back: if another tab wrote
     // between our read and our write, its record is the one in storage and we
     // are not the holder. This narrows the window to microseconds rather than
     // closing it - which is why the INVALID_REFRESH retry below still exists.
-    return readLock()?.id === id
+    return readLock()?.id === id;
   } catch {
-    return true // storage unavailable (private mode, quota) - fail open
+    return true; // storage unavailable (private mode, quota) - fail open
   }
 }
 
 function releaseStorageLock(id: string): void {
   try {
-    if (readLock()?.id === id) localStorage.removeItem(REFRESH_LOCK)
+    if (readLock()?.id === id) localStorage.removeItem(REFRESH_LOCK);
   } catch {
     /* nothing to do - the TTL frees it */
   }
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function withStorageLock(fn: () => Promise<RefreshOutcome>): Promise<RefreshOutcome> {
-  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  const deadline = Date.now() + LOCK_WAIT_MAX_MS
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const deadline = Date.now() + LOCK_WAIT_MAX_MS;
   while (!tryAcquireStorageLock(id)) {
-    if (Date.now() >= deadline) return fn() // fail open rather than wedge auth
-    await sleep(LOCK_POLL_MS + Math.random() * LOCK_POLL_MS)
+    if (Date.now() >= deadline) return fn(); // fail open rather than wedge auth
+    await sleep(LOCK_POLL_MS + Math.random() * LOCK_POLL_MS);
   }
   try {
-    return await fn()
+    return await fn();
   } finally {
-    releaseStorageLock(id)
+    releaseStorageLock(id);
   }
 }
 
@@ -222,13 +225,13 @@ interface LockManagerLike {
     name: string,
     options: { signal?: AbortSignal },
     cb: () => Promise<RefreshOutcome>,
-  ) => Promise<RefreshOutcome>
+  ) => Promise<RefreshOutcome>;
 }
 
 /** Web Locks where the browser has it (a real mutex, so no residual window),
  *  the localStorage lock otherwise. */
 async function withRefreshLock(fn: () => Promise<RefreshOutcome>): Promise<RefreshOutcome> {
-  const locks = (navigator as Navigator & { locks?: LockManagerLike }).locks
+  const locks = (navigator as Navigator & { locks?: LockManagerLike }).locks;
   if (typeof locks?.request === 'function') {
     // Web Locks waits FOREVER by default. The storage fallback is bounded by
     // LOCK_WAIT_MAX_MS and fails open; without this the primary path - the one
@@ -236,31 +239,33 @@ async function withRefreshLock(fn: () => Promise<RefreshOutcome>): Promise<Refre
     // slow refresh: `router.beforeEach` awaits `bootstrap()`, and `main.ts`
     // gates `app.mount()` on it, so N tabs queued behind a hung backend freeze
     // navigation and blank a cold load for N x the refresh budget.
-    const ctrl = new AbortController()
-    const bail = setTimeout(() => { ctrl.abort(); }, LOCK_WAIT_MAX_MS)
-    let started = false
-    let result: RefreshOutcome | undefined
+    const ctrl = new AbortController();
+    const bail = setTimeout(() => {
+      ctrl.abort();
+    }, LOCK_WAIT_MAX_MS);
+    let started = false;
+    let result: RefreshOutcome | undefined;
     try {
       return await locks.request(REFRESH_LOCK, { signal: ctrl.signal }, async () => {
-        started = true
-        result = await fn()
-        return result
-      })
+        started = true;
+        result = await fn();
+        return result;
+      });
     } catch {
       // `fn` never rejects, so reaching here means the ACQUISITION failed or was
       // aborted. If the callback nevertheless ran, its result is the truth - do
       // not re-run it (that is the double refresh this exists to prevent) and do
       // not discard a refresh that actually succeeded, which would reject a
       // request whose replay was guaranteed to work.
-      if (started) return result ?? 'unavailable'
+      if (started) return result ?? 'unavailable';
       // Never acquired: fall back rather than guess. `unavailable` if even that
       // cannot run - a lock hiccup says nothing about the session.
-      return withStorageLock(fn)
+      return withStorageLock(fn);
     } finally {
-      clearTimeout(bail)
+      clearTimeout(bail);
     }
   }
-  return withStorageLock(fn)
+  return withStorageLock(fn);
 }
 
 /* --- promise-coalesced refresh ------------------------------------------- */
@@ -276,12 +281,12 @@ async function withRefreshLock(fn: () => Promise<RefreshOutcome>): Promise<Refre
  * backend deliberately, so that window recurs on every update, and it lasts
  * 9-25s - long enough for some tab's 15-minute token to expire inside it.
  */
-export type RefreshOutcome = 'ok' | 'expired' | 'unavailable'
+export type RefreshOutcome = 'ok' | 'expired' | 'unavailable';
 
-let pendingRefresh: Promise<RefreshOutcome> | null = null
+let pendingRefresh: Promise<RefreshOutcome> | null = null;
 
 /** `'raced'` = another holder of this same cookie rotated it first. */
-type Attempt = RefreshOutcome | 'raced'
+type Attempt = RefreshOutcome | 'raced';
 
 function classifyRefreshFailure(err: unknown): Attempt {
   // Status first, body second: a proxy 5xx carries Traefik's plain "Bad Gateway"
@@ -289,14 +294,14 @@ function classifyRefreshFailure(err: unknown): Attempt {
   // the body being parseable. (`asEnvelope` returns null for those, which is
   // indistinguishable from a genuine 401 with an empty body - so the code alone
   // cannot classify anything.)
-  if (!axios.isAxiosError(err)) return 'unavailable'
-  const status = err.response?.status
-  if (status === undefined) return 'unavailable' // network error, timeout, abort
+  if (!axios.isAxiosError(err)) return 'unavailable';
+  const status = err.response?.status;
+  if (status === undefined) return 'unavailable'; // network error, timeout, abort
 
   // Only INVALID_REFRESH is retryable. TOKEN_REUSE, SESSION_REVOKED,
   // ACCOUNT_DISABLED and AUTH_REQUIRED (no cookie at all) mean the session
   // really is gone - retrying one of those just delays the sign-out.
-  if (status === 401 && asEnvelope(err)?.code === 'INVALID_REFRESH') return 'raced'
+  if (status === 401 && asEnvelope(err)?.code === 'INVALID_REFRESH') return 'raced';
 
   // ONLY a credential verdict signs anyone out: 401 and 403 are the statuses
   // that mean "the server looked at what you presented and rejected it".
@@ -305,7 +310,7 @@ function classifyRefreshFailure(err: unknown): Attempt {
   // proxy's 502/503/504 during a container restart, a 429 from any future
   // proxy-level limit, and the scan guard's 404 short-circuit
   // (middleware/scan_guard.py), which can hit this route like any other.
-  return status === 401 || status === 403 ? 'expired' : 'unavailable'
+  return status === 401 || status === 403 ? 'expired' : 'unavailable';
 }
 
 async function attemptRefresh(): Promise<Attempt> {
@@ -320,7 +325,7 @@ async function attemptRefresh(): Promise<Attempt> {
       // the instance default: LOCK_TTL_MS is derived from this, so raising it
       // widens the lock window too.
       timeout: REFRESH_TIMEOUT_MS,
-    })
+    });
     // A 200 is not proof of a token. An SPA-fallback misconfiguration
     // (`try_files ... /index.html`) or a captive portal answers this route with
     // 200 text/html, and taking that as success is worse than any failure: the
@@ -329,17 +334,17 @@ async function attemptRefresh(): Promise<Attempt> {
     // replay 401s, and the `_retry` branch signs the user out - on every
     // request, on every page. The desktop client has guarded this since C3
     // (`api/client.py`); the SPA did not.
-    const token = resp.data?.access_token
-    if (typeof token !== 'string' || !token) return 'unavailable'
-    setAccessToken(token)
-    return 'ok'
+    const token = resp.data?.access_token;
+    if (typeof token !== 'string' || !token) return 'unavailable';
+    setAccessToken(token);
+    return 'ok';
   } catch (err) {
-    return classifyRefreshFailure(err)
+    return classifyRefreshFailure(err);
   }
 }
 
 async function doRefresh(): Promise<RefreshOutcome> {
-  let outcome = await attemptRefresh()
+  let outcome = await attemptRefresh();
   if (outcome === 'raced') {
     // The lock failed open, or the microsecond window in the storage fallback
     // lost. The winner has set the new cookie by now; try exactly once more.
@@ -347,51 +352,51 @@ async function doRefresh(): Promise<RefreshOutcome> {
     // timed retry could fire before the winner's Set-Cookie lands, replay the
     // superseded cookie, and escalate a one-tab logout into TOKEN_REUSE and a
     // full family revoke - turning the symptom into the worse failure.
-    outcome = await attemptRefresh()
+    outcome = await attemptRefresh();
   }
   // Losing the race twice while holding the lock rules out a same-browser
   // racer, so the cookie genuinely is not valid.
-  if (outcome === 'raced') outcome = 'expired'
-  if (outcome === 'expired') setAccessToken(null)
+  if (outcome === 'raced') outcome = 'expired';
+  if (outcome === 'expired') setAccessToken(null);
   // `unavailable` deliberately keeps the (expired) token and the session: there
   // is nothing to retry against, and the very next request re-enters here once
   // the backend is back. Do NOT turn this into a sleep-and-retry loop - a
   // restart window is 9-25s, so a retry short enough not to freeze the UI (and
   // not to hold the cross-tab lock) cannot cover one anyway. The bell's SSE
   // loop re-tries within ~60s on its own, so the session self-heals.
-  return outcome
+  return outcome;
 }
 
 /** Renamed from `refreshOnce` when it stopped returning a boolean: the old call
  *  sites were truthy checks, and every outcome string is truthy, so a silent
  *  in-place type change would have read `'unavailable'` as success. */
 export async function refreshSession(): Promise<RefreshOutcome> {
-  if (pendingRefresh) return pendingRefresh
+  if (pendingRefresh) return pendingRefresh;
   pendingRefresh = (async () => {
     try {
-      return await withRefreshLock(doRefresh)
+      return await withRefreshLock(doRefresh);
     } finally {
       // Clear only after the awaited request settles to avoid race.
       queueMicrotask(() => {
-        pendingRefresh = null
-      })
+        pendingRefresh = null;
+      });
     }
-  })()
-  return pendingRefresh
+  })();
+  return pendingRefresh;
 }
 
-let onAuthLost: (() => void) | null = null
+let onAuthLost: (() => void) | null = null;
 
 export function setOnAuthLost(fn: () => void) {
-  onAuthLost = fn
+  onAuthLost = fn;
 }
 
 api.interceptors.response.use(
   (r) => r,
   async (error: AxiosError) => {
-    const original = error.config as AxiosRequestConfig & { _retry?: boolean }
-    const status = error.response?.status
-    const url = original?.url ?? ''
+    const original = error.config as AxiosRequestConfig & { _retry?: boolean };
+    const status = error.response?.status;
+    const url = original?.url ?? '';
 
     const isAuthCall =
       url.includes('/auth/refresh') ||
@@ -447,20 +452,18 @@ api.interceptors.response.use(
       // 2fa/disable and 2fa/recovery-codes/regenerate are not listed: since
       // 2026-11-08 they answer 403 (the step-up gate) for a wrong password or
       // code, so their only 401 is an expired session, which must be replayed.
-      url.includes('/account/2fa/enable')
+      url.includes('/account/2fa/enable');
 
     if (status === 401 && !original._retry && !isAuthCall) {
-      original._retry = true
-      const outcome = await refreshSession()
+      original._retry = true;
+      const outcome = await refreshSession();
       if (outcome === 'ok') {
         // Drop the stale Authorization header so the request interceptor
         // injects the freshly-refreshed token; otherwise the retry replays the
         // now-expired token (the interceptor skips headers that already carry
         // an Authorization) and 401s again.
-        ;(original.headers as { delete?(name: string): void } | undefined)?.delete?.(
-          'Authorization',
-        )
-        return api(original)
+        (original.headers as { delete?(name: string): void } | undefined)?.delete?.('Authorization');
+        return api(original);
       }
       // `unavailable` falls through to the reject below WITHOUT signing out: we
       // never got an answer, so the session may well be fine. The caller sees a
@@ -469,7 +472,7 @@ api.interceptors.response.use(
       //
       // The bootstrap session-probe opts out: a failed probe just means
       // "anonymous", it must not force a navigation to /login.
-      if (outcome === 'expired' && !original._skipAuthLost) onAuthLost?.()
+      if (outcome === 'expired' && !original._skipAuthLost) onAuthLost?.();
     } else if (status === 401 && original._retry && !isAuthCall) {
       // The replay 401'd too. The refresh SUCCEEDED to get here, so this is not
       // an expired token - the session died between the refresh and the replay
@@ -479,17 +482,17 @@ api.interceptors.response.use(
       // every request 401s instead of returning the user to /login.
       //
       // Signal only - deliberately no second refreshSession(), which would loop.
-      if (!original._skipAuthLost) onAuthLost?.()
+      if (!original._skipAuthLost) onAuthLost?.();
     }
 
-    return Promise.reject(error)
+    return Promise.reject(error);
   },
-)
+);
 
 /* Type-narrowing helper for components / pages handling errors. */
 export function asEnvelope(e: unknown): ApiErrorEnvelope | null {
   if (axios.isAxiosError(e)) {
-    const data = e.response?.data
+    const data = e.response?.data;
     if (
       data &&
       typeof data === 'object' &&
@@ -497,10 +500,10 @@ export function asEnvelope(e: unknown): ApiErrorEnvelope | null {
       'code' in data &&
       typeof (data as ApiErrorEnvelope).code === 'string'
     ) {
-      return data as ApiErrorEnvelope
+      return data as ApiErrorEnvelope;
     }
   }
-  return null
+  return null;
 }
 
-export default api
+export default api;

@@ -1,399 +1,394 @@
 <script setup lang="ts">
-  import { computed, onMounted, ref } from 'vue'
-  import { useI18n } from 'vue-i18n'
-  import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
 
-  import {
-    adminDeleteFile,
-    adminListFiles,
-    adminListSessions,
-    adminRevokeSession,
-    adminRevokeUserSessions,
-    changeUserEmail,
-    erasePreflight,
-    eraseUser,
-    erasureReceiptPdf,
-    forcePasswordReset,
-    getUser,
-    listMailLog,
-    unlockUser,
-    updateUser,
-  } from '@/api/admin'
-  import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
-  import StepUpDialog from '@/components/StepUpDialog.vue'
-  import { useApiError } from '@/composables/useApiError'
-  import { downloadBlob } from '@/utils/downloadBlob'
-  import { useSiteDateFormat } from '@/composables/useSiteDateFormat'
-  import { useUiStore } from '@/stores/ui'
-  import type {
-    AdminFileItem,
-    AdminMailRow,
-    AdminSessionRow,
-    AdminUserItem,
-    ErasePreflight,
-    UserRole,
-  } from '@/types/api'
-  import { formatBytes } from '@/utils/bytes'
-  import { uaShort } from '@/utils/ua'
+import {
+  adminDeleteFile,
+  adminListFiles,
+  adminListSessions,
+  adminRevokeSession,
+  adminRevokeUserSessions,
+  changeUserEmail,
+  erasePreflight,
+  eraseUser,
+  erasureReceiptPdf,
+  forcePasswordReset,
+  getUser,
+  listMailLog,
+  unlockUser,
+  updateUser,
+} from '@/api/admin';
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import StepUpDialog from '@/components/StepUpDialog.vue';
+import { useApiError } from '@/composables/useApiError';
+import { downloadBlob } from '@/utils/downloadBlob';
+import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
+import { useUiStore } from '@/stores/ui';
+import type {
+  AdminFileItem,
+  AdminMailRow,
+  AdminSessionRow,
+  AdminUserItem,
+  ErasePreflight,
+  UserRole,
+} from '@/types/api';
+import { formatBytes } from '@/utils/bytes';
+import { uaShort } from '@/utils/ua';
 
-  const route = useRoute()
-  const router = useRouter()
-  const { t } = useI18n()
-  const { formatDate } = useSiteDateFormat()
-  const { describe, describeBlob } = useApiError()
-  const ui = useUiStore()
+const route = useRoute();
+const router = useRouter();
+const { t } = useI18n();
+const { formatDate } = useSiteDateFormat();
+const { describe, describeBlob } = useApiError();
+const ui = useUiStore();
 
-  const user = ref<AdminUserItem | null>(null)
-  const loading = ref(true)
+const user = ref<AdminUserItem | null>(null);
+const loading = ref(true);
 
-  const editName = ref('')
-  const editRole = ref<UserRole>('client')
-  const editQuota = ref<number | null>(null)
-  const loadError = ref<string | null>(null)
-  const editDisabled = ref(false)
-  const saving = ref(false)
-  const savingError = ref<string | null>(null)
+const editName = ref('');
+const editRole = ref<UserRole>('client');
+const editQuota = ref<number | null>(null);
+const loadError = ref<string | null>(null);
+const editDisabled = ref(false);
+const saving = ref(false);
+const savingError = ref<string | null>(null);
 
-  const resetting = ref(false)
-  const resetLink = ref<string | null>(null)
-  const unlocking = ref(false)
+const resetting = ref(false);
+const resetLink = ref<string | null>(null);
+const unlocking = ref(false);
 
-  const newEmail = ref('')
-  const skipVerification = ref(false)
-  const changingEmail = ref(false)
-  const changeEmailError = ref<string | null>(null)
-  const changeEmailLink = ref<string | null>(null)
-  // `verify_both` mints TWO tokens; only the new-address one was ever shown, so
-  // on an SMTP-less instance the change could never complete (audit #2).
-  const changeEmailOldLink = ref<string | null>(null)
+const newEmail = ref('');
+const skipVerification = ref(false);
+const changingEmail = ref(false);
+const changeEmailError = ref<string | null>(null);
+const changeEmailLink = ref<string | null>(null);
+// `verify_both` mints TWO tokens; only the new-address one was ever shown, so
+// on an SMTP-less instance the change could never complete (audit #2).
+const changeEmailOldLink = ref<string | null>(null);
 
-  const eraseStep = ref<0 | 1>(0)
-  // Re-auth for the irreversible step, in a dialog that is also the final
-  // confirmation.
-  const eraseDialogOpen = ref(false)
-  const eraseError = ref<string | null>(null)
-  const erasing = ref(false)
+const eraseStep = ref<0 | 1>(0);
+// Re-auth for the irreversible step, in a dialog that is also the final
+// confirmation.
+const eraseDialogOpen = ref(false);
+const eraseError = ref<string | null>(null);
+const erasing = ref(false);
 
-  const sessions = ref<AdminSessionRow[]>([])
-  const sessionsLoading = ref(false)
-  const revokingSessionId = ref<number | null>(null)
-  const revokingAll = ref(false)
+const sessions = ref<AdminSessionRow[]>([]);
+const sessionsLoading = ref(false);
+const revokingSessionId = ref<number | null>(null);
+const revokingAll = ref(false);
 
-  const files = ref<AdminFileItem[]>([])
-  const filesLoading = ref(false)
-  const deletingFileId = ref<string | null>(null)
+const files = ref<AdminFileItem[]>([]);
+const filesLoading = ref(false);
+const deletingFileId = ref<string | null>(null);
 
-  const emails = ref<AdminMailRow[]>([])
-  const emailsLoading = ref(false)
+const emails = ref<AdminMailRow[]>([]);
+const emailsLoading = ref(false);
 
-  // Mirrors the backend's erased-sentinel test (services/erasure.py): erasure
-  // rewrites email to `erased-<id>@erased.invalid` (display_name becomes
-  // `[erased]`), so detect on the email suffix, not the display name.
-  const isErased = computed(() => user.value?.email?.endsWith('@erased.invalid') ?? false)
+// Mirrors the backend's erased-sentinel test (services/erasure.py): erasure
+// rewrites email to `erased-<id>@erased.invalid` (display_name becomes
+// `[erased]`), so detect on the email suffix, not the display name.
+const isErased = computed(() => user.value?.email?.endsWith('@erased.invalid') ?? false);
 
-  async function load() {
-    loading.value = true
-    loadError.value = null
+async function load() {
+  loading.value = true;
+  loadError.value = null;
+  try {
+    const { data } = await getUser(Number(route.params.id));
+    user.value = data;
+    editName.value = data.display_name;
+    editRole.value = data.role;
+    editQuota.value = data.quota_bytes;
+    editDisabled.value = data.is_disabled;
+    // Independent lists: in parallel, not three round trips in a row.
+    await Promise.all([loadSessions(), loadFiles(), loadEmails()]);
+  } catch (err) {
+    // Without this the page painted the admin sidebar and an entirely empty
+    // content area - no message, no not-found state, nothing to suggest a
+    // request had failed. A bookmarked link to a purged account read as a
+    // broken admin panel (audit #2).
+    loadError.value = describe(err);
+    user.value = null;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadEmails() {
+  if (!user.value) return;
+  emailsLoading.value = true;
+  try {
+    const { data } = await listMailLog({
+      recipient_user_id: user.value.id,
+      page_size: 50,
+    });
+    emails.value = data.items;
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    emailsLoading.value = false;
+  }
+}
+
+async function loadFiles() {
+  if (!user.value) return;
+  filesLoading.value = true;
+  try {
+    const { data } = await adminListFiles({
+      uploader_id: user.value.id,
+      include_inactive: false,
+      sort: 'uploaded_at',
+      direction: 'desc',
+      page_size: 100,
+    });
+    files.value = data.items;
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    filesLoading.value = false;
+  }
+}
+
+async function onDeleteFile(f: AdminFileItem) {
+  if (deletingFileId.value) return;
+  if (
+    !(await ui.confirm({
+      message: t('admin_user_detail.files_delete_confirm', { name: f.filename }),
+      danger: true,
+    }))
+  )
+    return;
+  deletingFileId.value = f.file_id;
+  try {
+    await adminDeleteFile(f.file_id);
+    ui.pushToast(t('admin_file_history.deleted_toast', { name: f.filename }), 'success');
+    await load(); // refreshes the Storage figure, and the file list with it
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    deletingFileId.value = null;
+  }
+}
+
+async function loadSessions() {
+  if (!user.value) return;
+  sessionsLoading.value = true;
+  try {
+    const { data } = await adminListSessions({
+      user_id: user.value.id,
+      sort: 'last_used_at',
+      direction: 'asc',
+      page_size: 100,
+    });
+    sessions.value = data.items;
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    sessionsLoading.value = false;
+  }
+}
+
+async function onRevokeSession(s: AdminSessionRow) {
+  if (revokingSessionId.value) return;
+  revokingSessionId.value = s.id;
+  try {
+    await adminRevokeSession(s.id);
+    ui.pushToast(t('admin_sessions.revoked_toast'), 'success');
+    await loadSessions();
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    revokingSessionId.value = null;
+  }
+}
+
+async function onRevokeAllSessions() {
+  if (!user.value || revokingAll.value) return;
+  if (
+    !(await ui.confirm({
+      message: t('admin_user_detail.sessions_revoke_all_confirm'),
+      danger: true,
+    }))
+  )
+    return;
+  revokingAll.value = true;
+  try {
+    const { data } = await adminRevokeUserSessions(user.value.id);
+    ui.pushToast(t('admin_sessions.revoked_all_toast', { n: data.revoked }, data.revoked), 'success');
+    await loadSessions();
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    revokingAll.value = false;
+  }
+}
+
+async function onSave() {
+  if (!user.value) return;
+  saving.value = true;
+  savingError.value = null;
+  try {
+    const payload: Parameters<typeof updateUser>[1] = {};
+    if (editName.value !== user.value.display_name) payload.display_name = editName.value;
+    if (editRole.value !== user.value.role) payload.role = editRole.value;
+    // `v-model.number` on an empty field yields '' (not null), which the API
+    // rejects 422 and the SPA reports as "Something didn't work" - so the
+    // "leave blank for unlimited" the help text promises was impossible, and 0
+    // (the only input that worked) reads as "zero bytes allowed" (audit #2).
+    const quota =
+      editQuota.value === null || (editQuota.value as unknown as string) === '' ? null : Number(editQuota.value);
+    if (quota !== user.value.quota_bytes) payload.quota_bytes = quota;
+    if (editDisabled.value !== user.value.is_disabled) payload.is_disabled = editDisabled.value;
+
+    if (Object.keys(payload).length === 0) {
+      ui.pushToast(t('admin_user_detail.no_changes'), 'info');
+      return;
+    }
+    await updateUser(user.value.id, payload);
+    ui.pushToast(t('common.saved'), 'success');
+    await load();
+  } catch (err) {
+    savingError.value = describe(err);
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function onForceReset() {
+  if (!user.value) return;
+  if (!(await ui.confirm({ message: t('admin_user_detail.force_reset_confirm') }))) return;
+  resetting.value = true;
+  try {
+    const { data } = await forcePasswordReset(user.value.id);
+    resetLink.value = data.reset_url;
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    resetting.value = false;
+  }
+}
+
+// Lift a login lockout now rather than after its window. The server answers
+// with the user, so the pill and the button go away from the same payload.
+async function onUnlock() {
+  if (!user.value || unlocking.value) return;
+  if (!(await ui.confirm({ message: t('admin_user_detail.unlock_confirm') }))) return;
+  unlocking.value = true;
+  try {
+    const { data } = await unlockUser(user.value.id);
+    user.value = data;
+    ui.pushToast(t('admin_user_detail.unlocked_toast'), 'success');
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    unlocking.value = false;
+  }
+}
+
+async function onChangeEmail() {
+  if (!user.value || changingEmail.value) return;
+  const next = newEmail.value.trim();
+  if (!next || next === user.value.email) return;
+  if (!(await ui.confirm({ message: t('admin_user_detail.change_email_confirm') }))) return;
+  changingEmail.value = true;
+  changeEmailError.value = null;
+  changeEmailLink.value = null;
+  changeEmailOldLink.value = null;
+  try {
+    const { data } = await changeUserEmail(user.value.id, {
+      new_email: next,
+      skip_verification: skipVerification.value,
+    });
+    if (data.applied) {
+      ui.pushToast(t('admin_user_detail.change_email_applied'), 'success');
+    } else {
+      ui.pushToast(t('admin_user_detail.change_email_pending'), 'success');
+      changeEmailLink.value = data.confirm_url;
+      changeEmailOldLink.value = data.old_confirm_url ?? null;
+    }
+    if (data.oidc_reset) {
+      ui.pushToast(t('admin_user_detail.change_email_oidc_reset'), 'info');
+    }
+    newEmail.value = '';
+    skipVerification.value = false;
+    await load();
+  } catch (err) {
+    changeEmailError.value = describe(err);
+  } finally {
+    changingEmail.value = false;
+  }
+}
+
+// What the erase is about to destroy. The endpoint shipped with the feature
+// and nothing called it, so both confirmation steps asked for an irreversible
+// decision without showing its cost (audit 2026-07-30, flow-erasure-10).
+const preflight = ref<ErasePreflight | null>(null);
+const receiptAuditId = ref<number | null>(null);
+
+async function onErase() {
+  if (!user.value) return;
+  if (eraseStep.value === 0) {
+    eraseStep.value = 1;
     try {
-      const { data } = await getUser(Number(route.params.id))
-      user.value = data
-      editName.value = data.display_name
-      editRole.value = data.role
-      editQuota.value = data.quota_bytes
-      editDisabled.value = data.is_disabled
-      // Independent lists: in parallel, not three round trips in a row.
-      await Promise.all([loadSessions(), loadFiles(), loadEmails()])
-    } catch (err) {
-      // Without this the page painted the admin sidebar and an entirely empty
-      // content area - no message, no not-found state, nothing to suggest a
-      // request had failed. A bookmarked link to a purged account read as a
-      // broken admin panel (audit #2).
-      loadError.value = describe(err)
-      user.value = null
-    } finally {
-      loading.value = false
+      const { data } = await erasePreflight(user.value.id);
+      preflight.value = data;
+    } catch {
+      // Best-effort: a failed pre-flight must not block the erasure itself,
+      // it just means the dialog shows no counts.
+      preflight.value = null;
     }
+    return;
   }
+  eraseError.value = null;
+  eraseDialogOpen.value = true;
+}
 
-  async function loadEmails() {
-    if (!user.value) return
-    emailsLoading.value = true
-    try {
-      const { data } = await listMailLog({
-        recipient_user_id: user.value.id,
-        page_size: 50,
-      })
-      emails.value = data.items
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      emailsLoading.value = false
+async function onEraseConfirmed(password: string) {
+  if (!user.value) return;
+  erasing.value = true;
+  eraseError.value = null;
+  try {
+    const { data } = await eraseUser(user.value.id, password);
+    eraseDialogOpen.value = false;
+    receiptAuditId.value = data.audit_id;
+    ui.pushToast(
+      t(
+        'admin_user_detail.erased_toast',
+        // The raw byte count read "123456789 bytes deleted"; the pre-flight
+        // line above it already formats the same number.
+        { n: data.deleted_files, bytes: formatBytes(data.deleted_bytes) },
+        data.deleted_files,
+      ),
+      'success',
+    );
+    // Offer the receipt BEFORE navigating away - it is the document the admin
+    // hands to the data subject, and the erase response is the only place its
+    // audit id appears.
+    if (data.audit_id !== null) {
+      await onDownloadReceipt(data.audit_id);
     }
+    await router.push({ name: 'admin-users' });
+  } catch (err) {
+    // A wrong password belongs in the dialog; anything after it closed (the
+    // receipt, the navigation) is a toast.
+    if (eraseDialogOpen.value) eraseError.value = describe(err);
+    else ui.pushToast(describe(err), 'error');
+  } finally {
+    erasing.value = false;
   }
+}
 
-  async function loadFiles() {
-    if (!user.value) return
-    filesLoading.value = true
-    try {
-      const { data } = await adminListFiles({
-        uploader_id: user.value.id,
-        include_inactive: false,
-        sort: 'uploaded_at',
-        direction: 'desc',
-        page_size: 100,
-      })
-      files.value = data.items
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      filesLoading.value = false
-    }
+async function onDownloadReceipt(auditId: number) {
+  try {
+    const { data } = await erasureReceiptPdf(auditId);
+    downloadBlob(data as Blob, `erasure-receipt-${auditId}.pdf`);
+  } catch (err) {
+    ui.pushToast(await describeBlob(err), 'error');
   }
+}
 
-  async function onDeleteFile(f: AdminFileItem) {
-    if (deletingFileId.value) return
-    if (
-      !(await ui.confirm({
-        message: t('admin_user_detail.files_delete_confirm', { name: f.filename }),
-        danger: true,
-      }))
-    )
-      return
-    deletingFileId.value = f.file_id
-    try {
-      await adminDeleteFile(f.file_id)
-      ui.pushToast(t('admin_file_history.deleted_toast', { name: f.filename }), 'success')
-      await load() // refreshes the Storage figure, and the file list with it
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      deletingFileId.value = null
-    }
-  }
-
-  async function loadSessions() {
-    if (!user.value) return
-    sessionsLoading.value = true
-    try {
-      const { data } = await adminListSessions({
-        user_id: user.value.id,
-        sort: 'last_used_at',
-        direction: 'asc',
-        page_size: 100,
-      })
-      sessions.value = data.items
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      sessionsLoading.value = false
-    }
-  }
-
-  async function onRevokeSession(s: AdminSessionRow) {
-    if (revokingSessionId.value) return
-    revokingSessionId.value = s.id
-    try {
-      await adminRevokeSession(s.id)
-      ui.pushToast(t('admin_sessions.revoked_toast'), 'success')
-      await loadSessions()
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      revokingSessionId.value = null
-    }
-  }
-
-  async function onRevokeAllSessions() {
-    if (!user.value || revokingAll.value) return
-    if (
-      !(await ui.confirm({
-        message: t('admin_user_detail.sessions_revoke_all_confirm'),
-        danger: true,
-      }))
-    )
-      return
-    revokingAll.value = true
-    try {
-      const { data } = await adminRevokeUserSessions(user.value.id)
-      ui.pushToast(
-        t('admin_sessions.revoked_all_toast', { n: data.revoked }, data.revoked),
-        'success',
-      )
-      await loadSessions()
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      revokingAll.value = false
-    }
-  }
-
-  async function onSave() {
-    if (!user.value) return
-    saving.value = true
-    savingError.value = null
-    try {
-      const payload: Parameters<typeof updateUser>[1] = {}
-      if (editName.value !== user.value.display_name) payload.display_name = editName.value
-      if (editRole.value !== user.value.role) payload.role = editRole.value
-      // `v-model.number` on an empty field yields '' (not null), which the API
-      // rejects 422 and the SPA reports as "Something didn't work" - so the
-      // "leave blank for unlimited" the help text promises was impossible, and 0
-      // (the only input that worked) reads as "zero bytes allowed" (audit #2).
-      const quota =
-        editQuota.value === null || (editQuota.value as unknown as string) === ''
-          ? null
-          : Number(editQuota.value)
-      if (quota !== user.value.quota_bytes) payload.quota_bytes = quota
-      if (editDisabled.value !== user.value.is_disabled) payload.is_disabled = editDisabled.value
-
-      if (Object.keys(payload).length === 0) {
-        ui.pushToast(t('admin_user_detail.no_changes'), 'info')
-        return
-      }
-      await updateUser(user.value.id, payload)
-      ui.pushToast(t('common.saved'), 'success')
-      await load()
-    } catch (err) {
-      savingError.value = describe(err)
-    } finally {
-      saving.value = false
-    }
-  }
-
-  async function onForceReset() {
-    if (!user.value) return
-    if (!(await ui.confirm({ message: t('admin_user_detail.force_reset_confirm') }))) return
-    resetting.value = true
-    try {
-      const { data } = await forcePasswordReset(user.value.id)
-      resetLink.value = data.reset_url
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      resetting.value = false
-    }
-  }
-
-  // Lift a login lockout now rather than after its window. The server answers
-  // with the user, so the pill and the button go away from the same payload.
-  async function onUnlock() {
-    if (!user.value || unlocking.value) return
-    if (!(await ui.confirm({ message: t('admin_user_detail.unlock_confirm') }))) return
-    unlocking.value = true
-    try {
-      const { data } = await unlockUser(user.value.id)
-      user.value = data
-      ui.pushToast(t('admin_user_detail.unlocked_toast'), 'success')
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      unlocking.value = false
-    }
-  }
-
-  async function onChangeEmail() {
-    if (!user.value || changingEmail.value) return
-    const next = newEmail.value.trim()
-    if (!next || next === user.value.email) return
-    if (!(await ui.confirm({ message: t('admin_user_detail.change_email_confirm') }))) return
-    changingEmail.value = true
-    changeEmailError.value = null
-    changeEmailLink.value = null
-    changeEmailOldLink.value = null
-    try {
-      const { data } = await changeUserEmail(user.value.id, {
-        new_email: next,
-        skip_verification: skipVerification.value,
-      })
-      if (data.applied) {
-        ui.pushToast(t('admin_user_detail.change_email_applied'), 'success')
-      } else {
-        ui.pushToast(t('admin_user_detail.change_email_pending'), 'success')
-        changeEmailLink.value = data.confirm_url
-        changeEmailOldLink.value = data.old_confirm_url ?? null
-      }
-      if (data.oidc_reset) {
-        ui.pushToast(t('admin_user_detail.change_email_oidc_reset'), 'info')
-      }
-      newEmail.value = ''
-      skipVerification.value = false
-      await load()
-    } catch (err) {
-      changeEmailError.value = describe(err)
-    } finally {
-      changingEmail.value = false
-    }
-  }
-
-  // What the erase is about to destroy. The endpoint shipped with the feature
-  // and nothing called it, so both confirmation steps asked for an irreversible
-  // decision without showing its cost (audit 2026-07-30, flow-erasure-10).
-  const preflight = ref<ErasePreflight | null>(null)
-  const receiptAuditId = ref<number | null>(null)
-
-  async function onErase() {
-    if (!user.value) return
-    if (eraseStep.value === 0) {
-      eraseStep.value = 1
-      try {
-        const { data } = await erasePreflight(user.value.id)
-        preflight.value = data
-      } catch {
-        // Best-effort: a failed pre-flight must not block the erasure itself,
-        // it just means the dialog shows no counts.
-        preflight.value = null
-      }
-      return
-    }
-    eraseError.value = null
-    eraseDialogOpen.value = true
-  }
-
-  async function onEraseConfirmed(password: string) {
-    if (!user.value) return
-    erasing.value = true
-    eraseError.value = null
-    try {
-      const { data } = await eraseUser(user.value.id, password)
-      eraseDialogOpen.value = false
-      receiptAuditId.value = data.audit_id
-      ui.pushToast(
-        t(
-          'admin_user_detail.erased_toast',
-          // The raw byte count read "123456789 bytes deleted"; the pre-flight
-          // line above it already formats the same number.
-          { n: data.deleted_files, bytes: formatBytes(data.deleted_bytes) },
-          data.deleted_files,
-        ),
-        'success',
-      )
-      // Offer the receipt BEFORE navigating away - it is the document the admin
-      // hands to the data subject, and the erase response is the only place its
-      // audit id appears.
-      if (data.audit_id !== null) {
-        await onDownloadReceipt(data.audit_id)
-      }
-      await router.push({ name: 'admin-users' })
-    } catch (err) {
-      // A wrong password belongs in the dialog; anything after it closed (the
-      // receipt, the navigation) is a toast.
-      if (eraseDialogOpen.value) eraseError.value = describe(err)
-      else ui.pushToast(describe(err), 'error')
-    } finally {
-      erasing.value = false
-    }
-  }
-
-  async function onDownloadReceipt(auditId: number) {
-    try {
-      const { data } = await erasureReceiptPdf(auditId)
-      downloadBlob(data as Blob, `erasure-receipt-${auditId}.pdf`)
-    } catch (err) {
-      ui.pushToast(await describeBlob(err), 'error')
-    }
-  }
-
-  onMounted(load)
+onMounted(load);
 </script>
 
 <template>
@@ -416,12 +411,7 @@
         <span v-if="user.has_2fa" class="fh-pill" data-state="active">2FA on</span>
         <span v-else class="fh-pill">2FA off</span>
         <span v-if="user.is_disabled" class="fh-pill" data-state="danger">disabled</span>
-        <span
-          v-if="user.locked_until"
-          class="fh-pill"
-          data-state="danger"
-          data-testid="locked-pill"
-        >
+        <span v-if="user.locked_until" class="fh-pill" data-state="danger" data-testid="locked-pill">
           {{ t('admin_user_detail.locked_pill', { time: formatDate(user.locked_until) }) }}
         </span>
         <span v-if="!user.email_verified" class="fh-pill" data-state="warn">
@@ -476,12 +466,8 @@
       <h2 class="section-h2">{{ t('admin_user_detail.security') }}</h2>
       <div class="security-row">
         <div>
-          <p class="fh-field-help">
-            {{ t('admin_user_detail.created') }}: {{ formatDate(user.created_at) }}
-          </p>
-          <p class="fh-field-help">
-            {{ t('admin_user_detail.last_login') }}: {{ formatDate(user.last_login_at) }}
-          </p>
+          <p class="fh-field-help">{{ t('admin_user_detail.created') }}: {{ formatDate(user.created_at) }}</p>
+          <p class="fh-field-help">{{ t('admin_user_detail.last_login') }}: {{ formatDate(user.last_login_at) }}</p>
         </div>
         <div class="actions">
           <button
@@ -494,12 +480,7 @@
           >
             {{ t('admin_user_detail.unlock') }}
           </button>
-          <button
-            type="button"
-            class="fh-btn-ghost fh-btn"
-            :disabled="resetting || isErased"
-            @click="onForceReset"
-          >
+          <button type="button" class="fh-btn-ghost fh-btn" :disabled="resetting || isErased" @click="onForceReset">
             {{ t('admin_user_detail.force_reset') }}
           </button>
         </div>
@@ -532,11 +513,7 @@
           {{ changeEmailError }}
         </div>
         <div class="actions">
-          <button
-            type="submit"
-            class="fh-btn-ghost fh-btn"
-            :disabled="changingEmail || isErased || !newEmail"
-          >
+          <button type="submit" class="fh-btn-ghost fh-btn" :disabled="changingEmail || isErased || !newEmail">
             {{ changingEmail ? t('common.loading') : t('admin_user_detail.change_email_submit') }}
           </button>
         </div>
@@ -575,14 +552,10 @@
       <ul v-else-if="sessions.length > 0" class="session-list">
         <li v-for="s in sessions" :key="s.id" class="session-item">
           <div class="session-info">
-            <span class="session-ua">{{
-              uaShort(s.created_ua, t('admin_sessions.unknown_device'))
-            }}</span>
+            <span class="session-ua">{{ uaShort(s.created_ua, t('admin_sessions.unknown_device')) }}</span>
             <span class="fh-mono session-meta">
               <span v-if="s.created_ip">{{ s.created_ip }}</span>
-              <span
-                >{{ t('admin_sessions.col.last_active') }}: {{ formatDate(s.last_used_at) }}</span
-              >
+              <span>{{ t('admin_sessions.col.last_active') }}: {{ formatDate(s.last_used_at) }}</span>
             </span>
           </div>
           <button
@@ -601,10 +574,7 @@
 
       <div class="files-head">
         <h2 class="section-h2">{{ t('admin_user_detail.files') }}</h2>
-        <RouterLink
-          class="fh-btn-text"
-          :to="{ name: 'admin-file-history', query: { uploader_id: user.id } }"
-        >
+        <RouterLink class="fh-btn-text" :to="{ name: 'admin-file-history', query: { uploader_id: user.id } }">
           {{ t('admin_user_detail.files_view_all') }}
         </RouterLink>
       </div>
@@ -617,20 +587,14 @@
             <span class="file-name">{{ f.filename }}</span>
             <span class="fh-mono file-meta">
               <span>{{ formatBytes(f.size_bytes) }}</span>
-              <span class="fh-pill" :data-state="f.state === 'clean' ? 'active' : 'warn'">{{
-                f.state
-              }}</span>
+              <span class="fh-pill" :data-state="f.state === 'clean' ? 'active' : 'warn'">{{ f.state }}</span>
               <span v-if="f.share_subject">{{ f.share_subject }}</span>
             </span>
           </div>
           <!-- A quarantined file is released or purged from the Quarantine
                page, where the decision is audited as such; the backend refuses
                a plain delete with FILE_QUARANTINED. -->
-          <RouterLink
-            v-if="f.state === 'infected'"
-            class="fh-btn-text revoke-btn"
-            :to="{ name: 'admin-quarantine' }"
-          >
+          <RouterLink v-if="f.state === 'infected'" class="fh-btn-text revoke-btn" :to="{ name: 'admin-quarantine' }">
             {{ t('admin_file_history.in_quarantine') }}
           </RouterLink>
           <button
@@ -640,9 +604,7 @@
             :disabled="deletingFileId === f.file_id"
             @click="onDeleteFile(f)"
           >
-            {{
-              deletingFileId === f.file_id ? t('common.loading') : t('admin_file_history.delete')
-            }}
+            {{ deletingFileId === f.file_id ? t('common.loading') : t('admin_file_history.delete') }}
           </button>
         </li>
       </ul>
@@ -652,10 +614,7 @@
 
       <div class="files-head">
         <h2 class="section-h2">{{ t('admin_user_detail.emails') }}</h2>
-        <RouterLink
-          class="fh-btn-text"
-          :to="{ name: 'admin-mail-log', query: { recipient_user_id: user.id } }"
-        >
+        <RouterLink class="fh-btn-text" :to="{ name: 'admin-mail-log', query: { recipient_user_id: user.id } }">
           {{ t('admin_user_detail.emails_view_all') }}
         </RouterLink>
       </div>
@@ -664,18 +623,13 @@
       <div v-if="emailsLoading" class="loading">{{ t('common.loading') }}</div>
       <ul v-else-if="emails.length > 0" class="file-list">
         <li v-for="m in emails" :key="m.id" class="file-item">
-          <RouterLink
-            class="file-info email-link"
-            :to="{ name: 'admin-mail-detail', params: { id: m.id } }"
-          >
+          <RouterLink class="file-info email-link" :to="{ name: 'admin-mail-detail', params: { id: m.id } }">
             <span class="file-name">{{ m.subject }}</span>
             <span class="fh-mono file-meta">
               <span>{{ formatDate(m.created_at, { second: '2-digit' }) }}</span>
               <span
                 class="fh-pill"
-                :data-state="
-                  m.status === 'sent' ? 'active' : m.status === 'queued' ? 'warn' : 'danger'
-                "
+                :data-state="m.status === 'sent' ? 'active' : m.status === 'queued' ? 'warn' : 'danger'"
                 >{{ m.status }}</span
               >
               <span>{{ m.category }}</span>
@@ -757,186 +711,186 @@
 </template>
 
 <style scoped>
-  .loading {
-    color: var(--fh-subtle);
-    padding: var(--fh-space-5) 0;
-  }
+.loading {
+  color: var(--fh-subtle);
+  padding: var(--fh-space-5) 0;
+}
 
-  .meta-line {
-    display: inline-flex;
-    align-items: baseline;
-    gap: var(--fh-space-3);
-    color: var(--fh-subtle);
-  }
+.meta-line {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--fh-space-3);
+  color: var(--fh-subtle);
+}
 
-  .role {
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--fh-subtle);
-  }
+.role {
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fh-subtle);
+}
 
-  .section-h2 {
-    font-family: var(--fh-font-display);
-    font-size: 1.5rem;
-    font-weight: 400;
-    margin: var(--fh-space-3) 0;
-  }
+.section-h2 {
+  font-family: var(--fh-font-display);
+  font-size: 1.5rem;
+  font-weight: 400;
+  margin: var(--fh-space-3) 0;
+}
 
-  .edit-form {
-    max-width: 480px;
-  }
+.edit-form {
+  max-width: 480px;
+}
 
-  .checkbox {
-    display: flex;
-    gap: var(--fh-space-2);
-    align-items: center;
-    padding: var(--fh-space-2) 0;
-  }
+.checkbox {
+  display: flex;
+  gap: var(--fh-space-2);
+  align-items: center;
+  padding: var(--fh-space-2) 0;
+}
 
-  .cb-label {
-    color: var(--fh-ink);
-  }
+.cb-label {
+  color: var(--fh-ink);
+}
 
-  .actions {
-    display: flex;
-    gap: var(--fh-space-3);
-    align-items: center;
-  }
+.actions {
+  display: flex;
+  gap: var(--fh-space-3);
+  align-items: center;
+}
 
-  .security-row {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--fh-space-4);
-    align-items: flex-start;
-  }
+.security-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--fh-space-4);
+  align-items: flex-start;
+}
 
-  .change-email-form {
-    margin-top: var(--fh-space-4);
-    max-width: 480px;
-  }
+.change-email-form {
+  margin-top: var(--fh-space-4);
+  max-width: 480px;
+}
 
-  .reset-box {
-    margin-top: var(--fh-space-3);
-    padding: var(--fh-space-4);
-    background: var(--fh-accent-soft);
-    border: var(--fh-border);
-    border-left: 2px solid var(--fh-accent);
-    border-radius: var(--fh-radius-sm);
-  }
+.reset-box {
+  margin-top: var(--fh-space-3);
+  padding: var(--fh-space-4);
+  background: var(--fh-accent-soft);
+  border: var(--fh-border);
+  border-left: 2px solid var(--fh-accent);
+  border-radius: var(--fh-radius-sm);
+}
 
-  .reset-eyebrow {
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
-    color: var(--fh-subtle);
-  }
+.reset-eyebrow {
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--fh-subtle);
+}
 
-  .warning {
-    margin: var(--fh-space-2) 0;
-  }
+.warning {
+  margin: var(--fh-space-2) 0;
+}
 
-  .token {
-    background: var(--fh-paper);
-    padding: var(--fh-space-3);
-    border: var(--fh-border);
-    word-break: break-all;
-    user-select: all;
-  }
+.token {
+  background: var(--fh-paper);
+  padding: var(--fh-space-3);
+  border: var(--fh-border);
+  word-break: break-all;
+  user-select: all;
+}
 
-  .danger-zone {
-    margin-top: var(--fh-space-4);
-  }
+.danger-zone {
+  margin-top: var(--fh-space-4);
+}
 
-  .sessions-head,
-  .files-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: var(--fh-space-4);
-  }
+.sessions-head,
+.files-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--fh-space-4);
+}
 
-  .revoke-btn {
-    color: var(--fh-accent);
-    white-space: nowrap;
-  }
+.revoke-btn {
+  color: var(--fh-accent);
+  white-space: nowrap;
+}
 
-  .file-list {
-    list-style: none;
-    padding: 0;
-    margin: var(--fh-space-2) 0 0;
-  }
+.file-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--fh-space-2) 0 0;
+}
 
-  .file-item {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--fh-space-3);
-    padding: var(--fh-space-2) 0;
-    border-top: 1px solid var(--fh-hairline);
-  }
+.file-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--fh-space-3);
+  padding: var(--fh-space-2) 0;
+  border-top: 1px solid var(--fh-hairline);
+}
 
-  .file-info {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
+.file-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 
-  .email-link {
-    text-decoration: none;
-    color: inherit;
-  }
+.email-link {
+  text-decoration: none;
+  color: inherit;
+}
 
-  .email-link:hover .file-name {
-    color: var(--fh-accent);
-  }
+.email-link:hover .file-name {
+  color: var(--fh-accent);
+}
 
-  .file-name {
-    color: var(--fh-ink);
-  }
+.file-name {
+  color: var(--fh-ink);
+}
 
-  .file-meta {
-    display: inline-flex;
-    align-items: baseline;
-    gap: var(--fh-space-3);
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-subtle);
-  }
+.file-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--fh-space-3);
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-subtle);
+}
 
-  .session-list {
-    list-style: none;
-    padding: 0;
-    margin: var(--fh-space-2) 0 0;
-  }
+.session-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--fh-space-2) 0 0;
+}
 
-  .session-item {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--fh-space-3);
-    padding: var(--fh-space-2) 0;
-    border-top: 1px solid var(--fh-hairline);
-  }
+.session-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--fh-space-3);
+  padding: var(--fh-space-2) 0;
+  border-top: 1px solid var(--fh-hairline);
+}
 
-  .session-info {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
+.session-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 
-  .session-ua {
-    color: var(--fh-ink);
-  }
+.session-ua {
+  color: var(--fh-ink);
+}
 
-  .session-meta {
-    display: inline-flex;
-    gap: var(--fh-space-3);
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-subtle);
-  }
+.session-meta {
+  display: inline-flex;
+  gap: var(--fh-space-3);
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-subtle);
+}
 
-  .empty {
-    margin: var(--fh-space-2) 0;
-  }
+.empty {
+  margin: var(--fh-space-2) 0;
+}
 </style>

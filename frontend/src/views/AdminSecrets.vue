@@ -1,75 +1,75 @@
 <script setup lang="ts">
-  /* Admin › Sharing › Secrets (v2.24.0): every secret's metadata - label,
-   * sender, audience, views, expiry, state - with Burn now. There is no admin
-   * route to a secret's content or its links, by design. A tab of
-   * AdminTabShell, which renders the page header. */
-  import { onMounted, ref, watch } from 'vue'
-  import { useI18n } from 'vue-i18n'
-  import { useRouter } from 'vue-router'
+/* Admin › Sharing › Secrets (v2.24.0): every secret's metadata - label,
+ * sender, audience, views, expiry, state - with Burn now. There is no admin
+ * route to a secret's content or its links, by design. A tab of
+ * AdminTabShell, which renders the page header. */
+import { onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 
-  import { burnSecret, listAllSecrets } from '@/api/secrets'
-  import Pager from '@/components/Pager.vue'
-  import { useApiError } from '@/composables/useApiError'
-  import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
-  import { usePaginatedList } from '@/composables/usePaginatedList'
-  import { useSiteDateFormat } from '@/composables/useSiteDateFormat'
-  import { useUiStore } from '@/stores/ui'
-  import type { AdminSecretListItem, SecretRecipientSummary, SecretState } from '@/types/api'
-  import { secretStatePill } from '@/utils/statePill'
-  import { secretAudience } from '@/utils/secretAudience'
+import { burnSecret, listAllSecrets } from '@/api/secrets';
+import Pager from '@/components/Pager.vue';
+import { useApiError } from '@/composables/useApiError';
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch';
+import { usePaginatedList } from '@/composables/usePaginatedList';
+import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
+import { useUiStore } from '@/stores/ui';
+import type { AdminSecretListItem, SecretRecipientSummary, SecretState } from '@/types/api';
+import { secretStatePill } from '@/utils/statePill';
+import { secretAudience } from '@/utils/secretAudience';
 
-  const { t } = useI18n()
-  const { describe } = useApiError()
-  const { formatDate, formatExpiry } = useSiteDateFormat()
-  const ui = useUiStore()
-  const router = useRouter()
+const { t } = useI18n();
+const { describe } = useApiError();
+const { formatDate, formatExpiry } = useSiteDateFormat();
+const ui = useUiStore();
+const router = useRouter();
 
-  const q = ref('')
-  const stateFilter = ref<'' | SecretState>('active')
+const q = ref('');
+const stateFilter = ref<'' | SecretState>('active');
 
-  const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } =
-    usePaginatedList<AdminSecretListItem>(({ page, pageSize }) =>
-      listAllSecrets({
-        state: stateFilter.value ? [stateFilter.value] : [],
-        q: q.value || undefined,
-        page,
-        page_size: pageSize,
-      }).then((r) => r.data),
-    )
+const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } = usePaginatedList<AdminSecretListItem>(
+  ({ page, pageSize }) =>
+    listAllSecrets({
+      state: stateFilter.value ? [stateFilter.value] : [],
+      q: q.value || undefined,
+      page,
+      page_size: pageSize,
+    }).then((r) => r.data),
+);
 
-  watch(stateFilter, resetAndLoad)
-  useDebouncedSearch(q, resetAndLoad)
+watch(stateFilter, resetAndLoad);
+useDebouncedSearch(q, resetAndLoad);
 
-  function audience(sum: SecretRecipientSummary | null | undefined): string {
-    return secretAudience(t, sum)
+function audience(sum: SecretRecipientSummary | null | undefined): string {
+  return secretAudience(t, sum);
+}
+
+/** The sender, or - for an answer to a request written without an account -
+ *  the address or the request link it came through. */
+function senderName(s: AdminSecretListItem): string {
+  if (s.sender) return s.sender.display_name;
+  if (s.answered_via === 'email') return s.answered_by_email ?? '';
+  return t('secrets.detail.via_request_link');
+}
+
+async function onBurn(s: AdminSecretListItem) {
+  const ok = await ui.confirm({
+    title: t('secrets.detail.burn_title'),
+    message: t('admin_secrets.burn_confirm', { sender: senderName(s) }),
+    confirmLabel: t('secrets.detail.burn'),
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await burnSecret(s.id);
+    ui.pushToast(t('secrets.detail.burned_toast'), 'success');
+    await load();
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
   }
+}
 
-  /** The sender, or - for an answer to a request written without an account -
-   *  the address or the request link it came through. */
-  function senderName(s: AdminSecretListItem): string {
-    if (s.sender) return s.sender.display_name
-    if (s.answered_via === 'email') return s.answered_by_email ?? ''
-    return t('secrets.detail.via_request_link')
-  }
-
-  async function onBurn(s: AdminSecretListItem) {
-    const ok = await ui.confirm({
-      title: t('secrets.detail.burn_title'),
-      message: t('admin_secrets.burn_confirm', { sender: senderName(s) }),
-      confirmLabel: t('secrets.detail.burn'),
-      danger: true,
-    })
-    if (!ok) return
-    try {
-      await burnSecret(s.id)
-      ui.pushToast(t('secrets.detail.burned_toast'), 'success')
-      await load()
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    }
-  }
-
-  onMounted(load)
+onMounted(load);
 </script>
 
 <template>
@@ -151,12 +151,7 @@
                   >
                     {{ t('admin_secrets.open') }}
                   </button>
-                  <button
-                    v-if="s.state === 'active'"
-                    type="button"
-                    class="fh-btn-text danger"
-                    @click="onBurn(s)"
-                  >
+                  <button v-if="s.state === 'active'" type="button" class="fh-btn-text danger" @click="onBurn(s)">
                     {{ t('secrets.detail.burn') }}
                   </button>
                 </div>
@@ -171,68 +166,68 @@
 </template>
 
 <style scoped>
-  .intro {
-    max-width: 64ch;
-  }
-  .filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--fh-space-3);
-    align-items: center;
-    margin-bottom: var(--fh-space-3);
-  }
-  .search {
-    flex: 1 1 220px;
-    max-width: 320px;
-  }
-  .filter-select {
-    font: inherit;
-    background: transparent;
-    border: var(--fh-border-strong);
-    border-radius: var(--fh-radius-sm);
-    padding: 4px 8px;
-    color: var(--fh-ink);
-  }
-  .loading {
-    color: var(--fh-subtle);
-    padding: var(--fh-space-4) 0;
-  }
-  .secrets-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-bottom: var(--fh-space-3);
-  }
-  .secrets-table th,
-  .secrets-table td {
-    text-align: left;
-    padding: var(--fh-space-2) var(--fh-space-3);
-    border-bottom: 1px solid var(--fh-rule);
-    vertical-align: top;
-  }
-  .secrets-table th {
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--fh-subtle);
-    font-weight: 500;
-  }
-  .row-name {
-    font-weight: 500;
-  }
-  .row-hint {
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-subtle);
-  }
-  .actions-cell {
-    display: flex;
-    gap: var(--fh-space-3);
-    white-space: nowrap;
-  }
-  .nowrap {
-    white-space: nowrap;
-  }
-  .fh-btn-text.danger {
-    color: var(--fh-danger);
-  }
+.intro {
+  max-width: 64ch;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fh-space-3);
+  align-items: center;
+  margin-bottom: var(--fh-space-3);
+}
+.search {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+.filter-select {
+  font: inherit;
+  background: transparent;
+  border: var(--fh-border-strong);
+  border-radius: var(--fh-radius-sm);
+  padding: 4px 8px;
+  color: var(--fh-ink);
+}
+.loading {
+  color: var(--fh-subtle);
+  padding: var(--fh-space-4) 0;
+}
+.secrets-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: var(--fh-space-3);
+}
+.secrets-table th,
+.secrets-table td {
+  text-align: left;
+  padding: var(--fh-space-2) var(--fh-space-3);
+  border-bottom: 1px solid var(--fh-rule);
+  vertical-align: top;
+}
+.secrets-table th {
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fh-subtle);
+  font-weight: 500;
+}
+.row-name {
+  font-weight: 500;
+}
+.row-hint {
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-subtle);
+}
+.actions-cell {
+  display: flex;
+  gap: var(--fh-space-3);
+  white-space: nowrap;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.fh-btn-text.danger {
+  color: var(--fh-danger);
+}
 </style>

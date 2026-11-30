@@ -2,9 +2,9 @@
  * ShareCreate counted `done` only while its own all-done check and
  * ShareDetail's add-files panel counted `finalizing` too, so a share whose
  * files all went through tus reported the batch with an empty id list. */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest';
 
-import { settledFileIds, type UploadItem, type UploadState } from '@/composables/useUpload'
+import { settledFileIds, type UploadItem, type UploadState } from '@/composables/useUpload';
 
 function item(state: UploadState, fileId: string | null): UploadItem {
   return {
@@ -17,7 +17,7 @@ function item(state: UploadState, fileId: string | null): UploadItem {
     errorCode: null,
     bytesUploaded: 0,
     relativeDir: null,
-  }
+  };
 }
 
 describe('settledFileIds', () => {
@@ -30,7 +30,7 @@ describe('settledFileIds', () => {
       item('queued', 'e'),
       item('error', 'f'),
       item('done', null),
-    ])
-    expect(ids).toEqual(['a', 'b'])
-  })
-})
+    ]);
+    expect(ids).toEqual(['a', 'b']);
+  });
+});

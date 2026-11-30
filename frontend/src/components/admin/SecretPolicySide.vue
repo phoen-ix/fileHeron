@@ -27,12 +27,7 @@
         <li v-for="u in modelValue.users" :key="u.id" class="picked-row">
           <span class="row-name">{{ u.display_name }}</span>
           <span class="fh-mono row-hint">{{ rowHint(u) }}</span>
-          <button
-            type="button"
-            class="fh-btn-text danger"
-            :disabled="disabled"
-            @click="removeUser(u.id)"
-          >
+          <button type="button" class="fh-btn-text danger" :disabled="disabled" @click="removeUser(u.id)">
             {{ t('common.remove') }}
           </button>
         </li>
@@ -76,158 +71,153 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
+import { useI18n } from 'vue-i18n';
 
-  import { toggledGroups, usePolicyAllowlist } from '@/composables/usePolicyAllowlist'
-  import type {
-    GroupResponse,
-    SecretAllowedGroup,
-    SecretAllowedUser,
-    SecretPolicyMode,
-  } from '@/types/api'
+import { toggledGroups, usePolicyAllowlist } from '@/composables/usePolicyAllowlist';
+import type { GroupResponse, SecretAllowedGroup, SecretAllowedUser, SecretPolicyMode } from '@/types/api';
 
-  interface PolicySideModel {
-    mode: SecretPolicyMode
-    users: SecretAllowedUser[]
-    groups: SecretAllowedGroup[]
-  }
+interface PolicySideModel {
+  mode: SecretPolicyMode;
+  users: SecretAllowedUser[];
+  groups: SecretAllowedGroup[];
+}
 
-  const props = defineProps<{
-    modelValue: PolicySideModel
-    modes: SecretPolicyMode[]
-    groups: GroupResponse[]
-    name: string
-    legend: string
-    help: string
-    disabled?: boolean
-    /** The out-of-the-organisation gate, which a client never passes - not
-     *  through the mode and not through the allowlist. */
-    outside?: boolean
-  }>()
-  const emit = defineEmits<{ 'update:modelValue': [value: PolicySideModel] }>()
-  const { t } = useI18n()
+const props = defineProps<{
+  modelValue: PolicySideModel;
+  modes: SecretPolicyMode[];
+  groups: GroupResponse[];
+  name: string;
+  legend: string;
+  help: string;
+  disabled?: boolean;
+  /** The out-of-the-organisation gate, which a client never passes - not
+   *  through the mode and not through the allowlist. */
+  outside?: boolean;
+}>();
+const emit = defineEmits<{ 'update:modelValue': [value: PolicySideModel] }>();
+const { t } = useI18n();
 
-  function modeHelp(opt: SecretPolicyMode): string {
-    if (!props.outside) return t(`admin_settings_secrets.mode.${opt}_help`)
-    return opt === 'admins_only'
-      ? t('admin_settings_secrets.mode_outside.admins_only_help')
-      : t('admin_settings_secrets.mode_outside.employees_admins_help')
-  }
+function modeHelp(opt: SecretPolicyMode): string {
+  if (!props.outside) return t(`admin_settings_secrets.mode.${opt}_help`);
+  return opt === 'admins_only'
+    ? t('admin_settings_secrets.mode_outside.admins_only_help')
+    : t('admin_settings_secrets.mode_outside.employees_admins_help');
+}
 
-  // A client can be on this list only from before a role change (or the API);
-  // say that it does nothing rather than let it read as a working exception.
-  function rowHint(u: SecretAllowedUser): string {
-    const hint = `${u.email} · ${u.role}`
-    return props.outside && u.role === 'client'
-      ? `${hint} · ${t('admin_settings_secrets.client_never')}`
-      : hint
-  }
+// A client can be on this list only from before a role change (or the API);
+// say that it does nothing rather than let it read as a working exception.
+function rowHint(u: SecretAllowedUser): string {
+  const hint = `${u.email} · ${u.role}`;
+  return props.outside && u.role === 'client' ? `${hint} · ${t('admin_settings_secrets.client_never')}` : hint;
+}
 
-  function update(patch: Partial<PolicySideModel>) {
-    emit('update:modelValue', { ...props.modelValue, ...patch })
-  }
+function update(patch: Partial<PolicySideModel>) {
+  emit('update:modelValue', { ...props.modelValue, ...patch });
+}
 
-  // The out-of-the-organisation gate never offers a client: no mode or
-  // allowlist entry lets one send outside.
-  const { query, suggestions, addUser, removeUser } = usePolicyAllowlist({
-    users: () => props.modelValue.users,
-    setUsers: (users) => { update({ users }); },
-    exclude: (u) => !!props.outside && u.role === 'client',
-  })
+// The out-of-the-organisation gate never offers a client: no mode or
+// allowlist entry lets one send outside.
+const { query, suggestions, addUser, removeUser } = usePolicyAllowlist({
+  users: () => props.modelValue.users,
+  setUsers: (users) => {
+    update({ users });
+  },
+  exclude: (u) => !!props.outside && u.role === 'client',
+});
 
-  function toggleGroup(g: GroupResponse) {
-    update({ groups: toggledGroups(props.modelValue.groups, g) })
-  }
+function toggleGroup(g: GroupResponse) {
+  update({ groups: toggledGroups(props.modelValue.groups, g) });
+}
 </script>
 
 <style scoped>
-  .policy-side {
-    border: 1px solid var(--fh-rule);
-    border-radius: var(--fh-radius-sm);
-    padding: var(--fh-space-3);
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-    margin: 0;
-  }
-  .mode-option {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--fh-space-2);
-    cursor: pointer;
-  }
-  .mode-option > span {
-    display: flex;
-    flex-direction: column;
-  }
-  .mode-name {
-    font-weight: 500;
-  }
-  .mode-help {
-    font-size: var(--fh-text-body-sm);
-    color: var(--fh-subtle);
-  }
-  .allowlist {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-    margin-top: var(--fh-space-2);
-  }
-  .picked-list,
-  .suggestions,
-  .group-checks {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-1);
-  }
-  .picked-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
-    gap: var(--fh-space-3);
-    align-items: center;
-    padding: var(--fh-space-2) var(--fh-space-3);
-    background: var(--fh-paper-raised);
-    border: 1px solid var(--fh-hairline);
-    border-radius: var(--fh-radius-sm);
-  }
-  .suggestions {
-    border: 1px solid var(--fh-hairline);
-    background: var(--fh-paper-raised);
-    max-height: 220px;
-    overflow-y: auto;
-  }
-  .suggest {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: var(--fh-space-2);
-    width: 100%;
-    background: none;
-    border: none;
-    text-align: left;
-    cursor: pointer;
-    font: inherit;
-  }
-  .suggest:hover {
-    background: var(--fh-paper-sunk);
-  }
-  .group-check {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--fh-space-2);
-    cursor: pointer;
-  }
-  .row-name {
-    font-weight: 500;
-  }
-  .row-hint {
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-subtle);
-  }
-  .fh-btn-text.danger {
-    color: var(--fh-danger);
-  }
+.policy-side {
+  border: 1px solid var(--fh-rule);
+  border-radius: var(--fh-radius-sm);
+  padding: var(--fh-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+  margin: 0;
+}
+.mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fh-space-2);
+  cursor: pointer;
+}
+.mode-option > span {
+  display: flex;
+  flex-direction: column;
+}
+.mode-name {
+  font-weight: 500;
+}
+.mode-help {
+  font-size: var(--fh-text-body-sm);
+  color: var(--fh-subtle);
+}
+.allowlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+  margin-top: var(--fh-space-2);
+}
+.picked-list,
+.suggestions,
+.group-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-1);
+}
+.picked-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: var(--fh-space-3);
+  align-items: center;
+  padding: var(--fh-space-2) var(--fh-space-3);
+  background: var(--fh-paper-raised);
+  border: 1px solid var(--fh-hairline);
+  border-radius: var(--fh-radius-sm);
+}
+.suggestions {
+  border: 1px solid var(--fh-hairline);
+  background: var(--fh-paper-raised);
+  max-height: 220px;
+  overflow-y: auto;
+}
+.suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--fh-space-2);
+  width: 100%;
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.suggest:hover {
+  background: var(--fh-paper-sunk);
+}
+.group-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fh-space-2);
+  cursor: pointer;
+}
+.row-name {
+  font-weight: 500;
+}
+.row-hint {
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-subtle);
+}
+.fh-btn-text.danger {
+  color: var(--fh-danger);
+}
 </style>

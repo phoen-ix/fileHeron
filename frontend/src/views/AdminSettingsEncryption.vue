@@ -1,114 +1,111 @@
 <script setup lang="ts">
-  /* Encryption at rest of stored files. Turning it on commits file recovery to
-   * this instance's .env, so the page makes the admin say they know before the
-   * password prompt opens - and the backend refuses without that
-   * acknowledgement too (ENCRYPTION_ACK_REQUIRED). Both directions are step-up
-   * gated. */
-  import { computed, onMounted, ref } from 'vue'
-  import { useI18n } from 'vue-i18n'
+/* Encryption at rest of stored files. Turning it on commits file recovery to
+ * this instance's .env, so the page makes the admin say they know before the
+ * password prompt opens - and the backend refuses without that
+ * acknowledgement too (ENCRYPTION_ACK_REQUIRED). Both directions are step-up
+ * gated. */
+import { computed, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-  import {
-    getEncryptionSettings,
-    retryFailedEncryption,
-    updateEncryptionSettings,
-    type EncryptionSettingsResponse,
-  } from '@/api/admin'
-  import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
-  import StepUpDialog from '@/components/StepUpDialog.vue'
-  import { useApiError } from '@/composables/useApiError'
-  import { useUiStore } from '@/stores/ui'
-  import { formatBytes } from '@/utils/bytes'
-  import { formatInSiteTime } from '@/utils/datetime'
+import {
+  getEncryptionSettings,
+  retryFailedEncryption,
+  updateEncryptionSettings,
+  type EncryptionSettingsResponse,
+} from '@/api/admin';
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import StepUpDialog from '@/components/StepUpDialog.vue';
+import { useApiError } from '@/composables/useApiError';
+import { useUiStore } from '@/stores/ui';
+import { formatBytes } from '@/utils/bytes';
+import { formatInSiteTime } from '@/utils/datetime';
 
-  const { t, locale } = useI18n()
-  const { describe } = useApiError()
-  const ui = useUiStore()
+const { t, locale } = useI18n();
+const { describe } = useApiError();
+const ui = useUiStore();
 
-  const loading = ref(true)
-  const errorMsg = ref<string | null>(null)
-  const status = ref<EncryptionSettingsResponse | null>(null)
-  const acknowledged = ref(false)
-  const saving = ref(false)
-  const stepUpOpen = ref(false)
-  const stepUpError = ref<string | null>(null)
-  const retrying = ref(false)
+const loading = ref(true);
+const errorMsg = ref<string | null>(null);
+const status = ref<EncryptionSettingsResponse | null>(null);
+const acknowledged = ref(false);
+const saving = ref(false);
+const stepUpOpen = ref(false);
+const stepUpError = ref<string | null>(null);
+const retrying = ref(false);
 
-  // What the open dialog will do - fixed when it opens, so a status reload
-  // underneath it cannot flip the direction mid-prompt.
-  const target = ref(false)
+// What the open dialog will do - fixed when it opens, so a status reload
+// underneath it cannot flip the direction mid-prompt.
+const target = ref(false);
 
-  const backendLabel = computed(() => {
-    const b = status.value?.backend
-    if (b === 'local') return t('admin_encryption.backend.local')
-    if (b === 's3') return t('admin_encryption.backend.s3')
-    return b ?? '-'
-  })
+const backendLabel = computed(() => {
+  const b = status.value?.backend;
+  if (b === 'local') return t('admin_encryption.backend.local');
+  if (b === 's3') return t('admin_encryption.backend.s3');
+  return b ?? '-';
+});
 
-  async function load() {
-    loading.value = true
-    errorMsg.value = null
-    try {
-      const { data } = await getEncryptionSettings()
-      status.value = data
-    } catch (err) {
-      errorMsg.value = describe(err)
-    } finally {
-      loading.value = false
-    }
+async function load() {
+  loading.value = true;
+  errorMsg.value = null;
+  try {
+    const { data } = await getEncryptionSettings();
+    status.value = data;
+  } catch (err) {
+    errorMsg.value = describe(err);
+  } finally {
+    loading.value = false;
   }
+}
 
-  const stoppedLabel = computed(() => {
-    const stopped = status.value?.last_run?.stopped
-    if (stopped === 'budget') return t('admin_encryption.stopped_budget')
-    if (stopped === 'insufficient_space') return t('admin_encryption.stopped_insufficient_space')
-    if (stopped === 'disabled') return t('admin_encryption.stopped_disabled')
-    if (stopped === 'redis_unavailable') return t('admin_encryption.stopped_redis_unavailable')
-    return null
-  })
+const stoppedLabel = computed(() => {
+  const stopped = status.value?.last_run?.stopped;
+  if (stopped === 'budget') return t('admin_encryption.stopped_budget');
+  if (stopped === 'insufficient_space') return t('admin_encryption.stopped_insufficient_space');
+  if (stopped === 'disabled') return t('admin_encryption.stopped_disabled');
+  if (stopped === 'redis_unavailable') return t('admin_encryption.stopped_redis_unavailable');
+  return null;
+});
 
-  async function onRetry() {
-    retrying.value = true
-    try {
-      const { data } = await retryFailedEncryption()
-      status.value = data
-      ui.pushToast(t('admin_encryption.retry_toast'), 'success')
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      retrying.value = false
-    }
+async function onRetry() {
+  retrying.value = true;
+  try {
+    const { data } = await retryFailedEncryption();
+    status.value = data;
+    ui.pushToast(t('admin_encryption.retry_toast'), 'success');
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    retrying.value = false;
   }
+}
 
-  function ask(enabled: boolean) {
-    target.value = enabled
-    stepUpError.value = null
-    stepUpOpen.value = true
+function ask(enabled: boolean) {
+  target.value = enabled;
+  stepUpError.value = null;
+  stepUpOpen.value = true;
+}
+
+async function onConfirm(password: string) {
+  saving.value = true;
+  stepUpError.value = null;
+  try {
+    const { data } = await updateEncryptionSettings({
+      enabled: target.value,
+      acknowledge_key_custody: target.value ? acknowledged.value : undefined,
+      password,
+    });
+    status.value = data;
+    stepUpOpen.value = false;
+    acknowledged.value = false;
+    ui.pushToast(t(data.enabled ? 'admin_encryption.saved_on' : 'admin_encryption.saved_off'), 'success');
+  } catch (err) {
+    stepUpError.value = describe(err);
+  } finally {
+    saving.value = false;
   }
+}
 
-  async function onConfirm(password: string) {
-    saving.value = true
-    stepUpError.value = null
-    try {
-      const { data } = await updateEncryptionSettings({
-        enabled: target.value,
-        acknowledge_key_custody: target.value ? acknowledged.value : undefined,
-        password,
-      })
-      status.value = data
-      stepUpOpen.value = false
-      acknowledged.value = false
-      ui.pushToast(
-        t(data.enabled ? 'admin_encryption.saved_on' : 'admin_encryption.saved_off'),
-        'success',
-      )
-    } catch (err) {
-      stepUpError.value = describe(err)
-    } finally {
-      saving.value = false
-    }
-  }
-
-  onMounted(() => void load())
+onMounted(() => void load());
 </script>
 
 <template>
@@ -125,14 +122,8 @@
         <dl class="kv" data-testid="encryption-status">
           <dt>{{ t('admin_encryption.state_label') }}</dt>
           <dd>
-            <span
-              class="fh-pill"
-              :data-state="status.enabled ? 'active' : undefined"
-              data-testid="encryption-state"
-            >
-              {{
-                status.enabled ? t('admin_encryption.state_on') : t('admin_encryption.state_off')
-              }}
+            <span class="fh-pill" :data-state="status.enabled ? 'active' : undefined" data-testid="encryption-state">
+              {{ status.enabled ? t('admin_encryption.state_on') : t('admin_encryption.state_off') }}
             </span>
           </dd>
 
@@ -167,9 +158,7 @@
           <dt>{{ t('admin_encryption.last_run_label') }}</dt>
           <dd data-testid="encryption-last-run">
             <template v-if="status.last_run">
-              <span class="fh-mono run-when">{{
-                formatInSiteTime(status.last_run.finished_at, locale)
-              }}</span>
+              <span class="fh-mono run-when">{{ formatInSiteTime(status.last_run.finished_at, locale) }}</span>
               <span class="run-summary">
                 {{
                   t('admin_encryption.last_run_summary', {
@@ -189,9 +178,7 @@
           <template v-if="status.deferred !== 0">
             <dt>{{ t('admin_encryption.deferred_label') }}</dt>
             <dd data-testid="encryption-deferred">
-              <template v-if="status.deferred === null">{{
-                t('admin_encryption.deferred_unknown')
-              }}</template>
+              <template v-if="status.deferred === null">{{ t('admin_encryption.deferred_unknown') }}</template>
               <template v-else>
                 <span class="fh-mono">{{ status.deferred }}</span>
                 <button
@@ -227,9 +214,7 @@
         data-testid="encryption-task-off"
       >
         {{ t('admin_encryption.task_off') }}
-        <RouterLink :to="{ name: 'admin-scheduled-tasks' }">{{
-          t('admin_encryption.task_link')
-        }}</RouterLink>
+        <RouterLink :to="{ name: 'admin-scheduled-tasks' }">{{ t('admin_encryption.task_link') }}</RouterLink>
       </p>
 
       <section class="block">
@@ -269,12 +254,7 @@
       <section v-else class="block">
         <p class="fh-field-help">{{ t('admin_encryption.off_help') }}</p>
         <div class="actions">
-          <button
-            type="button"
-            class="fh-btn-ghost fh-btn"
-            data-testid="encryption-turn-off"
-            @click="ask(false)"
-          >
+          <button type="button" class="fh-btn-ghost fh-btn" data-testid="encryption-turn-off" @click="ask(false)">
             {{ t('admin_encryption.turn_off') }}
           </button>
         </div>
@@ -294,112 +274,112 @@
 </template>
 
 <style scoped>
-  .policy-page {
-    max-width: none;
-  }
+.policy-page {
+  max-width: none;
+}
 
-  .intro {
-    margin: var(--fh-space-2) 0 var(--fh-space-4);
-    max-width: 64ch;
-  }
+.intro {
+  margin: var(--fh-space-2) 0 var(--fh-space-4);
+  max-width: 64ch;
+}
 
-  .loading {
-    color: var(--fh-subtle);
-    padding: var(--fh-space-4) 0;
-  }
+.loading {
+  color: var(--fh-subtle);
+  padding: var(--fh-space-4) 0;
+}
 
-  .block {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-3);
-    max-width: 72ch;
-    margin-bottom: var(--fh-space-5);
-  }
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-3);
+  max-width: 72ch;
+  margin-bottom: var(--fh-space-5);
+}
 
-  .h2 {
-    font-family: var(--fh-font-display);
-    font-size: 1.5rem;
-    font-weight: 400;
-    letter-spacing: -0.01em;
-    margin: 0;
-    color: var(--fh-ink);
-  }
+.h2 {
+  font-family: var(--fh-font-display);
+  font-size: 1.5rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  margin: 0;
+  color: var(--fh-ink);
+}
 
+.kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: var(--fh-space-4);
+  row-gap: var(--fh-space-2);
+  margin: 0;
+}
+
+.kv dt {
+  color: var(--fh-subtle);
+  font-size: var(--fh-text-body-sm);
+}
+
+.kv dd {
+  margin: 0;
+}
+
+.run-when,
+.run-summary {
+  display: block;
+}
+
+.stopped {
+  margin-left: var(--fh-space-1);
+}
+
+.inline-action {
+  margin-left: var(--fh-space-2);
+}
+
+.task-off {
+  max-width: 72ch;
+}
+
+.how {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+}
+
+.custody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+}
+
+.custody p {
+  margin: 0;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--fh-space-2);
+  cursor: pointer;
+}
+
+.toggle input {
+  margin-top: 0.2rem;
+}
+
+.actions {
+  display: flex;
+  gap: var(--fh-space-3);
+}
+
+@media (max-width: 640px) {
   .kv {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    column-gap: var(--fh-space-4);
-    row-gap: var(--fh-space-2);
-    margin: 0;
+    grid-template-columns: 1fr;
+    row-gap: var(--fh-space-1);
   }
-
-  .kv dt {
-    color: var(--fh-subtle);
-    font-size: var(--fh-text-body-sm);
-  }
-
   .kv dd {
-    margin: 0;
+    margin-bottom: var(--fh-space-2);
   }
-
-  .run-when,
-  .run-summary {
-    display: block;
-  }
-
-  .stopped {
-    margin-left: var(--fh-space-1);
-  }
-
-  .inline-action {
-    margin-left: var(--fh-space-2);
-  }
-
-  .task-off {
-    max-width: 72ch;
-  }
-
-  .how {
-    margin: 0;
-    padding-left: 1.25rem;
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-  }
-
-  .custody {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-  }
-
-  .custody p {
-    margin: 0;
-  }
-
-  .toggle {
-    display: inline-flex;
-    align-items: flex-start;
-    gap: var(--fh-space-2);
-    cursor: pointer;
-  }
-
-  .toggle input {
-    margin-top: 0.2rem;
-  }
-
-  .actions {
-    display: flex;
-    gap: var(--fh-space-3);
-  }
-
-  @media (max-width: 640px) {
-    .kv {
-      grid-template-columns: 1fr;
-      row-gap: var(--fh-space-1);
-    }
-    .kv dd {
-      margin-bottom: var(--fh-space-2);
-    }
-  }
+}
 </style>

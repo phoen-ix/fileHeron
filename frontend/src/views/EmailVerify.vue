@@ -1,9 +1,9 @@
 <script setup lang="ts">
-  import AuthCanvas from '@/components/AuthCanvas.vue'
-  import { verifyEmail } from '@/api/auth'
-  import { useMailedLinkAction } from '@/composables/useMailedLinkAction'
+import AuthCanvas from '@/components/AuthCanvas.vue';
+import { verifyEmail } from '@/api/auth';
+import { useMailedLinkAction } from '@/composables/useMailedLinkAction';
 
-  const { state, error, act } = useMailedLinkAction((token) => verifyEmail({ token }))
+const { state, error, act } = useMailedLinkAction((token) => verifyEmail({ token }));
 </script>
 
 <template>
@@ -42,9 +42,7 @@
       <div class="fh-notice fh-rise" data-stagger="2" data-tone="error" role="alert">
         {{ error }}
       </div>
-      <RouterLink to="/login" class="fh-btn-text fh-rise" data-stagger="3">
-        ← {{ $t('common.back') }}
-      </RouterLink>
+      <RouterLink to="/login" class="fh-btn-text fh-rise" data-stagger="3"> ← {{ $t('common.back') }} </RouterLink>
     </template>
   </AuthCanvas>
 </template>

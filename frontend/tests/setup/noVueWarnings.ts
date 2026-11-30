@@ -11,32 +11,32 @@
  *
  * Only components mounted through @vue/test-utils are covered: `config.global`
  * is what every mount() merges into its app. */
-import { config } from '@vue/test-utils'
-import { afterEach } from 'vitest'
+import { config } from '@vue/test-utils';
+import { afterEach } from 'vitest';
 
-const warnings: string[] = []
+const warnings: string[] = [];
 
 /** Hand over, and clear, the warnings collected so far. */
 function takeVueWarnings(): string[] {
-  return warnings.splice(0)
+  return warnings.splice(0);
 }
 
 // The guard's own test reads this handle instead of importing the module, so
 // it also proves vitest.config.ts installs the guard for every test file.
 export interface NoVueWarningsGuard {
-  take: () => string[]
+  take: () => string[];
 }
-;(globalThis as { __noVueWarnings?: NoVueWarningsGuard }).__noVueWarnings = {
+(globalThis as { __noVueWarnings?: NoVueWarningsGuard }).__noVueWarnings = {
   take: takeVueWarnings,
-}
+};
 
 config.global.config.warnHandler = (msg, _instance, trace) => {
-  warnings.push(trace ? `${msg}\n${trace}` : msg)
-}
+  warnings.push(trace ? `${msg}\n${trace}` : msg);
+};
 
 afterEach(() => {
-  const raised = takeVueWarnings()
+  const raised = takeVueWarnings();
   if (raised.length) {
-    throw new Error(`a test raised ${raised.length} Vue warning(s):\n${raised.join('\n---\n')}`)
+    throw new Error(`a test raised ${raised.length} Vue warning(s):\n${raised.join('\n---\n')}`);
   }
-})
+});

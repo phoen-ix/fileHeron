@@ -1,10 +1,10 @@
 /* Notifications store - push / remove / removeAll behaviour. The HTTP + SSE
  * plumbing is mocked so we test only the local state transitions the bell
  * relies on. The bell is a delete-to-dismiss inbox (no read/unread). */
-import { setActivePinia, createPinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useNotificationsStore } from '@/stores/notifications'
+import { useNotificationsStore } from '@/stores/notifications';
 
 vi.mock('@/api/notifications', () => ({
   listNotifications: vi.fn(async () => ({
@@ -12,14 +12,14 @@ vi.mock('@/api/notifications', () => ({
   })),
   deleteNotification: vi.fn(async () => ({ data: { ok: true, unread_count: 0 } })),
   deleteAllNotifications: vi.fn(async () => ({ data: { ok: true, unread_count: 0 } })),
-}))
+}));
 
 beforeEach(() => {
-  setActivePinia(createPinia())
+  setActivePinia(createPinia());
   // The api mocks are module-level vi.fn()s; without clearing, a delete call
   // from one test leaks into the next test's call-count assertions.
-  vi.clearAllMocks()
-})
+  vi.clearAllMocks();
+});
 
 function fakeNotif(id: number): any {
   return {
@@ -29,90 +29,90 @@ function fakeNotif(id: number): any {
     link_url: '/share/abc',
     created_at: new Date().toISOString(),
     read_at: null,
-  }
+  };
 }
 
 describe('notifications store', () => {
   it('pushFromSSE prepends and bumps the count', () => {
-    const s = useNotificationsStore()
-    s.pushFromSSE(fakeNotif(1))
-    s.pushFromSSE(fakeNotif(2))
-    expect(s.items.length).toBe(2)
-    expect(s.items[0].id).toBe(2)
-    expect(s.unreadCount).toBe(2)
-  })
+    const s = useNotificationsStore();
+    s.pushFromSSE(fakeNotif(1));
+    s.pushFromSSE(fakeNotif(2));
+    expect(s.items.length).toBe(2);
+    expect(s.items[0].id).toBe(2);
+    expect(s.unreadCount).toBe(2);
+  });
 
   it('pushFromSSE deduplicates by id', () => {
-    const s = useNotificationsStore()
-    s.pushFromSSE(fakeNotif(1))
-    s.pushFromSSE(fakeNotif(1))
-    expect(s.items.length).toBe(1)
-    expect(s.unreadCount).toBe(1) // duplicate id must NOT re-count
-  })
+    const s = useNotificationsStore();
+    s.pushFromSSE(fakeNotif(1));
+    s.pushFromSSE(fakeNotif(1));
+    expect(s.items.length).toBe(1);
+    expect(s.unreadCount).toBe(1); // duplicate id must NOT re-count
+  });
 
   it('remove deletes the item from the bell + lowers the count', async () => {
-    const s = useNotificationsStore()
-    s.pushFromSSE(fakeNotif(1))
-    s.pushFromSSE(fakeNotif(2))
-    expect(s.unreadCount).toBe(2)
-    await s.remove(1)
-    expect(s.items.find((i) => i.id === 1)).toBeUndefined()
-    expect(s.items.length).toBe(1)
-    expect(s.unreadCount).toBe(0) // mock returns 0
-  })
+    const s = useNotificationsStore();
+    s.pushFromSSE(fakeNotif(1));
+    s.pushFromSSE(fakeNotif(2));
+    expect(s.unreadCount).toBe(2);
+    await s.remove(1);
+    expect(s.items.find((i) => i.id === 1)).toBeUndefined();
+    expect(s.items.length).toBe(1);
+    expect(s.unreadCount).toBe(0); // mock returns 0
+  });
 
   it('remove is a no-op for an unknown id', async () => {
-    const api: any = await import('@/api/notifications')
-    const s = useNotificationsStore()
-    s.pushFromSSE(fakeNotif(1))
-    await s.remove(999)
-    expect(s.items.length).toBe(1)
-    expect(api.deleteNotification).not.toHaveBeenCalled()
-  })
+    const api: any = await import('@/api/notifications');
+    const s = useNotificationsStore();
+    s.pushFromSSE(fakeNotif(1));
+    await s.remove(999);
+    expect(s.items.length).toBe(1);
+    expect(api.deleteNotification).not.toHaveBeenCalled();
+  });
 
   it('refresh fetches the inbox', async () => {
-    const api: any = await import('@/api/notifications')
-    const s = useNotificationsStore()
-    await s.refresh()
-    expect(api.listNotifications).toHaveBeenCalledWith(expect.objectContaining({ unread: true }))
-  })
+    const api: any = await import('@/api/notifications');
+    const s = useNotificationsStore();
+    await s.refresh();
+    expect(api.listNotifications).toHaveBeenCalledWith(expect.objectContaining({ unread: true }));
+  });
 
   // `refresh` had a `finally` and no `catch`, and every caller is `void
   // store.refresh()`: a refused or failed load was an uncaught error in the
   // page. Someone who must still enrol in two-factor got one on every page,
   // because the list is closed to them until they have (2026-11-21).
   it('a refresh that fails keeps what the bell shows and raises nothing', async () => {
-    const api = await import('@/api/notifications')
-    const s = useNotificationsStore()
-    s.pushFromSSE(fakeNotif(1))
+    const api = await import('@/api/notifications');
+    const s = useNotificationsStore();
+    s.pushFromSSE(fakeNotif(1));
     vi.mocked(api.listNotifications).mockRejectedValueOnce(
       Object.assign(new Error('Request failed with status code 403'), { isAxiosError: true }),
-    )
+    );
 
-    await expect(s.refresh()).resolves.toBeUndefined()
+    await expect(s.refresh()).resolves.toBeUndefined();
 
-    expect(s.items.map((i) => i.id)).toEqual([1])
-    expect(s.unreadCount).toBe(1)
-    expect(s.loading).toBe(false)
-  })
+    expect(s.items.map((i) => i.id)).toEqual([1]);
+    expect(s.unreadCount).toBe(1);
+    expect(s.loading).toBe(false);
+  });
 
   it('removeAll empties the bell', async () => {
-    const s = useNotificationsStore()
-    s.pushFromSSE(fakeNotif(1))
-    s.pushFromSSE(fakeNotif(2))
-    s.pushFromSSE(fakeNotif(3))
-    await s.removeAll()
-    expect(s.unreadCount).toBe(0)
-    expect(s.items).toEqual([])
-  })
+    const s = useNotificationsStore();
+    s.pushFromSSE(fakeNotif(1));
+    s.pushFromSSE(fakeNotif(2));
+    s.pushFromSSE(fakeNotif(3));
+    await s.removeAll();
+    expect(s.unreadCount).toBe(0);
+    expect(s.items).toEqual([]);
+  });
 
   it('reset clears state', () => {
-    const s = useNotificationsStore()
-    s.pushFromSSE(fakeNotif(1))
-    s.connected = true
-    s.reset()
-    expect(s.items).toEqual([])
-    expect(s.unreadCount).toBe(0)
-    expect(s.connected).toBe(false)
-  })
-})
+    const s = useNotificationsStore();
+    s.pushFromSSE(fakeNotif(1));
+    s.connected = true;
+    s.reset();
+    expect(s.items).toEqual([]);
+    expect(s.unreadCount).toBe(0);
+    expect(s.connected).toBe(false);
+  });
+});

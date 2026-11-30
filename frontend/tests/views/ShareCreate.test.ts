@@ -2,29 +2,29 @@
  * but unpicked recipient was the case that prompted this (2026-09-28). The
  * button's state is now derived from a visible list of reasons, and a share to
  * an address with no account always carries the public link that reaches it. */
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
-import { createI18n } from 'vue-i18n'
-import { defineComponent, h } from 'vue'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { createI18n } from 'vue-i18n';
+import { defineComponent, h } from 'vue';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import en from '@/i18n/locales/en.json'
+import en from '@/i18n/locales/en.json';
 
 const api = vi.hoisted(() => ({
   createShare: vi.fn(),
   registerFilesAdded: vi.fn(),
   inviteUser: vi.fn(),
-}))
+}));
 vi.mock('@/api/shares', () => ({
   createShare: (p: unknown) => api.createShare(p),
   registerFilesAdded: (...a: unknown[]) => api.registerFilesAdded(...a),
-}))
-vi.mock('@/api/account', () => ({ inviteUser: (p: unknown) => api.inviteUser(p) }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }))
-vi.mock('@/composables/useUploadLeaveGuard', () => ({ useUploadLeaveGuard: () => {} }))
+}));
+vi.mock('@/api/account', () => ({ inviteUser: (p: unknown) => api.inviteUser(p) }));
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }));
+vi.mock('@/composables/useUploadLeaveGuard', () => ({ useUploadLeaveGuard: () => {} }));
 vi.mock('@/composables/useUpload', async () => {
-  const { computed, ref } = await import('vue')
-  const items = ref<unknown[]>([])
+  const { computed, ref } = await import('vue');
+  const items = ref<unknown[]>([]);
   return {
     __items: items,
     useUpload: () => ({
@@ -37,35 +37,35 @@ vi.mock('@/composables/useUpload', async () => {
       reset: vi.fn(),
       start: vi.fn(async () => {}),
     }),
-  }
-})
+  };
+});
 
-import * as uploadModule from '@/composables/useUpload'
-import { useAuthStore } from '@/stores/auth'
-import { useSiteStore } from '@/stores/site'
-import type { MeResponse } from '@/types/api'
-import ShareCreate from '@/views/ShareCreate.vue'
+import * as uploadModule from '@/composables/useUpload';
+import { useAuthStore } from '@/stores/auth';
+import { useSiteStore } from '@/stores/site';
+import type { MeResponse } from '@/types/api';
+import ShareCreate from '@/views/ShareCreate.vue';
 
-const uploadItems = (uploadModule as unknown as { __items: { value: unknown[] } }).__items
+const uploadItems = (uploadModule as unknown as { __items: { value: unknown[] } }).__items;
 
 const RecipientPickerStub = defineComponent({
   name: 'RecipientPicker',
   props: ['modelValue', 'disabled', 'allowExternal', 'canPublicLink', 'isAdmin'],
   emits: ['update:modelValue', 'update:pending'],
   setup: () => () => h('div', { class: 'recipient-picker-stub' }),
-})
+});
 const ExpiryPickerStub = defineComponent({
   name: 'ExpiryPicker',
   props: ['modelValue', 'relative', 'fromReady', 'disabled'],
   emits: ['update:modelValue', 'update:relative'],
   mounted() {
-    this.$emit('update:modelValue', '2030-01-01T10:00')
+    this.$emit('update:modelValue', '2030-01-01T10:00');
   },
   render: () => h('div'),
-})
+});
 
 function mountView(user: Partial<MeResponse> = {}) {
-  const auth = useAuthStore()
+  const auth = useAuthStore();
   auth.user = {
     id: 1,
     email: 'emp@test.local',
@@ -76,8 +76,8 @@ function mountView(user: Partial<MeResponse> = {}) {
     offer_invite_on_external: false,
     share_notify_recipients_default: true,
     ...user,
-  } as MeResponse
-  const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } })
+  } as MeResponse;
+  const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } });
   return mount(ShareCreate, {
     global: {
       plugins: [i18n],
@@ -88,219 +88,217 @@ function mountView(user: Partial<MeResponse> = {}) {
         ShareUploadProgress: true,
       },
     },
-  })
+  });
 }
 
-const picker = (w: ReturnType<typeof mountView>) => w.findComponent(RecipientPickerStub)
-const submitBtn = (w: ReturnType<typeof mountView>) => w.find('button[type="submit"]')
+const picker = (w: ReturnType<typeof mountView>) => w.findComponent(RecipientPickerStub);
+const submitBtn = (w: ReturnType<typeof mountView>) => w.find('button[type="submit"]');
 const blockerText = (w: ReturnType<typeof mountView>) =>
-  w.find('[data-testid="submit-blockers"]').exists()
-    ? w.find('[data-testid="submit-blockers"]').text()
-    : ''
+  w.find('[data-testid="submit-blockers"]').exists() ? w.find('[data-testid="submit-blockers"]').text() : '';
 
 function queueOneFile() {
-  uploadItems.value = [{ uid: 'u1', file: { name: 'a.bin', size: 1 }, state: 'queued' }]
+  uploadItems.value = [{ uid: 'u1', file: { name: 'a.bin', size: 1 }, state: 'queued' }];
 }
 
 beforeEach(() => {
-  setActivePinia(createPinia())
-  uploadItems.value = []
-  api.createShare.mockReset()
-  api.inviteUser.mockReset()
-  api.registerFilesAdded.mockReset()
-  api.registerFilesAdded.mockResolvedValue({ data: {} })
-  api.createShare.mockResolvedValue({ data: { id: 's1', state: 'active', public_link: null } })
-  api.inviteUser.mockResolvedValue({ data: { ok: true } })
-})
+  setActivePinia(createPinia());
+  uploadItems.value = [];
+  api.createShare.mockReset();
+  api.inviteUser.mockReset();
+  api.registerFilesAdded.mockReset();
+  api.registerFilesAdded.mockResolvedValue({ data: {} });
+  api.createShare.mockResolvedValue({ data: { id: 's1', state: 'active', public_link: null } });
+  api.inviteUser.mockResolvedValue({ data: { ok: true } });
+});
 
 describe('ShareCreate', () => {
   it('lists every reason the button is disabled, and none once it is not', async () => {
-    const w = mountView()
-    await flushPromises()
-    expect(submitBtn(w).attributes('disabled')).toBeDefined()
-    expect(blockerText(w)).toContain(en.share_create.blockers.no_files)
-    expect(blockerText(w)).toContain(en.share_create.blockers.no_recipient_or_link)
-    expect(submitBtn(w).attributes('aria-describedby')).toBe('share-create-blockers')
+    const w = mountView();
+    await flushPromises();
+    expect(submitBtn(w).attributes('disabled')).toBeDefined();
+    expect(blockerText(w)).toContain(en.share_create.blockers.no_files);
+    expect(blockerText(w)).toContain(en.share_create.blockers.no_recipient_or_link);
+    expect(submitBtn(w).attributes('aria-describedby')).toBe('share-create-blockers');
 
-    queueOneFile()
-    picker(w).vm.$emit('update:pending', { text: 'anna', noAccount: false })
-    await flushPromises()
-    expect(submitBtn(w).attributes('disabled')).toBeDefined()
-    expect(blockerText(w)).toContain('“anna” is typed in Recipients but not picked')
-    expect(blockerText(w)).not.toContain(en.share_create.blockers.no_files)
+    queueOneFile();
+    picker(w).vm.$emit('update:pending', { text: 'anna', noAccount: false });
+    await flushPromises();
+    expect(submitBtn(w).attributes('disabled')).toBeDefined();
+    expect(blockerText(w)).toContain('“anna” is typed in Recipients but not picked');
+    expect(blockerText(w)).not.toContain(en.share_create.blockers.no_files);
 
-    picker(w).vm.$emit('update:pending', { text: '', noAccount: false })
-    picker(w).vm.$emit('update:modelValue', { user_ids: [5], group_ids: [], emails: [] })
-    await flushPromises()
-    expect(w.find('[data-testid="submit-blockers"]').exists()).toBe(false)
-    expect(submitBtn(w).attributes('disabled')).toBeUndefined()
-  })
+    picker(w).vm.$emit('update:pending', { text: '', noAccount: false });
+    picker(w).vm.$emit('update:modelValue', { user_ids: [5], group_ids: [], emails: [] });
+    await flushPromises();
+    expect(w.find('[data-testid="submit-blockers"]').exists()).toBe(false);
+    expect(submitBtn(w).attributes('disabled')).toBeUndefined();
+  });
 
   // In maintenance mode the form still sent: the share was created EMPTY, and
   // only then was the upload refused (found by the maintenance use case,
   // 2026-11-21). The reason is a blocker like any other, and it goes when the
   // banner does.
   it('does not send while maintenance mode is on, and says why', async () => {
-    const site = useSiteStore()
-    site.maintenance = { enabled: true, message: '' }
-    const w = mountView()
-    queueOneFile()
-    picker(w).vm.$emit('update:modelValue', { user_ids: [5], group_ids: [], emails: [] })
-    await flushPromises()
+    const site = useSiteStore();
+    site.maintenance = { enabled: true, message: '' };
+    const w = mountView();
+    queueOneFile();
+    picker(w).vm.$emit('update:modelValue', { user_ids: [5], group_ids: [], emails: [] });
+    await flushPromises();
 
-    expect(blockerText(w)).toContain(en.share_create.blockers.maintenance)
-    expect(submitBtn(w).attributes('disabled')).toBeDefined()
-    await w.find('form').trigger('submit')
-    expect(api.createShare).not.toHaveBeenCalled()
+    expect(blockerText(w)).toContain(en.share_create.blockers.maintenance);
+    expect(submitBtn(w).attributes('disabled')).toBeDefined();
+    await w.find('form').trigger('submit');
+    expect(api.createShare).not.toHaveBeenCalled();
 
-    site.maintenance = { enabled: false, message: '' }
-    await flushPromises()
-    expect(w.find('[data-testid="submit-blockers"]').exists()).toBe(false)
-    expect(submitBtn(w).attributes('disabled')).toBeUndefined()
-  })
+    site.maintenance = { enabled: false, message: '' };
+    await flushPromises();
+    expect(w.find('[data-testid="submit-blockers"]').exists()).toBe(false);
+    expect(submitBtn(w).attributes('disabled')).toBeUndefined();
+  });
 
   it('an address without an account locks the public link on and sends it', async () => {
-    const w = mountView({ can_share_external: true })
-    await flushPromises()
-    expect(picker(w).props('allowExternal')).toBe(true)
+    const w = mountView({ can_share_external: true });
+    await flushPromises();
+    expect(picker(w).props('allowExternal')).toBe(true);
 
-    queueOneFile()
+    queueOneFile();
     picker(w).vm.$emit('update:modelValue', {
       user_ids: [],
       group_ids: [],
       emails: ['ext@example.com'],
-    })
-    await flushPromises()
+    });
+    await flushPromises();
 
-    const toggle = w.find('.public-link-section input[type="checkbox"]')
-    expect((toggle.element as HTMLInputElement).checked).toBe(true)
-    expect(toggle.attributes('disabled')).toBeDefined()
-    expect(w.text()).toContain(en.share_create.public_link.required_for_external)
+    const toggle = w.find('.public-link-section input[type="checkbox"]');
+    expect((toggle.element as HTMLInputElement).checked).toBe(true);
+    expect(toggle.attributes('disabled')).toBeDefined();
+    expect(w.text()).toContain(en.share_create.public_link.required_for_external);
 
-    await w.find('form').trigger('submit')
-    await flushPromises()
-    const payload = api.createShare.mock.calls[0][0]
-    expect(payload.recipients.emails).toEqual(['ext@example.com'])
-    expect(payload.public_link).not.toBeNull()
-  })
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    const payload = api.createShare.mock.calls[0][0];
+    expect(payload.recipients.emails).toEqual(['ext@example.com']);
+    expect(payload.public_link).not.toBeNull();
+  });
 
   it('never tells anyone to pick an address with no account from the list', async () => {
     // The 2026-09-28 11:44 dead end: the address could not be added, the hint
     // said to attach a public link, and the blocker said "choose it from the
     // list" - impossible advice, with the link already attached.
-    const w = mountView()
-    await flushPromises()
-    queueOneFile()
-    await w.find('.public-link-section input[type="checkbox"]').setValue(true)
+    const w = mountView();
+    await flushPromises();
+    queueOneFile();
+    await w.find('.public-link-section input[type="checkbox"]').setValue(true);
     picker(w).vm.$emit('update:pending', {
       text: 'michael.fiedler@syncore.at',
       noAccount: true,
-    })
-    await flushPromises()
-    expect(blockerText(w)).toContain('has no account, so it can')
-    expect(blockerText(w)).not.toContain('Choose it from the list')
-    expect(blockerText(w)).not.toContain('Recipients without an account')
-    expect(picker(w).props('isAdmin')).toBe(false)
-  })
+    });
+    await flushPromises();
+    expect(blockerText(w)).toContain('has no account, so it can');
+    expect(blockerText(w)).not.toContain('Choose it from the list');
+    expect(blockerText(w)).not.toContain('Recipients without an account');
+    expect(picker(w).props('isAdmin')).toBe(false);
+  });
 
   it('points an admin at the switch in the blocker too', async () => {
-    const w = mountView({ role: 'admin' })
-    await flushPromises()
+    const w = mountView({ role: 'admin' });
+    await flushPromises();
     picker(w).vm.$emit('update:pending', {
       text: 'michael.fiedler@syncore.at',
       noAccount: true,
-    })
-    await flushPromises()
-    expect(picker(w).props('isAdmin')).toBe(true)
-    expect(blockerText(w)).toContain('Recipients without an account')
-  })
+    });
+    await flushPromises();
+    expect(picker(w).props('isAdmin')).toBe(true);
+    expect(blockerText(w)).toContain('Recipients without an account');
+  });
 
   it('lets the sender decide whether the addresses get the link by email', async () => {
-    const w = mountView({ can_share_external: true })
-    await flushPromises()
-    expect(w.find('[data-testid="email-link"]').exists()).toBe(false)
+    const w = mountView({ can_share_external: true });
+    await flushPromises();
+    expect(w.find('[data-testid="email-link"]').exists()).toBe(false);
 
-    queueOneFile()
+    queueOneFile();
     picker(w).vm.$emit('update:modelValue', {
       user_ids: [],
       group_ids: [],
       emails: ['ext@example.com'],
-    })
-    await flushPromises()
-    const box = w.find('[data-testid="email-link"] input[type="checkbox"]')
-    expect((box.element as HTMLInputElement).checked).toBe(true)
+    });
+    await flushPromises();
+    const box = w.find('[data-testid="email-link"] input[type="checkbox"]');
+    expect((box.element as HTMLInputElement).checked).toBe(true);
 
-    await box.setValue(false)
-    await w.find('form').trigger('submit')
-    await flushPromises()
-    expect(api.createShare.mock.calls[0][0].email_external_link).toBe(false)
-  })
+    await box.setValue(false);
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    expect(api.createShare.mock.calls[0][0].email_external_link).toBe(false);
+  });
 
   it('asks about invites only when the admin turned it on, and invites only the ticked', async () => {
-    const plain = mountView({ can_share_external: true })
-    await flushPromises()
+    const plain = mountView({ can_share_external: true });
+    await flushPromises();
     picker(plain).vm.$emit('update:modelValue', {
       user_ids: [],
       group_ids: [],
       emails: ['a@example.com'],
-    })
-    await flushPromises()
-    expect(plain.find('[data-testid="invite-offer"]').exists()).toBe(false)
-    plain.unmount()
+    });
+    await flushPromises();
+    expect(plain.find('[data-testid="invite-offer"]').exists()).toBe(false);
+    plain.unmount();
 
-    const w = mountView({ can_share_external: true, offer_invite_on_external: true })
-    await flushPromises()
-    queueOneFile()
+    const w = mountView({ can_share_external: true, offer_invite_on_external: true });
+    await flushPromises();
+    queueOneFile();
     picker(w).vm.$emit('update:modelValue', {
       user_ids: [],
       group_ids: [],
       emails: ['a@example.com', 'b@example.com'],
-    })
-    await flushPromises()
-    const offer = w.find('[data-testid="invite-offer"]')
-    expect(offer.exists()).toBe(true)
-    const boxes = offer.findAll('input[type="checkbox"]')
-    expect(boxes).toHaveLength(2)
-    expect(boxes.every((b) => !(b.element as HTMLInputElement).checked)).toBe(true)
+    });
+    await flushPromises();
+    const offer = w.find('[data-testid="invite-offer"]');
+    expect(offer.exists()).toBe(true);
+    const boxes = offer.findAll('input[type="checkbox"]');
+    expect(boxes).toHaveLength(2);
+    expect(boxes.every((b) => !(b.element as HTMLInputElement).checked)).toBe(true);
 
-    await boxes[1].setValue(true)
-    await w.find('form').trigger('submit')
-    await flushPromises()
-    expect(api.inviteUser).toHaveBeenCalledTimes(1)
+    await boxes[1].setValue(true);
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    expect(api.inviteUser).toHaveBeenCalledTimes(1);
     expect(api.inviteUser.mock.calls[0][0]).toMatchObject({
       email: 'b@example.com',
       target_role: 'client',
-    })
-  })
+    });
+  });
 
   it('sends a preset as a duration from ready, and a typed time as exact', async () => {
-    const w = mountView()
-    await flushPromises()
-    queueOneFile()
-    picker(w).vm.$emit('update:modelValue', { user_ids: [5], group_ids: [], emails: [] })
-    const expiry = w.findComponent(ExpiryPickerStub)
-    expect(expiry.props('fromReady')).not.toBe(false)
+    const w = mountView();
+    await flushPromises();
+    queueOneFile();
+    picker(w).vm.$emit('update:modelValue', { user_ids: [5], group_ids: [], emails: [] });
+    const expiry = w.findComponent(ExpiryPickerStub);
+    expect(expiry.props('fromReady')).not.toBe(false);
 
-    expiry.vm.$emit('update:relative', 3600)
-    await flushPromises()
-    await w.find('form').trigger('submit')
-    await flushPromises()
+    expiry.vm.$emit('update:relative', 3600);
+    await flushPromises();
+    await w.find('form').trigger('submit');
+    await flushPromises();
     expect(api.createShare.mock.calls[0][0]).toMatchObject({
       expires_at: null,
       expires_in_sec: 3600,
-    })
+    });
 
-    api.createShare.mockClear()
-    const again = mountView()
-    await flushPromises()
-    queueOneFile()
-    picker(again).vm.$emit('update:modelValue', { user_ids: [5], group_ids: [], emails: [] })
-    again.findComponent(ExpiryPickerStub).vm.$emit('update:relative', null)
-    await flushPromises()
-    await again.find('form').trigger('submit')
-    await flushPromises()
-    const payload = api.createShare.mock.calls[0][0]
-    expect(payload.expires_in_sec).toBeNull()
-    expect(typeof payload.expires_at).toBe('string')
-  })
-})
+    api.createShare.mockClear();
+    const again = mountView();
+    await flushPromises();
+    queueOneFile();
+    picker(again).vm.$emit('update:modelValue', { user_ids: [5], group_ids: [], emails: [] });
+    again.findComponent(ExpiryPickerStub).vm.$emit('update:relative', null);
+    await flushPromises();
+    await again.find('form').trigger('submit');
+    await flushPromises();
+    const payload = api.createShare.mock.calls[0][0];
+    expect(payload.expires_in_sec).toBeNull();
+    expect(typeof payload.expires_at).toBe('string');
+  });
+});

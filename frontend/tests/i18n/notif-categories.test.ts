@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest';
 
-import de from '@/i18n/locales/de.json'
-import en from '@/i18n/locales/en.json'
+import de from '@/i18n/locales/de.json';
+import en from '@/i18n/locales/en.json';
 
 // Mirror of the backend NotificationCategory enum
 // (backend/app/models/notification.py). Every value is rendered via
@@ -40,7 +40,7 @@ const CATEGORIES = [
   'secret_ended',
   'secret_requested',
   'secret_request_update',
-] as const
+] as const;
 
 describe('notif_bell.cat covers every NotificationCategory', () => {
   for (const [name, msgs] of [
@@ -48,12 +48,12 @@ describe('notif_bell.cat covers every NotificationCategory', () => {
     ['de', de],
   ] as const) {
     it(`${name} has a string label for every category`, () => {
-      const cat = (msgs as Record<string, any>).notif_bell.cat as Record<string, unknown>
-      const missing = CATEGORIES.filter((c) => typeof cat[c] !== 'string' || !cat[c])
-      expect(missing).toEqual([])
-    })
+      const cat = (msgs as Record<string, any>).notif_bell.cat as Record<string, unknown>;
+      const missing = CATEGORIES.filter((c) => typeof cat[c] !== 'string' || !cat[c]);
+      expect(missing).toEqual([]);
+    });
   }
-})
+});
 
 // The importable version of the same idea, over a list the frontend itself
 // owns. This is what would have caught `public_links:read` shipping as a
@@ -65,16 +65,14 @@ describe('api_tokens.scopes covers every TOKEN_SCOPE', () => {
     ['de', de],
   ] as const) {
     it(`${name} labels every scope the picker renders`, async () => {
-      const { TOKEN_SCOPES, scopeLabelKey } = await import('@/utils/tokenScopes')
-      const missing: string[] = []
+      const { TOKEN_SCOPES, scopeLabelKey } = await import('@/utils/tokenScopes');
+      const missing: string[] = [];
       for (const scope of TOKEN_SCOPES) {
-        const key = scopeLabelKey(scope)
-        const leaf = key
-          .split('.')
-          .reduce<unknown>((acc, part) => (acc as Record<string, unknown>)?.[part], msgs)
-        if (typeof leaf !== 'string' || leaf.length === 0) missing.push(scope)
+        const key = scopeLabelKey(scope);
+        const leaf = key.split('.').reduce<unknown>((acc, part) => (acc as Record<string, unknown>)?.[part], msgs);
+        if (typeof leaf !== 'string' || leaf.length === 0) missing.push(scope);
       }
-      expect(missing, `unlabelled scopes render their raw key path`).toEqual([])
-    })
+      expect(missing, `unlabelled scopes render their raw key path`).toEqual([]);
+    });
   }
-})
+});

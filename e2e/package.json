@@ -10,7 +10,9 @@
     "docs": "playwright test -c playwright.docs.config.ts",
     "typecheck": "tsc",
     "lint": "eslint --max-warnings=0 .",
-    "lint:fix": "eslint --fix ."
+    "lint:fix": "eslint --fix .",
+    "format": "prettier --write '**/*.{ts,mjs}'",
+    "format:check": "prettier --check '**/*.{ts,mjs}'"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

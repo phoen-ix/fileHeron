@@ -1,25 +1,21 @@
 <script setup lang="ts">
-  import { computed } from 'vue'
+import { computed } from 'vue';
 
-  import AuthCanvas from '@/components/AuthCanvas.vue'
-  import { confirmEmailChange } from '@/api/auth'
-  import { useMailedLinkAction } from '@/composables/useMailedLinkAction'
+import AuthCanvas from '@/components/AuthCanvas.vue';
+import { confirmEmailChange } from '@/api/auth';
+import { useMailedLinkAction } from '@/composables/useMailedLinkAction';
 
-  const { state, error, result, act } = useMailedLinkAction(
-    async (token) => (await confirmEmailChange({ token })).data,
-  )
+const { state, error, result, act } = useMailedLinkAction(async (token) => (await confirmEmailChange({ token })).data);
 
-  // Both addresses must confirm in `verify_both` mode: until the other one
-  // has, this click is recorded and the change is not applied yet.
-  const applied = computed(() => result.value?.applied === true)
-  const setPasswordRequired = computed(() => result.value?.set_password_required === true)
+// Both addresses must confirm in `verify_both` mode: until the other one
+// has, this click is recorded and the change is not applied yet.
+const applied = computed(() => result.value?.applied === true);
+const setPasswordRequired = computed(() => result.value?.set_password_required === true);
 </script>
 
 <template>
   <AuthCanvas>
-    <span class="fh-eyebrow fh-rise" data-stagger="1"
-      >/ {{ $t('confirm_email_change.eyebrow') }}</span
-    >
+    <span class="fh-eyebrow fh-rise" data-stagger="1">/ {{ $t('confirm_email_change.eyebrow') }}</span>
 
     <template v-if="state === 'ready'">
       <h1 class="fh-display fh-rise" data-stagger="2">
@@ -69,9 +65,7 @@
       <div class="fh-notice fh-rise" data-stagger="2" data-tone="error" role="alert">
         {{ error }}
       </div>
-      <RouterLink to="/login" class="fh-btn-text fh-rise" data-stagger="3">
-        ← {{ $t('common.back') }}
-      </RouterLink>
+      <RouterLink to="/login" class="fh-btn-text fh-rise" data-stagger="3"> ← {{ $t('common.back') }} </RouterLink>
     </template>
   </AuthCanvas>
 </template>

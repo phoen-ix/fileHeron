@@ -8,49 +8,49 @@
  * admin will retry without retyping), cleared on a wrong password, which then
  * shows inside the dialog. The two settings pages carried this word for word,
  * with a doubled comment (audit 2026-11-08). */
-import { ref } from 'vue'
+import { ref } from 'vue';
 
-import { asEnvelope } from '@/api/client'
-import { useApiError } from '@/composables/useApiError'
+import { asEnvelope } from '@/api/client';
+import { useApiError } from '@/composables/useApiError';
 
 export function useTestStepUp(runTest: () => Promise<void>) {
-  const { describe } = useApiError()
-  const confirmPassword = ref('')
-  const stepUpOpen = ref(false)
-  const stepUpError = ref<string | null>(null)
+  const { describe } = useApiError();
+  const confirmPassword = ref('');
+  const stepUpOpen = ref(false);
+  const stepUpError = ref<string | null>(null);
 
   /** The dialog's confirm: run the test again, this time with the password. */
   function onStepUpConfirm(password: string) {
-    confirmPassword.value = password
-    void runTest()
+    confirmPassword.value = password;
+    void runTest();
   }
 
   /** Spread into the test request body. */
   function confirmField(): { confirm_password?: string } {
-    return confirmPassword.value ? { confirm_password: confirmPassword.value } : {}
+    return confirmPassword.value ? { confirm_password: confirmPassword.value } : {};
   }
 
   /** After a test answered (200): forget the password only once it PASSED. */
   function onTestAnswered(ok: boolean) {
-    if (ok) confirmPassword.value = ''
-    stepUpOpen.value = false
+    if (ok) confirmPassword.value = '';
+    stepUpOpen.value = false;
   }
 
   /** True when the error was the step-up's to handle (open the dialog, or show
    *  a wrong password inside it); false leaves it to the page. */
   function handledTestError(err: unknown): boolean {
     if (asEnvelope(err)?.code === 'STEP_UP_REQUIRED') {
-      confirmPassword.value = ''
-      stepUpError.value = null
-      stepUpOpen.value = true
-      return true
+      confirmPassword.value = '';
+      stepUpError.value = null;
+      stepUpOpen.value = true;
+      return true;
     }
     if (stepUpOpen.value) {
-      confirmPassword.value = ''
-      stepUpError.value = describe(err)
-      return true
+      confirmPassword.value = '';
+      stepUpError.value = describe(err);
+      return true;
     }
-    return false
+    return false;
   }
 
   return {
@@ -60,5 +60,5 @@ export function useTestStepUp(runTest: () => Promise<void>) {
     confirmField,
     onTestAnswered,
     handledTestError,
-  }
+  };
 }

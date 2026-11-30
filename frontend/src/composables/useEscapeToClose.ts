@@ -1,4 +1,4 @@
-import { onBeforeUnmount, watch, type Ref } from 'vue'
+import { onBeforeUnmount, watch, type Ref } from 'vue';
 
 /**
  * Close a modal on Escape, from anywhere.
@@ -19,26 +19,26 @@ import { onBeforeUnmount, watch, type Ref } from 'vue'
  */
 export function useEscapeToClose(isOpen: Ref<boolean>, close: () => void): void {
   function onKeydown(e: KeyboardEvent) {
-    if (e.key !== 'Escape') return
-    e.stopPropagation()
-    close()
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    close();
   }
 
   function bind() {
-    document.addEventListener('keydown', onKeydown, true)
+    document.addEventListener('keydown', onKeydown, true);
   }
   function unbind() {
-    document.removeEventListener('keydown', onKeydown, true)
+    document.removeEventListener('keydown', onKeydown, true);
   }
 
   watch(
     isOpen,
     (open) => {
-      unbind()
-      if (open) bind()
+      unbind();
+      if (open) bind();
     },
     { immediate: true },
-  )
+  );
 
-  onBeforeUnmount(unbind)
+  onBeforeUnmount(unbind);
 }

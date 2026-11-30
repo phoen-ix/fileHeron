@@ -5,25 +5,25 @@
  * serialised to a `text-{left,center,right,justify}` CLASS (never inline style)
  * so it survives sanitisation.
  */
-import OrderedMap from 'orderedmap'
-import { Schema, type MarkSpec, type NodeSpec } from 'prosemirror-model'
-import { addListNodes } from 'prosemirror-schema-list'
-import { tableNodes } from 'prosemirror-tables'
+import OrderedMap from 'orderedmap';
+import { Schema, type MarkSpec, type NodeSpec } from 'prosemirror-model';
+import { addListNodes } from 'prosemirror-schema-list';
+import { tableNodes } from 'prosemirror-tables';
 
-const ALIGNMENTS = ['left', 'center', 'right', 'justify'] as const
-export type Alignment = (typeof ALIGNMENTS)[number]
+const ALIGNMENTS = ['left', 'center', 'right', 'justify'] as const;
+export type Alignment = (typeof ALIGNMENTS)[number];
 
 function alignFromDOM(dom: HTMLElement): Alignment | null {
-  const classes = (dom.getAttribute('class') || '').split(/\s+/)
-  for (const a of ALIGNMENTS) if (classes.includes(`text-${a}`)) return a
-  return null
+  const classes = (dom.getAttribute('class') || '').split(/\s+/);
+  for (const a of ALIGNMENTS) if (classes.includes(`text-${a}`)) return a;
+  return null;
 }
 
 function alignToDOM(align: Alignment | null): Record<string, string> {
-  return align ? { class: `text-${align}` } : {}
+  return align ? { class: `text-${align}` } : {};
 }
 
-const HEADING_LEVELS = [1, 2, 3, 4, 5, 6]
+const HEADING_LEVELS = [1, 2, 3, 4, 5, 6];
 
 const nodeSpec: Record<string, NodeSpec> = {
   doc: { content: 'block+' },
@@ -84,21 +84,21 @@ const nodeSpec: Record<string, NodeSpec> = {
       {
         tag: 'img[src]',
         getAttrs: (d) => {
-          const e = d
+          const e = d;
           return {
             src: e.getAttribute('src'),
             alt: e.getAttribute('alt'),
             title: e.getAttribute('title'),
-          }
+          };
         },
       },
     ],
     toDOM: (node) => {
-      const { src, alt, title } = node.attrs
-      const attrs: Record<string, string> = { src }
-      if (alt) attrs.alt = alt
-      if (title) attrs.title = title
-      return ['img', attrs]
+      const { src, alt, title } = node.attrs;
+      const attrs: Record<string, string> = { src };
+      if (alt) attrs.alt = alt;
+      if (title) attrs.title = title;
+      return ['img', attrs];
     },
   },
 
@@ -111,13 +111,13 @@ const nodeSpec: Record<string, NodeSpec> = {
   },
 
   text: { group: 'inline' },
-}
+};
 
 const markSpec: Record<string, MarkSpec> = {
   strong: {
     parseDOM: [
       { tag: 'strong' },
-      { tag: 'b', getAttrs: (n) => (n).style.fontWeight !== 'normal' && null },
+      { tag: 'b', getAttrs: (n) => n.style.fontWeight !== 'normal' && null },
       { style: 'font-weight=bold' },
     ],
     toDOM: () => ['strong', 0],
@@ -131,12 +131,7 @@ const markSpec: Record<string, MarkSpec> = {
     toDOM: () => ['u', 0],
   },
   strikethrough: {
-    parseDOM: [
-      { tag: 's' },
-      { tag: 'strike' },
-      { tag: 'del' },
-      { style: 'text-decoration=line-through' },
-    ],
+    parseDOM: [{ tag: 's' }, { tag: 'strike' }, { tag: 'del' }, { style: 'text-decoration=line-through' }],
     toDOM: () => ['s', 0],
   },
   code: {
@@ -150,23 +145,23 @@ const markSpec: Record<string, MarkSpec> = {
       {
         tag: 'a[href]',
         getAttrs: (d) => {
-          const e = d
-          return { href: e.getAttribute('href'), title: e.getAttribute('title') }
+          const e = d;
+          return { href: e.getAttribute('href'), title: e.getAttribute('title') };
         },
       },
     ],
     toDOM: (mark) => {
-      const { href, title } = mark.attrs
-      const attrs: Record<string, string> = { href, rel: 'noopener noreferrer nofollow' }
-      if (title) attrs.title = title
-      return ['a', attrs, 0]
+      const { href, title } = mark.attrs;
+      const attrs: Record<string, string> = { href, rel: 'noopener noreferrer nofollow' };
+      if (title) attrs.title = title;
+      return ['a', attrs, 0];
     },
   },
-}
+};
 
 // Compose: base nodes + list nodes + table nodes.
-let nodes = OrderedMap.from(nodeSpec)
-nodes = addListNodes(nodes, 'paragraph block*', 'block')
-nodes = nodes.append(tableNodes({ tableGroup: 'block', cellContent: 'block+', cellAttributes: {} }))
+let nodes = OrderedMap.from(nodeSpec);
+nodes = addListNodes(nodes, 'paragraph block*', 'block');
+nodes = nodes.append(tableNodes({ tableGroup: 'block', cellContent: 'block+', cellAttributes: {} }));
 
-export const schema = new Schema({ nodes, marks: markSpec })
+export const schema = new Schema({ nodes, marks: markSpec });

@@ -17,7 +17,7 @@
  * exists) and `backend/tests/test_admin_search_index_pin.py` (the search
  * index points each tunable at the page that renders it). */
 
-export const ADVANCED_ROUTE = 'admin-settings-advanced'
+export const ADVANCED_ROUTE = 'admin-settings-advanced';
 
 /** Registry `group` → route name of the page that renders it. */
 export const GROUP_PLACEMENT: Readonly<Record<string, string>> = {
@@ -33,7 +33,7 @@ export const GROUP_PLACEMENT: Readonly<Record<string, string>> = {
   secrets: 'admin-settings-secrets',
   retention: ADVANCED_ROUTE,
   storage: ADVANCED_ROUTE,
-}
+};
 
 /** Per-key exceptions to the group placement. */
 export const KEY_PLACEMENT: Readonly<Record<string, string | null>> = {
@@ -47,12 +47,12 @@ export const KEY_PLACEMENT: Readonly<Record<string, string | null>> = {
   'error_alert.cooldown_minutes': null,
   'error_alert.max_per_hour': null,
   'error_log.retention_days': null,
-}
+};
 
 /** The page that renders `key`, or null when a page's own form owns it. An
  *  unknown group lands on the Advanced page so a new tunable is never
  *  invisible. */
 export function placementFor(key: string, group: string): string | null {
-  if (key in KEY_PLACEMENT) return KEY_PLACEMENT[key]
-  return GROUP_PLACEMENT[group] ?? ADVANCED_ROUTE
+  if (key in KEY_PLACEMENT) return KEY_PLACEMENT[key];
+  return GROUP_PLACEMENT[group] ?? ADVANCED_ROUTE;
 }

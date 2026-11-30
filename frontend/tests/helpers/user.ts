@@ -11,15 +11,15 @@
  * the document cannot take the focus.
  * `backend/tests/test_frontend_test_hygiene.py` keeps synthetic focus and blur
  * events out of every other test file. */
-import type { DOMWrapper } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import type { DOMWrapper } from '@vue/test-utils';
+import { nextTick } from 'vue';
 
-type Target = DOMWrapper<Element> | Element
+type Target = DOMWrapper<Element> | Element;
 
-const CONTROLS = 'input, textarea, select, button, a[href]'
+const CONTROLS = 'input, textarea, select, button, a[href]';
 
 function node(target: Target): HTMLElement {
-  return ('element' in target ? target.element : target) as HTMLElement
+  return ('element' in target ? target.element : target) as HTMLElement;
 }
 
 /** A mouse click, in the order a browser runs it: mousedown; unless a handler
@@ -27,41 +27,41 @@ function node(target: Target): HTMLElement {
  *  element when nothing focusable was); mouseup; click; and a click on a
  *  label's own text or box then focuses its control, unless prevented. */
 export async function click(target: Target): Promise<void> {
-  const el = node(target)
-  const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
-  el.dispatchEvent(down)
+  const el = node(target);
+  const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  el.dispatchEvent(down);
   if (!down.defaultPrevented) {
-    const to = el.closest<HTMLElement>(`${CONTROLS}, [tabindex], [contenteditable="true"]`)
-    if (to) to.focus()
-    else (document.activeElement as HTMLElement | null)?.blur()
+    const to = el.closest<HTMLElement>(`${CONTROLS}, [tabindex], [contenteditable="true"]`);
+    if (to) to.focus();
+    else (document.activeElement as HTMLElement | null)?.blur();
   }
-  el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-  const ev = new MouseEvent('click', { bubbles: true, cancelable: true })
-  el.dispatchEvent(ev)
-  const control = el.closest('label')?.control
-  if (control && !ev.defaultPrevented && !el.closest(CONTROLS)) control.focus()
-  await nextTick()
+  el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
+  el.dispatchEvent(ev);
+  const control = el.closest('label')?.control;
+  if (control && !ev.defaultPrevented && !el.closest(CONTROLS)) control.focus();
+  await nextTick();
 }
 
 /** Click away: the focus leaves whatever had it. */
 export function clickAway(): Promise<void> {
-  return click(document.body)
+  return click(document.body);
 }
 
 /** Type `text` into a field, replacing what is in it. The field is clicked
  *  first only when it does not already have the focus. */
 export async function type(target: Target, text: string): Promise<void> {
-  const el = node(target) as HTMLInputElement
-  if (document.activeElement !== el) await click(el)
-  el.value = text
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-  await nextTick()
+  const el = node(target) as HTMLInputElement;
+  if (document.activeElement !== el) await click(el);
+  el.value = text;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  await nextTick();
 }
 
 /** Press a key on whatever has the focus. */
 export async function press(key: string): Promise<void> {
-  const el = (document.activeElement ?? document.body) as HTMLElement
-  el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
-  el.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }))
-  await nextTick()
+  const el = (document.activeElement ?? document.body) as HTMLElement;
+  el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  el.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
+  await nextTick();
 }

@@ -10,29 +10,29 @@
  * All admin / share / public surfaces should call `formatInSiteTime`
  * for display so a single admin setting controls the whole UI.
  */
-import dayjs from 'dayjs'
-import timezone from 'dayjs/plugin/timezone'
-import utc from 'dayjs/plugin/utc'
+import dayjs from 'dayjs';
+import timezone from 'dayjs/plugin/timezone';
+import utc from 'dayjs/plugin/utc';
 
-import { useSiteStore } from '@/stores/site'
+import { useSiteStore } from '@/stores/site';
 
 // utc + timezone ship with dayjs core (no extra dependency). timezone
 // depends on utc, so register utc first.
-dayjs.extend(utc)
-dayjs.extend(timezone)
+dayjs.extend(utc);
+dayjs.extend(timezone);
 
-const TZ_DESIGNATOR_RE = /[zZ]|[+-]\d{2}:?\d{2}$/
+const TZ_DESIGNATOR_RE = /[zZ]|[+-]\d{2}:?\d{2}$/;
 
 function siteTz(): string {
-  return useSiteStore().timezone || 'UTC'
+  return useSiteStore().timezone || 'UTC';
 }
 
 /** Parse a backend ISO datetime as UTC, appending `Z` when no
  *  timezone designator is present. Returns an invalid `Date` if
  *  the input is malformed (mirroring `new Date(...)` semantics). */
 export function parseServerDate(iso: string): Date {
-  const fixed = TZ_DESIGNATOR_RE.test(iso) ? iso : iso + 'Z'
-  return new Date(fixed)
+  const fixed = TZ_DESIGNATOR_RE.test(iso) ? iso : iso + 'Z';
+  return new Date(fixed);
 }
 
 /** Format a backend ISO datetime in the admin-set site timezone using
@@ -48,10 +48,10 @@ export function formatInSiteTime(
   locale: string,
   opts?: Intl.DateTimeFormatOptions,
 ): string {
-  if (!iso) return '-'
-  const date = parseServerDate(iso)
-  if (Number.isNaN(date.getTime())) return '-'
-  const site = useSiteStore()
+  if (!iso) return '-';
+  const date = parseServerDate(iso);
+  if (Number.isNaN(date.getTime())) return '-';
+  const site = useSiteStore();
   return new Intl.DateTimeFormat(locale === 'de' ? 'de-AT' : 'en-US', {
     timeZone: site.timezone || 'UTC',
     year: 'numeric',
@@ -66,7 +66,7 @@ export function formatInSiteTime(
     hour12: false,
     timeZoneName: 'short',
     ...opts,
-  }).format(date)
+  }).format(date);
 }
 
 /** Date-only variant for table cells that don't need a clock. */
@@ -84,7 +84,7 @@ export function formatDateInSiteTime(
     // No clock → no dangling zone token on a date-only cell.
     timeZoneName: undefined,
     ...opts,
-  })
+  });
 }
 
 /** Wall-clock "YYYY-MM-DDTHH:mm:ss" string in the admin-set SITE timezone
@@ -96,7 +96,7 @@ export function formatDateInSiteTime(
 export function siteNowPlusIso(ms: number): string {
   return dayjs(Date.now() + ms)
     .tz(siteTz())
-    .format('YYYY-MM-DDTHH:mm:ss')
+    .format('YYYY-MM-DDTHH:mm:ss');
 }
 
 /** Inverse of the picker convention: interpret a naive "YYYY-MM-DDTHH:mm:ss"
@@ -105,13 +105,13 @@ export function siteNowPlusIso(ms: number): string {
  *  stores naive UTC; `formatInSiteTime` then renders it back in the site tz,
  *  so the round-trip preserves the exact wall-clock the user picked. */
 export function siteLocalIsoToUtcIso(siteLocal: string): string {
-  return dayjs.tz(siteLocal, siteTz()).utc().toISOString()
+  return dayjs.tz(siteLocal, siteTz()).utc().toISOString();
 }
 
 /** Parse a naive site-tz wall-clock string to an epoch-ms instant (for
  *  "expires in N days" style relative hints in the picker). */
 export function siteLocalIsoToEpochMs(siteLocal: string): number {
-  return dayjs.tz(siteLocal, siteTz()).valueOf()
+  return dayjs.tz(siteLocal, siteTz()).valueOf();
 }
 
 /** Share expiry display: null means "Never" (v1.1.4 - admin-set
@@ -126,8 +126,8 @@ export function formatExpiryInSiteTime(
   neverLabel: string,
   opts?: Intl.DateTimeFormatOptions,
 ): string {
-  if (iso === null) return neverLabel
-  return formatInSiteTime(iso, locale, opts)
+  if (iso === null) return neverLabel;
+  return formatInSiteTime(iso, locale, opts);
 }
 
 /** 90 days out, in the site-tz wall-clock string an ExpiryPicker binds to.
@@ -142,5 +142,5 @@ export function formatExpiryInSiteTime(
  *  from the site zone the default landed off by the offset and never matched
  *  the "90 days" preset the picker highlights. */
 export function defaultTokenExpiryLocal(): string {
-  return siteNowPlusIso(90 * 24 * 60 * 60 * 1000)
+  return siteNowPlusIso(90 * 24 * 60 * 60 * 1000);
 }

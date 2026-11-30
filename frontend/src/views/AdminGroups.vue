@@ -1,69 +1,69 @@
 <script setup lang="ts">
-  /* /admin/groups - list + create groups (admin only). */
-  import { onMounted, ref } from 'vue'
-  import { useI18n } from 'vue-i18n'
-  import { useRouter } from 'vue-router'
+/* /admin/groups - list + create groups (admin only). */
+import { onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 
-  import { createGroup, listGroups } from '@/api/groups'
-  import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
-  import { useApiError } from '@/composables/useApiError'
-  import { usePaginatedList } from '@/composables/usePaginatedList'
-  import { useSiteDateFormat } from '@/composables/useSiteDateFormat'
-  import { useUiStore } from '@/stores/ui'
-  import type { GroupResponse } from '@/types/api'
+import { createGroup, listGroups } from '@/api/groups';
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import { useApiError } from '@/composables/useApiError';
+import { usePaginatedList } from '@/composables/usePaginatedList';
+import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
+import { useUiStore } from '@/stores/ui';
+import type { GroupResponse } from '@/types/api';
 
-  const router = useRouter()
-  const ui = useUiStore()
-  const { t } = useI18n()
-  const { formatDateOnly: formatDate } = useSiteDateFormat()
-  const { describe } = useApiError()
+const router = useRouter();
+const ui = useUiStore();
+const { t } = useI18n();
+const { formatDateOnly: formatDate } = useSiteDateFormat();
+const { describe } = useApiError();
 
-  const showForm = ref(false)
-  const newName = ref('')
-  const newDescription = ref('')
-  const newIsInbox = ref(false)
-  const creating = ref(false)
-  const formError = ref<string | null>(null)
+const showForm = ref(false);
+const newName = ref('');
+const newDescription = ref('');
+const newIsInbox = ref(false);
+const creating = ref(false);
+const formError = ref<string | null>(null);
 
-  // Unpaginated, but the shared skeleton still owns loading/error state.
-  const { items, loading, errorMsg, load } = usePaginatedList<GroupResponse>(() =>
-    listGroups().then((r) => ({ items: r.data.items })),
-  )
+// Unpaginated, but the shared skeleton still owns loading/error state.
+const { items, loading, errorMsg, load } = usePaginatedList<GroupResponse>(() =>
+  listGroups().then((r) => ({ items: r.data.items })),
+);
 
-  /** Close the form EMPTY - after a create and on Cancel alike, so reopening
-   *  never shows the last attempt's values under its error. */
-  function closeForm() {
-    showForm.value = false
-    newName.value = ''
-    newDescription.value = ''
-    newIsInbox.value = false
-    formError.value = null
+/** Close the form EMPTY - after a create and on Cancel alike, so reopening
+ *  never shows the last attempt's values under its error. */
+function closeForm() {
+  showForm.value = false;
+  newName.value = '';
+  newDescription.value = '';
+  newIsInbox.value = false;
+  formError.value = null;
+}
+
+async function onCreate() {
+  formError.value = null;
+  creating.value = true;
+  try {
+    await createGroup({
+      name: newName.value.trim(),
+      description: newDescription.value.trim() || null,
+      is_company_inbox: newIsInbox.value,
+    });
+    closeForm();
+    ui.pushToast(t('admin_groups.created_toast'), 'success');
+    await load();
+  } catch (err) {
+    formError.value = describe(err);
+  } finally {
+    creating.value = false;
   }
+}
 
-  async function onCreate() {
-    formError.value = null
-    creating.value = true
-    try {
-      await createGroup({
-        name: newName.value.trim(),
-        description: newDescription.value.trim() || null,
-        is_company_inbox: newIsInbox.value,
-      })
-      closeForm()
-      ui.pushToast(t('admin_groups.created_toast'), 'success')
-      await load()
-    } catch (err) {
-      formError.value = describe(err)
-    } finally {
-      creating.value = false
-    }
-  }
+function open(g: GroupResponse) {
+  router.push({ name: 'admin-group-detail', params: { id: g.id } });
+}
 
-  function open(g: GroupResponse) {
-    router.push({ name: 'admin-group-detail', params: { id: g.id } })
-  }
-
-  onMounted(load)
+onMounted(load);
 </script>
 
 <template>
@@ -93,12 +93,7 @@
       </label>
       <label class="fh-field">
         <span class="fh-field-label">{{ t('admin_groups.description_label') }}</span>
-        <textarea
-          v-model.trim="newDescription"
-          class="fh-field-input message-input"
-          rows="2"
-          maxlength="4000"
-        />
+        <textarea v-model.trim="newDescription" class="fh-field-input message-input" rows="2" maxlength="4000" />
       </label>
       <label class="checkbox">
         <input v-model="newIsInbox" type="checkbox" />
@@ -158,117 +153,117 @@
 </template>
 
 <style scoped>
-  .create-form {
-    background: var(--fh-paper-raised);
-    border: var(--fh-border);
-    border-radius: var(--fh-radius-sm);
-    padding: var(--fh-space-4);
-    margin-bottom: var(--fh-space-5);
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-  }
+.create-form {
+  background: var(--fh-paper-raised);
+  border: var(--fh-border);
+  border-radius: var(--fh-radius-sm);
+  padding: var(--fh-space-4);
+  margin-bottom: var(--fh-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+}
 
-  .form-h2 {
-    font-family: var(--fh-font-display);
-    font-size: 1.25rem;
-    margin: 0 0 var(--fh-space-2);
-  }
+.form-h2 {
+  font-family: var(--fh-font-display);
+  font-size: 1.25rem;
+  margin: 0 0 var(--fh-space-2);
+}
 
-  .message-input {
-    resize: vertical;
-    font-family: inherit;
-    line-height: 1.5;
-  }
+.message-input {
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.5;
+}
 
-  .checkbox {
-    display: flex;
-    gap: var(--fh-space-2);
-    align-items: flex-start;
-    padding: var(--fh-space-2) 0;
-  }
+.checkbox {
+  display: flex;
+  gap: var(--fh-space-2);
+  align-items: flex-start;
+  padding: var(--fh-space-2) 0;
+}
 
-  .cb-label {
-    display: block;
-    color: var(--fh-ink);
-  }
+.cb-label {
+  display: block;
+  color: var(--fh-ink);
+}
 
-  .cb-help {
-    display: block;
-    font-size: var(--fh-text-body-sm);
-    color: var(--fh-subtle);
-  }
+.cb-help {
+  display: block;
+  font-size: var(--fh-text-body-sm);
+  color: var(--fh-subtle);
+}
 
-  .form-actions {
-    display: flex;
-    gap: var(--fh-space-3);
-    align-items: center;
-  }
+.form-actions {
+  display: flex;
+  gap: var(--fh-space-3);
+  align-items: center;
+}
 
-  .loading {
-    color: var(--fh-subtle);
-    padding: var(--fh-space-5) 0;
-  }
+.loading {
+  color: var(--fh-subtle);
+  padding: var(--fh-space-5) 0;
+}
 
-  .group-table {
-    width: 100%;
-    border-collapse: collapse;
-  }
+.group-table {
+  width: 100%;
+  border-collapse: collapse;
+}
 
-  .group-table th {
-    text-align: left;
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--fh-subtle);
-    font-weight: 500;
-    padding: var(--fh-space-2) var(--fh-space-3) var(--fh-space-2) 0;
-    border-bottom: var(--fh-border);
-  }
+.group-table th {
+  text-align: left;
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fh-subtle);
+  font-weight: 500;
+  padding: var(--fh-space-2) var(--fh-space-3) var(--fh-space-2) 0;
+  border-bottom: var(--fh-border);
+}
 
-  .group-table th.numeric,
-  .group-table td.numeric {
-    text-align: right;
-  }
+.group-table th.numeric,
+.group-table td.numeric {
+  text-align: right;
+}
 
-  .group-table tbody tr {
-    cursor: pointer;
-    transition: background var(--fh-duration-fast) var(--fh-easing);
-  }
+.group-table tbody tr {
+  cursor: pointer;
+  transition: background var(--fh-duration-fast) var(--fh-easing);
+}
 
-  .group-table tbody tr:hover {
-    background: var(--fh-paper-raised);
-  }
+.group-table tbody tr:hover {
+  background: var(--fh-paper-raised);
+}
 
-  .group-table tbody tr:focus-visible {
-    outline: 2px solid var(--fh-focus-ring);
-    outline-offset: -2px;
-  }
+.group-table tbody tr:focus-visible {
+  outline: 2px solid var(--fh-focus-ring);
+  outline-offset: -2px;
+}
 
-  .group-table td {
-    padding: var(--fh-space-3) var(--fh-space-3) var(--fh-space-3) 0;
-    border-bottom: var(--fh-border);
-    vertical-align: middle;
-  }
+.group-table td {
+  padding: var(--fh-space-3) var(--fh-space-3) var(--fh-space-3) 0;
+  border-bottom: var(--fh-border);
+  vertical-align: middle;
+}
 
-  .row-name {
-    color: var(--fh-ink);
-  }
+.row-name {
+  color: var(--fh-ink);
+}
 
-  .row-desc {
-    font-size: var(--fh-text-body-sm);
-    color: var(--fh-subtle);
-    margin-top: 2px;
-  }
+.row-desc {
+  font-size: var(--fh-text-body-sm);
+  color: var(--fh-subtle);
+  margin-top: 2px;
+}
 
-  .row-plain {
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-subtle);
-  }
+.row-plain {
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-subtle);
+}
 
-  .empty-state {
-    padding: var(--fh-space-6) 0;
-    text-align: center;
-  }
+.empty-state {
+  padding: var(--fh-space-6) 0;
+  text-align: center;
+}
 </style>

@@ -1,14 +1,14 @@
-import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 
 interface ScrollSpyOptions {
-  topOffsetPx?: number
-  bottomOffsetVh?: number
+  topOffsetPx?: number;
+  bottomOffsetVh?: number;
 }
 
 interface ScrollSpyHandle {
-  active: Ref<string>
-  rebuild: () => void
-  lockTo: (id: string, ms?: number) => void
+  active: Ref<string>;
+  rebuild: () => void;
+  lockTo: (id: string, ms?: number) => void;
 }
 
 // Track which sections are currently in viewport and expose the topmost one
@@ -20,50 +20,47 @@ interface ScrollSpyHandle {
 // briefly intersecting the viewport. Without a lock, the active marker
 // flickers through every passing section before settling. Holding the
 // active id for ~700ms after a click keeps the highlight on the destination.
-export function useScrollSpy(
-  sectionIds: () => string[],
-  options: ScrollSpyOptions = {},
-): ScrollSpyHandle {
-  const active = ref<string>('')
-  const visible = new Set<string>()
-  let observer: IntersectionObserver | null = null
-  let lockTimeout: ReturnType<typeof setTimeout> | null = null
-  const lockedTo = ref<string | null>(null)
+export function useScrollSpy(sectionIds: () => string[], options: ScrollSpyOptions = {}): ScrollSpyHandle {
+  const active = ref<string>('');
+  const visible = new Set<string>();
+  let observer: IntersectionObserver | null = null;
+  let lockTimeout: ReturnType<typeof setTimeout> | null = null;
+  const lockedTo = ref<string | null>(null);
 
-  let cachedIds: string[] = []
+  let cachedIds: string[] = [];
 
   function rebuild() {
-    observer?.disconnect()
-    visible.clear()
-    cachedIds = sectionIds()
+    observer?.disconnect();
+    visible.clear();
+    cachedIds = sectionIds();
     if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') {
-      return
+      return;
     }
     if (cachedIds.length === 0) {
-      observer = null
-      return
+      observer = null;
+      return;
     }
     observer = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
-          const id = (e.target as HTMLElement).id
-          if (e.isIntersecting) visible.add(id)
-          else visible.delete(id)
+          const id = (e.target as HTMLElement).id;
+          if (e.isIntersecting) visible.add(id);
+          else visible.delete(id);
         }
-        if (lockedTo.value) return
-        const next = cachedIds.find((i) => visible.has(i))
-        if (next) active.value = next
+        if (lockedTo.value) return;
+        const next = cachedIds.find((i) => visible.has(i));
+        if (next) active.value = next;
       },
       {
         rootMargin: `-${options.topOffsetPx ?? 80}px 0px -${options.bottomOffsetVh ?? 60}% 0px`,
         threshold: 0,
       },
-    )
+    );
     for (const id of cachedIds) {
-      const el = document.getElementById(id)
-      if (el) observer.observe(el)
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
     }
-    if (!active.value && cachedIds[0]) active.value = cachedIds[0]
+    if (!active.value && cachedIds[0]) active.value = cachedIds[0];
   }
 
   // Scroll-edge fallback: the bottom-most sections never reach the
@@ -71,40 +68,40 @@ export function useScrollSpy(
   // there's no further content to push them up. When the user has
   // scrolled to the document's end, force the last id active.
   function onScroll() {
-    if (lockedTo.value || cachedIds.length === 0) return
-    const doc = document.documentElement
-    const atBottom = window.scrollY + window.innerHeight >= doc.scrollHeight - 4
-    if (atBottom) active.value = cachedIds[cachedIds.length - 1]
+    if (lockedTo.value || cachedIds.length === 0) return;
+    const doc = document.documentElement;
+    const atBottom = window.scrollY + window.innerHeight >= doc.scrollHeight - 4;
+    if (atBottom) active.value = cachedIds[cachedIds.length - 1];
     // Scrolling up from the bottom is handled by the observer:
     // sections re-enter the band and trigger normal updates.
   }
 
   function lockTo(id: string, ms = 700) {
-    lockedTo.value = id
-    active.value = id
-    if (lockTimeout) clearTimeout(lockTimeout)
+    lockedTo.value = id;
+    active.value = id;
+    if (lockTimeout) clearTimeout(lockTimeout);
     lockTimeout = setTimeout(() => {
-      lockedTo.value = null
-      lockTimeout = null
-    }, ms)
+      lockedTo.value = null;
+      lockTimeout = null;
+    }, ms);
   }
 
   onMounted(() => {
-    rebuild()
+    rebuild();
     if (typeof window !== 'undefined') {
-      window.addEventListener('scroll', onScroll, { passive: true })
+      window.addEventListener('scroll', onScroll, { passive: true });
     }
-  })
+  });
   onBeforeUnmount(() => {
-    observer?.disconnect()
-    if (lockTimeout) clearTimeout(lockTimeout)
+    observer?.disconnect();
+    if (lockTimeout) clearTimeout(lockTimeout);
     if (typeof window !== 'undefined') {
-      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('scroll', onScroll);
     }
-  })
+  });
   // Re-bind when the section list changes (e.g. OIDC panel mounts after
   // /api/config-public resolves).
-  watch(sectionIds, rebuild, { flush: 'post' })
+  watch(sectionIds, rebuild, { flush: 'post' });
 
-  return { active, rebuild, lockTo }
+  return { active, rebuild, lockTo };
 }

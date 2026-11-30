@@ -38,9 +38,7 @@
         <div class="kv">
           <span class="kv-label">{{ t('public_link.password') }}</span>
           <span class="kv-value">
-            {{
-              active.has_password ? t('public_link.password_set') : t('public_link.password_none')
-            }}
+            {{ active.has_password ? t('public_link.password_set') : t('public_link.password_none') }}
           </span>
         </div>
         <div class="kv">
@@ -85,13 +83,7 @@
         </label>
         <label v-if="!limitClear" class="fh-field">
           <span class="fh-field-label">{{ t('public_link.limit_new_label') }}</span>
-          <input
-            v-model.number="limitValue"
-            class="fh-field-input fh-field-mono"
-            type="number"
-            min="1"
-            max="100000"
-          />
+          <input v-model.number="limitValue" class="fh-field-input fh-field-mono" type="number" min="1" max="100000" />
           <span class="fh-field-help">{{ t('public_link.limit_edit_help') }}</span>
         </label>
         <div class="actions">
@@ -103,12 +95,7 @@
           >
             {{ savingLimit ? t('common.loading') : t('common.save') }}
           </button>
-          <button
-            type="button"
-            class="fh-btn-text"
-            :disabled="savingLimit"
-            @click="editingLimit = false"
-          >
+          <button type="button" class="fh-btn-text" :disabled="savingLimit" @click="editingLimit = false">
             {{ t('common.cancel') }}
           </button>
         </div>
@@ -165,323 +152,320 @@
 </template>
 
 <script setup lang="ts">
-  import { onMounted, ref } from 'vue'
-  import { useI18n } from 'vue-i18n'
+import { onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-  import {
-    createPublicLink,
-    getPublicLink,
-    revokePublicLink,
-    updatePublicLink,
-  } from '@/api/publicLinks'
-  import { useApiError } from '@/composables/useApiError'
-  import { useSiteDateFormat } from '@/composables/useSiteDateFormat'
-  import { useCopyToClipboard } from '@/composables/useCopyToClipboard'
-  import { useUiStore } from '@/stores/ui'
-  import type { PublicLinkResponse } from '@/types/api'
+import { createPublicLink, getPublicLink, revokePublicLink, updatePublicLink } from '@/api/publicLinks';
+import { useApiError } from '@/composables/useApiError';
+import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
+import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
+import { useUiStore } from '@/stores/ui';
+import type { PublicLinkResponse } from '@/types/api';
 
-  const props = defineProps<{ shareId: string }>()
+const props = defineProps<{ shareId: string }>();
 
-  const { t } = useI18n()
-  const { describe } = useApiError()
-  const { formatDate } = useSiteDateFormat()
-  const ui = useUiStore()
+const { t } = useI18n();
+const { describe } = useApiError();
+const { formatDate } = useSiteDateFormat();
+const ui = useUiStore();
 
-  const active = ref<PublicLinkResponse | null>(null)
-  const loading = ref(true)
-  const creating = ref(false)
-  const revoking = ref(false)
-  const errorMsg = ref<string | null>(null)
-  const newPassword = ref('')
-  const newLimit = ref<number | null>(null)
-  const newNotify = ref(false)
-  const { copy, copied } = useCopyToClipboard()
+const active = ref<PublicLinkResponse | null>(null);
+const loading = ref(true);
+const creating = ref(false);
+const revoking = ref(false);
+const errorMsg = ref<string | null>(null);
+const newPassword = ref('');
+const newLimit = ref<number | null>(null);
+const newNotify = ref(false);
+const { copy, copied } = useCopyToClipboard();
 
-  async function load() {
-    loading.value = true
-    try {
-      const { data } = await getPublicLink(props.shareId)
-      active.value = data
-    } catch {
-      active.value = null
-    } finally {
-      loading.value = false
+async function load() {
+  loading.value = true;
+  try {
+    const { data } = await getPublicLink(props.shareId);
+    active.value = data;
+  } catch {
+    active.value = null;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function onCreate() {
+  errorMsg.value = null;
+  creating.value = true;
+  try {
+    const { data } = await createPublicLink(props.shareId, {
+      password: newPassword.value || null,
+      download_limit: newLimit.value || null,
+      notify_on_download: newNotify.value,
+    });
+    active.value = {
+      id: data.id,
+      url: data.url,
+      qr_svg: data.qr_svg,
+      download_limit: data.download_limit,
+      downloads_remaining: data.downloads_remaining,
+      notify_on_download: data.notify_on_download,
+      has_password: data.has_password,
+      // The create response genuinely has neither - a link that was just made
+      // is not locked and not revoked. (CreatePublicLinkResponse used to claim
+      // it inherited both from PublicLinkResponse, which made this read like a
+      // workaround; the type was the thing that was wrong.)
+      locked_until: null,
+      revoked_at: null,
+      created_at: data.created_at,
+    };
+    newPassword.value = '';
+    newLimit.value = null;
+    newNotify.value = false;
+    ui.pushToast(t('public_link.created_toast'), 'success');
+  } catch (err) {
+    errorMsg.value = describe(err);
+  } finally {
+    creating.value = false;
+  }
+}
+
+/* The link keeps its address: before v2.32.0 the only way to give it more
+ * downloads was revoke + recreate, which killed the URL already mailed. */
+const editingLimit = ref(false);
+const limitValue = ref<number | null>(null);
+const limitClear = ref(false);
+const savingLimit = ref(false);
+
+function startEditLimit() {
+  limitValue.value = active.value?.download_limit ?? null;
+  limitClear.value = false;
+  editingLimit.value = true;
+}
+
+async function saveLimit() {
+  savingLimit.value = true;
+  try {
+    const { data } = await updatePublicLink(props.shareId, {
+      limit: limitValue.value,
+      clear: limitClear.value,
+    });
+    active.value = data;
+    editingLimit.value = false;
+    ui.pushToast(t('public_link.limit_saved_toast'), 'success');
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    savingLimit.value = false;
+  }
+}
+
+async function onRevoke() {
+  if (!active.value) return;
+  if (!(await ui.confirm({ message: t('public_link.revoke_confirm'), danger: true }))) return;
+  revoking.value = true;
+  try {
+    await revokePublicLink(props.shareId);
+    active.value = null;
+    ui.pushToast(t('public_link.revoked_toast'), 'success');
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    revoking.value = false;
+  }
+}
+
+async function copyToClipboard(text: string) {
+  await copy(text);
+}
+
+async function copyActiveUrl() {
+  if (active.value?.url) await copyToClipboard(active.value.url);
+}
+
+function downloadQr(svg: string | null | undefined) {
+  if (!svg) return;
+  const blobUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  const img = new Image();
+  img.onload = () => {
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(img, 0, 0, size, size);
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = 'public-link-qr.png';
+      a.click();
     }
-  }
+    URL.revokeObjectURL(blobUrl);
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(blobUrl);
+  };
+  img.src = blobUrl;
+}
 
-  async function onCreate() {
-    errorMsg.value = null
-    creating.value = true
-    try {
-      const { data } = await createPublicLink(props.shareId, {
-        password: newPassword.value || null,
-        download_limit: newLimit.value || null,
-        notify_on_download: newNotify.value,
-      })
-      active.value = {
-        id: data.id,
-        url: data.url,
-        qr_svg: data.qr_svg,
-        download_limit: data.download_limit,
-        downloads_remaining: data.downloads_remaining,
-        notify_on_download: data.notify_on_download,
-        has_password: data.has_password,
-        // The create response genuinely has neither - a link that was just made
-        // is not locked and not revoked. (CreatePublicLinkResponse used to claim
-        // it inherited both from PublicLinkResponse, which made this read like a
-        // workaround; the type was the thing that was wrong.)
-        locked_until: null,
-        revoked_at: null,
-        created_at: data.created_at,
-      }
-      newPassword.value = ''
-      newLimit.value = null
-      newNotify.value = false
-      ui.pushToast(t('public_link.created_toast'), 'success')
-    } catch (err) {
-      errorMsg.value = describe(err)
-    } finally {
-      creating.value = false
-    }
-  }
-
-  /* The link keeps its address: before v2.32.0 the only way to give it more
-   * downloads was revoke + recreate, which killed the URL already mailed. */
-  const editingLimit = ref(false)
-  const limitValue = ref<number | null>(null)
-  const limitClear = ref(false)
-  const savingLimit = ref(false)
-
-  function startEditLimit() {
-    limitValue.value = active.value?.download_limit ?? null
-    limitClear.value = false
-    editingLimit.value = true
-  }
-
-  async function saveLimit() {
-    savingLimit.value = true
-    try {
-      const { data } = await updatePublicLink(props.shareId, {
-        limit: limitValue.value,
-        clear: limitClear.value,
-      })
-      active.value = data
-      editingLimit.value = false
-      ui.pushToast(t('public_link.limit_saved_toast'), 'success')
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      savingLimit.value = false
-    }
-  }
-
-  async function onRevoke() {
-    if (!active.value) return
-    if (!(await ui.confirm({ message: t('public_link.revoke_confirm'), danger: true }))) return
-    revoking.value = true
-    try {
-      await revokePublicLink(props.shareId)
-      active.value = null
-      ui.pushToast(t('public_link.revoked_toast'), 'success')
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    } finally {
-      revoking.value = false
-    }
-  }
-
-  async function copyToClipboard(text: string) {
-    await copy(text)
-  }
-
-  async function copyActiveUrl() {
-    if (active.value?.url) await copyToClipboard(active.value.url)
-  }
-
-  function downloadQr(svg: string | null | undefined) {
-    if (!svg) return
-    const blobUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
-    const img = new Image()
-    img.onload = () => {
-      const size = 512
-      const canvas = document.createElement('canvas')
-      canvas.width = size
-      canvas.height = size
-      const ctx = canvas.getContext('2d')
-      if (ctx) {
-        ctx.fillStyle = '#ffffff'
-        ctx.fillRect(0, 0, size, size)
-        ctx.drawImage(img, 0, 0, size, size)
-        const a = document.createElement('a')
-        a.href = canvas.toDataURL('image/png')
-        a.download = 'public-link-qr.png'
-        a.click()
-      }
-      URL.revokeObjectURL(blobUrl)
-    }
-    img.onerror = () => { URL.revokeObjectURL(blobUrl); }
-    img.src = blobUrl
-  }
-
-  onMounted(load)
+onMounted(load);
 </script>
 
 <style scoped>
-  .public-link-panel {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-    padding-top: var(--fh-space-4);
-    border-top: var(--fh-border);
-    margin-top: var(--fh-space-4);
-  }
+.public-link-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+  padding-top: var(--fh-space-4);
+  border-top: var(--fh-border);
+  margin-top: var(--fh-space-4);
+}
 
-  .panel-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: var(--fh-space-3);
-  }
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--fh-space-3);
+}
 
-  .panel-header h3 {
-    margin: 0;
-    font-family: var(--fh-font-display);
-    font-size: 1.5rem;
-    font-weight: 400;
-  }
+.panel-header h3 {
+  margin: 0;
+  font-family: var(--fh-font-display);
+  font-size: 1.5rem;
+  font-weight: 400;
+}
 
-  .intro {
-    margin: 0 0 var(--fh-space-2);
-    max-width: 60ch;
-  }
+.intro {
+  margin: 0 0 var(--fh-space-2);
+  max-width: 60ch;
+}
 
-  .loading {
-    color: var(--fh-subtle);
-    padding: var(--fh-space-3) 0;
-  }
+.loading {
+  color: var(--fh-subtle);
+  padding: var(--fh-space-3) 0;
+}
 
-  .active-card,
-  .create-form {
-    background: var(--fh-paper-raised);
-    border: var(--fh-border);
-    border-radius: var(--fh-radius-sm);
-    padding: var(--fh-space-4);
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-3);
-  }
+.active-card,
+.create-form {
+  background: var(--fh-paper-raised);
+  border: var(--fh-border);
+  border-radius: var(--fh-radius-sm);
+  padding: var(--fh-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-3);
+}
 
-  .kvs {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: var(--fh-space-3);
-  }
+.kvs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--fh-space-3);
+}
 
-  .kv {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
+.kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 
-  .kv-label {
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--fh-subtle);
-  }
+.kv-label {
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--fh-subtle);
+}
 
-  .kv-value {
-    font-size: var(--fh-text-body-md);
-    color: var(--fh-ink);
-  }
+.kv-value {
+  font-size: var(--fh-text-body-md);
+  color: var(--fh-ink);
+}
 
-  .kv .fh-btn-text {
-    align-self: flex-start;
-  }
+.kv .fh-btn-text {
+  align-self: flex-start;
+}
 
-  .limit-editor {
-    background: var(--fh-paper-raised);
-    border: var(--fh-border);
-    border-radius: var(--fh-radius-sm);
-    padding: var(--fh-space-3);
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-2);
-  }
+.limit-editor {
+  background: var(--fh-paper-raised);
+  border: var(--fh-border);
+  border-radius: var(--fh-radius-sm);
+  padding: var(--fh-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-2);
+}
 
-  .token-note {
-    margin: 0;
-  }
+.token-note {
+  margin: 0;
+}
 
-  .url-row {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-1);
-    background: var(--fh-paper);
-    border: var(--fh-border);
-    border-radius: var(--fh-radius-sm);
-    padding: var(--fh-space-3);
-  }
+.url-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-1);
+  background: var(--fh-paper);
+  border: var(--fh-border);
+  border-radius: var(--fh-radius-sm);
+  padding: var(--fh-space-3);
+}
 
-  .url-row .actions,
-  .url-row button {
-    align-self: flex-start;
-  }
+.url-row .actions,
+.url-row button {
+  align-self: flex-start;
+}
 
-  .url {
-    background: var(--fh-paper);
-    padding: var(--fh-space-3);
-    border: var(--fh-border);
-    border-radius: var(--fh-radius-sm);
-    font-size: var(--fh-text-mono-md);
-    word-break: break-all;
-    white-space: pre-wrap;
-    margin: 0;
-    user-select: all;
-  }
+.url {
+  background: var(--fh-paper);
+  padding: var(--fh-space-3);
+  border: var(--fh-border);
+  border-radius: var(--fh-radius-sm);
+  font-size: var(--fh-text-mono-md);
+  word-break: break-all;
+  white-space: pre-wrap;
+  margin: 0;
+  user-select: all;
+}
 
-  .checkbox {
-    display: flex;
-    gap: var(--fh-space-2);
-    align-items: flex-start;
-  }
+.checkbox {
+  display: flex;
+  gap: var(--fh-space-2);
+  align-items: flex-start;
+}
 
-  .cb-label {
-    display: block;
-  }
+.cb-label {
+  display: block;
+}
 
-  .cb-help {
-    display: block;
-    font-size: var(--fh-text-body-sm);
-    color: var(--fh-subtle);
-  }
+.cb-help {
+  display: block;
+  font-size: var(--fh-text-body-sm);
+  color: var(--fh-subtle);
+}
 
-  .actions {
-    display: flex;
-    gap: var(--fh-space-3);
-    margin-top: var(--fh-space-1);
-  }
+.actions {
+  display: flex;
+  gap: var(--fh-space-3);
+  margin-top: var(--fh-space-1);
+}
 
-  .qr-section {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--fh-space-2);
-  }
+.qr-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--fh-space-2);
+}
 
-  .qr-svg {
-    width: 180px;
-    max-width: 100%;
-    background: #fff;
-    padding: var(--fh-space-2);
-    border: var(--fh-border);
-    border-radius: var(--fh-radius-sm);
-  }
+.qr-svg {
+  width: 180px;
+  max-width: 100%;
+  background: #fff;
+  padding: var(--fh-space-2);
+  border: var(--fh-border);
+  border-radius: var(--fh-radius-sm);
+}
 
-  .qr-svg :deep(svg) {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
+.qr-svg :deep(svg) {
+  display: block;
+  width: 100%;
+  height: auto;
+}
 </style>

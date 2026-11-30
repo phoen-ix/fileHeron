@@ -9,45 +9,45 @@
  * The cure is a full page load: index.html is served no-cache
  * (docker/frontend/nginx.conf), so a fresh one names the new chunks. */
 
-import type { Router } from 'vue-router'
+import type { Router } from 'vue-router';
 
 // Chrome, Firefox and Safari word a failed `import()` differently, and Vite's
 // preload helper reports a CSS dependency that would not load in its own words.
 const CHUNK_ERROR =
-  /failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|unable to preload css|loading (?:css )?chunk \S+ failed|chunkloaderror/i
+  /failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|unable to preload css|loading (?:css )?chunk \S+ failed|chunkloaderror/i;
 
 export function isChunkLoadError(err: unknown): boolean {
-  if (err == null) return false
-  if (typeof err === 'string') return CHUNK_ERROR.test(err)
-  const e = err as { name?: unknown; message?: unknown }
+  if (err == null) return false;
+  if (typeof err === 'string') return CHUNK_ERROR.test(err);
+  const e = err as { name?: unknown; message?: unknown };
   return (
     (typeof e.name === 'string' && CHUNK_ERROR.test(e.name)) ||
     (typeof e.message === 'string' && CHUNK_ERROR.test(e.message))
-  )
+  );
 }
 
-export const RELOAD_GUARD_KEY = 'fh:stale-bundle-reload-at'
+export const RELOAD_GUARD_KEY = 'fh:stale-bundle-reload-at';
 // A second reload inside this window means the fresh index.html still points at
 // something missing; reloading again would loop, so the user is told instead.
-export const RELOAD_GUARD_MS = 30_000
+export const RELOAD_GUARD_MS = 30_000;
 
-type SessionStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+type SessionStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export interface ReloadEnv {
-  now: () => number
+  now: () => number;
   /** null when the browser refuses storage - then nothing reloads by itself. */
-  storage: SessionStore | null
+  storage: SessionStore | null;
   /** Full page load of `url`; `null` reloads the current page. */
-  navigate: (url: string | null) => void
+  navigate: (url: string | null) => void;
 }
 
 function sessionStoreOrNull(): SessionStore | null {
   try {
-    const s = window.sessionStorage
-    s.getItem(RELOAD_GUARD_KEY) // throws where storage is blocked
-    return s
+    const s = window.sessionStorage;
+    s.getItem(RELOAD_GUARD_KEY); // throws where storage is blocked
+    return s;
   } catch {
-    return null
+    return null;
   }
 }
 
@@ -57,8 +57,10 @@ function browserEnv(): ReloadEnv {
     storage: sessionStoreOrNull(),
     // `assign` of a URL that differs from the current one only in its hash
     // scrolls instead of loading, so "this page again" is an explicit reload.
-    navigate: (url) => { url === null ? window.location.reload() : window.location.assign(url); },
-  }
+    navigate: (url) => {
+      url === null ? window.location.reload() : window.location.assign(url);
+    },
+  };
 }
 
 /** Load `target` (null: the current page) as a full page, at most once per
@@ -66,17 +68,17 @@ function browserEnv(): ReloadEnv {
  * so within the window or cannot remember that it did: without the guard a
  * genuinely missing asset would reload forever. */
 export function reloadOnce(target: string | null, env: ReloadEnv = browserEnv()): boolean {
-  const store = env.storage
-  if (!store) return false
+  const store = env.storage;
+  if (!store) return false;
   try {
-    const last = Number(store.getItem(RELOAD_GUARD_KEY) || 0)
-    if (last && env.now() - last < RELOAD_GUARD_MS) return false
-    store.setItem(RELOAD_GUARD_KEY, String(env.now()))
+    const last = Number(store.getItem(RELOAD_GUARD_KEY) || 0);
+    if (last && env.now() - last < RELOAD_GUARD_MS) return false;
+    store.setItem(RELOAD_GUARD_KEY, String(env.now()));
   } catch {
-    return false
+    return false;
   }
-  env.navigate(target)
-  return true
+  env.navigate(target);
+  return true;
 }
 
 /** Wire both ways a chunk can fail to load: vue-router's onError for a route's
@@ -88,41 +90,43 @@ export function installStaleBundleRecovery(
   notify: () => void,
   env: () => ReloadEnv = browserEnv,
 ): () => void {
-  let navigating = false
-  let lastNotice = 0
+  let navigating = false;
+  let lastNotice = 0;
   const recover = (target: string | null) => {
-    if (navigating) return
-    const e = env()
+    if (navigating) return;
+    const e = env();
     if (reloadOnce(target, e)) {
-      navigating = true
-      return
+      navigating = true;
+      return;
     }
     // One failure can reach both hooks; one notice is enough.
-    if (lastNotice && e.now() - lastNotice < 2000) return
-    lastNotice = e.now()
-    notify()
-  }
+    if (lastNotice && e.now() - lastNotice < 2000) return;
+    lastNotice = e.now();
+    notify();
+  };
   const removeOnError = router.onError((err, to) => {
-    if (isChunkLoadError(err)) recover(to.fullPath)
-  })
+    if (isChunkLoadError(err)) recover(to.fullPath);
+  });
   const onPreloadError = () => {
     // A new task, not now: for a route's component, vue-router's onError runs in
     // this failure's own promise chain and knows the TARGET, so it goes first.
     // The default is left alone - Vite rethrows, which is what reaches onError.
-    setTimeout(() => { recover(null); }, 0)
-  }
-  window.addEventListener('vite:preloadError', onPreloadError)
+    setTimeout(() => {
+      recover(null);
+    }, 0);
+  };
+  window.addEventListener('vite:preloadError', onPreloadError);
   return () => {
-    removeOnError()
-    window.removeEventListener('vite:preloadError', onPreloadError)
-  }
+    removeOnError();
+    window.removeEventListener('vite:preloadError', onPreloadError);
+  };
 }
 
 // ---------------------------------------------------------------------------
 // After an in-app update: the admin's own tab
 // ---------------------------------------------------------------------------
 
-const UPDATE_DONE_KEY = 'fh:update-done'
+const UPDATE_DONE_KEY = 'fh:update-done';
 
 /** Reload the tab that ran a healthy update, once the SPA answers again - the
  * executor reports `healthy` when the BACKEND is up, and a reload that met the
@@ -133,58 +137,58 @@ export async function reloadAfterUpdate(
   jobId: string,
   tag: string,
   opts: {
-    env?: ReloadEnv
-    served?: () => Promise<boolean>
-    wait?: (ms: number) => Promise<void>
-    attempts?: number
+    env?: ReloadEnv;
+    served?: () => Promise<boolean>;
+    wait?: (ms: number) => Promise<void>;
+    attempts?: number;
   } = {},
 ): Promise<boolean> {
-  const env = opts.env ?? browserEnv()
-  const store = env.storage
-  if (!store) return false
+  const env = opts.env ?? browserEnv();
+  const store = env.storage;
+  if (!store) return false;
   const served =
     opts.served ??
     (() =>
       fetch('/', { cache: 'no-store' })
         .then((r) => r.ok)
-        .catch(() => false))
-  const wait = opts.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+        .catch(() => false));
+  const wait = opts.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   try {
-    const done = JSON.parse(store.getItem(UPDATE_DONE_KEY) || 'null') as { job?: string } | null
-    if (done?.job === jobId) return false
+    const done = JSON.parse(store.getItem(UPDATE_DONE_KEY) || 'null') as { job?: string } | null;
+    if (done?.job === jobId) return false;
   } catch {
-    return false
+    return false;
   }
   for (let i = 0; i < (opts.attempts ?? 15); i++) {
     if (await served()) {
       try {
-        store.setItem(UPDATE_DONE_KEY, JSON.stringify({ job: jobId, tag, shown: false }))
+        store.setItem(UPDATE_DONE_KEY, JSON.stringify({ job: jobId, tag, shown: false }));
       } catch {
-        return false
+        return false;
       }
-      env.navigate(null)
-      return true
+      env.navigate(null);
+      return true;
     }
-    await wait(2000)
+    await wait(2000);
   }
-  return false
+  return false;
 }
 
 /** The tag of an update this tab just reloaded for, handed out ONCE. */
 export function takeUpdateDoneNotice(env: ReloadEnv = browserEnv()): string | null {
-  const store = env.storage
-  if (!store) return null
+  const store = env.storage;
+  if (!store) return null;
   try {
     const done = JSON.parse(store.getItem(UPDATE_DONE_KEY) || 'null') as {
-      job?: string
-      tag?: string
-      shown?: boolean
-    } | null
-    if (!done || done.shown || !done.tag) return null
+      job?: string;
+      tag?: string;
+      shown?: boolean;
+    } | null;
+    if (!done || done.shown || !done.tag) return null;
     // Keep the job id: it is what stops the same job reloading this tab again.
-    store.setItem(UPDATE_DONE_KEY, JSON.stringify({ ...done, shown: true }))
-    return done.tag
+    store.setItem(UPDATE_DONE_KEY, JSON.stringify({ ...done, shown: true }));
+    return done.tag;
   } catch {
-    return null
+    return null;
   }
 }

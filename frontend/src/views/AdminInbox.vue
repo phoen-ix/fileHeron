@@ -1,87 +1,84 @@
 <script setup lang="ts">
-  import { onMounted, ref } from 'vue'
-  import { useRouter } from 'vue-router'
-  import { useI18n } from 'vue-i18n'
+import { onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 
-  import { fetchInboxNow, listInbox } from '@/api/admin'
-  import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
-  import Pager from '@/components/Pager.vue'
-  import { useApiError } from '@/composables/useApiError'
-  import { usePaginatedList } from '@/composables/usePaginatedList'
-  import { useSiteDateFormat } from '@/composables/useSiteDateFormat'
-  import { useUiStore } from '@/stores/ui'
-  import type { InboxClass, InboxListItem } from '@/types/api'
+import { fetchInboxNow, listInbox } from '@/api/admin';
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import Pager from '@/components/Pager.vue';
+import { useApiError } from '@/composables/useApiError';
+import { usePaginatedList } from '@/composables/usePaginatedList';
+import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
+import { useUiStore } from '@/stores/ui';
+import type { InboxClass, InboxListItem } from '@/types/api';
 
-  const { t } = useI18n()
-  const { describe } = useApiError()
-  const { formatDate } = useSiteDateFormat()
-  const ui = useUiStore()
-  const router = useRouter()
+const { t } = useI18n();
+const { describe } = useApiError();
+const { formatDate } = useSiteDateFormat();
+const ui = useUiStore();
+const router = useRouter();
 
-  const fetching = ref(false)
+const fetching = ref(false);
 
-  const q = ref('')
-  const classification = ref('')
-  const status = ref('')
+const q = ref('');
+const classification = ref('');
+const status = ref('');
 
-  const classTone: Record<InboxClass, string> = {
-    normal: 'reply',
-    bounce: 'bounce',
-    auto_reply: 'auto',
-  }
+const classTone: Record<InboxClass, string> = {
+  normal: 'reply',
+  bounce: 'bounce',
+  auto_reply: 'auto',
+};
 
-  const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } =
-    usePaginatedList<InboxListItem>(({ page, pageSize }) =>
-      listInbox({
-        q: q.value || undefined,
-        classification: classification.value || undefined,
-        status: status.value || undefined,
-        page,
-        page_size: pageSize,
-      }).then((r) => r.data),
-    )
+const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } = usePaginatedList<InboxListItem>(
+  ({ page, pageSize }) =>
+    listInbox({
+      q: q.value || undefined,
+      classification: classification.value || undefined,
+      status: status.value || undefined,
+      page,
+      page_size: pageSize,
+    }).then((r) => r.data),
+);
 
-  const applyFilters = resetAndLoad
+const applyFilters = resetAndLoad;
 
-  function open(id: number) {
-    router.push({ name: 'admin-inbox-detail', params: { id } })
-  }
+function open(id: number) {
+  router.push({ name: 'admin-inbox-detail', params: { id } });
+}
 
-  async function onFetchNow() {
-    fetching.value = true
-    try {
-      const { data } = await fetchInboxNow()
-      if (data.ok && data.skipped) {
-        ui.pushToast(t('admin_imap.fetch_skipped', { reason: data.skipped }), 'warn')
-      } else if (data.ok && (data.ingested ?? 0) > 0) {
-        ui.pushToast(
-          t('admin_inbox.fetch_done', { n: data.ingested ?? 0 }, data.ingested ?? 0),
-          'success',
-        )
-      } else if (data.ok) {
-        ui.pushToast(
-          t('admin_inbox.fetch_empty', {
-            mailbox: data.mailbox ?? 'INBOX',
-            total: data.total ?? 0,
-          }),
-          'success',
-        )
-      } else {
-        ui.pushToast(data.error || t('admin_imap.fetch_failed'), 'warn')
-      }
-      const refused = data.refused_unknown_sender ?? 0
-      if (refused > 0) ui.pushToast(t('admin_inbox.fetch_refused', { n: refused }, refused), 'warn')
-      const backlog = data.backlog ?? 0
-      if (backlog > 0) ui.pushToast(t('admin_inbox.fetch_backlog', { n: backlog }, backlog), 'info')
-      resetAndLoad()
-    } catch (err) {
-      ui.pushToast(describe(err), 'warn')
-    } finally {
-      fetching.value = false
+async function onFetchNow() {
+  fetching.value = true;
+  try {
+    const { data } = await fetchInboxNow();
+    if (data.ok && data.skipped) {
+      ui.pushToast(t('admin_imap.fetch_skipped', { reason: data.skipped }), 'warn');
+    } else if (data.ok && (data.ingested ?? 0) > 0) {
+      ui.pushToast(t('admin_inbox.fetch_done', { n: data.ingested ?? 0 }, data.ingested ?? 0), 'success');
+    } else if (data.ok) {
+      ui.pushToast(
+        t('admin_inbox.fetch_empty', {
+          mailbox: data.mailbox ?? 'INBOX',
+          total: data.total ?? 0,
+        }),
+        'success',
+      );
+    } else {
+      ui.pushToast(data.error || t('admin_imap.fetch_failed'), 'warn');
     }
+    const refused = data.refused_unknown_sender ?? 0;
+    if (refused > 0) ui.pushToast(t('admin_inbox.fetch_refused', { n: refused }, refused), 'warn');
+    const backlog = data.backlog ?? 0;
+    if (backlog > 0) ui.pushToast(t('admin_inbox.fetch_backlog', { n: backlog }, backlog), 'info');
+    resetAndLoad();
+  } catch (err) {
+    ui.pushToast(describe(err), 'warn');
+  } finally {
+    fetching.value = false;
   }
+}
 
-  onMounted(load)
+onMounted(load);
 </script>
 
 <template>
@@ -104,23 +101,13 @@
         :placeholder="t('admin_inbox.search_placeholder')"
         @keyup.enter="applyFilters"
       />
-      <select
-        v-model="classification"
-        class="fh-field-input"
-        :aria-label="t('common.filter')"
-        @change="applyFilters"
-      >
+      <select v-model="classification" class="fh-field-input" :aria-label="t('common.filter')" @change="applyFilters">
         <option value="">{{ t('admin_inbox.class_all') }}</option>
         <option value="normal">{{ t('admin_inbox.class_normal') }}</option>
         <option value="bounce">{{ t('admin_inbox.class_bounce') }}</option>
         <option value="auto_reply">{{ t('admin_inbox.class_auto') }}</option>
       </select>
-      <select
-        v-model="status"
-        class="fh-field-input"
-        :aria-label="t('common.filter')"
-        @change="applyFilters"
-      >
+      <select v-model="status" class="fh-field-input" :aria-label="t('common.filter')" @change="applyFilters">
         <option value="">{{ t('admin_inbox.status_all') }}</option>
         <option value="new">{{ t('admin_inbox.status_new') }}</option>
         <option value="read">{{ t('admin_inbox.status_read') }}</option>
@@ -170,9 +157,7 @@
             </td>
             <td>
               {{ m.subject }}
-              <span v-if="m.has_attachments" class="clip" :title="t('admin_inbox.has_attachments')"
-                >📎</span
-              >
+              <span v-if="m.has_attachments" class="clip" :title="t('admin_inbox.has_attachments')">📎</span>
             </td>
             <td class="fh-mono">{{ formatDate(m.received_at || m.created_at) }}</td>
           </tr>
@@ -180,59 +165,54 @@
       </table>
     </div>
 
-    <Pager
-      v-if="!loading && total > pageSize"
-      v-model:page="page"
-      :total="total"
-      :page-size="pageSize"
-    />
+    <Pager v-if="!loading && total > pageSize" v-model:page="page" :total="total" :page-size="pageSize" />
   </div>
 </template>
 
 <style scoped>
-  .intro {
-    margin-bottom: var(--fh-space-4);
-  }
-  .filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--fh-space-2);
-    margin-bottom: var(--fh-space-3);
-  }
-  .filters .fh-field-input {
-    width: auto;
-  }
-  .row {
-    cursor: pointer;
-  }
-  .row:hover {
-    background: var(--fh-paper-sunk);
-  }
-  .row.unread {
-    font-weight: 600;
-  }
-  .badge {
-    font-size: var(--fh-text-mono-sm);
-    font-family: var(--fh-font-mono);
-    padding: 0.1rem 0.4rem;
-    border-radius: var(--fh-radius-sm);
-    border: 1px solid var(--fh-hairline);
-  }
-  .badge[data-tone='bounce'] {
-    color: var(--fh-danger);
-    border-color: var(--fh-danger);
-  }
-  .badge[data-tone='auto'] {
-    color: var(--fh-warning);
-    border-color: var(--fh-warning);
-  }
-  .addr {
-    display: block;
-    color: var(--fh-ink-soft);
-    font-size: var(--fh-text-mono-sm);
-  }
-  .empty {
-    color: var(--fh-ink-soft);
-    padding: var(--fh-space-4) 0;
-  }
+.intro {
+  margin-bottom: var(--fh-space-4);
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fh-space-2);
+  margin-bottom: var(--fh-space-3);
+}
+.filters .fh-field-input {
+  width: auto;
+}
+.row {
+  cursor: pointer;
+}
+.row:hover {
+  background: var(--fh-paper-sunk);
+}
+.row.unread {
+  font-weight: 600;
+}
+.badge {
+  font-size: var(--fh-text-mono-sm);
+  font-family: var(--fh-font-mono);
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--fh-radius-sm);
+  border: 1px solid var(--fh-hairline);
+}
+.badge[data-tone='bounce'] {
+  color: var(--fh-danger);
+  border-color: var(--fh-danger);
+}
+.badge[data-tone='auto'] {
+  color: var(--fh-warning);
+  border-color: var(--fh-warning);
+}
+.addr {
+  display: block;
+  color: var(--fh-ink-soft);
+  font-size: var(--fh-text-mono-sm);
+}
+.empty {
+  color: var(--fh-ink-soft);
+  padding: var(--fh-space-4) 0;
+}
 </style>

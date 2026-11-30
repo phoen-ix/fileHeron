@@ -68,119 +68,116 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref } from 'vue'
-  import { useI18n } from 'vue-i18n'
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-  import PasswordGenerator from '@/components/PasswordGenerator.vue'
-  import { useApiError } from '@/composables/useApiError'
+import PasswordGenerator from '@/components/PasswordGenerator.vue';
+import { useApiError } from '@/composables/useApiError';
 
-  const props = defineProps<{
-    requesterName: string | null
-    hasRequestPassphrase: boolean
-    submit: (content: string, passphrase: string | null) => Promise<void>
-  }>()
-  const emit = defineEmits<{ sent: [] }>()
+const props = defineProps<{
+  requesterName: string | null;
+  hasRequestPassphrase: boolean;
+  submit: (content: string, passphrase: string | null) => Promise<void>;
+}>();
+const emit = defineEmits<{ sent: [] }>();
 
-  const { t } = useI18n()
-  const { describe } = useApiError()
+const { t } = useI18n();
+const { describe } = useApiError();
 
-  const MAX_CONTENT = 10_000
-  const MIN_PASSPHRASE = 8
+const MAX_CONTENT = 10_000;
+const MIN_PASSPHRASE = 8;
 
-  const content = ref('')
-  const passphrase = ref('')
-  const passphraseRepeat = ref('')
-  const busy = ref(false)
-  const error = ref<string | null>(null)
+const content = ref('');
+const passphrase = ref('');
+const passphraseRepeat = ref('');
+const busy = ref(false);
+const error = ref<string | null>(null);
 
-  const requesterLabel = computed(
-    () => props.requesterName || t('secret_requests.answer.the_requester'),
-  )
+const requesterLabel = computed(() => props.requesterName || t('secret_requests.answer.the_requester'));
 
-  const blockers = computed<string[]>(() => {
-    const out: string[] = []
-    if (!content.value) out.push(t('secrets.create.blockers.no_content'))
-    else if (content.value.length > MAX_CONTENT) out.push(t('secrets.create.blockers.too_long'))
-    if (passphrase.value) {
-      if (passphrase.value.length < MIN_PASSPHRASE)
-        out.push(t('secrets.create.blockers.passphrase_short', { n: MIN_PASSPHRASE }))
-      else if (passphrase.value !== passphraseRepeat.value)
-        out.push(t('secrets.create.blockers.passphrase_mismatch'))
-    }
-    return out
-  })
-  const canSubmit = computed(() => blockers.value.length === 0 && !busy.value)
-
-  function insertGenerated(value: string) {
-    content.value = content.value ? `${content.value}\n${value}` : value
+const blockers = computed<string[]>(() => {
+  const out: string[] = [];
+  if (!content.value) out.push(t('secrets.create.blockers.no_content'));
+  else if (content.value.length > MAX_CONTENT) out.push(t('secrets.create.blockers.too_long'));
+  if (passphrase.value) {
+    if (passphrase.value.length < MIN_PASSPHRASE)
+      out.push(t('secrets.create.blockers.passphrase_short', { n: MIN_PASSPHRASE }));
+    else if (passphrase.value !== passphraseRepeat.value) out.push(t('secrets.create.blockers.passphrase_mismatch'));
   }
+  return out;
+});
+const canSubmit = computed(() => blockers.value.length === 0 && !busy.value);
 
-  async function onSubmit() {
-    if (!canSubmit.value) return
-    busy.value = true
-    error.value = null
-    try {
-      await props.submit(content.value, passphrase.value || null)
-      // The text is not kept a moment longer than it has to be.
-      content.value = ''
-      passphrase.value = ''
-      passphraseRepeat.value = ''
-      emit('sent')
-    } catch (err) {
-      error.value = describe(err)
-    } finally {
-      busy.value = false
-    }
+function insertGenerated(value: string) {
+  content.value = content.value ? `${content.value}\n${value}` : value;
+}
+
+async function onSubmit() {
+  if (!canSubmit.value) return;
+  busy.value = true;
+  error.value = null;
+  try {
+    await props.submit(content.value, passphrase.value || null);
+    // The text is not kept a moment longer than it has to be.
+    content.value = '';
+    passphrase.value = '';
+    passphraseRepeat.value = '';
+    emit('sent');
+  } catch (err) {
+    error.value = describe(err);
+  } finally {
+    busy.value = false;
   }
+}
 </script>
 
 <style scoped>
-  .answer-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--fh-space-3);
-    max-width: 640px;
-  }
+.answer-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fh-space-3);
+  max-width: 640px;
+}
 
-  .who {
-    margin: 0;
-  }
+.who {
+  margin: 0;
+}
 
-  .content-input {
-    resize: vertical;
-    min-height: 7rem;
-    line-height: 1.5;
-  }
+.content-input {
+  resize: vertical;
+  min-height: 7rem;
+  line-height: 1.5;
+}
 
-  .own-passphrase summary {
-    cursor: pointer;
-    font-size: var(--fh-text-body-sm);
-    color: var(--fh-ink-soft);
-  }
+.own-passphrase summary {
+  cursor: pointer;
+  font-size: var(--fh-text-body-sm);
+  color: var(--fh-ink-soft);
+}
 
+.pp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--fh-space-3);
+}
+
+.blockers {
+  font-size: var(--fh-text-body-sm);
+  color: var(--fh-ink-soft);
+}
+
+.blockers ul {
+  margin: 0;
+  padding-left: var(--fh-space-4);
+}
+
+.answer-form .fh-btn {
+  align-self: flex-start;
+}
+
+@media (max-width: 720px) {
   .pp-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--fh-space-3);
+    grid-template-columns: 1fr;
   }
-
-  .blockers {
-    font-size: var(--fh-text-body-sm);
-    color: var(--fh-ink-soft);
-  }
-
-  .blockers ul {
-    margin: 0;
-    padding-left: var(--fh-space-4);
-  }
-
-  .answer-form .fh-btn {
-    align-self: flex-start;
-  }
-
-  @media (max-width: 720px) {
-    .pp-grid {
-      grid-template-columns: 1fr;
-    }
-  }
+}
 </style>

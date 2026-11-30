@@ -11,32 +11,32 @@
  *
  * `backend/tests/test_frontend_mailed_links.py` keeps every page with a token
  * in its route from calling a mutating API when it mounts. */
-import { ref, shallowRef } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, shallowRef } from 'vue';
+import { useRoute } from 'vue-router';
 
-import { useApiError } from '@/composables/useApiError'
+import { useApiError } from '@/composables/useApiError';
 
-export type MailedLinkState = 'ready' | 'working' | 'done' | 'error'
+export type MailedLinkState = 'ready' | 'working' | 'done' | 'error';
 
 export function useMailedLinkAction<T>(run: (token: string) => Promise<T>) {
-  const route = useRoute()
-  const { describe } = useApiError()
+  const route = useRoute();
+  const { describe } = useApiError();
 
-  const state = ref<MailedLinkState>('ready')
-  const error = ref<string | null>(null)
-  const result = shallowRef<T | null>(null)
+  const state = ref<MailedLinkState>('ready');
+  const error = ref<string | null>(null);
+  const result = shallowRef<T | null>(null);
 
   async function act(): Promise<void> {
-    if (state.value !== 'ready') return
-    state.value = 'working'
+    if (state.value !== 'ready') return;
+    state.value = 'working';
     try {
-      result.value = await run(String(route.params.token ?? ''))
-      state.value = 'done'
+      result.value = await run(String(route.params.token ?? ''));
+      state.value = 'done';
     } catch (e) {
-      error.value = describe(e)
-      state.value = 'error'
+      error.value = describe(e);
+      state.value = 'error';
     }
   }
 
-  return { state, error, result, act }
+  return { state, error, result, act };
 }

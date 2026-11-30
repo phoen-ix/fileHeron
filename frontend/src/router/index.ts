@@ -1,29 +1,24 @@
-import {
-  createRouter,
-  createWebHistory,
-  type RouteLocationNormalized,
-  type RouteLocationRaw,
-} from 'vue-router'
+import { createRouter, createWebHistory, type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router';
 
-import { effectiveLandingPath } from '@/composables/useEffectiveLanding'
-import { i18n } from '@/i18n'
-import { takePostLoginRedirect } from '@/router/postLoginRedirect'
-import { useAuthStore } from '@/stores/auth'
-import { useSiteStore } from '@/stores/site'
-import type { MeResponse } from '@/types/api'
+import { effectiveLandingPath } from '@/composables/useEffectiveLanding';
+import { i18n } from '@/i18n';
+import { takePostLoginRedirect } from '@/router/postLoginRedirect';
+import { useAuthStore } from '@/stores/auth';
+import { useSiteStore } from '@/stores/site';
+import type { MeResponse } from '@/types/api';
 
 declare module 'vue-router' {
   interface RouteMeta {
     /** True for routes that should NOT bounce a logged-out user to /login. */
-    public?: boolean
+    public?: boolean;
     /** Density mode for the layout wrapper. */
-    density?: 'editorial' | 'operator'
+    density?: 'editorial' | 'operator';
     /** i18n key under `page_title.*` for <title>. A key, not a string: every
      *  title used to be hardcoded English, so a German user's tab, history
      *  entry and bookmark were always English (audit 2026-07-30). */
-    titleKey?: string
+    titleKey?: string;
     /** Restrict to a specific role; un-met → bounced home. */
-    requiresRole?: 'admin'
+    requiresRole?: 'admin';
   }
 }
 
@@ -33,8 +28,8 @@ const router = createRouter({
   // `…/advanced#tunable-<key>`) land on the section, clear of the sticky app
   // header. Nothing else scrolls: hash-less navigations keep today's behaviour.
   scrollBehavior(to) {
-    if (to.hash) return { el: to.hash, top: 80 }
-    return undefined
+    if (to.hash) return { el: to.hash, top: 80 };
+    return undefined;
   },
   routes: [
     /* public --------------------------------------------------------------- */
@@ -691,35 +686,32 @@ const router = createRouter({
       meta: { public: true, density: 'editorial', titleKey: 'not_found' },
     },
   ],
-})
+});
 
 /** Minimal auth shape the guard needs - lets navigationGuard be unit-tested
  * without a live Pinia store. The real store satisfies this structurally. */
 export interface GuardAuthState {
-  setupRequired: boolean
-  isAuthenticated: boolean
-  user: MeResponse | null
+  setupRequired: boolean;
+  isAuthenticated: boolean;
+  user: MeResponse | null;
 }
 
 /** Pure navigation-guard decision: given the target route + resolved auth
  * state, return a redirect target or `undefined` to allow. Extracted from the
  * beforeEach closure so the redirect logic is unit-testable (the async
  * bootstrap stays in the registration below). */
-export function navigationGuard(
-  to: RouteLocationNormalized,
-  auth: GuardAuthState,
-): RouteLocationRaw | undefined {
+export function navigationGuard(to: RouteLocationNormalized, auth: GuardAuthState): RouteLocationRaw | undefined {
   // v1.0.0 first-install: if no admin exists, every route bounces to /setup;
   // the setup route 404s once an admin exists.
-  if (auth.setupRequired && to.name !== 'setup') return { name: 'setup' }
-  if (!auth.setupRequired && to.name === 'setup') return { name: 'login' }
+  if (auth.setupRequired && to.name !== 'setup') return { name: 'setup' };
+  if (!auth.setupRequired && to.name === 'setup') return { name: 'login' };
 
   // Auth gate: non-public route + logged-out → /login (carry the target).
   if (to.meta.public !== true && !auth.isAuthenticated) {
     return {
       name: 'login',
       query: to.fullPath !== '/' ? { redirect: to.fullPath } : undefined,
-    }
+    };
   }
 
   // Back from an SSO round-trip: the backend callback always lands on `/`, so
@@ -727,24 +719,24 @@ export function navigationGuard(
   // only for an authenticated arrival at the landing route (audit 2026-07-30,
   // fe-auth-7).
   if (to.name === 'home' && auth.isAuthenticated) {
-    const stashed = takePostLoginRedirect()
-    if (stashed && stashed !== to.fullPath) return { path: stashed }
+    const stashed = takePostLoginRedirect();
+    if (stashed && stashed !== to.fullPath) return { path: stashed };
   }
 
   // Logged-in users hitting /login → bounce to their effective landing
   // (avoids a double form on F5).
   if (to.name === 'login' && auth.isAuthenticated) {
-    return { path: effectiveLandingPath(auth.user) }
+    return { path: effectiveLandingPath(auth.user) };
   }
 
   // Admin-only routes - bounce non-admins to their effective landing.
   if (to.meta.requiresRole === 'admin' && auth.isAuthenticated && auth.user?.role !== 'admin') {
-    return { path: effectiveLandingPath(auth.user) }
+    return { path: effectiveLandingPath(auth.user) };
   }
 
   // Hitting `/` while admin disabled the home page → redirect forward.
   if (to.name === 'home' && auth.isAuthenticated && auth.user?.home_page_enabled === false) {
-    return { path: effectiveLandingPath(auth.user) }
+    return { path: effectiveLandingPath(auth.user) };
   }
 
   // Forced-2FA: policy applies + TOTP not enabled → into the setup wizard,
@@ -760,24 +752,24 @@ export function navigationGuard(
     return {
       name: 'account-2fa',
       query: to.fullPath !== '/' ? { redirect: to.fullPath } : undefined,
-    }
+    };
   }
 
-  return undefined
+  return undefined;
 }
 
 router.beforeEach(async (to) => {
-  const auth = useAuthStore()
+  const auth = useAuthStore();
   // Wait for the silent-refresh bootstrap. main.ts kicked it off before mount;
   // bootstrap() returns the cached in-flight promise so every guard call awaits
   // the same resolution, then it's a no-op.
-  await auth.bootstrap()
+  await auth.bootstrap();
   return navigationGuard(to, {
     setupRequired: auth.setupRequired,
     isAuthenticated: auth.isAuthenticated,
     user: auth.user,
-  })
-})
+  });
+});
 
 // Localized document title. Every route's title was a hardcoded English
 // string, so a German user's browser tab, history entry and bookmark were
@@ -786,16 +778,16 @@ router.beforeEach(async (to) => {
 // carries a KEY now; the string is resolved at navigation time, so it also
 // follows an in-session language switch.
 router.afterEach((to) => {
-  const key = to.meta.titleKey
+  const key = to.meta.titleKey;
   // The instance's own name (branding), not a literal: an operator who renamed
   // the app still saw "file:Heron" in every tab (audit 2026-11-08).
-  const brand = useSiteStore().appName || 'file:Heron'
+  const brand = useSiteStore().appName || 'file:Heron';
   if (!key || key === 'home') {
-    document.title = brand
-    return
+    document.title = brand;
+    return;
   }
-  const titleKey = `page_title.${key}`
-  document.title = i18n.global.te(titleKey) ? `${i18n.global.t(titleKey)} · ${brand}` : brand
-})
+  const titleKey = `page_title.${key}`;
+  document.title = i18n.global.te(titleKey) ? `${i18n.global.t(titleKey)} · ${brand}` : brand;
+});
 
-export default router
+export default router;

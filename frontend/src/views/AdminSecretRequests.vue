@@ -1,77 +1,71 @@
 <script setup lang="ts">
-  /* Admin › Sharing › Secrets › Requests (v2.24.0): every secret request's
-   * metadata - what was asked, by whom, of whom, until when, its state - with
-   * Cancel. No admin route reads a request's links or an answer's text. A tab
-   * of AdminTabShell, which renders the page header. */
-  import { onMounted, ref, watch } from 'vue'
-  import { useI18n } from 'vue-i18n'
+/* Admin › Sharing › Secrets › Requests (v2.24.0): every secret request's
+ * metadata - what was asked, by whom, of whom, until when, its state - with
+ * Cancel. No admin route reads a request's links or an answer's text. A tab
+ * of AdminTabShell, which renders the page header. */
+import { onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-  import { adminCancelSecretRequest, listAllSecretRequests } from '@/api/secretRequests'
-  import Pager from '@/components/Pager.vue'
-  import { useApiError } from '@/composables/useApiError'
-  import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
-  import { usePaginatedList } from '@/composables/usePaginatedList'
-  import { useSiteDateFormat } from '@/composables/useSiteDateFormat'
-  import { useUiStore } from '@/stores/ui'
-  import type {
-    AdminSecretRequestListItem,
-    SecretRecipientSummary,
-    SecretRequestState,
-  } from '@/types/api'
-  import { secretRequestPill, secretRequestStateKey } from '@/utils/statePill'
-  import { secretAudience } from '@/utils/secretAudience'
+import { adminCancelSecretRequest, listAllSecretRequests } from '@/api/secretRequests';
+import Pager from '@/components/Pager.vue';
+import { useApiError } from '@/composables/useApiError';
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch';
+import { usePaginatedList } from '@/composables/usePaginatedList';
+import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
+import { useUiStore } from '@/stores/ui';
+import type { AdminSecretRequestListItem, SecretRecipientSummary, SecretRequestState } from '@/types/api';
+import { secretRequestPill, secretRequestStateKey } from '@/utils/statePill';
+import { secretAudience } from '@/utils/secretAudience';
 
-  const { t } = useI18n()
-  const { describe } = useApiError()
-  const { formatDate, formatExpiry } = useSiteDateFormat()
-  const ui = useUiStore()
+const { t } = useI18n();
+const { describe } = useApiError();
+const { formatDate, formatExpiry } = useSiteDateFormat();
+const ui = useUiStore();
 
-  const q = ref('')
-  const stateFilter = ref<'' | SecretRequestState>('open')
+const q = ref('');
+const stateFilter = ref<'' | SecretRequestState>('open');
 
-  const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } =
-    usePaginatedList<AdminSecretRequestListItem>(({ page, pageSize }) =>
-      listAllSecretRequests({
-        state: stateFilter.value ? [stateFilter.value] : [],
-        q: q.value || undefined,
-        page,
-        page_size: pageSize,
-      }).then((r) => r.data),
-    )
+const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } =
+  usePaginatedList<AdminSecretRequestListItem>(({ page, pageSize }) =>
+    listAllSecretRequests({
+      state: stateFilter.value ? [stateFilter.value] : [],
+      q: q.value || undefined,
+      page,
+      page_size: pageSize,
+    }).then((r) => r.data),
+  );
 
-  watch(stateFilter, resetAndLoad)
-  useDebouncedSearch(q, resetAndLoad)
+watch(stateFilter, resetAndLoad);
+useDebouncedSearch(q, resetAndLoad);
 
-  function audience(sum: SecretRecipientSummary | null | undefined): string {
-    return secretAudience(t, sum)
+function audience(sum: SecretRecipientSummary | null | undefined): string {
+  return secretAudience(t, sum);
+}
+
+async function onCancel(r: AdminSecretRequestListItem) {
+  const ok = await ui.confirm({
+    title: t('secret_requests.detail.cancel_title'),
+    message: t('admin_secret_requests.cancel_confirm', { name: r.requester.display_name }),
+    confirmLabel: t('secret_requests.detail.cancel'),
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await adminCancelSecretRequest(r.id);
+    ui.pushToast(t('secret_requests.detail.cancelled_toast'), 'success');
+    await load();
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
   }
+}
 
-  async function onCancel(r: AdminSecretRequestListItem) {
-    const ok = await ui.confirm({
-      title: t('secret_requests.detail.cancel_title'),
-      message: t('admin_secret_requests.cancel_confirm', { name: r.requester.display_name }),
-      confirmLabel: t('secret_requests.detail.cancel'),
-      danger: true,
-    })
-    if (!ok) return
-    try {
-      await adminCancelSecretRequest(r.id)
-      ui.pushToast(t('secret_requests.detail.cancelled_toast'), 'success')
-      await load()
-    } catch (err) {
-      ui.pushToast(describe(err), 'error')
-    }
-  }
-
-  onMounted(load)
+onMounted(load);
 </script>
 
 <template>
   <div class="fh-page" data-density="operator">
     <div class="fh-tab-toolbar">
-      <span class="fh-mono total-count">{{
-        t('admin_secret_requests.total', { n: total }, total)
-      }}</span>
+      <span class="fh-mono total-count">{{ t('admin_secret_requests.total', { n: total }, total) }}</span>
     </div>
     <p class="fh-field-help intro">{{ t('admin_secret_requests.intro') }}</p>
 
@@ -84,11 +78,7 @@
         :aria-label="t('admin_secret_requests.search_placeholder')"
         :placeholder="t('admin_secret_requests.search_placeholder')"
       />
-      <select
-        v-model="stateFilter"
-        class="filter-select"
-        :aria-label="t('secret_requests.filter_label')"
-      >
+      <select v-model="stateFilter" class="filter-select" :aria-label="t('secret_requests.filter_label')">
         <option value="">{{ t('secret_requests.filter.all') }}</option>
         <option value="open">{{ t('secret_request_state.open') }}</option>
         <option value="fulfilled">{{ t('secret_request_state.fulfilled') }}</option>
@@ -133,18 +123,10 @@
               </td>
               <td>
                 <div class="actions-cell">
-                  <RouterLink
-                    :to="{ name: 'secret-request-detail', params: { id: r.id } }"
-                    class="fh-btn-text"
-                  >
+                  <RouterLink :to="{ name: 'secret-request-detail', params: { id: r.id } }" class="fh-btn-text">
                     {{ t('admin_secrets.open') }}
                   </RouterLink>
-                  <button
-                    v-if="r.closed_reason === null"
-                    type="button"
-                    class="fh-btn-text danger"
-                    @click="onCancel(r)"
-                  >
+                  <button v-if="r.closed_reason === null" type="button" class="fh-btn-text danger" @click="onCancel(r)">
                     {{ t('secret_requests.detail.cancel') }}
                   </button>
                 </div>
@@ -159,68 +141,68 @@
 </template>
 
 <style scoped>
-  .intro {
-    max-width: 64ch;
-  }
-  .filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--fh-space-3);
-    align-items: center;
-    margin-bottom: var(--fh-space-3);
-  }
-  .search {
-    flex: 1 1 220px;
-    max-width: 320px;
-  }
-  .filter-select {
-    font: inherit;
-    background: transparent;
-    border: var(--fh-border-strong);
-    border-radius: var(--fh-radius-sm);
-    padding: 4px 8px;
-    color: var(--fh-ink);
-  }
-  .loading {
-    color: var(--fh-subtle);
-    padding: var(--fh-space-4) 0;
-  }
-  .requests-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-bottom: var(--fh-space-3);
-  }
-  .requests-table th,
-  .requests-table td {
-    text-align: left;
-    padding: var(--fh-space-2) var(--fh-space-3);
-    border-bottom: 1px solid var(--fh-rule);
-    vertical-align: top;
-  }
-  .requests-table th {
-    font-family: var(--fh-font-mono);
-    font-size: var(--fh-text-mono-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--fh-subtle);
-    font-weight: 500;
-  }
-  .row-name {
-    font-weight: 500;
-  }
-  .row-hint {
-    font-size: var(--fh-text-mono-sm);
-    color: var(--fh-subtle);
-  }
-  .actions-cell {
-    display: flex;
-    gap: var(--fh-space-3);
-    white-space: nowrap;
-  }
-  .nowrap {
-    white-space: nowrap;
-  }
-  .fh-btn-text.danger {
-    color: var(--fh-danger);
-  }
+.intro {
+  max-width: 64ch;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fh-space-3);
+  align-items: center;
+  margin-bottom: var(--fh-space-3);
+}
+.search {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+.filter-select {
+  font: inherit;
+  background: transparent;
+  border: var(--fh-border-strong);
+  border-radius: var(--fh-radius-sm);
+  padding: 4px 8px;
+  color: var(--fh-ink);
+}
+.loading {
+  color: var(--fh-subtle);
+  padding: var(--fh-space-4) 0;
+}
+.requests-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: var(--fh-space-3);
+}
+.requests-table th,
+.requests-table td {
+  text-align: left;
+  padding: var(--fh-space-2) var(--fh-space-3);
+  border-bottom: 1px solid var(--fh-rule);
+  vertical-align: top;
+}
+.requests-table th {
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fh-subtle);
+  font-weight: 500;
+}
+.row-name {
+  font-weight: 500;
+}
+.row-hint {
+  font-size: var(--fh-text-mono-sm);
+  color: var(--fh-subtle);
+}
+.actions-cell {
+  display: flex;
+  gap: var(--fh-space-3);
+  white-space: nowrap;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.fh-btn-text.danger {
+  color: var(--fh-danger);
+}
 </style>

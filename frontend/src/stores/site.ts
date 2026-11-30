@@ -9,8 +9,8 @@
  * page renders MOTD + OIDC provider list + timestamps in any embedded
  * content).
  */
-import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { defineStore } from 'pinia';
+import { ref } from 'vue';
 
 import {
   getPublicConfig,
@@ -18,9 +18,9 @@ import {
   type PublicConfigResponse,
   type PublicLegal,
   type PublicProvider,
-} from '@/api/oidc'
+} from '@/api/oidc';
 
-const DEFAULT_TIMEZONE = 'UTC'
+const DEFAULT_TIMEZONE = 'UTC';
 
 const EMPTY_BRANDING: PublicBranding = {
   logo_url: null,
@@ -28,42 +28,42 @@ const EMPTY_BRANDING: PublicBranding = {
   show_header: false,
   show_login: false,
   show_public: false,
-}
-const EMPTY_LEGAL: PublicLegal = { imprint_enabled: false, privacy_enabled: false }
+};
+const EMPTY_LEGAL: PublicLegal = { imprint_enabled: false, privacy_enabled: false };
 
 export const useSiteStore = defineStore('site', () => {
-  const appName = ref<string>('file:Heron')
-  const providers = ref<PublicProvider[]>([])
-  const motd = ref<{ text: string } | null>(null)
-  const timezone = ref<string>(DEFAULT_TIMEZONE)
-  const branding = ref<PublicBranding>({ ...EMPTY_BRANDING })
-  const legal = ref<PublicLegal>({ ...EMPTY_LEGAL })
-  const maintenance = ref<{ enabled: boolean; message: string } | null>(null)
+  const appName = ref<string>('file:Heron');
+  const providers = ref<PublicProvider[]>([]);
+  const motd = ref<{ text: string } | null>(null);
+  const timezone = ref<string>(DEFAULT_TIMEZONE);
+  const branding = ref<PublicBranding>({ ...EMPTY_BRANDING });
+  const legal = ref<PublicLegal>({ ...EMPTY_LEGAL });
+  const maintenance = ref<{ enabled: boolean; message: string } | null>(null);
   /** Live server ceiling for a single-POST upload. The client used to decide
    *  direct vs resumable from a build-time constant (audit #2). */
-  const maxDirectUploadBytes = ref<number>(100 * 1024 * 1024)
+  const maxDirectUploadBytes = ref<number>(100 * 1024 * 1024);
   /** An admin switched passkey sign-in on: the login page offers a passkey
    *  alone, and a passkey counts as 2FA. */
-  const passkeySignin = ref(false)
-  const loaded = ref(false)
+  const passkeySignin = ref(false);
+  const loaded = ref(false);
 
   function _apply(cfg: PublicConfigResponse) {
-    appName.value = cfg.app_name
-    providers.value = cfg.providers
-    motd.value = cfg.motd ?? null
-    timezone.value = cfg.site_timezone || DEFAULT_TIMEZONE
-    branding.value = cfg.branding ?? { ...EMPTY_BRANDING }
-    legal.value = cfg.legal ?? { ...EMPTY_LEGAL }
-    maintenance.value = cfg.maintenance ?? null
-    if (cfg.max_direct_upload_bytes) maxDirectUploadBytes.value = cfg.max_direct_upload_bytes
-    passkeySignin.value = cfg.passkey_signin === true
-    loaded.value = true
+    appName.value = cfg.app_name;
+    providers.value = cfg.providers;
+    motd.value = cfg.motd ?? null;
+    timezone.value = cfg.site_timezone || DEFAULT_TIMEZONE;
+    branding.value = cfg.branding ?? { ...EMPTY_BRANDING };
+    legal.value = cfg.legal ?? { ...EMPTY_LEGAL };
+    maintenance.value = cfg.maintenance ?? null;
+    if (cfg.max_direct_upload_bytes) maxDirectUploadBytes.value = cfg.max_direct_upload_bytes;
+    passkeySignin.value = cfg.passkey_signin === true;
+    loaded.value = true;
   }
 
   async function loadConfig(): Promise<void> {
     try {
-      const { data } = await getPublicConfig()
-      _apply(data)
+      const { data } = await getPublicConfig();
+      _apply(data);
     } catch {
       // Fail-open: SPA still renders with defaults if /api/config-public
       // is briefly unreachable. Real auth-required surfaces will surface
@@ -83,5 +83,5 @@ export const useSiteStore = defineStore('site', () => {
     passkeySignin,
     loaded,
     loadConfig,
-  }
-})
+  };
+});

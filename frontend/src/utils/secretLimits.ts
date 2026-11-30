@@ -1,4 +1,4 @@
-import type { SecretLimitsResponse } from '@/types/api'
+import type { SecretLimitsResponse } from '@/types/api';
 
 /** What the compose pages fall back to before `/me` has said - the backend's
  *  shipped defaults. One copy: the secret and request compose pages each
@@ -10,4 +10,4 @@ export const DEFAULT_SECRET_LIMITS: SecretLimitsResponse = {
   max_lifetime_days: 90,
   passphrase_failure_mode: 'lock',
   passphrase_max_failures: 10,
-}
+};

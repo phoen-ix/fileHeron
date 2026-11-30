@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test';
 
-import { ADMIN, apiFetch, apiLogin } from '../helpers'
+import { ADMIN, apiFetch, apiLogin } from '../helpers';
 
 /* The legal pages render admin-authored HTML through `v-html`
  * (frontend/src/views/LegalPage.vue), and nh3 is the ONLY thing standing
@@ -33,10 +33,10 @@ const HOSTILE = [
   // mXSS: the parser can rewrite this into something executable.
   '<noscript><p title="</noscript><img src=x onerror=window.__xss=\'mxss\'>">',
   '<math><mtext><table><mglyph><style><img src=x onerror=window.__xss="mathml">',
-].join('\n')
+].join('\n');
 
 test('admin-authored HTML on the legal page cannot execute script', async ({ page }) => {
-  const admin = await apiLogin(ADMIN.email, ADMIN.password)
+  const admin = await apiLogin(ADMIN.email, ADMIN.password);
 
   const put = await apiFetch(admin, '/api/admin/settings/legal', {
     method: 'PUT',
@@ -44,47 +44,46 @@ test('admin-authored HTML on the legal page cannot execute script', async ({ pag
       imprint: { enabled: true, en: HOSTILE, de: HOSTILE },
       privacy: { enabled: false, en: '', de: '' },
     }),
-  })
-  expect(put.ok, `legal PUT failed: ${put.status} ${await put.text()}`).toBeTruthy()
+  });
+  expect(put.ok, `legal PUT failed: ${put.status} ${await put.text()}`).toBeTruthy();
 
   // A dialog would mean script ran even if the sentinel were overwritten.
-  let dialogFired = false
+  let dialogFired = false;
   page.on('dialog', async (d) => {
-    dialogFired = true
-    await d.dismiss()
-  })
-  const pageErrors: string[] = []
-  page.on('pageerror', (e) => pageErrors.push(String(e)))
+    dialogFired = true;
+    await d.dismiss();
+  });
+  const pageErrors: string[] = [];
+  page.on('pageerror', (e) => pageErrors.push(String(e)));
 
-  await page.goto('/imprint')
+  await page.goto('/imprint');
   // The content must actually render - otherwise this passes because the page
   // is blank, which is the vacuous version of this test.
-  await expect(page.locator('.legal-content')).toBeVisible()
-  await page.waitForTimeout(500) // give any onerror/onload a chance to fire
+  await expect(page.locator('.legal-content')).toBeVisible();
+  await page.waitForTimeout(500); // give any onerror/onload a chance to fire
 
-  expect(dialogFired, 'a dialog opened - script executed').toBeFalsy()
-  expect(await page.evaluate(() => (window as unknown as { __xss?: string }).__xss))
-    .toBeUndefined()
+  expect(dialogFired, 'a dialog opened - script executed').toBeFalsy();
+  expect(await page.evaluate(() => (window as unknown as { __xss?: string }).__xss)).toBeUndefined();
 
   // The dangerous constructs must be gone from the DOM, not merely inert.
-  const html = await page.locator('.legal-content').innerHTML()
-  expect(html.toLowerCase()).not.toContain('<script')
-  expect(html.toLowerCase()).not.toContain('onerror')
-  expect(html.toLowerCase()).not.toContain('onload')
-  expect(html.toLowerCase()).not.toContain('javascript:')
-  expect(html.toLowerCase()).not.toContain('<iframe')
+  const html = await page.locator('.legal-content').innerHTML();
+  expect(html.toLowerCase()).not.toContain('<script');
+  expect(html.toLowerCase()).not.toContain('onerror');
+  expect(html.toLowerCase()).not.toContain('onload');
+  expect(html.toLowerCase()).not.toContain('javascript:');
+  expect(html.toLowerCase()).not.toContain('<iframe');
 
-  expect(pageErrors, `unexpected page errors: ${pageErrors.join(', ')}`).toHaveLength(0)
-})
+  expect(pageErrors, `unexpected page errors: ${pageErrors.join(', ')}`).toHaveLength(0);
+});
 
 test('the sanitiser keeps the markup a legal page actually needs', async ({ page }) => {
   /* The control. Every assertion above is satisfied by a sanitiser that strips
    * everything, which would be a broken feature rather than a safe one. */
-  const admin = await apiLogin(ADMIN.email, ADMIN.password)
+  const admin = await apiLogin(ADMIN.email, ADMIN.password);
   const benign =
     '<h2>Imprint</h2><p class="text-center">Contact <a href="https://example.com/x">us</a>' +
     ' or <a href="mailto:a@b.c">mail</a>.</p><ul><li>One</li></ul>' +
-    '<table><tr><td>cell</td></tr></table>'
+    '<table><tr><td>cell</td></tr></table>';
 
   const put = await apiFetch(admin, '/api/admin/settings/legal', {
     method: 'PUT',
@@ -92,16 +91,16 @@ test('the sanitiser keeps the markup a legal page actually needs', async ({ page
       imprint: { enabled: true, en: benign, de: benign },
       privacy: { enabled: false, en: '', de: '' },
     }),
-  })
-  expect(put.ok).toBeTruthy()
+  });
+  expect(put.ok).toBeTruthy();
 
-  await page.goto('/imprint')
-  const content = page.locator('.legal-content')
-  await expect(content).toBeVisible()
-  await expect(content.locator('h2')).toHaveText('Imprint')
-  await expect(content.locator('a[href="https://example.com/x"]')).toHaveCount(1)
-  await expect(content.locator('a[href^="mailto:"]')).toHaveCount(1)
-  await expect(content.locator('td')).toHaveText('cell')
+  await page.goto('/imprint');
+  const content = page.locator('.legal-content');
+  await expect(content).toBeVisible();
+  await expect(content.locator('h2')).toHaveText('Imprint');
+  await expect(content.locator('a[href="https://example.com/x"]')).toHaveCount(1);
+  await expect(content.locator('a[href^="mailto:"]')).toHaveCount(1);
+  await expect(content.locator('td')).toHaveText('cell');
   // Alignment survives as a class, never as inline style.
-  expect(await content.innerHTML()).not.toContain('style=')
-})
+  expect(await content.innerHTML()).not.toContain('style=');
+});

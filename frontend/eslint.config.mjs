@@ -1,10 +1,10 @@
-import js from '@eslint/js'
-import { defineConfig } from 'eslint/config'
-import prettierConfig from 'eslint-config-prettier'
-import a11y from 'eslint-plugin-vuejs-accessibility'
-import vue from 'eslint-plugin-vue'
-import globals from 'globals'
-import tseslint from 'typescript-eslint'
+import js from '@eslint/js';
+import { defineConfig } from 'eslint/config';
+import prettierConfig from 'eslint-config-prettier';
+import a11y from 'eslint-plugin-vuejs-accessibility';
+import vue from 'eslint-plugin-vue';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
 
 // Type-aware: typescript-eslint's strict and stylistic presets over src/, tests/ and the configs. Findings that
 // existed when they were switched on are parked in eslint-suppressions.json: they do not fail `npm run lint`, any new
@@ -83,4 +83,4 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
   prettierConfig,
-)
+);

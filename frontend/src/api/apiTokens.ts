@@ -1,8 +1,8 @@
-import api from './client'
-import type { ApiTokenListResponse, CreateApiTokenResponse } from '@/types/api'
+import api from './client';
+import type { ApiTokenListResponse, CreateApiTokenResponse } from '@/types/api';
 
 export function listTokens() {
-  return api.get<ApiTokenListResponse>('/account/api-tokens')
+  return api.get<ApiTokenListResponse>('/account/api-tokens');
 }
 
 export function createToken(
@@ -19,9 +19,9 @@ export function createToken(
     // by password reset or "sign out other sessions", so minting one costs more
     // than a borrowed access token.
     password,
-  })
+  });
 }
 
 export function revokeToken(tokenId: number) {
-  return api.delete(`/account/api-tokens/${tokenId}`)
+  return api.delete(`/account/api-tokens/${tokenId}`);
 }

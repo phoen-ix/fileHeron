@@ -103,7 +103,7 @@ shares) - **never commit that one**.
 
 | Gate | Command |
 |---|---|
-| Backend lint (ruff, pinned) | `make lint-backend` (or `make lint-docker` if you don't have the pinned ruff) |
+| Backend lint + format (ruff check, ruff format --check; pinned) | `make lint-backend` (or `make lint-docker` if you don't have the pinned ruff) |
 | Backend types (mypy, pinned) | `make typecheck` |
 | Frontend lint + format (eslint, prettier --check) | `make lint-frontend` (`make fmt` fixes formatting) |
 | Backend tests | `make test-backend` |

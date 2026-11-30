@@ -15,7 +15,7 @@ RUFF_PIN := $(shell sed -n 's/.*"ruff==\([0-9.]*\)".*/\1/p' backend/pyproject.to
 
 help:
 	@echo "Targets:"
-	@echo "  lint / lint-backend / lint-frontend   CI lint gates (ruff + eslint + prettier)"
+	@echo "  lint / lint-backend / lint-frontend   CI lint gates (ruff check + format, eslint, prettier)"
 	@echo "  lint-docker    backend ruff in an ephemeral python:3.15-slim (no local ruff needed)"
 	@echo "  typecheck      backend mypy, exactly as CI's infra-lint job runs it"
 	@echo "  test / test-backend / test-frontend   pytest (needs backend requirements-dev.lock) + vitest"
@@ -91,7 +91,7 @@ lint-backend:
 		echo "  fix: pip install --user --upgrade ruff==$(RUFF_PIN)   (or: make lint-docker)"; \
 		exit 1; \
 	fi; \
-	cd backend && ruff check --no-cache .
+	cd backend && ruff check --no-cache . && ruff format --check --no-cache .
 
 lint-frontend:
 	cd frontend && npm run lint && npm run format:check
@@ -101,4 +101,4 @@ lint-frontend:
 # host. --no-cache keeps it from leaving a root-owned .ruff_cache behind.
 lint-docker:
 	cd backend && docker run --rm -v "$$PWD":/w -w /w -e PIP_ROOT_USER_ACTION=ignore python:3.15-slim \
-		sh -c "pip install -q ruff==$(RUFF_PIN) && ruff check --no-cache ."
+		sh -c "pip install -q ruff==$(RUFF_PIN) && ruff check --no-cache . && ruff format --check --no-cache ."

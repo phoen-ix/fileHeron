@@ -79,6 +79,8 @@ jobs:
       # Lint gate (ruff.toml: the fleet template + this repo's wider rule set).
       - name: Ruff
         run: ruff check .
+      - name: Ruff format
+        run: ruff format --check .
       # The suite uses in-memory SQLite (conftest) and includes test_import_boot
       # (app.main + app.workers.worker import cleanly against the declared deps).
       # The alembic downgrade roundtrip stays skipped here (it needs a real
@@ -303,6 +305,9 @@ jobs:
       - name: Ruff
         if: matrix.os == 'ubuntu-latest'
         run: ruff check .
+      - name: Ruff format
+        if: matrix.os == 'ubuntu-latest'
+        run: ruff format --check .
 
       # Runs on every push, so a version mismatch is a red commit on main
       # rather than a burned tag. `client-v*` tags are immutable by repo
@@ -366,6 +371,7 @@ jobs:
             set -e
             pip install -q ruff==$RUFF_PIN mypy==$MYPY_PIN
             ruff check --no-cache docker/
+            ruff format --check --no-cache docker/
             # --cache-dir: the mount is read-only, and mypy writes its cache
             # relative to the working directory - without this it dies with an
             # INTERNAL ERROR rather than a type error. ruff needs --no-cache for

@@ -337,7 +337,8 @@ def test_save_all_isolates_a_rejected_name():
     file after it - and in a windowed build the traceback goes nowhere."""
     code = _code(SRC / "ui" / "share_detail_view.py")
     body = code.split("def _save_all(")[1].split("\n    def ")[0]
-    assert "except (ValueError, OSError):" in body
+    # Either spelling: Python 3.14 takes the tuple without parentheses, and ruff format writes it so.
+    assert "except (ValueError, OSError):" in body or "except ValueError, OSError:" in body
     assert "continue" in body
     assert "save_all_skipped_body" in body
 

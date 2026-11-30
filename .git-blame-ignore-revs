@@ -1,0 +1,4 @@
+# Commits that only reformat; git blame skips them (git config blame.ignoreRevsFile .git-blame-ignore-revs)
+
+# style: ruff format (ruff 0.17.6, the fleet config) over backend/, client/ and the updater executor
+6f1ad82de382195b18151d1f9d252a8fde01c24c

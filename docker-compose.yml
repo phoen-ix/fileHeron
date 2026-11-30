@@ -14,8 +14,9 @@ name: fileheron
 # ROOT phase provably needs, each with the operation that needs it beside it
 # (measured from the pinned images' entrypoints and the live containers'
 # on-disk modes, 2026-10-30). backend, worker and tusd never run as root and get
-# nothing back; mariadb and redis drop to their own users after a short root
-# phase; nginx's master and clamav's init stay root (clamav is the one infra
+# nothing back; mariadb and redis (Valkey) drop to their own users after a short
+# root phase; the frontend's nginx runs as nginx from the start (its caps serve a
+# Rollback, see there); clamav's init stays root (clamav is the one infra
 # image whose daemons write a root-owned-stranger directory before dropping,
 # hence its DAC_OVERRIDE). A new capability is a
 # deliberate change with its reason, never a return to Docker's default set -
@@ -433,14 +434,16 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME:-fileheron}-frontend
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]  # no setuid escalation (audit L23)
-    # nginx's master stays root: it binds :80, creates /var/cache/nginx/*_temp as
-    # nginx:root and forks the workers as nginx. The image's entrypoint.d scripts
-    # chown nothing.
+    # The image runs as nginx from the start (docker/frontend/Dockerfile) and
+    # uses none of these. They stay until a release after that image, for a
+    # Rollback: it starts the PREVIOUS frontend image under this file, and that
+    # image's master is root - it binds :80, creates /var/cache/nginx/*_temp as
+    # nginx:root and forks the workers as nginx.
     cap_drop: [ALL]
     cap_add:
-      - CHOWN             # the *_temp cache dirs
-      - NET_BIND_SERVICE  # listen 80
-      - SETGID            # workers as nginx
+      - CHOWN             # the previous image: the *_temp cache dirs
+      - NET_BIND_SERVICE  # the previous image: listen 80 as root
+      - SETGID            # the previous image: workers as nginx
       - SETUID
     mem_limit: ${FRONTEND_MEM_LIMIT:-256m}
     cpus: ${FRONTEND_CPUS:-0.5}

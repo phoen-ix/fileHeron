@@ -48,6 +48,15 @@ ENV FH_CSP_ENFORCE=false
 COPY docker/frontend/templates/ /etc/nginx/templates/
 COPY --from=build /build/dist /usr/share/nginx/html
 
+# Runs as the image's unprivileged nginx user from the start: it owns the temp
+# dirs under /var/cache/nginx and conf.d (the entrypoint renders the CSP
+# template there), the pid file moves to /tmp, and Docker lets a non-root
+# process bind port 80 in a container (ip_unprivileged_port_start=0). The
+# `user` directive goes: it means something only to a root master.
+RUN sed -i -e '/^user /d' -e 's,^pid .*,pid /tmp/nginx.pid;,' /etc/nginx/nginx.conf \
+    && chown -R nginx:nginx /var/cache/nginx /etc/nginx/conf.d
+USER nginx
+
 EXPOSE 80
 # 127.0.0.1, not `localhost`: nginx in this image listens on IPv4 only, and
 # busybox wget resolves `localhost` to ::1 first - which is exactly why the

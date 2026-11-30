@@ -20,7 +20,7 @@ import {
  * answers 401 to a guest and 403 to a non-admin. COVERAGE.b.md maps each
  * route to these tests. */
 
-type Ids = {
+interface Ids {
   user: number
   group: number
   mail: number
@@ -29,7 +29,7 @@ type Ids = {
 }
 
 /** [route name, path] - the path takes the ids seeded in beforeAll. */
-const ROUTES: Array<[string, (ids: Ids) => string]> = [
+const ROUTES: [string, (ids: Ids) => string][] = [
   ['admin-overview', () => '/admin'],
   ['admin-users', () => '/admin/users'],
   ['admin-user-detail', (i) => `/admin/users/${i.user}`],
@@ -140,7 +140,7 @@ test.beforeAll(async () => {
       display_name_hint: 'Sweep',
     }),
   })
-  let mails: { items: Array<{ id: number }> } = { items: [] }
+  let mails: { items: { id: number }[] } = { items: [] }
   await expect
     .poll(async () => {
       mails = await api(`/api/admin/mail-log?recipient_email=${encodeURIComponent(invitee)}`)

@@ -103,7 +103,7 @@ export const given = {
    * own call, exactly as an infected verdict would (admin/quarantine.spec.ts). */
   infectedShare: async (owner: Persona, opts: ShareOpts & { fileName: string }) => {
     const share = await createShare(await tokenOf(owner), { ...opts, files: { [opts.fileName]: 'payload' } })
-    const detail = await ok<{ files: Array<{ id: string }> }>(
+    const detail = await ok<{ files: { id: string }[] }>(
       apiFetch(await tokenOf(owner), `/api/shares/${share.id}`),
       'read the share',
     )

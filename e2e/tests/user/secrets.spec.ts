@@ -177,7 +177,7 @@ test.describe.serial('secrets composed in the UI', () => {
     // The allowance is read when the secret is sent: 2 here (10 by default).
     const KEY = 'secrets.passphrase_max_failures'
     const token = await admin()
-    const knobs = await ok<{ items: Array<{ key: string; value: unknown; is_overridden: boolean }> }>(
+    const knobs = await ok<{ items: { key: string; value: unknown; is_overridden: boolean }[] }>(
       apiFetch(token, '/api/admin/settings/advanced'),
       'read knobs',
     )

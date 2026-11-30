@@ -95,7 +95,7 @@ function stubMatchMedia(matches: boolean) {
   )
 }
 
-beforeEach(() => stubMatchMedia(false))
+beforeEach(() => { stubMatchMedia(false); })
 afterEach(() => vi.unstubAllGlobals())
 
 describe('AdminLayout sidebar (desktop)', () => {

@@ -32,7 +32,7 @@ const nodeSpec: Record<string, NodeSpec> = {
     group: 'block',
     content: 'inline*',
     attrs: { align: { default: null } },
-    parseDOM: [{ tag: 'p', getAttrs: (d) => ({ align: alignFromDOM(d as HTMLElement) }) }],
+    parseDOM: [{ tag: 'p', getAttrs: (d) => ({ align: alignFromDOM(d) }) }],
     toDOM: (node) => ['p', alignToDOM(node.attrs.align as Alignment | null), 0],
   },
 
@@ -84,7 +84,7 @@ const nodeSpec: Record<string, NodeSpec> = {
       {
         tag: 'img[src]',
         getAttrs: (d) => {
-          const e = d as HTMLElement
+          const e = d
           return {
             src: e.getAttribute('src'),
             alt: e.getAttribute('alt'),
@@ -117,7 +117,7 @@ const markSpec: Record<string, MarkSpec> = {
   strong: {
     parseDOM: [
       { tag: 'strong' },
-      { tag: 'b', getAttrs: (n) => (n as HTMLElement).style.fontWeight !== 'normal' && null },
+      { tag: 'b', getAttrs: (n) => (n).style.fontWeight !== 'normal' && null },
       { style: 'font-weight=bold' },
     ],
     toDOM: () => ['strong', 0],
@@ -150,7 +150,7 @@ const markSpec: Record<string, MarkSpec> = {
       {
         tag: 'a[href]',
         getAttrs: (d) => {
-          const e = d as HTMLElement
+          const e = d
           return { href: e.getAttribute('href'), title: e.getAttribute('title') }
         },
       },

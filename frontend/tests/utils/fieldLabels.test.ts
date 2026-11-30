@@ -12,7 +12,7 @@ import { installFieldLabelGuard } from '@/utils/fieldLabels'
 
 import { click } from '../helpers/user'
 
-beforeAll(() => installFieldLabelGuard(document))
+beforeAll(() => { installFieldLabelGuard(document); })
 afterEach(() => {
   document.body.innerHTML = ''
 })
@@ -25,7 +25,7 @@ function field(inner = '') {
       <span class="fh-field-help" id="help">Leave blank for <b id="bold">unlimited</b>.</span>
       ${inner}
     </label>`
-  const el = (id: string) => document.getElementById(id) as HTMLElement
+  const el = (id: string) => document.getElementById(id)!
   return { el, control: el('control') }
 }
 
@@ -78,9 +78,9 @@ describe('field label guard', () => {
         <input id="control" type="number" />
       </label>`
     const control = document.getElementById('control')
-    await click(document.getElementById('row') as HTMLElement)
+    await click(document.getElementById('row')!)
     expect(document.activeElement).not.toBe(control)
-    await click(document.getElementById('words') as HTMLElement)
+    await click(document.getElementById('words')!)
     expect(document.activeElement).toBe(control)
   })
 
@@ -88,7 +88,7 @@ describe('field label guard', () => {
     document.body.innerHTML = `
       <label for="control" id="for">Email</label>
       <input id="control" type="email" />`
-    await click(document.getElementById('for') as HTMLElement)
+    await click(document.getElementById('for')!)
     expect(document.activeElement).toBe(document.getElementById('control'))
   })
 
@@ -97,7 +97,7 @@ describe('field label guard', () => {
       <label class="toggle"><input id="box" type="checkbox" />
         <span><span id="name">Notify</span><span class="fh-field-help" id="help">by email</span></span>
       </label>`
-    const help = document.getElementById('help') as HTMLElement
+    const help = document.getElementById('help')!
     let prevented = true
     help.addEventListener('click', (e) => {
       queueMicrotask(() => (prevented = e.defaultPrevented))

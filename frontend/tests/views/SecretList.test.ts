@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import en from '@/i18n/locales/en.json'
 
-type Params = { box: string; state?: string[]; q?: string; page?: number; page_size?: number }
+interface Params { box: string; state?: string[]; q?: string; page?: number; page_size?: number }
 const listSecrets = vi.hoisted(() => vi.fn())
 vi.mock('@/api/secrets', () => ({ listSecrets: (p: Params) => listSecrets(p) }))
 const route = vi.hoisted(() => ({ query: { box: 'sent' } }))
@@ -39,7 +39,7 @@ const burned = {
   recipients: { users: [], groups: [], emails: [], total: 0 },
 }
 
-function boxHolding(all: Array<typeof burned>) {
+function boxHolding(all: typeof burned[]) {
   listSecrets.mockImplementation(async (p: Params) => {
     const rows = p.state?.length ? all.filter((r) => p.state!.includes(r.state)) : all
     return { data: { items: rows, total: rows.length, page: 1, page_size: p.page_size ?? 20 } }

@@ -21,8 +21,7 @@ app.use(router)
 // A tab opened before an update reloads instead of dead-ending on a chunk the
 // update replaced (utils/staleBundle.ts). The toast is the fallback for when it
 // already reloaded once and the chunk is still missing.
-installStaleBundleRecovery(router, () =>
-  useUiStore().pushToast(i18n.global.t('common.new_version'), 'warn', 0),
+installStaleBundleRecovery(router, () => { useUiStore().pushToast(i18n.global.t('common.new_version'), 'warn', 0); },
 )
 
 // Only a field's label text and its control take a click; the help text and

@@ -194,7 +194,7 @@
     try {
       // The server returns the options under {options: ...}; py_webauthn's
       // options_to_json shape uses the standard keys (challenge, rp, user, …).
-      const opts = data.options as Record<string, unknown>
+      const opts = data.options
       // py_webauthn options_to_json renames to camelCase already.
       const cred = await performRegistration({
         challenge: opts.challenge as string,

@@ -8,7 +8,6 @@ async function waitFor(url: string, label: string, tries = 60): Promise<void> {
     try {
       const r = await fetch(url)
       if (r.ok) {
-        // eslint-disable-next-line no-console
         console.log(`[e2e] ${label} ready (${r.status})`)
         return
       }

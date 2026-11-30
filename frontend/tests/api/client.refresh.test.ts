@@ -68,12 +68,12 @@ async function loadFresh() {
 
 function setAdapter(axios: any, client: any, adapter: any) {
   axios.defaults.adapter = adapter // refreshSession() uses the global axios
-  ;(client.default as any).defaults.adapter = adapter // the api instance
+  ;(client.default).defaults.adapter = adapter // the api instance
 }
 
 // localStorage survives vi.resetModules(), so a lock left behind by one test
 // would make the next one wait out the whole 12s acquisition budget.
-beforeEach(() => localStorage.clear())
+beforeEach(() => { localStorage.clear(); })
 afterEach(() => {
   localStorage.clear()
   vi.restoreAllMocks()
@@ -461,7 +461,7 @@ describe('Web Locks failure paths', () => {
   function withFakeLocks(request: any, fn: () => Promise<void>) {
     Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
     return fn().finally(() => {
-      Reflect.deleteProperty(navigator as object, 'locks')
+      Reflect.deleteProperty(navigator, 'locks')
     })
   }
 
@@ -595,13 +595,13 @@ describe('the lock outlives the refresh it protects', () => {
         if ((config.url ?? '').includes('/auth/refresh')) {
           // Never settles until we say so - a backend that is restarting.
           return new Promise((resolve) => {
-            release = () => resolve({
+            release = () => { resolve({
               status: 200,
               data: { access_token: 'eventually', expires_in_seconds: 900 },
               headers: {},
               statusText: 'OK',
               config,
-            } as never)
+            }); }
           })
         }
         return config._retry ? ok(config, { retried: true }) : unauth(config)

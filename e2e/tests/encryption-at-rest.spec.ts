@@ -45,7 +45,7 @@ function storedForm(fileId: string): { enc: string; head: string } {
 
 async function newShare(token: string, label: string): Promise<string> {
   const search = await apiFetch(token, `/api/users/search?q=${encodeURIComponent(USER.email)}`)
-  const items = (await search.json()).items as Array<{ user_id: number; email: string }>
+  const items = (await search.json()).items as { user_id: number; email: string }[]
   const recipientId = items.find((u) => u.email === USER.email)?.user_id
   expect(recipientId).toBeTruthy()
   const r = await apiFetch(token, '/api/shares', {
@@ -79,7 +79,7 @@ async function waitClean(token: string, shareId: string, count: number): Promise
     .poll(
       async () => {
         const r = await apiFetch(token, `/api/shares/${shareId}`)
-        const files = (await r.json()).files as Array<{ state: string }>
+        const files = (await r.json()).files as { state: string }[]
         return files.filter((f) => f.state === 'clean').length
       },
       { timeout: 60_000 },
@@ -208,7 +208,7 @@ test.describe.serial('encryption at rest', () => {
     expect(etag).toMatch(/^"fhe-/)
     expect(sha256(await bytes(across))).toBe(sha256(big.subarray(a, b + 1)))
 
-    const resumed = await fetch(url, { headers: { range: `bytes=${MiB}-`, 'if-range': etag as string } })
+    const resumed = await fetch(url, { headers: { range: `bytes=${MiB}-`, 'if-range': etag! } })
     expect(resumed.status).toBe(206)
     expect(sha256(await bytes(resumed))).toBe(sha256(big.subarray(MiB)))
 

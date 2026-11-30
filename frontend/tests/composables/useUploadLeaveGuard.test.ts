@@ -19,7 +19,7 @@ vi.mock('vue-router', () => ({
 import { useUploadLeaveGuard } from '@/composables/useUploadLeaveGuard'
 import { useUiStore } from '@/stores/ui'
 
-const mounted: Array<{ unmount: () => void }> = []
+const mounted: { unmount: () => void }[] = []
 
 function mountWith(active: boolean) {
   setActivePinia(createPinia())

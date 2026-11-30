@@ -89,7 +89,7 @@ test.describe('scheduled tasks', () => {
 
   test('a task is rescheduled, switched to a daily time, and put back', async ({ admin: page }) => {
     const before = (
-      await api<{ items: Array<Record<string, unknown>> }>('/api/admin/crons')
+      await api<{ items: Record<string, unknown>[] }>('/api/admin/crons')
     ).items.find((i) => i.name === TASK)!
     try {
       await page.goto('/admin/scheduled-tasks')
@@ -141,7 +141,7 @@ test.describe('scheduled tasks', () => {
       .poll(
         async () => {
           const items = (
-            await api<{ items: Array<{ name: string; last_24h: { success: number } }> }>(
+            await api<{ items: { name: string; last_24h: { success: number } }[] }>(
               '/api/admin/crons',
             )
           ).items

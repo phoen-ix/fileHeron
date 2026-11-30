@@ -174,7 +174,7 @@
     const preset = presets.find((p) => p.id === activePreset.value)
     return preset && preset.ms !== null ? preset.ms / 1000 : null
   })
-  watch(relativeSeconds, (v) => emit('update:relative', v), { immediate: true })
+  watch(relativeSeconds, (v) => { emit('update:relative', v); }, { immediate: true })
 
   const hintText = computed(() => {
     if (activePreset.value === 'never' || dt.value === null) {

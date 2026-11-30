@@ -79,7 +79,7 @@ const RichTextEditorStub = defineComponent({
       h('textarea', {
         class: 'md-stub',
         value: props.modelValue,
-        onInput: (e: Event) => emit('update:modelValue', (e.target as HTMLTextAreaElement).value),
+        onInput: (e: Event) => { emit('update:modelValue', (e.target as HTMLTextAreaElement).value); },
       })
   },
 })

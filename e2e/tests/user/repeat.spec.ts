@@ -141,7 +141,7 @@ test('"Create another" opens an empty form that sends a second share', async ({ 
     if (subject === first) await page.getByRole('button', { name: 'Create another' }).click()
   }
 
-  const sent = await ok<{ items: Array<{ subject: string | null }> }>(
+  const sent = await ok<{ items: { subject: string | null }[] }>(
     apiFetch(await tokenOf(sender), '/api/shares?box=outbox'),
     'list the outbox',
   )
@@ -217,7 +217,7 @@ test('files are added to a share twice from its page', async ({ page }) => {
     await expect(page.getByTestId('add-files-toggle')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText(name).first()).toBeVisible()
   }
-  const now = await ok<{ files: Array<{ original_filename: string }> }>(
+  const now = await ok<{ files: { original_filename: string }[] }>(
     apiFetch(token, `/api/shares/${share.id}`),
     'read the share',
   )

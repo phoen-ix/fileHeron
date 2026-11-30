@@ -21,7 +21,7 @@ test('resumable browser upload (Uppy/TUS) adds a file to an active share', async
   // Recipient id + an active directed share, created via the API so this test
   // drives ONLY the browser upload UI.
   const search = await apiFetch(admin, `/api/users/search?q=${encodeURIComponent(USER.email)}`)
-  const recipientId = ((await search.json()).items as Array<{ user_id: number; email: string }>)
+  const recipientId = ((await search.json()).items as { user_id: number; email: string }[])
     .find((u) => u.email === USER.email)?.user_id
   expect(recipientId).toBeTruthy()
 
@@ -69,6 +69,6 @@ test('resumable browser upload (Uppy/TUS) adds a file to an active share', async
   expect(tusPatches.length).toBeGreaterThan(0)
 
   const detail = await apiFetch(admin, `/api/shares/${shareId}`)
-  const files = (await detail.json()).files as Array<{ id: string; original_filename: string }>
+  const files = (await detail.json()).files as { id: string; original_filename: string }[]
   expect(files.some((f) => f.original_filename === fileName)).toBeTruthy()
 })

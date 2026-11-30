@@ -48,7 +48,7 @@ test('group members: two added in a row, and the page is not rebuilt in between'
   const search = page.getByRole('textbox', { name: 'Search to add a member…' })
   // A mark on the element itself: a field the page rebuilt is a new element
   // without it, and with it went the focus and the scroll position.
-  await search.evaluate((el) => el.setAttribute('data-same-element', 'yes'))
+  await search.evaluate((el) => { el.setAttribute('data-same-element', 'yes'); })
 
   for (const [i, person] of people.entries()) {
     await search.fill(person.email)

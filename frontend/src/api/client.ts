@@ -155,7 +155,7 @@ export const __refreshTimings = Object.freeze({
   LOCK_WAIT_MAX_MS,
 })
 
-type LockRecord = { id: string; at: number }
+interface LockRecord { id: string; at: number }
 
 function readLock(): LockRecord | null {
   try {
@@ -217,7 +217,7 @@ async function withStorageLock(fn: () => Promise<RefreshOutcome>): Promise<Refre
   }
 }
 
-type LockManagerLike = {
+interface LockManagerLike {
   request?: (
     name: string,
     options: { signal?: AbortSignal },
@@ -237,7 +237,7 @@ async function withRefreshLock(fn: () => Promise<RefreshOutcome>): Promise<Refre
     // gates `app.mount()` on it, so N tabs queued behind a hung backend freeze
     // navigation and blank a cold load for N x the refresh budget.
     const ctrl = new AbortController()
-    const bail = setTimeout(() => ctrl.abort(), LOCK_WAIT_MAX_MS)
+    const bail = setTimeout(() => { ctrl.abort(); }, LOCK_WAIT_MAX_MS)
     let started = false
     let result: RefreshOutcome | undefined
     try {

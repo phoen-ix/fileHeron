@@ -28,7 +28,7 @@ describe('FileUploadArea', () => {
     const w = mountArea()
     const dataTransfer = { items: [], files: [] }
     await w.find('label.dropzone').trigger('drop', { dataTransfer })
-    await vi.waitFor(() => expect(w.emitted('add')).toBeTruthy())
+    await vi.waitFor(() => { expect(w.emitted('add')).toBeTruthy(); })
     expect(vi.mocked(getDroppedFiles)).toHaveBeenCalledWith(dataTransfer)
     expect(w.emitted('add')![0][0]).toEqual([inFolder])
   })

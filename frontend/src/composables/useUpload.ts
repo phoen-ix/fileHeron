@@ -98,7 +98,7 @@ const nextUid = () => `u${++uidCounter}_${Date.now().toString(36)}`
 export function settledFileIds(items: readonly UploadItem[]): string[] {
   return items
     .filter((i) => i.fileId && (i.state === 'done' || i.state === 'finalizing'))
-    .map((i) => i.fileId as string)
+    .map((i) => i.fileId!)
 }
 
 export function useUpload(shareId: Ref<string | null>) {
@@ -282,7 +282,7 @@ export function useUpload(shareId: Ref<string | null>) {
       // options over the plugin's, so a deployment that moved tusd is honoured
       // instead of every resumable upload going to the wrong path.
       if (item.resumable.endpoint) {
-        uppy.setFileState(uppyId, { tus: { endpoint: item.resumable.endpoint } } as never)
+        uppy.setFileState(uppyId, { tus: { endpoint: item.resumable.endpoint } })
       }
 
       item.state = 'uploading'

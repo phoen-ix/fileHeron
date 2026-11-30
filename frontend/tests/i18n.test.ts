@@ -167,7 +167,7 @@ describe('public-link strings never call the URL a one-time secret', () => {
     ['de', de],
   ] as const) {
     it(`${name}: no link string claims the URL is shown only once`, () => {
-      const strings = linkStrings(messages as Record<string, unknown>)
+      const strings = linkStrings(messages)
       expect(strings.length).toBeGreaterThan(10)
       expect(strings.filter((s) => ONE_TIME.test(s))).toEqual([])
     })

@@ -70,7 +70,7 @@ function share(over: Partial<ShareResponse> = {}): ShareResponse {
     files_awaiting_review: [],
     external_recipients: [],
     ...over,
-  } as ShareResponse
+  }
 }
 
 async function mountPage(data: ShareResponse) {

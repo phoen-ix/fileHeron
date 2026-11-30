@@ -86,7 +86,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  mounted.splice(0).forEach((w) => w.unmount())
+  mounted.splice(0).forEach((w) => { w.unmount(); })
   vi.useRealTimers()
 })
 

@@ -29,7 +29,7 @@ test.describe.serial('secrets', () => {
 
   test('an account recipient reveals a one-view secret once', async ({ page, browser }) => {
     const search = await apiFetch(admin, `/api/users/search?q=${encodeURIComponent(USER.email)}`)
-    const items = (await search.json()).items as Array<{ user_id: number; email: string }>
+    const items = (await search.json()).items as { user_id: number; email: string }[]
     const recipientId = items.find((u) => u.email === USER.email)?.user_id
     expect(recipientId).toBeTruthy()
 

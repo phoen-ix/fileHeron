@@ -54,7 +54,7 @@
   const showHtml = ref(false)
 
   async function onResend() {
-    if (!row.value || !row.value.can_resend) return
+    if (!row.value?.can_resend) return
     resending.value = true
     try {
       const { data } = await resendMailLog(row.value.id)

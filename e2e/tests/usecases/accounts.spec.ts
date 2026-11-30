@@ -397,7 +397,7 @@ test('U9 a session the admin revokes signs that device out; "Revoke all" signs o
   const signedOut = async (p: Page) => {
     await p.goto('/account')
     await p.getByRole('heading', { level: 1 }).first().waitFor()
-    return /\/login/.test(p.url())
+    return p.url().includes('/login')
   }
 
   const adminPage = await browserOf(browser, THE_ADMIN)

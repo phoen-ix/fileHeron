@@ -410,8 +410,7 @@
         }
       }
     }
-    ADMIN_SEARCH_INDEX.forEach((e, i) =>
-      consider(`s:${i}`, t(e.labelKey), e.routeName, e.hash, e.keywords ?? [], 2),
+    ADMIN_SEARCH_INDEX.forEach((e, i) => { consider(`s:${i}`, t(e.labelKey), e.routeName, e.hash, e.keywords ?? [], 2); },
     )
     hits.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label))
     return hits.slice(0, 8)

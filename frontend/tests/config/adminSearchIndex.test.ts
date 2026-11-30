@@ -89,7 +89,7 @@ describe('ADMIN_SEARCH_INDEX', () => {
   it('writes every hash with a leading #', () => {
     for (const entry of ADMIN_SEARCH_INDEX) {
       if (entry.hash === undefined) continue
-      expect(entry.hash, `${entry.labelKey}`).toMatch(/^#\S+$/)
+      expect(entry.hash, entry.labelKey).toMatch(/^#\S+$/)
     }
   })
 
@@ -121,11 +121,9 @@ function viewSourceFor(routeName: string): string {
   const router = SOURCES['/src/router/index.ts']
   // The route DEFINITION (name, then component), not a `redirect: { name }`
   // that happens to mention the route first.
-  const m = router.match(
-    new RegExp(
+  const m = new RegExp(
       `name: '${routeName}',\\s*\\n\\s*component: \\(\\) => import\\('@/views/([\\w.-]+\\.vue)'\\)`,
-    ),
-  )
+    ).exec(router)
   expect(
     m,
     `route ${routeName} has no name-then-component definition in router/index.ts`,

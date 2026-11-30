@@ -59,7 +59,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  mounted.splice(0).forEach((w) => w.unmount())
+  mounted.splice(0).forEach((w) => { w.unmount(); })
   vi.useRealTimers()
 })
 
@@ -104,7 +104,7 @@ describe('AdminApiTokens owner picker', () => {
   it('keeps the answer to the newest query', async () => {
     const w = await mountPage()
     const input = w.find('.create-form input[type="search"]').element
-    const waiting: Array<(v: unknown) => void> = []
+    const waiting: ((v: unknown) => void)[] = []
     api.searchUsers.mockImplementation(() => new Promise((res) => waiting.push(res)))
 
     await type(input, 'al')

@@ -12,7 +12,7 @@ test('directed share + upload is visible in the recipient inbox and downloadable
 
   // Admin can address anyone - resolve the recipient's id.
   const search = await apiFetch(admin, `/api/users/search?q=${encodeURIComponent(USER.email)}`)
-  const items = (await search.json()).items as Array<{ user_id: number; email: string }>
+  const items = (await search.json()).items as { user_id: number; email: string }[]
   const recipientId = items.find((u) => u.email === USER.email)?.user_id
   expect(recipientId).toBeTruthy()
 
@@ -56,7 +56,7 @@ test('directed share + upload is visible in the recipient inbox and downloadable
   // the file downloads via the authenticated path.
   const userTok = await apiLogin(USER.email, USER.password)
   const inbox = await apiFetch(userTok, '/api/shares?box=inbox')
-  const inboxItems = (await inbox.json()).items as Array<{ id: string }>
+  const inboxItems = (await inbox.json()).items as { id: string }[]
   expect(inboxItems.some((s) => s.id === shareId)).toBeTruthy()
 
   const detail = await apiFetch(userTok, `/api/shares/${shareId}`)

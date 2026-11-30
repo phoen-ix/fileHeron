@@ -24,8 +24,8 @@ export function useUploadLeaveGuard(active: Ref<boolean>) {
     e.returnValue = ''
   }
 
-  onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
-  onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
+  onMounted(() => { window.addEventListener('beforeunload', onBeforeUnload); })
+  onBeforeUnmount(() => { window.removeEventListener('beforeunload', onBeforeUnload); })
 
   onBeforeRouteLeave(() => {
     if (!active.value) return true

@@ -143,7 +143,7 @@ describe('useShareListState user filter', () => {
 
   it('keeps the answer to the newest query', async () => {
     const { searchUsers } = await import('@/api/users')
-    const resolvers: Array<(v: unknown) => void> = []
+    const resolvers: ((v: unknown) => void)[] = []
     vi.mocked(searchUsers).mockImplementation(
       () => new Promise((res) => resolvers.push(res)) as never,
     )

@@ -4,15 +4,15 @@
  */
 export function uaShort(ua: string | null, fallback = ''): string {
   if (!ua) return fallback
-  const br = /Edg\//.test(ua)
+  const br = ua.includes('Edg/')
     ? 'Edge'
-    : /Chrome\//.test(ua)
+    : ua.includes('Chrome/')
       ? 'Chrome'
-      : /Safari\//.test(ua) && !/Chrome\//.test(ua)
+      : ua.includes('Safari/') && !ua.includes('Chrome/')
         ? 'Safari'
-        : /Firefox\//.test(ua)
+        : ua.includes('Firefox/')
           ? 'Firefox'
-          : /curl\//.test(ua)
+          : ua.includes('curl/')
             ? 'curl'
             : /python|httpx/i.test(ua)
               ? 'Python'
@@ -20,15 +20,15 @@ export function uaShort(ua: string | null, fallback = ''): string {
   // Mobile first: Android user agents carry "Linux; Android" and iOS ones
   // "like Mac OS X", so testing Linux/macOS first labelled every phone session
   // "Linux" or "macOS" - in the very lists people read to decide what to revoke.
-  const os = /Windows/.test(ua)
+  const os = ua.includes('Windows')
     ? 'Windows'
-    : /Android/.test(ua)
+    : ua.includes('Android')
       ? 'Android'
       : /iPhone|iPad|iPod/.test(ua)
         ? 'iOS'
         : /Mac OS X|Macintosh/.test(ua)
           ? 'macOS'
-          : /Linux/.test(ua)
+          : ua.includes('Linux')
             ? 'Linux'
             : ''
   return os ? `${br} · ${os}` : br

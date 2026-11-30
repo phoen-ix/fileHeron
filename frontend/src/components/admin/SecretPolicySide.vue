@@ -131,7 +131,7 @@
   // allowlist entry lets one send outside.
   const { query, suggestions, addUser, removeUser } = usePolicyAllowlist({
     users: () => props.modelValue.users,
-    setUsers: (users) => update({ users }),
+    setUsers: (users) => { update({ users }); },
     exclude: (u) => !!props.outside && u.role === 'client',
   })
 

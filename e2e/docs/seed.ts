@@ -49,7 +49,7 @@ interface DemoShare {
   subject: string
   message?: string
   files: DemoFile[]
-  to: { users?: Array<keyof typeof PEOPLE>; groups?: string[] }
+  to: { users?: (keyof typeof PEOPLE)[]; groups?: string[] }
   expiresInDays: number | null
   publicLink?: { password: string; download_limit: number }
   end?: 'expire' | 'revoke'
@@ -178,7 +178,7 @@ export function fileBytes(f: DemoFile): Uint8Array<ArrayBuffer> {
 }
 
 async function ensureUser(admin: string, p: Persona): Promise<number> {
-  const list = await json<{ items: Array<{ id: number; email: string }> }>(
+  const list = await json<{ items: { id: number; email: string }[] }>(
     await apiFetch(admin, `/api/admin/users?q=${encodeURIComponent(p.email)}`),
     `look up ${p.email}`,
   )
@@ -205,7 +205,7 @@ async function ensureGroup(
   description: string,
   memberIds: number[],
 ): Promise<number> {
-  const list = await json<{ items: Array<{ id: number; name: string }> }>(
+  const list = await json<{ items: { id: number; name: string }[] }>(
     await apiFetch(admin, '/api/groups'),
     'list groups',
   )
@@ -233,7 +233,7 @@ async function ensureGroup(
 }
 
 async function findShare(token: string, box: 'outbox' | 'inbox', subject: string): Promise<string | null> {
-  const list = await json<{ items: Array<{ id: string; subject: string | null }> }>(
+  const list = await json<{ items: { id: string; subject: string | null }[] }>(
     await apiFetch(token, `/api/shares?box=${box}&q=${encodeURIComponent(subject)}`),
     `find share ${subject}`,
   )
@@ -406,7 +406,7 @@ export async function seedDemo(): Promise<Demo> {
   await ensureApiToken(lukas)
   const secret = await ensureSecret(lukas, users.martin)
   const request = await ensureSecretRequest(lukas, users.julia)
-  const sso = await json<{ items: Array<{ id: string; name: string }> }>(
+  const sso = await json<{ items: { id: string; name: string }[] }>(
     await apiFetch(admin, '/api/admin/settings/sso/providers'),
     'list SSO providers',
   )
@@ -483,7 +483,7 @@ async function ensureSecret(
   lukas: string,
   martinId: number,
 ): Promise<{ secretId: string; secretLinkToken: string }> {
-  const sent = await json<{ items: Array<{ id: string; label: string | null }> }>(
+  const sent = await json<{ items: { id: string; label: string | null }[] }>(
     await apiFetch(lukas, `/api/secrets?box=sent&q=${encodeURIComponent(SECRET_LABEL)}`),
     'list secrets',
   )
@@ -504,7 +504,7 @@ async function ensureSecret(
         'create secret',
       )
     ).id
-  const links = await json<{ items: Array<{ kind: string; url: string | null }> }>(
+  const links = await json<{ items: { kind: string; url: string | null }[] }>(
     await apiFetch(lukas, `/api/secrets/${secretId}/links`),
     'secret links',
   )
@@ -515,7 +515,7 @@ async function ensureSecretRequest(
   lukas: string,
   juliaId: number,
 ): Promise<{ requestId: string; requestLinkToken: string }> {
-  const mine = await json<{ items: Array<{ id: string; label: string }> }>(
+  const mine = await json<{ items: { id: string; label: string }[] }>(
     await apiFetch(lukas, `/api/secret-requests?box=mine&q=${encodeURIComponent(REQUEST_LABEL)}`),
     'list secret requests',
   )
@@ -537,7 +537,7 @@ async function ensureSecretRequest(
         'create secret request',
       )
     ).id
-  const links = await json<{ items: Array<{ url: string | null }> }>(
+  const links = await json<{ items: { url: string | null }[] }>(
     await apiFetch(lukas, `/api/secret-requests/${requestId}/links`),
     'secret request links',
   )
@@ -545,7 +545,7 @@ async function ensureSecretRequest(
 }
 
 async function ensureApiToken(lukas: string): Promise<void> {
-  const mine = await json<{ items: Array<{ name: string }> }>(
+  const mine = await json<{ items: { name: string }[] }>(
     await apiFetch(lukas, '/api/account/api-tokens'),
     'list API tokens',
   )

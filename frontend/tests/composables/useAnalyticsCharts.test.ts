@@ -10,7 +10,7 @@ describe('scaleBars', () => {
     expect(bars[2].height).toBe(120) // max value → full height
     expect(bars[1].height).toBeCloseTo(60) // half → half
     // bars sit on the baseline (y + height == chart height)
-    bars.forEach((b) => expect(b.y + b.height).toBeCloseTo(120))
+    bars.forEach((b) => { expect(b.y + b.height).toBeCloseTo(120); })
   })
 
   it('handles an empty series', () => {

@@ -150,7 +150,7 @@ describe('useUpload direct-vs-TUS threshold', () => {
     u.add([fileOfSize('big.bin', 100 * MB + 1)])
     await u.start()
     const item = u.items.value[0]
-    uppyOn['upload-error']!(
+    uppyOn['upload-error'](
       { id: 'fake-id' },
       new Error(
         'tus: unexpected response while creating upload, originated from request (method: POST, ' +

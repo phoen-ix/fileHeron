@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from 'vitest'
 import en from '@/i18n/locales/en.json'
 import { usePaginatedList } from '@/composables/usePaginatedList'
 
-type Row = { id: number }
+interface Row { id: number }
 type Fetcher = Parameters<typeof usePaginatedList<Row>>[0]
 type Opts = Parameters<typeof usePaginatedList<Row>>[1]
 

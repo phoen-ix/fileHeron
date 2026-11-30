@@ -74,7 +74,7 @@ test('an infected file is listed, downloaded for review and released', async ({ 
   await decide(page, f.name, 'Release', 'False positive confirmed by the e2e suite.')
   await expect(toast(page, 'File released back to the owner.')).toBeVisible()
   await expect(row).toHaveCount(0)
-  const share = await api<{ files: Array<{ id: string; state: string }> }>(
+  const share = await api<{ files: { id: string; state: string }[] }>(
     `/api/shares/${f.shareId}`,
   )
   expect(share.files.find((x) => x.id === f.fileId)?.state).toBe('clean')
@@ -95,7 +95,7 @@ test('an infected file is purged; file history keeps the record', async ({ admin
 
 test('the uploader page links a quarantined file to the quarantine', async ({ admin: page }) => {
   const f = await infectedUpload('linked')
-  const owner = await api<{ items: Array<{ uploader: { user_id?: number; id?: number } }> }>(
+  const owner = await api<{ items: { uploader: { user_id?: number; id?: number } }[] }>(
     `/api/admin/files?q=${encodeURIComponent(f.name)}&include_inactive=true`,
   )
   const uploader = owner.items[0]!.uploader

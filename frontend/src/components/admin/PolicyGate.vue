@@ -46,12 +46,12 @@
 
   const mode = computed({
     get: () => props.modelValue.mode,
-    set: (m: M) => update({ mode: m }),
+    set: (m: M) => { update({ mode: m }); },
   })
 
   const { query, suggestions, addUser, removeUser } = usePolicyAllowlist({
     users: () => props.modelValue.users,
-    setUsers: (users) => update({ users }),
+    setUsers: (users) => { update({ users }); },
     exclude: (u) => props.staffOnly && u.role === 'client',
   })
 

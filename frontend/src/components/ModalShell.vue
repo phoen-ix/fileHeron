@@ -30,7 +30,7 @@
 
   const emit = defineEmits<{ close: [] }>()
 
-  useEscapeToClose(toRef(props, 'open'), () => emit('close'))
+  useEscapeToClose(toRef(props, 'open'), () => { emit('close'); })
 </script>
 
 <template>

@@ -136,8 +136,8 @@
       sse.start()
     }
   }
-  onMounted(() => document.addEventListener('visibilitychange', onVisible))
-  onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
+  onMounted(() => { document.addEventListener('visibilitychange', onVisible); })
+  onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisible); })
 
   async function onDeleteAll() {
     await store.removeAll()

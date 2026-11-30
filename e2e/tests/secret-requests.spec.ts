@@ -45,7 +45,7 @@ test.describe.serial('secret requests', () => {
 
   test('an account target answers and the requester opens the answer', async ({ browser }) => {
     const search = await apiFetch(admin, `/api/users/search?q=${encodeURIComponent(USER.email)}`)
-    const items = (await search.json()).items as Array<{ user_id: number; email: string }>
+    const items = (await search.json()).items as { user_id: number; email: string }[]
     const targetId = items.find((u) => u.email === USER.email)?.user_id
     expect(targetId).toBeTruthy()
 

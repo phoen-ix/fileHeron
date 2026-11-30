@@ -43,7 +43,7 @@ const PUBLIC_LINK: InlinePublicLinkResult = {
   notify_on_download: false,
   has_password: false,
   created_at: '2026-06-01T00:00:00Z',
-} as InlinePublicLinkResult
+}
 
 function makeWrapper(props: Record<string, unknown>) {
   const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } })

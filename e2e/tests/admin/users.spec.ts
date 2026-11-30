@@ -122,7 +122,7 @@ test.describe('invites', () => {
     await act.getByRole('button', { name: 'Activate now' }).click()
     await expect(toast(page, 'Account activated')).toBeVisible()
     await expect(inviteRow(page, a)).toHaveCount(0)
-    const users = await api<{ items: Array<{ email: string; display_name: string }> }>(
+    const users = await api<{ items: { email: string; display_name: string }[] }>(
       `/api/admin/users?q=${encodeURIComponent(a)}`,
     )
     expect(users.items.map((u) => u.display_name)).toEqual(['Activated Person'])
@@ -222,7 +222,7 @@ test.describe('a user page', () => {
       })
       expect(Date.now() - started, `failed sign-in #${i + 1}`).toBeLessThan(10_000)
     }
-    const mails = await api<{ items: Array<{ category: string }> }>(
+    const mails = await api<{ items: { category: string }[] }>(
       `/api/admin/mail-log?recipient_user_id=${u.id}`,
     )
     expect(mails.items.map((m) => m.category)).toContain('lockout_warning')

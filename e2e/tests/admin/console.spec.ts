@@ -136,7 +136,7 @@ test.describe('analytics', () => {
       await expect(ranges.nth(i)).toHaveClass(/active/)
       await expect(page.getByRole('heading', { name: 'Shares created' })).toBeVisible()
     }
-    const days = ((await ranges.nth(n - 1).textContent()) ?? '').match(/\d+/)![0]
+    const days = /\d+/.exec(((await ranges.nth(n - 1).textContent()) ?? ''))![0]
     const dl = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Export CSV' }).click()
     const d = await dl

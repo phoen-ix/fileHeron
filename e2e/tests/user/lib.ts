@@ -198,7 +198,7 @@ export async function scanned(token: string, shareId: string, fileIds: string[])
   await expect
     .poll(
       async () => {
-        const share = await ok<{ files: Array<{ id: string; state: string }> }>(
+        const share = await ok<{ files: { id: string; state: string }[] }>(
           apiFetch(token, `/api/shares/${shareId}`),
           'read share',
         )

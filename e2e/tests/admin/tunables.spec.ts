@@ -5,9 +5,9 @@ import { api, expect, test, toast } from './_admin'
  * default. The keys are ones whose change cannot disturb a parallel journey,
  * and each test restores what it found. */
 
-type Item = { key: string; value: number | boolean | string; default: number | boolean | string }
+interface Item { key: string; value: number | boolean | string; default: number | boolean | string }
 
-const CASES: Array<[route: string, path: string, key: string, next: number | boolean | string]> = [
+const CASES: [route: string, path: string, key: string, next: number | boolean | string][] = [
   ['admin-settings-sessions', '/admin/settings/sessions', 'auth.session_max_age_days', 31],
   ['admin-settings-sign-in', '/admin/settings/sign-in', 'rate_limit.lockout_duration_min', 16],
   ['admin-settings-transfers', '/admin/settings/transfers', 'downloads.resume_credit_hours', 25],

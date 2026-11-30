@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import en from '@/i18n/locales/en.json'
 
-type Params = { box: string; state?: string[]; q?: string; page?: number; page_size?: number }
+interface Params { box: string; state?: string[]; q?: string; page?: number; page_size?: number }
 const listSecretRequests = vi.hoisted(() => vi.fn())
 vi.mock('@/api/secretRequests', () => ({
   listSecretRequests: (p: Params) => listSecretRequests(p),
@@ -37,7 +37,7 @@ const answered = {
 }
 
 /** A box holding `all`; a state filter returns the rows in those states. */
-function boxHolding(all: Array<typeof answered>) {
+function boxHolding(all: typeof answered[]) {
   listSecretRequests.mockImplementation(async (p: Params) => {
     const rows = p.state?.length ? all.filter((r) => p.state!.includes(r.state)) : all
     return { data: { items: rows, total: rows.length, page: 1, page_size: p.page_size ?? 20 } }

@@ -176,7 +176,7 @@ describe('useSSE.start', () => {
       addEventListener() {}
       close() {}
     }
-    vi.stubGlobal('EventSource', FakeES as unknown as typeof EventSource)
+    vi.stubGlobal('EventSource', FakeES)
 
     const { useSSE } = await import('@/composables/useSSE')
 
@@ -226,12 +226,12 @@ describe('localization of the app shell', () => {
     // layout wrapper show no page of their own, so they carry no title.
     const rendering = src
       .split(/\n(?=\s*\{)/)
-      .filter((block) => /^\s*path: '/m.test(block) && /component:/.test(block))
-      .filter((block) => !/redirect:/.test(block))
-      .filter((block) => !/AdminLayout\.vue/.test(block))
+      .filter((block) => /^\s*path: '/m.test(block) && block.includes('component:'))
+      .filter((block) => !block.includes('redirect:'))
+      .filter((block) => !block.includes('AdminLayout.vue'))
     expect(rendering.length).toBeGreaterThan(20)
     const withoutKey = rendering
-      .filter((block) => !/titleKey:/.test(block))
+      .filter((block) => !block.includes('titleKey:'))
       .map((block) => /path: '([^']+)'/.exec(block)?.[1])
     expect(withoutKey, 'route(s) missing a titleKey').toEqual([])
     for (const key of keys) {

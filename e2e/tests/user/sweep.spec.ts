@@ -33,7 +33,7 @@ interface Data {
 }
 
 /** [route, url, public?, where a signed-in user ends up (default: the url)]. */
-const ROUTES: Array<[string, (d: Data) => string, boolean, RegExp?]> = [
+const ROUTES: [string, (d: Data) => string, boolean, RegExp?][] = [
   ['/setup', () => '/setup', true, /\/(share\/new|outbox|inbox|account)?$/],
   ['/login', () => '/login', true, /\/(share\/new|outbox|inbox|account)?$/],
   ['/login/2fa', () => '/login/2fa', true, /\/(share\/new|outbox|inbox|account)?$/],

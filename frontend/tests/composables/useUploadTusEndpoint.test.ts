@@ -5,7 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 
-const fileStates: Array<[string, unknown]> = []
+const fileStates: [string, unknown][] = []
 vi.mock('@uppy/tus', () => ({ default: class {} }))
 vi.mock('@uppy/core', () => ({
   default: class FakeUppy {

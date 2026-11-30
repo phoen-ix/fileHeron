@@ -209,7 +209,7 @@
         expires_at:
           expiresRelativeSec.value !== null || expiresAtLocal.value === null
             ? null
-            : siteLocalIsoToUtcIso(expiresAtLocal.value as string),
+            : siteLocalIsoToUtcIso(expiresAtLocal.value!),
         expires_in_sec: expiresRelativeSec.value,
         subject: subject.value || null,
         message: message.value || null,

@@ -83,7 +83,7 @@
 
   const answeredByText = computed(() => {
     const r = req.value
-    if (!r || !r.answered_via) return ''
+    if (!r?.answered_via) return ''
     if (r.answered_by) return r.answered_by.display_name
     if (r.answered_via === 'email') return r.answered_by_email ?? t('secret_requests.via.email')
     return t('secret_requests.via.link')

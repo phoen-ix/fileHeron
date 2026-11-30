@@ -36,7 +36,7 @@ export function usePolicyAllowlist(opts: {
   const found = useSuggestions((q: string) => searchUsers(q).then((r) => r.data.items), {
     minLength: 2,
   })
-  watch(query, (q) => found.search(q))
+  watch(query, (q) => { found.search(q); })
   // Filtered when read, not when the answer lands, so a user added since then
   // is not offered a second time.
   const suggestions = computed(() =>

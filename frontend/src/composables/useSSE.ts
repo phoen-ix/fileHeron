@@ -124,7 +124,7 @@ export function useSSE(opts: UseSSEOptions) {
     }
     // Custom event types: forward as MessageEvent.
     es.addEventListener('notification', (e) => {
-      const me = e as MessageEvent
+      const me = e
       if (me.lastEventId) lastEventId.value = me.lastEventId
       opts.onMessage(me)
     })

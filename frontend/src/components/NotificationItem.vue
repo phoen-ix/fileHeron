@@ -35,21 +35,21 @@
     // secret's `via` (who viewed it) and `reason` (how it ended).
     const subField = SUB_TEMPLATE_FIELD[props.item.category]
     if (subField) {
-      const sub = (payload as Record<string, unknown>)[subField] as string | undefined
+      const sub = (payload)[subField] as string | undefined
       const key = `notif_bell.headline.${props.item.category}.${sub ?? 'generic'}`
-      if (te(key)) return t(key, payload as Record<string, unknown>)
+      if (te(key)) return t(key, payload)
       return t(
         `notif_bell.headline.${props.item.category}.generic`,
-        payload as Record<string, unknown>,
+        payload,
       )
     }
     const key = `notif_bell.headline.${props.item.category}`
     // A payload that carries a file count picks the singular/plural form.
-    const count = (payload as Record<string, unknown>).file_count
+    const count = (payload).file_count
     if (te(key)) {
       return typeof count === 'number'
-        ? t(key, payload as Record<string, unknown>, count)
-        : t(key, payload as Record<string, unknown>)
+        ? t(key, payload, count)
+        : t(key, payload)
     }
     return t('notif_bell.headline.generic')
   })

@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/i18n/locales/en.json'
 import { useSiteStore } from '@/stores/site'
 
-type PasskeyOnlyOpts = {
+interface PasskeyOnlyOpts {
   mediation?: CredentialMediationRequirement
   signal?: AbortSignal
   onPicked?: () => void
@@ -52,7 +52,7 @@ function envelope(code: string) {
 /** A conditional request that waits until it is aborted, as the browser's does. */
 function waitUntilAborted(opts?: PasskeyOnlyOpts) {
   return new Promise((_resolve, reject) => {
-    opts?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+    opts?.signal?.addEventListener('abort', () => { reject(new DOMException('aborted', 'AbortError')); })
   })
 }
 

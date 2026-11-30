@@ -57,7 +57,7 @@ function browserEnv(): ReloadEnv {
     storage: sessionStoreOrNull(),
     // `assign` of a URL that differs from the current one only in its hash
     // scrolls instead of loading, so "this page again" is an explicit reload.
-    navigate: (url) => (url === null ? window.location.reload() : window.location.assign(url)),
+    navigate: (url) => { url === null ? window.location.reload() : window.location.assign(url); },
   }
 }
 
@@ -109,7 +109,7 @@ export function installStaleBundleRecovery(
     // A new task, not now: for a route's component, vue-router's onError runs in
     // this failure's own promise chain and knows the TARGET, so it goes first.
     // The default is left alone - Vite rethrows, which is what reaches onError.
-    setTimeout(() => recover(null), 0)
+    setTimeout(() => { recover(null); }, 0)
   }
   window.addEventListener('vite:preloadError', onPreloadError)
   return () => {

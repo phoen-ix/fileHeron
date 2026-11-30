@@ -225,7 +225,7 @@ const title = async (page: Page, t: string) => expect(page).toHaveTitle(`${t} ·
  * last thing drawn, not at the bottom of a stretched column. Runs in the page. */
 function cleanBottom([selector, limit, trim]: [string, number, boolean]): number {
   const root = document.querySelector(selector)!
-  const boxes: Array<{ top: number; bottom: number }> = []
+  const boxes: { top: number; bottom: number }[] = []
   if (trim) {
     const drawn = [...root.querySelectorAll('*')].map((el) => el.getBoundingClientRect()).filter((r) => r.height > 1)
     limit = Math.min(limit, Math.max(...drawn.map((r) => r.bottom)) + 24)
@@ -264,7 +264,7 @@ function overflowingCells(selector: string): string[] {
     range.selectNodeContents(cell)
     const r = range.getBoundingClientRect()
     const c = cell.getBoundingClientRect()
-    return r.width && (r.left < c.left - 0.5 || r.right > c.right + 0.5) ? [cell.textContent!.trim()] : []
+    return r.width && (r.left < c.left - 0.5 || r.right > c.right + 0.5) ? [cell.textContent.trim()] : []
   })
 }
 
@@ -292,7 +292,7 @@ async function shoot(
   await expect(page.locator('.toast')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.getByText('Loading…', { exact: true })).toHaveCount(0)
   // From the top, with the pointer parked where it hovers nothing.
-  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.evaluate(() => { window.scrollTo(0, 0); })
   await page.mouse.move(0, 0)
   const { width, height: viewHeight } = page.viewportSize()!
   const bottom = (selector: string, limit: number, trim = false) =>
@@ -714,8 +714,8 @@ const RENDER_ONLY = [
 
 const DAY = 86_400_000
 
-type Tunables = { items: Array<{ key: string; value: unknown; default: unknown }> }
-type Crons = { items: Array<{ kind: string; interval_minutes: number; next_run_at: string | null }> }
+interface Tunables { items: { key: string; value: unknown; default: unknown }[] }
+interface Crons { items: { kind: string; interval_minutes: number; next_run_at: string | null }[] }
 
 /** Per page, before it loads. */
 const PREPARE: Partial<Record<(typeof ADMIN_PAGES)[number][1], (page: Page) => Promise<void>>> = {

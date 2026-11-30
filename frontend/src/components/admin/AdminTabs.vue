@@ -74,7 +74,7 @@
     if (next === null) return
     e.preventDefault()
     const target = props.tabs[next]
-    void router.push({ name: target.routeName }).then(() => tabEls.value[next!]?.focus())
+    void router.push({ name: target.routeName }).then(() => tabEls.value[next]?.focus())
   }
 </script>
 

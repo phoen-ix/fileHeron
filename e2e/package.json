@@ -8,7 +8,9 @@
   "scripts": {
     "test": "playwright test",
     "docs": "playwright test -c playwright.docs.config.ts",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "lint": "eslint --max-warnings=0 .",
+    "lint:fix": "eslint --fix ."
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

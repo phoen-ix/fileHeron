@@ -23,7 +23,7 @@ const textOf = (html: string) => new DOMParser().parseFromString(html, 'text/htm
 /** The literal words of each eyebrow, outside its `{{ … }}` interpolations. */
 function literalEyebrows(src: string): string[] {
   return [...src.matchAll(EYEBROW)]
-    .map((m) => textOf(m[2]!.replace(/\{\{[\s\S]*?\}\}/g, '')))
+    .map((m) => textOf(m[2].replace(/\{\{[\s\S]*?\}\}/g, '')))
     .filter((text) => /\p{L}/u.test(text))
     .map((text) => text.trim())
 }

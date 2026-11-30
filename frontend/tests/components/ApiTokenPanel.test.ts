@@ -146,7 +146,7 @@ describe('ApiTokenPanel failures are shown, not swallowed', () => {
         ],
         can_create: true,
       },
-    } as never)
+    })
     revokeToken.mockRejectedValueOnce(envelope('TOKEN_NOT_FOUND', 404))
     const w = makeWrapper()
     await flushPromises()

@@ -1,15 +1,20 @@
 import js from '@eslint/js'
+import { defineConfig } from 'eslint/config'
+import prettierConfig from 'eslint-config-prettier'
 import a11y from 'eslint-plugin-vuejs-accessibility'
 import vue from 'eslint-plugin-vue'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
-import prettierConfig from 'eslint-config-prettier'
 
-export default [
+// Type-aware: typescript-eslint's strict and stylistic presets over src/, tests/ and the configs. Findings that
+// existed when they were switched on are parked in eslint-suppressions.json: they do not fail `npm run lint`, any new
+// one does. Rewritten code sheds its entries (`npx eslint . --prune-suppressions`); never add entries by hand.
+export default defineConfig(
+  { ignores: ['dist/', 'node_modules/', 'coverage/'] },
   js.configs.recommended,
-  ...tseslint.configs.recommended,
-  ...vue.configs['flat/recommended'],
-  prettierConfig,
+  tseslint.configs.strictTypeChecked,
+  tseslint.configs.stylisticTypeChecked,
+  vue.configs['flat/recommended'],
   // Accessibility, deliberately scoped. The full flat/recommended set produces
   // hundreds of findings and would stall any work behind it; these six are the
   // rules that catch the defect class the 2026-07-30 audit actually found -
@@ -52,8 +57,9 @@ export default [
       globals: { ...globals.browser },
       parserOptions: {
         parser: tseslint.parser,
-        ecmaVersion: 'latest',
-        sourceType: 'module',
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+        extraFileExtensions: ['.vue'],
       },
     },
     rules: {
@@ -61,6 +67,20 @@ export default [
       'vue/html-self-closing': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
-    ignores: ['dist/', 'node_modules/'],
   },
-]
+  {
+    // Test files declare throwaway stub components inline, several per file, with bare prop lists.
+    files: ['tests/**'],
+    rules: {
+      'vue/one-component-per-file': 'off',
+      'vue/require-prop-types': 'off',
+      'vue/require-default-prop': 'off',
+    },
+  },
+  {
+    files: ['*.mjs'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: { globals: globals.node },
+  },
+  prettierConfig,
+)

@@ -48,7 +48,7 @@ describe('createSettledRegistrar', () => {
     })
     const first = r.flush()
     const second = r.flush()
-    await vi.waitFor(() => expect(register).toHaveBeenCalled())
+    await vi.waitFor(() => { expect(register).toHaveBeenCalled(); })
     release()
     await first
     await second

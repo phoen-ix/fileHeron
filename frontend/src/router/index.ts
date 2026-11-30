@@ -786,7 +786,7 @@ router.beforeEach(async (to) => {
 // carries a KEY now; the string is resolved at navigation time, so it also
 // follows an in-session language switch.
 router.afterEach((to) => {
-  const key = to.meta.titleKey as string | undefined
+  const key = to.meta.titleKey
   // The instance's own name (branding), not a literal: an operator who renamed
   // the app still saw "file:Heron" in every tab (audit 2026-11-08).
   const brand = useSiteStore().appName || 'file:Heron'

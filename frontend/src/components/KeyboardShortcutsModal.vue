@@ -4,7 +4,7 @@
   import ModalShell from '@/components/ModalShell.vue'
 
   defineProps<{ open: boolean }>()
-  const emit = defineEmits<{ (e: 'close'): void }>()
+  const emit = defineEmits<(e: 'close') => void>()
 
   const { t } = useI18n()
 

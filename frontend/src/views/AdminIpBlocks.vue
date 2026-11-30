@@ -204,8 +204,8 @@
       !blocking.value &&
       newSubject.value.trim().length > 0 &&
       Number.isInteger(effectiveMinutes.value) &&
-      (effectiveMinutes.value as number) >= 1 &&
-      (effectiveMinutes.value as number) <= 43200,
+      (effectiveMinutes.value) >= 1 &&
+      (effectiveMinutes.value) <= 43200,
   )
 
   /** How many addresses a CIDR covers, as text for the confirm dialog. Display

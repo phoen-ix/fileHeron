@@ -74,7 +74,7 @@ test('a hashed asset keeps the security headers a location block would drop', as
   })
   expect(assetUrl).toBeTruthy()
 
-  const resp = await request.get(assetUrl as string)
+  const resp = await request.get(assetUrl!)
   expect(resp.status()).toBe(200)
   const h = resp.headers()
   expect(h['cache-control']).toContain('immutable')
@@ -154,7 +154,7 @@ test('a public ZIP download resumes through the edge and is charged once', async
   })
   expect(sh.status).toBe(201)
   const created = (await sh.json()) as { id: string; public_link?: { url: string } }
-  const token = (created.public_link?.url ?? '').split('/d/').pop() as string
+  const token = (created.public_link?.url ?? '').split('/d/').pop()!
   expect(token, 'the create response must return the plaintext link once').toBeTruthy()
 
   for (const name of ['one.bin', 'two.bin']) {
@@ -199,7 +199,7 @@ test('a public ZIP download resumes through the edge and is charged once', async
   const full = await fetch(zipUrl)
   expect(full.status).toBe(200)
   expect(full.headers.get('accept-ranges'), 'a proxy hop stripped Accept-Ranges').toBe('bytes')
-  const etag = full.headers.get('etag') as string
+  const etag = full.headers.get('etag')!
   expect(etag).toBeTruthy()
   const whole = Buffer.from(await full.arrayBuffer())
 

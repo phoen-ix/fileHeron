@@ -283,11 +283,11 @@ export interface LiveChecks {
 
 export interface SystemStatusResponse {
   live: LiveChecks
-  crons: Array<{
+  crons: {
     job_name: string
     last_run: CronRunDTO | null
     last_24h: { success: number; failure: number; running: number }
-  }>
+  }[]
   recent_failures: CronRunDTO[]
   email_undeliverable_24h: number
   /** Self-update surface. `running` + `sha` are baked into the image;

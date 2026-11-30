@@ -52,7 +52,7 @@ export function useKeyboardShortcuts() {
   function armPending(prefix: 'g') {
     pendingPrefix = prefix
     if (pendingTimer) clearTimeout(pendingTimer)
-    pendingTimer = setTimeout(() => clearPending(), SEQUENCE_TIMEOUT_MS)
+    pendingTimer = setTimeout(() => { clearPending(); }, SEQUENCE_TIMEOUT_MS)
   }
 
   function onKeydown(e: KeyboardEvent) {

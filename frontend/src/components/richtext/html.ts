@@ -45,13 +45,13 @@ export function htmlToDoc(html: string): PMNode {
  * of what HTML is allowed - the backend's - and makes the editor show what will
  * actually be stored. */
 function stripTableWidths(root: HTMLElement): void {
-  root.querySelectorAll('colgroup, col').forEach((el) => el.remove())
+  root.querySelectorAll('colgroup, col').forEach((el) => { el.remove(); })
   root.querySelectorAll('td[width], th[width]').forEach((el) => {
     el.removeAttribute('width')
   })
   root
     .querySelectorAll('table[style], td[style], th[style], col[style]')
-    .forEach((el) => el.removeAttribute('style'))
+    .forEach((el) => { el.removeAttribute('style'); })
 }
 
 /** Serialise a ProseMirror document back to an HTML string. */

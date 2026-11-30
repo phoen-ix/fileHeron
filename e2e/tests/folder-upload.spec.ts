@@ -15,7 +15,7 @@ import { ADMIN, USER, apiFetch, apiLogin, forceResumableUploads } from '../helpe
 test('a picked folder keeps its structure on the share page and in the ZIP', async ({ page }) => {
   const admin = await apiLogin(ADMIN.email, ADMIN.password)
   const search = await apiFetch(admin, `/api/users/search?q=${encodeURIComponent(USER.email)}`)
-  const recipientId = ((await search.json()).items as Array<{ user_id: number; email: string }>)
+  const recipientId = ((await search.json()).items as { user_id: number; email: string }[])
     .find((u) => u.email === USER.email)?.user_id
   expect(recipientId).toBeTruthy()
   const sh = await apiFetch(admin, '/api/shares', {
@@ -56,7 +56,7 @@ test('a picked folder keeps its structure on the share page and in the ZIP', asy
   expect(tusPatches.length).toBe(3)
 
   // Each file landed with its folder - read from the API, not the UI.
-  type Row = { original_filename: string; relative_dir: string | null; state: string }
+  interface Row { original_filename: string; relative_dir: string | null; state: string }
   let rows: Row[] = []
   await expect
     .poll(

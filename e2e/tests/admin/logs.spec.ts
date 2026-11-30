@@ -218,7 +218,7 @@ test.describe('mail log', () => {
     let id = 0
     await expect
       .poll(async () => {
-        const r = await api<{ items: Array<{ id: number }> }>(
+        const r = await api<{ items: { id: number }[] }>(
           `/api/admin/mail-log?recipient_user_id=${u.id}`,
         )
         id = r.items[0]?.id ?? 0

@@ -27,7 +27,7 @@ async function newShareForm(page: import('@playwright/test').Page, ceiling = 1) 
 
 async function filesOf(token: string, shareUrl: string) {
   const id = shareUrl.split('/share/')[1]
-  const share = await ok<{ files: Array<{ original_filename: string; size_bytes: number }> }>(
+  const share = await ok<{ files: { original_filename: string; size_bytes: number }[] }>(
     apiFetch(token, `/api/shares/${id}`),
     'read share',
   )

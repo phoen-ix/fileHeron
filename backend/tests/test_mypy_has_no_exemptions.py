@@ -68,9 +68,9 @@ def test_mypy_is_pinned_like_ruff():
     the errors it would have surfaced were inside exempt modules."""
     with PYPROJECT.open("rb") as fh:
         cfg = tomllib.load(fh)
-    dev = cfg["project"]["optional-dependencies"]["dev"]
+    dev = cfg["dependency-groups"]["dev"]
     mypy_specs = [d for d in dev if d.replace(" ", "").startswith("mypy")]
-    assert mypy_specs, "mypy is not in the dev extra at all"
+    assert mypy_specs, "mypy is not in the dev dependency group at all"
     assert all("==" in s for s in mypy_specs), (
         f"mypy must be pinned exactly, as ruff is: {mypy_specs}"
     )

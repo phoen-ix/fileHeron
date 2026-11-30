@@ -17,7 +17,7 @@ import yaml
 
 _ROOT = Path(__file__).resolve().parents[3]
 _WORKFLOW = _ROOT / ".github" / "workflows" / "client-release.yml"
-_LOCK = _ROOT / "client" / "requirements-build.lock"
+_LOCK = _ROOT / "client" / "requirements-dev.lock"
 _PYPROJECT = _ROOT / "client" / "pyproject.toml"
 
 
@@ -43,7 +43,7 @@ def test_only_the_publish_job_can_write():
 def test_the_build_installs_from_the_hashed_lock():
     steps = _workflow()["jobs"]["build-windows"]["steps"]
     install = "\n".join(str(s.get("run", "")) for s in steps if "pip install" in str(s.get("run", "")))
-    assert "--require-hashes -r client/requirements-build.lock" in install
+    assert "--require-hashes --no-deps -r client/requirements-dev.lock" in install
     assert "pip install --no-deps -e ./client" in install
     assert "[build,dev]" not in install
 

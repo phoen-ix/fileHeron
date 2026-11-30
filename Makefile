@@ -18,7 +18,7 @@ help:
 	@echo "  lint / lint-backend / lint-frontend   CI lint gates (ruff + eslint + prettier)"
 	@echo "  lint-docker    backend ruff in an ephemeral python:3.15-slim (no local ruff needed)"
 	@echo "  typecheck      backend mypy, exactly as CI's infra-lint job runs it"
-	@echo "  test / test-backend / test-frontend   pytest (needs backend .[dev]) + vitest"
+	@echo "  test / test-backend / test-frontend   pytest (needs backend requirements-dev.lock) + vitest"
 	@echo "  test-mariadb   the three real-MariaDB test files, in throwaway containers"
 	@echo "  build          frontend production build (vue-tsc type-check + vite)"
 	@echo "  dev            docker compose dev stack (auto-reload + HMR)"
@@ -30,8 +30,8 @@ lint: lint-backend lint-frontend typecheck
 
 test: test-backend test-frontend
 
-# Assumes `cd backend && pip install -e .[dev]` (see CONTRIBUTING.md). In-memory
-# SQLite via conftest - no running services needed.
+# Assumes `cd backend && pip install --require-hashes --no-deps -r requirements-dev.lock`
+# (see CONTRIBUTING.md). In-memory SQLite via conftest - no running services needed.
 test-backend:
 	cd backend && python -m pytest -q
 
@@ -72,8 +72,8 @@ seed:
 typecheck:
 	cd backend && docker run --rm -v "$$PWD":/w -w /w -e PYTHONDONTWRITEBYTECODE=1 \
 		-e PIP_ROOT_USER_ACTION=ignore python:3.15-trixie sh -c \
-		'set -e; pip install -q --require-hashes -r requirements.lock; \
-		 pip install -q -e ".[dev]"; python -m mypy app scripts'
+		'set -e; pip install -q --require-hashes --no-deps -r requirements-dev.lock; \
+		 python -m mypy app scripts'
 
 # Frontend uses prettier; backend style is enforced by ruff (make lint).
 fmt:

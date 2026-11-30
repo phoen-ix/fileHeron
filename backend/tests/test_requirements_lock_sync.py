@@ -1,7 +1,7 @@
 """`requirements.lock` must actually satisfy `pyproject.toml`.
 
 The production image installs `--require-hashes -r requirements.lock`
-(`docker/backend/Dockerfile`), while CI's backend-tests job installs from
+(`docker/backend/Dockerfile`), while CI's backend-tests job used to install from
 `pyproject.toml`. Nothing compared the two, so a dependency added to pyproject
 and forgotten in the lock passed every test and was missing at runtime - and
 Dependabot cannot regenerate a hash-locked file, so it drifts by hand or not at
@@ -66,8 +66,8 @@ def test_every_declared_dependency_is_locked():
     assert not missing, (
         f"declared in pyproject.toml but absent from requirements.lock: {missing}. "
         "The production image installs from the lock, so these would be missing at "
-        "runtime. Regenerate: uv pip compile pyproject.toml --generate-hashes "
-        "-o requirements.lock"
+        "runtime. Regenerate: mise x uv@0.13.10 -- bash scripts/lock.sh backend "
+        "(from the repository root)"
     )
 
 

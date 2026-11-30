@@ -88,16 +88,18 @@ jobs:
           python-version: '3.15'
           check-latest: true
           cache: 'pip'
-          cache-dependency-path: 'client/requirements-build.lock'
+          cache-dependency-path: 'client/requirements-dev.lock'
 
       # Hash-locked, like backend/requirements.lock. The .exe bundles whatever
       # this installs, and `pip install -e "./client[build,dev]"` against
-      # floor-only ranges shipped whatever PyPI served on tag day. The package
-      # itself is installed separately with --no-deps: a local path cannot be
-      # hashed, and --require-hashes refuses to mix the two.
+      # floor-only ranges shipped whatever PyPI served on tag day. The dev lock
+      # carries PyInstaller and the test tools; it is the lock client-tests
+      # install on every push. The package itself is installed separately with
+      # --no-deps: a local path cannot be hashed, and --require-hashes refuses
+      # to mix the two.
       - name: Install client + build deps (hash-locked)
         run: |
-          pip install --require-hashes -r client/requirements-build.lock
+          pip install --require-hashes --no-deps -r client/requirements-dev.lock
           pip install --no-deps -e ./client
 
       - name: Run unit tests

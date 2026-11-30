@@ -21,8 +21,17 @@ If your host user isn't UID 1000, first make the data dirs writable:
 
 ```bash
 cd backend
-pip install -e '.[dev]'
+pip install --require-hashes --no-deps -r requirements-dev.lock
 python -m pytest -q         # or: make test-backend
+```
+
+The hashed locks (`requirements.lock` for the image, `requirements-dev.lock` = it plus the
+dev tools) come from `pyproject.toml`; after changing a dependency there, regenerate them
+from the repository root:
+
+```bash
+mise x uv@0.13.10 -- bash scripts/lock.sh backend
+LOCK_PLATFORM=windows mise x uv@0.13.10 -- bash scripts/lock.sh client   # the desktop client ships for Windows
 ```
 
 ### Frontend

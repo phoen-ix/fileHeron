@@ -133,8 +133,7 @@ docker run --rm --network "$NETWORK" \
         # The LOCKED closure, exactly as CI installs it. Resolved ranges would
         # type- and run-check against whatever PyPI served this morning rather
         # than what the image ships.
-        pip install -q --require-hashes -r requirements.lock
-        pip install -q pytest pytest-asyncio aiosqlite
+        pip install -q --require-hashes --no-deps -r requirements-dev.lock
         python -m pytest -q -p no:cacheprovider -rs '"${FILES[*]}"'
     '
 

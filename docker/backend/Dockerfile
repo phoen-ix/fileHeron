@@ -11,7 +11,7 @@ FROM python:3.15.2-trixie AS deps
 WORKDIR /build
 COPY backend/requirements.lock ./
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --require-hashes --prefix=/install -r requirements.lock
+    pip install --require-hashes --no-deps --prefix=/install -r requirements.lock
 
 FROM python:3.15.2-slim-trixie
 
@@ -40,21 +40,13 @@ LABEL org.opencontainers.image.version="${FH_VERSION}" \
 # from source (hiredis and PyYAML on Python 3.15) build in the `deps` stage above.
 
 # Python deps first (cache layer). Install from the committed, fully-pinned +
-# hashed lock (regenerate with `uv pip compile pyproject.toml --generate-hashes
-# -o requirements.lock`): reproducible builds + integrity verification against a
-# typosquat / compromised upstream, instead of resolving `>=` ranges fresh from
+# hashed lock (regenerate with `mise x uv@0.13.10 -- bash scripts/lock.sh backend`
+# from the repository root): reproducible builds + integrity verification against
+# a typosquat / compromised upstream, instead of resolving `>=` ranges fresh from
 # PyPI on every build (audit M12). `pip install .` here only ever pulled deps
-# anyway - the app source is COPYed below and run from WORKDIR.
-#
-# 70 of the 72 entries in the lock carry a `# via -c constraints.txt`
-# provenance line. That file is NOT in the repo and is not missing: `bcb6d23`
-# used a throwaway constraints file to pin everything already resolved while
-# dropping fastapi-cloud-cli, "so exactly five packages left and nothing else
-# moved". It was a one-off minimal-diff technique, not an input to the build.
-# Regenerate with the command above and those lines simply disappear; do NOT go
-# looking for the file or recreate it. The lock is verified against
-# pyproject.toml's ranges by tests/test_requirements_lock_sync.py and scanned by
-# CI's dependency-audit job, so nothing depends on reproducing that resolve.
+# anyway - the app source is COPYed below and run from WORKDIR. The lock is
+# verified against pyproject.toml's ranges by tests/test_requirements_lock_sync.py
+# and scanned by CI's dependency-audit job.
 COPY backend/pyproject.toml backend/requirements.lock ./
 COPY --from=deps /install /usr/local
 # Fail the build on a broken/conflicting dependency closure. Complements the

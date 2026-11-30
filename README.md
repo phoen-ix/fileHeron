@@ -245,7 +245,7 @@ gates to run before pushing in [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Running tests
 
 ```bash
-make lint && make test                    # ruff + eslint + prettier + mypy, then pytest + vitest (needs backend .[dev])
+make lint && make test                    # ruff + eslint + prettier + mypy, then pytest + vitest (needs backend requirements-dev.lock)
 make test-mariadb                         # the real-MariaDB test files, in throwaway containers
 docker compose -f docker-compose.yml -f docker-compose.dev.yml exec backend pytest -q   # backend (dev stack; the prod image ships no test deps)
 cd frontend && npm run build              # vue-tsc type-check + Vite build (the pre-ship gate)

@@ -9,17 +9,11 @@ WORKDIR /app
 # them in a separate stage and stays compiler-free; this image is never shipped.
 # No apt installs, and the backend healthcheck runs Python, not curl.
 #
-# The runtime packages come hash-checked from requirements.lock, so the dev
-# stack runs what production runs instead of whatever PyPI resolves today. The
-# dev extras (pytest, ruff, mypy, ...) go on top, constrained by the same lock
-# so they cannot move a runtime package. The constraints are a hash-stripped
-# copy: pip refuses hashed constraints next to a local project ("Can't verify
-# hashes ... because they point to directories").
-COPY backend/pyproject.toml backend/requirements.lock ./
-RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r requirements.lock \
-    && sed -e '/--hash=/d' -e 's/ \\$//' requirements.lock > /tmp/constraints.txt \
-    && pip install -c /tmp/constraints.txt '.[dev]' \
-    && rm /tmp/constraints.txt
+# Hash-checked from requirements-dev.lock: requirements.lock (what production
+# runs) plus the dev tools (pytest, ruff, mypy, ...), locked against it so they
+# cannot move a runtime package. pyproject.toml carries the pytest config.
+COPY backend/pyproject.toml backend/requirements-dev.lock ./
+RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes --no-deps -r requirements-dev.lock
 
 COPY backend/alembic.ini ./alembic.ini
 # app/, alembic/, scripts/, tests/ are mounted via docker-compose.dev.yml

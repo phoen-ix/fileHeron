@@ -72,7 +72,8 @@ dependencies = [
     "pillow>=10.4",
 ]
 
-[project.optional-dependencies]
+[dependency-groups]
+# Locked into requirements-dev.lock with the runtime closure (`scripts/lock.sh`).
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",

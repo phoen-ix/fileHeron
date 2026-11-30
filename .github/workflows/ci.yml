@@ -58,25 +58,20 @@ jobs:
         with:
           python-version: '3.15'
           cache: pip
-          cache-dependency-path: backend/pyproject.toml
-      # Install the LOCKED closure first, then the dev extras on top.
+          cache-dependency-path: backend/requirements-dev.lock
+      # Install the LOCKED closure: requirements-dev.lock is requirements.lock
+      # (what the image ships) plus the dev tools, constrained to it.
       #
-      # `pip install .[dev]` alone resolves the `>=` ranges fresh from PyPI, so
+      # `pip install .[dev]` alone resolved the `>=` ranges fresh from PyPI, so
       # the suite ran against whatever was newest that morning while the image
       # ships requirements.lock - two different dependency closures, with the
       # tested one being the closure that never reaches production (audit
-      # 2026-07-30, deps-8). The lock goes in with hashes; `--no-deps` on the
-      # project install stops pip re-resolving what the lock just pinned; the
-      # dev tools are test-only and stay unpinned apart from ruff, which
-      # pyproject pins deliberately.
-      - name: Install locked runtime deps
-        run: pip install --require-hashes -r requirements.lock
-      - name: Install the project + dev extras
+      # 2026-07-30, deps-8). `--no-deps` on both installs stops pip re-resolving
+      # what the lock pinned.
+      - name: Install (locked closure + dev tools)
         run: |
+          pip install --require-hashes --no-deps -r requirements-dev.lock
           pip install --no-deps -e .
-          pip install '.[dev]' --no-deps
-          pip install pytest pytest-asyncio pytest-cov mypy aiosqlite 'moto[s3]' pip-audit
-          pip install "ruff==$(sed -n 's/.*"ruff==\([0-9.]*\)".*/\1/p' pyproject.toml)"
       # pip check guards the declared dependency closure (same gate the
       # backend image build runs).
       - name: pip check
@@ -121,7 +116,7 @@ jobs:
         with:
           python-version: '3.15'
           cache: pip
-          cache-dependency-path: backend/pyproject.toml
+          cache-dependency-path: backend/requirements-dev.lock
       # Install the LOCKED closure, not resolved ranges. backend-tests does this
       # already and explains why; these two jobs did not, so alembic-roundtrip
       # and redis-tests were exercising a dependency set that never ships
@@ -129,10 +124,8 @@ jobs:
       # shipped versions could pass here.
       - name: Install (locked closure, matching the image)
         run: |
-          pip install --require-hashes -r requirements.lock
+          pip install --require-hashes --no-deps -r requirements-dev.lock
           pip install --no-deps -e .
-          pip install '.[dev]' --no-deps
-          pip install pytest pytest-asyncio aiosqlite
       # Both real-MariaDB files, named explicitly. This step was scoped to
       # test_alembic_roundtrip.py alone, so tests/test_mariadb_semantics.py -
       # added in 1264117, gated on the same RUN_ALEMBIC_ROUNDTRIP flag - SKIPPED
@@ -188,7 +181,7 @@ jobs:
         with:
           python-version: '3.15'
           cache: pip
-          cache-dependency-path: backend/pyproject.toml
+          cache-dependency-path: backend/requirements-dev.lock
       # Install the LOCKED closure, not resolved ranges. backend-tests does this
       # already and explains why; these two jobs did not, so alembic-roundtrip
       # and redis-tests were exercising a dependency set that never ships
@@ -196,10 +189,8 @@ jobs:
       # shipped versions could pass here.
       - name: Install (locked closure, matching the image)
         run: |
-          pip install --require-hashes -r requirements.lock
+          pip install --require-hashes --no-deps -r requirements-dev.lock
           pip install --no-deps -e .
-          pip install '.[dev]' --no-deps
-          pip install pytest pytest-asyncio aiosqlite
       - name: Redis-backed tests
         env:
           RUN_REDIS_TESTS: '1'
@@ -290,14 +281,16 @@ jobs:
           # The patch the release build bundles (client-release.yml).
           check-latest: true
           cache: pip
-          cache-dependency-path: client/requirements-build.lock
+          cache-dependency-path: client/requirements-dev.lock
       # The SAME hashed closure the release job builds the .exe from, so every
       # push proves the lock installs on the Windows runner before anyone tags -
       # a client-v* tag is immutable, and a lock that only failed at release
-      # time would burn the version number.
-      - name: Install (hash-locked, with dev extras)
+      # time would burn the version number. It is locked for Windows; on the
+      # ubuntu leg keyring's Linux backends (secretstorage, jeepney) are absent,
+      # which the suite does not need.
+      - name: Install (hash-locked, with the dev and build tools)
         run: |
-          pip install --require-hashes -r requirements-build.lock
+          pip install --require-hashes --no-deps -r requirements-dev.lock
           pip install --no-deps -e .
       - name: Pytest
         run: pytest -q -p no:cacheprovider -rs
@@ -309,9 +302,7 @@ jobs:
       # and running it twice would only double the noise on a failure.
       - name: Ruff
         if: matrix.os == 'ubuntu-latest'
-        run: |
-          pip install "ruff==$(sed -n 's/.*"ruff==\([0-9.]*\)".*/\1/p' ../backend/pyproject.toml)"
-          ruff check .
+        run: ruff check .
 
       # Runs on every push, so a version mismatch is a red commit on main
       # rather than a burned tag. `client-v*` tags are immutable by repo
@@ -394,9 +385,9 @@ jobs:
       # covering 37% of app/ by line; that list is now EMPTY and
       # tests/test_mypy_has_no_exemptions.py keeps it so.
       #
-      # Install the LOCKED closure first, exactly as backend-tests does and for
-      # the same reason: resolving `.[dev]` fresh type-checks against whatever
-      # stubs PyPI served this morning, not the ones the image ships. pip output
+      # Install the LOCKED closure, exactly as backend-tests does and for the
+      # same reason: resolving `.[dev]` fresh type-checked against whatever
+      # stubs PyPI served that morning, not the ones the image ships. pip output
       # is no longer swallowed - a failed install used to surface only as
       # "No module named mypy" from the next line. The full Debian image, not
       # slim: on 3.15 hiredis and PyYAML build from source and need its compiler.
@@ -408,8 +399,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD/backend:/w" -w /w -e PYTHONDONTWRITEBYTECODE=1 python:3.15-trixie sh -c '
             set -e
-            pip install --require-hashes -r requirements.lock
-            pip install -e ".[dev]"
+            pip install --require-hashes --no-deps -r requirements-dev.lock
             python -m mypy app scripts
           '
       # Every finding fails, info and style included: the Dockerfiles were made
@@ -475,8 +465,10 @@ jobs:
       # The desktop client's runtime deps are BUNDLED into a distributed .exe -
       # end users cannot patch them, only a new release can - and nothing here
       # or in client-release.yml was auditing them. The same Python as the leg
-      # that actually builds the executable. Runtime deps only: the `dev`/`build`
-      # extras (pytest, pyinstaller) never ship.
+      # that actually builds the executable. Runtime deps only, as locked for
+      # Windows (requirements.lock; the dev group - pytest, pyinstaller - never
+      # ships). --disable-pip reads the pins as they are: pip on this Linux
+      # runner would ask for keyring's Linux-only dependencies.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.15'
@@ -484,7 +476,7 @@ jobs:
         working-directory: client
         run: |
           pip install pip-audit
-          pip-audit --progress-spinner off .
+          pip-audit --disable-pip -r requirements.lock --progress-spinner off
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'

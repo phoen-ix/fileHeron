@@ -36,12 +36,16 @@ dependencies = [
     "platformdirs>=4",
 ]
 
-[project.optional-dependencies]
-build = ["pyinstaller>=6.10", "pillow>=10.4"]
+[dependency-groups]
+# Locked for Windows into requirements-dev.lock (`LOCK_PLATFORM=windows scripts/lock.sh client`). The release
+# build's tools are here too, so client-tests install the very closure client-release builds the .exe from.
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.23",
     "respx>=0.21",
+    "ruff==0.17.6",
+    "pyinstaller>=6.10",
+    "pillow>=10.4",
 ]
 
 [project.scripts]

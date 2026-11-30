@@ -63,8 +63,9 @@ yourself and Authenticode-sign it with your own certificate (see
 cd client
 python3 -m venv .venv
 . .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -e .[dev]
-pytest                        # 259 tests across 34 files (no GUI, no network)
+pip install --require-hashes --no-deps -r requirements-dev.lock
+pip install --no-deps -e .
+pytest                        # 326 tests across 40 files (no GUI, no network)
 python -m fileheron_client    # launches the GUI against the server URL the config dialog asks for
 ```
 
@@ -77,9 +78,13 @@ tkinter rather than pulling GPL-3.0 tkcalendar.
 ## Build a Windows .exe locally
 
 ```bash
-pip install -e .[build]
+pip install --require-hashes --no-deps -r requirements-dev.lock   # carries PyInstaller
+pip install --no-deps -e .
 pyinstaller pyinstaller.spec    # produces dist/fileheron-client.exe
 ```
+
+The locks are resolved for Windows; regenerate them from the repository root after
+changing `pyproject.toml`: `LOCK_PLATFORM=windows mise x uv@0.13.10 -- bash scripts/lock.sh client`.
 
 PyInstaller's `--onefile` mode extracts the bundled assets to a temp
 dir at runtime (~3 s cold start on Windows).
@@ -112,7 +117,7 @@ Source artwork is `assets/heron.svg` (copied from
 after the SVG changes:
 
 ```bash
-pip install pillow cairosvg     # one-off, not in [build]
+pip install pillow cairosvg     # one-off, cairosvg is not in the dev lock
 python scripts/make_icon.py
 ```
 

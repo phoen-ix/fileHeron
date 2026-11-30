@@ -2,3 +2,6 @@
 
 # style: ruff format (ruff 0.17.6, the fleet config) over backend/, client/ and the updater executor
 6f1ad82de382195b18151d1f9d252a8fde01c24c
+
+# style: Prettier with the fleet .prettierrc (semicolons, width 120) over frontend/ and e2e/
+eec360a059c3e87c9fed1edc80165b251f7319b6

@@ -85,3 +85,8 @@ logs/
 
 # Claude Code internal state
 .claude/
+
+# Secrets, envs, test and coverage output (fleet STANDARDS.md)
+coverage/
+test-results/
+playwright-report/

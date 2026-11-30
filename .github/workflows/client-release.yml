@@ -16,7 +16,8 @@ permissions:
 
 jobs:
   build-windows:
-    runs-on: windows-latest
+    runs-on: windows-2025
+    timeout-minutes: 60
     permissions:
       contents: read
     defaults:
@@ -174,6 +175,7 @@ jobs:
     needs: build-windows
     if: startsWith(github.ref, 'refs/tags/client-v')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write   # softprops/action-gh-release writes the release
     steps:
@@ -211,7 +213,7 @@ jobs:
           } > release-body.md
 
       - name: Publish release with .exe attached
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           name: 'Desktop client ${{ steps.ver.outputs.version }}'

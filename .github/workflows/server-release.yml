@@ -11,8 +11,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: write    # softprops/action-gh-release writes to releases
-  packages: write    # push to ghcr.io
+  contents: read     # each job widens its own: build/publish-latest packages, release contents
 
 jobs:
   # Everything that can be decided from a checkout alone, decided FIRST.
@@ -33,6 +32,7 @@ jobs:
   # the STEP, which is exactly the shape client-release.yml already uses.
   gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -72,6 +72,7 @@ jobs:
   build:
     needs: [gate, ci, e2e]
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: read
       packages: write   # push images to ghcr.io
@@ -118,9 +119,9 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "git_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -135,7 +136,7 @@ jobs:
       # certificate. Signatures attach to the DIGEST, so publish-latest's
       # re-tag below needs no second signature. A workflow_dispatch run signs
       # under `refs/heads/<branch>`, which the verifiers reject by design.
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # Only the immutable version tag is published here. `:latest` is moved in
       # a separate job that needs the WHOLE matrix - see publish-latest below.
@@ -146,7 +147,7 @@ jobs:
           BASE="ghcr.io/${REPO_LOWER}/${{ matrix.image }}"
           echo "tags=${BASE}:${{ steps.meta.outputs.version }}" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: build
         with:
           context: .
@@ -301,6 +302,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     env:
       # The five images this job retags and verifies - one list for both loops.
       FH_RELEASE_IMAGES: >-
@@ -310,8 +312,8 @@ jobs:
       contents: read
       packages: write   # re-tag the published manifests as :latest
     steps:
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -326,7 +328,7 @@ jobs:
             docker buildx imagetools create --prefer-index=false \
               --tag "${BASE}:latest" "${BASE}:${GITHUB_REF_NAME}"
           done
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: ":latest verifies under this run's signing identity"
         env:
           IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/server-release.yml@${{ github.ref }}
@@ -348,6 +350,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, publish-latest]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write   # softprops/action-gh-release writes the release
     steps:
@@ -379,7 +382,7 @@ jobs:
             } >> release-body.md
           fi
 
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           name: 'Server ${{ github.ref_name }}'

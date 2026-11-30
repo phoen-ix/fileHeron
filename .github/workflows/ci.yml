@@ -36,9 +36,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # Per-job least privilege. The workflow-level block below already caps this
     # workflow, but a job-level declaration is what survives being called from
     # server-release.yml, and it makes each job's needs auditable on its own.
@@ -91,6 +96,7 @@ jobs:
   # so without this the downgrade paths sit untested until a rollback needs them.
   alembic-roundtrip:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     defaults:
@@ -161,6 +167,7 @@ jobs:
   # like the alembic roundtrip; this job is where it actually runs.
   redis-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     defaults:
@@ -218,6 +225,7 @@ jobs:
   # import that type-checks but will not build.
   frontend-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     defaults:
@@ -265,8 +273,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-2025]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     permissions:
       contents: read
     defaults:
@@ -334,6 +343,7 @@ jobs:
   # production unparsed (audit 2026-07-30).
   infra-lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -449,6 +459,7 @@ jobs:
   # those separately. Fails on high/critical in production deps.
   dependency-audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:

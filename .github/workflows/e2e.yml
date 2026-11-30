@@ -49,6 +49,7 @@ concurrency:
 jobs:
   playwright:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     # Two shards, each on its own stack; the docs tour runs after shard 2.
     strategy:
       fail-fast: false

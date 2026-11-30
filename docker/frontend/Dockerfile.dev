@@ -1,9 +1,12 @@
 # Dev image: Vite dev server with HMR, mounted source.
 FROM node:26.13.1-alpine3.24
 WORKDIR /app
+# node owns /app, so npm ci and Vite's node_modules/.vite cache need no root.
+RUN chown node:node /app
+USER node
 
-COPY frontend/package.json frontend/package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY --chown=node:node frontend/package.json frontend/package-lock.json ./
+RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci --no-audit --no-fund
 
 # Source is mounted via docker-compose.dev.yml.
 EXPOSE 5173

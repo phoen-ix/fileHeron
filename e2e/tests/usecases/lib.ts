@@ -117,7 +117,7 @@ export const given = {
         'quarantine_file(db, file=db.get(File, sys.argv[1]), signature="Eicar-Test-Signature")',
         'db.commit()',
       ].join('\n'),
-      detail.files[0].id,
+      detail.files[0]!.id,
     )
     return share
   },

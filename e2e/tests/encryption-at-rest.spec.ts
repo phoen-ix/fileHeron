@@ -40,7 +40,7 @@ function storedForm(fileId: string): { enc: string; head: string } {
   })
   if (r.status !== 0) throw new Error(`[e2e] storedForm ${fileId}: ${r.stderr}`)
   const [enc, head] = r.stdout.trim().split(' ')
-  return { enc, head }
+  return { enc: enc!, head: head! }
 }
 
 async function newShare(token: string, label: string): Promise<string> {
@@ -61,7 +61,7 @@ async function newShare(token: string, label: string): Promise<string> {
   return (await r.json()).id as string
 }
 
-async function upload(token: string, shareId: string, name: string, data: Uint8Array): Promise<string> {
+async function upload(token: string, shareId: string, name: string, data: Uint8Array<ArrayBuffer>): Promise<string> {
   const form = new FormData()
   form.append('share_id', shareId)
   form.append('file', new Blob([data], { type: 'application/octet-stream' }), name)

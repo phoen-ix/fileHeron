@@ -111,11 +111,11 @@ test.beforeAll(async ({ browser }) => {
   )
   data = {
     shareId: share.id,
-    linkToken: share.linkUrl!.split('/d/')[1],
+    linkToken: share.linkUrl!.split('/d/')[1]!,
     secretId: secret.id,
-    secretLink: secret.link_url.split('#')[1],
+    secretLink: secret.link_url.split('#')[1]!,
     requestId: request.id,
-    requestLink: request.link_url.split('#')[1],
+    requestLink: request.link_url.split('#')[1]!,
   }
   for (const who of WHO) pages[who] = await open(browser, who === 'guest' ? undefined : people[who])
 })

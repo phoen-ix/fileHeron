@@ -74,7 +74,7 @@ export async function ok<T = unknown>(r: Response | Promise<Response>, what: str
 }
 
 /** A fresh, verified account made by the admin (no invite round-trip). */
-export async function newUser(role: Role, label = role): Promise<Persona> {
+export async function newUser(role: Role, label: string = role): Promise<Persona> {
   const tag = uid()
   const p = { email: `${label}-${tag}@e2e.example`, password: freshPassword(), name: `${label} ${tag}`, role }
   const created = await ok<{ id: number }>(
@@ -272,8 +272,8 @@ export async function mailed(
           if (r.status !== 0) throw new Error(`[e2e] docker logs ${c}: ${r.stderr}`)
           for (const [, to, body] of (r.stderr + r.stdout).matchAll(PRINTED_MAIL)) {
             if (to !== email) continue
-            const m = [...body.matchAll(every)]
-            if (m.length) found = m[m.length - 1]
+            const m = [...body!.matchAll(every)]
+            if (m.length) found = m[m.length - 1]!
           }
         }
         return found !== null
@@ -288,5 +288,5 @@ export async function mailed(
  * backend or the worker with SMTP unset - the mail log masks these tokens). */
 export async function mailedToken(kind: string, email: string, timeout = 20_000): Promise<string> {
   const m = await mailed(email, new RegExp(`/${kind}/([A-Za-z0-9._~-]+)`), timeout, `a /${kind}/ link`)
-  return m[1]
+  return m[1]!
 }

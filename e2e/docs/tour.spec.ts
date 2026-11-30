@@ -75,7 +75,8 @@ test.beforeAll(async ({ browser }, info) => {
       ...u.contextOptions,
     })
     const page = await ctx.newPage()
-    await signIn(page, ...CREDS[who])
+    const [email, password] = CREDS[who]
+    await signIn(page, email, password)
     await page.close()
     ctxs[who] = ctx
   }

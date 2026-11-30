@@ -288,7 +288,7 @@ test.describe('a user page', () => {
     await confirm(page)
     await expect(page.getByText('No active sessions.')).toBeVisible()
     // The revoked device can no longer refresh.
-    expect((await ctxs[1].request.post('/api/auth/refresh')).status()).toBe(401)
+    expect((await ctxs[1]!.request.post('/api/auth/refresh')).status()).toBe(401)
     for (const c of ctxs) await c.close()
   })
 

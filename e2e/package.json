@@ -7,7 +7,8 @@
   },
   "scripts": {
     "test": "playwright test",
-    "docs": "playwright test -c playwright.docs.config.ts"
+    "docs": "playwright test -c playwright.docs.config.ts",
+    "typecheck": "tsc"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

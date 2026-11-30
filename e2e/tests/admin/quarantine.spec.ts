@@ -98,7 +98,8 @@ test('the uploader page links a quarantined file to the quarantine', async ({ ad
   const owner = await api<{ items: Array<{ uploader: { user_id?: number; id?: number } }> }>(
     `/api/admin/files?q=${encodeURIComponent(f.name)}&include_inactive=true`,
   )
-  const uploaderId = owner.items[0].uploader.user_id ?? owner.items[0].uploader.id
+  const uploader = owner.items[0]!.uploader
+  const uploaderId = uploader.user_id ?? uploader.id
   await page.goto(`/admin/users/${uploaderId}`)
   await page
     .locator('.file-item', { hasText: f.name })

@@ -71,7 +71,7 @@ test('public link password unlock (UI) + download-limit exhaustion (API)', async
     body: JSON.stringify({ password: pw }),
   })
   expect(unlock.ok).toBeTruthy()
-  const cookie = (unlock.headers.get('set-cookie') ?? '').split(';')[0]
+  const cookie = (unlock.headers.get('set-cookie') ?? '').split(';')[0]!
 
   const meta = await fetch(`${BASE}/api/public/${token}`, { headers: { cookie } })
   const fileId = (await meta.json()).files[0].id as string

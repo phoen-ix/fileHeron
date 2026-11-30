@@ -28,7 +28,7 @@ export function tokenFromStdout(kind: string, container = BACKEND_CONTAINER): st
   const logs = r.stderr + r.stdout
   const matches = [...logs.matchAll(new RegExp(`/${kind}/([A-Za-z0-9._~-]+)`, 'g'))].map((m) => m[1])
   if (matches.length === 0) throw new Error(`[e2e] no /${kind}/ token in backend stdout`)
-  return matches[matches.length - 1]
+  return matches[matches.length - 1]!
 }
 
 /** Log in via the API and return the access token (for setup steps that aren't

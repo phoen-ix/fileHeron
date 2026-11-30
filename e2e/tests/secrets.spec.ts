@@ -92,7 +92,7 @@ test.describe.serial('secrets', () => {
     expect(created.status).toBe(201)
     const url = (await created.json()).link_url as string
     expect(url).toContain('/s#')
-    const token = url.split('#')[1]
+    const token = url.split('#')[1]!
 
     const anon = await browser.newContext()
     const pg = await anon.newPage()

@@ -161,7 +161,7 @@ test.beforeAll(async () => {
   ids = {
     user: employee.id,
     group: group.id,
-    mail: mails.items[0].id,
+    mail: mails.items[0]!.id,
     inbox: ingestMail(`Sweep mail ${s}`),
     sso: sso.id,
   }

@@ -224,12 +224,12 @@ test('two-factor: enrol, sign in with a code and a recovery code, regenerate, tu
   for (const expectIn of [true, false]) {
     await signOut(page)
     await fillCreds(page, p.email, p.password)
-    await page.getByLabel('Authentication code').fill(codes[0])
+    await page.getByLabel('Authentication code').fill(codes[0]!)
     await page.getByRole('button', { name: 'Continue' }).click()
     if (expectIn) await expect(page).not.toHaveURL(/\/login(\?|$)/, recoveryCheck)
     else await expect(page.getByRole('alert')).toBeVisible(recoveryCheck)
   }
-  await page.getByLabel('Authentication code').fill(codes[1])
+  await page.getByLabel('Authentication code').fill(codes[1]!)
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page).not.toHaveURL(/\/login(\?|$)/, recoveryCheck)
 
@@ -249,7 +249,7 @@ test('two-factor: enrol, sign in with a code and a recovery code, regenerate, tu
   // Turn it off with a new recovery code; the password alone signs in again.
   await page.getByRole('button', { name: 'Turn off two-factor' }).click()
   await page.getByLabel('Current password').fill(p.password)
-  await page.getByLabel('Six-digit code or recovery code').fill(fresh[0])
+  await page.getByLabel('Six-digit code or recovery code').fill(fresh[0]!)
   await page.getByRole('button', { name: 'Turn off two-factor' }).click()
   await expect(page.getByText('Two-factor disabled.')).toBeVisible(recoveryCheck)
   await signOut(page)

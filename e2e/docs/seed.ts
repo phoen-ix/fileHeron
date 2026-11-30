@@ -166,7 +166,7 @@ async function json<T>(r: Response, what: string): Promise<T> {
 
 /** A file whose first bytes match its extension, so the backend records the
  * same type a real upload would get; the rest is filler. */
-export function fileBytes(f: DemoFile): Uint8Array {
+export function fileBytes(f: DemoFile): Uint8Array<ArrayBuffer> {
   const buf = new Uint8Array(Math.round(f.bytes))
   const magic = f.name.endsWith('.pdf')
     ? '%PDF-1.7\n'
@@ -392,7 +392,7 @@ export async function seedDemo(): Promise<Demo> {
     'read the hero link',
   )
   if (!link.url) throw new Error('[docs seed] the hero share has no re-viewable link URL')
-  const heroLinkToken = link.url.split('/d/')[1]
+  const heroLinkToken = link.url.split('/d/')[1]!
 
   await seedExtras(admin)
   // Thomas signs in with a second factor; once enrolled, his password alone
@@ -435,7 +435,7 @@ export async function seedDemo(): Promise<Demo> {
     heroLinkToken,
     heldShareId,
     users,
-    groupId: groups[RIVERSIDE],
+    groupId: groups[RIVERSIDE]!,
     ...secret,
     ...request,
     ssoId,

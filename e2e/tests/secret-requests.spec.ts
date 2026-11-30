@@ -97,7 +97,7 @@ test.describe.serial('secret requests', () => {
     const body = await created.json()
     const url = body.link_url as string
     expect(url).toContain('/r#')
-    const token = url.split('#')[1]
+    const token = url.split('#')[1]!
     const content = `e2e-anon-answer-${Date.now()}`
 
     const anon = await browser.newContext()

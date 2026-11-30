@@ -76,7 +76,7 @@ jobs:
       # backend image build runs).
       - name: pip check
         run: pip check
-      # Lint gate (ruff config + curated ignores live in pyproject.toml).
+      # Lint gate (ruff.toml: the fleet template + this repo's wider rule set).
       - name: Ruff
         run: ruff check .
       # The suite uses in-memory SQLite (conftest) and includes test_import_boot

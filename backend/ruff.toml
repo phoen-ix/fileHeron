@@ -1,0 +1,57 @@
+# fleet-copy: .fleet@4b399b8 templates/python/ruff.toml
+# The one ruff config for every Python repo (~/repos/.fleet/STANDARDS.md). Lives next to pyproject.toml;
+# target-version comes from its requires-python. ruff itself is pinned exactly in the dev dependency group.
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+# Line length is the formatter's job; what it cannot wrap (long strings, URLs, nosemgrep markers) stays.
+ignore = ["E501"]
+# fileHeron enforces a wider set: each rule below found real defects in the audits named beside it.
+extend-select = [
+    "N", "S", "ASYNC", "C4",
+    # Added 2026-11-07 after the audit found ~60 findings they would have caught:
+    # unused arguments, cross-module private access, redundant list building,
+    # ternaries that are `or`, and the two logging shapes that lose the traceback.
+    "ARG", "SLF", "FURB", "PERF", "PIE", "RET", "PLR1714", "TRY004", "TRY401", "G201",
+    # Added 2026-11-08: `logger.error` inside an `except` drops the traceback
+    # (12 sites); `.exception` outside a handler logs `NoneType: None`.
+    "TRY400", "LOG004",
+    # A `noqa` for a rule that no longer fires (or was never enabled) is a
+    # comment pretending to be a suppression; 17 had accumulated.
+    "RUF100",
+    # A loop variable rebound inside the loop hid six copies of one CSV parse
+    # (now utils/text.split_list); the rest were renamed (2026-11-08).
+    "PLW2901",
+]
+extend-ignore = [
+    "S101",   # assert used (tests + defensive invariants)
+    "S104",   # bind to all interfaces (containerised; bound to 127.0.0.1 by compose)
+    "B008",   # Depends(require_scope("...")): the scope gate is built once, in the default - the framework idiom
+    "S105",   # "hardcoded password" false positives: settings-key constants,
+              # AuditEventType enum values, config field names - no real secrets
+    "S110",   # try-except-pass: deliberate best-effort / fail-open blocks
+    "S112",   # try-except-continue: same deliberate best-effort pattern
+    "SIM105", # try-except-pass kept as-is (don't force contextlib.suppress) - same blocks
+    "UP017",  # keep datetime.timezone.utc - the documented timestamp convention (CLAUDE.md)
+    "UP042",  # keep `(str, enum.Enum)` not `StrEnum`: deliberate - SAEnum(native_enum=False)
+              # + str() behaviour the code relies on; StrEnum would change serialization
+    "ASYNC240", # pathlib in async fns: the stack has no anyio/trio Path; sync pathlib in
+                # the ARQ workers is intentional, so this rule is inapplicable here
+]
+
+[lint.flake8-bugbear]
+# FastAPI's dependency markers are meant to be called in argument defaults.
+extend-immutable-calls = [
+  "fastapi.Body", "fastapi.Cookie", "fastapi.Depends", "fastapi.File", "fastapi.Form",
+  "fastapi.Header", "fastapi.Path", "fastapi.Query", "fastapi.Security",
+]
+
+# fileHeron: the wider set above is noise in these files.
+[lint.per-file-ignores]
+# Security lints that are noise in test code: hardcoded creds/keys in fixtures,
+# /tmp paths, the migration test's literal SQL, and randomness for test data.
+"tests/**/*.py" = ["S105", "S106", "S107", "S108", "S311", "S608", "ARG", "SLF", "FURB", "PERF", "PIE", "RET"]
+# The interface methods a backend ignores (the local one needs no signed URL, the
+# S3 one no local path) keep the parameter names the callers pass by keyword.
+"app/services/storage_backend.py" = ["ARG002"]

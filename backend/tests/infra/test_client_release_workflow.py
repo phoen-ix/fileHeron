@@ -102,10 +102,10 @@ def test_the_client_is_tested_and_audited_on_the_python_the_exe_ships():
     client_audit = "pip-audit (desktop client, shipped runtime deps)"
     assert any(s.get("name") == client_audit for s in audit_steps), "the client audit step was renamed"
     assert _python_before(audit_steps, client_audit) == shipped
-    # requires-python and ruff's target follow the same line.
+    # requires-python follows the same line, and ruff takes its target from it.
     pyproject = _PYPROJECT.read_text(encoding="utf-8")
     assert f'requires-python = ">={shipped}"' in pyproject
-    assert f'target-version = "py{shipped.replace(".", "")}"' in pyproject
+    assert not re.search(r"^target-version", (_ROOT / "client" / "ruff.toml").read_text(encoding="utf-8"), re.M)
 
 
 def test_the_exe_bundles_the_newest_patch_of_its_python_line():

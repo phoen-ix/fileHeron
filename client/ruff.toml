@@ -1,0 +1,39 @@
+# fleet-copy: .fleet@4b399b8 templates/python/ruff.toml
+# The one ruff config for every Python repo (~/repos/.fleet/STANDARDS.md). Lives next to pyproject.toml;
+# target-version comes from its requires-python. ruff itself is pinned exactly in the dev dependency group.
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+# Line length is the formatter's job; what it cannot wrap (long strings, URLs, nosemgrep markers) stays.
+ignore = ["E501"]
+# The client keeps the backend's naming, security and comprehension rules (its first lint run found a
+# NameError the structural tests could not see); each ignore says why it is not a deferred fix.
+extend-select = ["N", "S", "C4"]
+extend-ignore = [
+    "S101",    # assert: the test suite is 400+ of them
+    "S110",    # try-except-pass: deliberate best-effort blocks (keyring, Tk
+               # teardown, crash logging) where raising is the worse outcome
+    "S105",    # "hardcoded password": keyring USERNAME constants and the
+               # `kind="api_token"` discriminator - no secrets
+    "S106",    # same, as a function argument
+    "S108",    # "hardcoded temp file": tmp_path-based test fixtures
+    "SIM105",  # contextlib.suppress over try/except/pass - the explicit form
+               # is where the WHY comment lives on these paths
+    "N818",    # DownloadCancelled / DownloadPaused: control-flow signals, not
+               # errors, and renaming them to *Error would say the opposite
+    "N802",    # setState/setText on the CTk widget wrappers mirror the widget
+               # API they wrap; renaming half of a call site pair is worse
+    "UP045",   # Optional[X] over X | None: 150 occurrences, cosmetic, and the
+    "UP006",   # annotations here are read as documentation by the AST tests
+    "UP035",
+    "UP037",
+    "UP017",
+]
+
+[lint.flake8-bugbear]
+# FastAPI's dependency markers are meant to be called in argument defaults.
+extend-immutable-calls = [
+  "fastapi.Body", "fastapi.Cookie", "fastapi.Depends", "fastapi.File", "fastapi.Form",
+  "fastapi.Header", "fastapi.Path", "fastapi.Query", "fastapi.Security",
+]

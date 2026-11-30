@@ -11,8 +11,8 @@ WORKDIR /app
 #
 # Hash-checked from requirements-dev.lock: requirements.lock (what production
 # runs) plus the dev tools (pytest, ruff, mypy, ...), locked against it so they
-# cannot move a runtime package. pyproject.toml carries the pytest config.
-COPY backend/pyproject.toml backend/requirements-dev.lock ./
+# cannot move a runtime package. pyproject.toml carries the pytest config, ruff.toml ruff's.
+COPY backend/pyproject.toml backend/ruff.toml backend/requirements-dev.lock ./
 RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes --no-deps -r requirements-dev.lock
 
 COPY backend/alembic.ini ./alembic.ini

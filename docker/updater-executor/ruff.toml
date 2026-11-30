@@ -3,7 +3,9 @@
 # runs with `working-directory: backend`, so `docker/` was never in scope. This
 # config puts it back in, on the SAME rule set the backend uses, so it cannot
 # drift.
-extend = "../../backend/pyproject.toml"
+extend = "../../backend/ruff.toml"
+# No pyproject.toml here to infer it from: the image runs python:3.15.
+target-version = "py315"
 
 [lint]
 # S603/S607 fire on every `subprocess.run`, and running processes is this

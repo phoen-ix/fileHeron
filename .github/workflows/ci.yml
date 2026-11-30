@@ -98,7 +98,7 @@ jobs:
         working-directory: backend
     services:
       mariadb:
-        image: mariadb:12.3.3
+        image: mariadb:12.3.4
         env:
           MARIADB_ROOT_PASSWORD: ci-root-not-a-secret
           MARIADB_DATABASE: fileheron_rt

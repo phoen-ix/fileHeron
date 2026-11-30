@@ -55,7 +55,7 @@ E2E_RULES: dict[str, re.Pattern[str]] = {
     # click just started. Two use cases did (2026-11-22): green on a fast
     # machine, red on the release tag's run, whose tag cannot be moved. Wait
     # for what the person sees (the "Saved." toast) in between.
-    "click-then-leave": re.compile(r"\.click\(\)\n\s*await [\w.]+\.(?:reload|goto)\("),
+    "click-then-leave": re.compile(r"\.click\(\);?\n\s*await [\w.]+\.(?:reload|goto)\("),
     "blur": re.compile(r"\.blur\(\)"),
     "wait": re.compile(r"\bwaitForTimeout\("),
     "force": re.compile(r"\bforce:\s*true"),

@@ -144,7 +144,8 @@ def test_the_public_share_page_refreshes_after_a_download():
     assert src.count('@click="startDownload(') >= 2
     assert "void startDownload(previewFile.value.id)" in src
     start = src.index("async function startDownload")
-    assert "refreshAfterDownload()" in src[start : src.index("\n  }\n", start)]
+    indent = src[src.rindex("\n", 0, start) + 1 : start]
+    assert "refreshAfterDownload()" in src[start : src.index(f"\n{indent}}}\n", start)]
 
 
 def test_a_password_change_keeps_this_device_signed_in():

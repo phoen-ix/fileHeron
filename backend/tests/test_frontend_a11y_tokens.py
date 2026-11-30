@@ -280,7 +280,7 @@ def test_the_recipient_picker_honours_the_combobox_contract():
     # silence, exactly like having no attribute at all (audit #2 cross-check,
     # MUT-5). Compare the id TEMPLATE the computed builds against the one the
     # option rows bind.
-    active = re.search(r"activeOptionId = computed\((.*?)\)\n", src, re.S)
+    active = re.search(r"activeOptionId = computed\((.*?)\);?\n", src, re.S)
     assert active, "activeOptionId moved; this test no longer sees it"
     active_tpl = re.search(r"`\$\{inputId\}(-opt-)\$\{", active.group(1))
     assert active_tpl, "activeOptionId no longer builds an option id"

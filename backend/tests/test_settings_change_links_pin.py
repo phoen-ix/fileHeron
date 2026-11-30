@@ -64,7 +64,7 @@ def _audit_calls():
 def _ts_map(name: str) -> dict[str, str]:
     src = TS.read_text(encoding="utf-8")
     start = src.index(f"export const {name}")
-    block = src[start : src.index("\n}\n", start)]
+    block = src[start : src.index("\n}", start)]
     return dict(re.findall(r"^\s+([a-z_]+): '([a-z0-9-]+)',", block, re.M))
 
 

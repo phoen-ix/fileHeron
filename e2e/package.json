@@ -2,11 +2,22 @@
   "name": "fileheron-e2e",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=26 <29"
+  },
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "docs": "playwright test -c playwright.docs.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
-    "otplib": "^13.6.0"
+    "@types/node": "^26.6.6",
+    "@typescript/native": "npm:typescript@~7.0.2",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "otplib": "^13.6.0",
+    "prettier": "^3.10.1",
+    "typescript": "npm:@typescript/typescript6@~6.0.2",
+    "typescript-eslint": "^8.74.0"
   }
 }

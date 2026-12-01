@@ -50,7 +50,7 @@ DB_ROOT_PASSWORD=root-not-a-secret
 # means the same thing a green run there does. The full Debian Python image:
 # on 3.15, hiredis and PyYAML in the lock build from source and need its compiler.
 MARIADB_IMAGE=mariadb:12.3.4
-PYTHON_IMAGE=python:3.15-trixie
+PYTHON_IMAGE=python:3.15.2-trixie
 
 DEFAULT_FILES=(
     tests/test_alembic_roundtrip.py

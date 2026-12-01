@@ -161,6 +161,16 @@ committed `.gitkeep` per dir + `install.sh` keep them so); if a bind-mount sourc
 missing when compose starts, the root daemon recreates it `root:root` and UID 1000 can
 no longer write.
 
+`data/valkey/` holds only working state: the ARQ job queue, rate-limit and lockout
+windows, the quota counters (seeded again from the database on first use) and SSE
+pubsub. Up to v2.34.0 the `redis` service ran Redis on `data/redis/`. Valkey loads an
+RDB written by Redis 7.4 or newer only under `rdb-version-check relaxed`, so the first
+release on Valkey starts on an empty `data/valkey/`: jobs still queued at that moment
+are dropped and rate-limit windows start over; nothing in the database or `data/files/`
+is touched. The pre-update backup still holds the last Redis snapshot (`redis.rdb`),
+which `scripts/restore.sh` loads with `relaxed`. Once the stack runs on Valkey,
+`data/redis/` (uid 999) is no longer read: `sudo rm -rf data/redis`.
+
 ### Storage backend (`STORAGE_BACKEND`)
 
 Default `local`. Set `STORAGE_BACKEND=s3` for any S3-compatible store (AWS, MinIO, …)

@@ -218,7 +218,13 @@ async def test_the_drain_counter_is_released_after_a_send_and_after_a_416(pair, 
 
 
 @pytest.mark.asyncio
-async def test_the_drain_counter_is_released_when_the_client_goes_away(pair, monkeypatch):
+@pytest.mark.parametrize("first", ["send fails", "disconnect message"])
+async def test_the_drain_counter_is_released_when_the_client_goes_away(pair, monkeypatch, first):
+    # uvicorn speaks ASGI 2.3, so Starlette (>= 1.8) streams a file while it listens for
+    # http.disconnect: a client that leaves surfaces either as a failing send (the socket broke
+    # mid-body) or as the disconnect message cancelling the stream. Both must release the counter.
+    import asyncio
+
     from app.services import transfer_activity
 
     finished = []
@@ -236,17 +242,24 @@ async def test_the_drain_counter_is_released_when_the_client_goes_away(pair, mon
         file_id=enc.id,
     )
     sent = []
+    gone = asyncio.Event()
 
     async def send(msg):
         sent.append(msg["type"])
         if msg["type"] == "http.response.body":
+            gone.set()
             raise OSError("client disconnected")
 
     async def receive():
+        if first == "send fails":
+            await gone.wait()
         return {"type": "http.disconnect"}
 
     scope = {"type": "http", "method": "GET", "headers": [], "path": "/", "query_string": b""}
-    with pytest.raises(OSError):
+    if first == "send fails":
+        with pytest.raises(OSError):
+            await resp(scope, receive, send)
+    else:
         await resp(scope, receive, send)
     assert finished == ["dl-2"]
 

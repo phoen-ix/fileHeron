@@ -7,7 +7,20 @@ summary and points here. Read this before changing the code listed below.
 
 ## Current state
 
-Backend **`v2.34.0`** is the newest tag (2026-11-29): the audit of 2026-11-29 (logs, host, the code since
+Backend **`v2.35.0`** is the newest tag (2026-12-02): the fleet alignment (versions, tooling and container
+hardening shared by every repository). **Valkey:** the `redis` service runs `valkey/valkey:9.2.1-alpine3.24` and
+keeps its name, because the executor recreates only infra services that already have a container
+(`run.py::plan_infra`); data moves to `data/valkey`, since Valkey reads a Redis 7.4+ RDB only under
+`rdb-version-check relaxed`: the first start is empty (ARQ queue, rate-limit and lockout windows, SSE pubsub; quota
+counters reseed from the database). The executor's pre-update snapshot check accepts the `REDIS` and the `VALKEY`
+magic, and its disk estimate measures `data/valkey`. **MariaDB 12.3.4**, so `db` changes and the update backs up
+first. **Frontend:** nginx runs as `nginx` from the start; the compose `cap_add` stays one more release for a Rollback
+to the root-master image. **Libraries:** FastAPI 0.165, Starlette 1.10 (with ASGI spec < 2.4, which uvicorn reports,
+FileResponse/StreamingResponse also listen for `http.disconnect`; the drain-counter test covers both ways out),
+SQLAlchemy 2.1.9, pydantic 2.14.4; hashed locks from `scripts/lock.sh`; ruff 0.17.6 format and Prettier (width 120)
+over the code, both in `.git-blame-ignore-revs`. **CI:** hadolint ignores DL3066 (the fleet names the images' own
+users). No migration (the migration files are only reformatted), no default move, no client tag; a minor.
+**`v2.34.0`** (2026-11-29): the audit of 2026-11-29 (logs, host, the code since
 v2.31.0). **Mailed links:** four pages acted when they mounted - `ManageNotifications.vue` applied `?off=`, and
 `ConfirmEmailChange` / `CancelEmailChange` / `EmailVerify` POSTed their token in `onMounted` - so a mail link scanner
 that renders pages did it for the recipient: the reference host's Traefik log shows a user unsubscribed on 2026-11-20
@@ -298,6 +311,7 @@ record.
 | v2.33.1 (v2.33.0: tag only, no images) | `202611210001` `user_notification_topic_preferences` (additive: one new table, nothing altered; a rollback past it needs the `alembic stamp` recovery) | - (minor: installed automatically only with `updates.auto_scope` `minor`/`any`, as on the reference host; no infra change) | **Default move: ops ALARMS are mailed** - an admin without a stored choice now gets mail as well as the bell for `av_scan_failed`, ClamAV/Redis down, storage low or unreadable, a failed or repeatedly failing task, failing mail, a failed update; notices, `anomaly` and `scan_guard_block` stay bell-only; a stored `ops_alert` category choice keeps applying to every type. Two new notification categories (`file_quarantine_released`, `file_quarantine_purged`, default `both`) and their templates. API: `POST /api/admin/invites/{id}/activate` answers `ActivatedInviteResponse` (the user item plus `set_password_url`, `set_password_expires_at`); `ForcePasswordResetResponse.reset_url`, `ApiTokenListItem.disabled`, `ShareResponse.recipient_users` and `PreferenceItem.topic`/`group` are added fields. A quarantine release announces the share it restores. **Behaviour change: approvers are staff** - `share_approval.can_approve` refuses a client even when on the approver list or in a listed group, and `PUT /api/admin/settings/share-approval` answers `400 APPROVER_MUST_BE_STAFF` for one. `files_awaiting_review` and `content_fingerprint` are empty for a viewer who neither owns the share nor decides on it, and a non-owner's list row counts no file awaiting review. New route `GET /api/groups/mine` (the caller's own groups, any role) |
 | v2.33.2 | - | - (a patch: automatic updates install it. The executor recreates redis - its pin moved to `8.12.0-alpine3.23` - with the app stopped and no forced backup (db unchanged), then clamav (`1.5.5`) and tusd (`v2.10.4`) after the new app is verified; where infra sync skips, all three keep their old versions until `git fetch --tags && git merge --ff-only v2.33.2 && docker compose up -d --no-deps redis clamav tusd`, and the ClamAV/tusd fixes arrive only with it. A Rollback moves only the app, so v2.33.1 then runs on the new infra) | - (frontend image on nginx 1.31.10; the web app's minor/patch library group #87) |
 | v2.34.0 | - | - (minor: installed automatically only with `updates.auto_scope` = `minor`. `docker-compose.yml` is unchanged, so the executor recreates only the app containers and a Rollback to v2.33.2 needs nothing) | - (no default moves. Behaviour: the footer's `?off=` link and the confirm / cancel / verify links open a page that waits for a button instead of acting on load; mails already sent keep working. New audit event `notification_preference_changed`; new error code `CONCATENATION_REFUSED` on the tus pre-create hook; `AppError` takes `capture=False`) |
+| v2.35.0 | - | - (minor: installed automatically only with `updates.auto_scope` = `minor`. `docker-compose.yml` changes: `db` (MariaDB 12.3.4) forces the pre-update backup, then `db` and `redis` are recreated with the app stopped; `redis` runs Valkey 9.2.1 on an empty `data/valkey` (queued jobs dropped, rate-limit and lockout windows reset). Where infra sync skips: `git fetch --tags && git merge --ff-only v2.35.0 && docker compose up -d --no-deps db redis clamav tusd`. Optional afterwards: `sudo rm -rf data/redis`. A Rollback to v2.34.0 moves only the app and keeps Valkey) | - (no default moves. The frontend image's nginx runs unprivileged) |
 
 Per-release admin-facing notes for v2.13.0 and newer are in `RELEASE_NOTES.md`,
 one `# file:Heron vX.Y.Z` section each, newest first; older releases live in

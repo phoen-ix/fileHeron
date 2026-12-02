@@ -1,3 +1,45 @@
+# file:Heron v2.35.0
+
+**Maintenance: the cache server is Valkey now, and every part runs on current
+versions.** Nothing changes in how file:Heron is used.
+
+**Changed**
+
+- **Valkey instead of Redis.** The `redis` service runs Valkey 9.2.1, the
+  open-source fork of Redis, and keeps its data in `data/valkey/`. Valkey
+  cannot read the snapshot Redis wrote, so it starts empty once: jobs still
+  queued at the moment of the update are dropped, and rate-limit and sign-in
+  lockout windows start over. The quota counters are rebuilt from the
+  database. Nothing in the database or in the stored files is touched. The
+  pre-update backup keeps the last Redis snapshot.
+- **MariaDB 12.3.4** (was 12.3.3).
+- **The web front end's nginx runs unprivileged** from the start, no longer
+  as root.
+- **Libraries:** FastAPI 0.165, Starlette 1.10, SQLAlchemy 2.1.9 and pydantic
+  2.14.4 on the server; the web app's libraries on their newest minor and patch
+  versions (Vite 8.4, prosemirror-view 1.44.0). ws 8.23.1 in the web app's
+  build tools (GHSA-37g9-w4hg-h9qr); the app itself does not ship ws.
+- `docker-compose.yml` names its project `fileheron`, the name the stack
+  already runs under.
+
+## On this update
+
+- A minor release: automatic updates install it only where they include minor
+  versions.
+- No migration, no changed default.
+- `docker-compose.yml` changes, so the update backs up first (the database
+  service changes; `updates.backup_on_db_change`, on by default), recreates the
+  database on MariaDB 12.3.4 and `redis` on Valkey with an empty
+  `data/valkey/`, then starts the new app. Where the infra sync is switched
+  off, both stay as they are until
+  `git fetch --tags && git merge --ff-only v2.35.0 && docker compose up -d --no-deps db redis clamav tusd`;
+  the app runs on either.
+- A Rollback to v2.34.0 moves only the app, which keeps running on Valkey and
+  MariaDB 12.3.4.
+- Optional host step once the stack runs on Valkey: `data/redis/` is no longer
+  read, `sudo rm -rf data/redis` removes it.
+- No desktop client release.
+
 # file:Heron v2.34.0
 
 **A link in a mail no longer does anything just by being opened.** Mail

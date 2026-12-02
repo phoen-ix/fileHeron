@@ -445,8 +445,10 @@ jobs:
           for f in docker/*/Dockerfile docker/*/Dockerfile.dev; do
             [ -f "$f" ] || continue
             echo "::group::$f"
+            # DL3066 (non-numeric USER) is off: the fleet standard names the images' own
+            # users (node, nginx), which exist in every image these Dockerfiles build.
             docker run --rm -i "$IMAGE" \
-              hadolint --failure-threshold style - < "$f"
+              hadolint --failure-threshold style --ignore DL3066 - < "$f"
             echo "::endgroup::"
           done
       # The updater images pin their apk packages by major (`pkg=~N`, see

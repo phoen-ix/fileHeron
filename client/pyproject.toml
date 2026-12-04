@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,7 @@ name = "fileheron-client"
 version = "1.6.4"
 description = "Desktop GUI client for the file:Heron self-hosted file-sharing platform."
 requires-python = ">=3.15"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "file:Heron contributors" }]
 readme = "README.md"
 dependencies = [
@@ -64,3 +64,6 @@ fileheron_client = ["py.typed", "locales/*.json"]
 addopts = "-q --cov=fileheron_client --cov-fail-under=25"
 testpaths = ["tests"]
 asyncio_mode = "auto"
+# pytest-asyncio warns while the fixture loop scope is unset ("function" is the coming default, and what the
+# backend sets); no async fixture here is wider than function scope.
+asyncio_default_fixture_loop_scope = "function"

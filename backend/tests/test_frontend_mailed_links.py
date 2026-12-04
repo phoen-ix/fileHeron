@@ -41,7 +41,9 @@ ALLOWED: dict[tuple[str, str], str] = {
 
 _ROUTE = re.compile(r"\{\s*path:\s*'(?P<path>[^']+)'(?P<body>[^{}]*?meta:\s*\{(?P<meta>[^}]*)\})", re.S)
 _COMPONENT = re.compile(r"import\('@/(views/[^']+\.vue)'\)")
-_SCRIPT = re.compile(r"<script[^>]*>(.*?)</script>", re.S)
+# Reads the script blocks of the repo's own .vue files, nothing is filtered with it. Written to match the tag in
+# any case and with anything before the closing bracket all the same: code scanning reads it as an HTML filter.
+_SCRIPT = re.compile(r"<script\b[^>]*>(.*?)</script\b[^>]*>", re.S | re.I)
 _VUE_IMPORT = re.compile(r"from\s+'@/((?:components|views)/[^']+\.vue)'")
 _API_IMPORT = re.compile(r"import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*'@/api/(\w+)'", re.S)
 _VERB = re.compile(r"\.\s*(get|post|put|patch|delete)\s*[<(]")

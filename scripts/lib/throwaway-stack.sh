@@ -31,7 +31,7 @@ throwaway_stack_guards() {
 # The bind-mount dirs, owned by the UID the containers write as.
 throwaway_prepare_data() {
   mkdir -p data/files data/uploads data/quarantine data/updater
-  docker run --rm -v "$ROOT/data":/d alpine:3.24.4 chown -R 1000:1000 /d/files /d/uploads /d/quarantine /d/updater
+  docker run --rm -v "$ROOT/data":/d alpine:3.25.0 chown -R 1000:1000 /d/files /d/uploads /d/quarantine /d/updater
 }
 
 # Trap target: keep the stack log on failure, take the stack and its volumes
@@ -40,7 +40,7 @@ throwaway_teardown() {
   local rc=$?
   [ "$rc" = 0 ] || compose logs --tail="${STACK_LOG_TAIL:-300}" >"$ARTIFACTS/stack.log" 2>&1 || true
   compose down -v --remove-orphans --rmi local || true
-  docker run --rm -v "$ROOT/data":/d alpine:3.24.4 sh -c \
+  docker run --rm -v "$ROOT/data":/d alpine:3.25.0 sh -c \
     'for x in db valkey files uploads quarantine updater; do [ -d /d/$x ] && find /d/$x -mindepth 1 ! -name .gitkeep -exec rm -rf {} +; done; chown -R 1000:1000 /d' || true
   exit "$rc"
 }

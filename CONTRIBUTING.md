@@ -30,8 +30,8 @@ dev tools) come from `pyproject.toml`; after changing a dependency there, regene
 from the repository root:
 
 ```bash
-mise x uv@0.13.10 -- bash scripts/lock.sh backend
-LOCK_PLATFORM=windows mise x uv@0.13.10 -- bash scripts/lock.sh client   # the desktop client ships for Windows
+mise x uv@0.13.13 -- bash scripts/lock.sh backend
+LOCK_PLATFORM=windows mise x uv@0.13.13 -- bash scripts/lock.sh client   # the desktop client ships for Windows
 ```
 
 ### Frontend

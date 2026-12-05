@@ -62,7 +62,7 @@ def test_every_declared_dependency_is_locked():
     assert not missing, (
         f"declared in pyproject.toml but absent from requirements.lock: {missing}. "
         "The production image installs from the lock, so these would be missing at "
-        "runtime. Regenerate: mise x uv@0.13.10 -- bash scripts/lock.sh backend "
+        "runtime. Regenerate: mise x uv@0.13.13 -- bash scripts/lock.sh backend "
         "(from the repository root)"
     )
 

@@ -85,7 +85,7 @@ pyinstaller pyinstaller.spec    # produces dist/fileheron-client.exe
 ```
 
 The locks are resolved for Windows; regenerate them from the repository root after
-changing `pyproject.toml`: `LOCK_PLATFORM=windows mise x uv@0.13.10 -- bash scripts/lock.sh client`.
+changing `pyproject.toml`: `LOCK_PLATFORM=windows mise x uv@0.13.13 -- bash scripts/lock.sh client`.
 
 PyInstaller's `--onefile` mode extracts the bundled assets to a temp
 dir at runtime (~3 s cold start on Windows).

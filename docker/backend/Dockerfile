@@ -40,7 +40,7 @@ LABEL org.opencontainers.image.version="${FH_VERSION}" \
 # from source (hiredis and PyYAML on Python 3.15) build in the `deps` stage above.
 
 # Python deps first (cache layer). Install from the committed, fully-pinned +
-# hashed lock (regenerate with `mise x uv@0.13.10 -- bash scripts/lock.sh backend`
+# hashed lock (regenerate with `mise x uv@0.13.13 -- bash scripts/lock.sh backend`
 # from the repository root): reproducible builds + integrity verification against
 # a typosquat / compromised upstream, instead of resolving `>=` ranges fresh from
 # PyPI on every build (audit M12). `pip install .` here only ever pulled deps

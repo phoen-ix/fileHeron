@@ -203,9 +203,9 @@ fi
 aof_ready=0
 for _ in $(seq 1 60); do
     info="$(docker exec "$REDIS_LOADER" redis-cli INFO persistence 2>/dev/null | tr -d '\r' || true)"
-    if echo "$info" | grep -q '^aof_enabled:1$' \
-       && echo "$info" | grep -q '^aof_rewrite_in_progress:0$'; then
-        echo "$info" | grep -q '^aof_last_bgrewrite_status:ok$' \
+    if grep -q '^aof_enabled:1$' <<<"$info" \
+       && grep -q '^aof_rewrite_in_progress:0$' <<<"$info"; then
+        grep -q '^aof_last_bgrewrite_status:ok$' <<<"$info" \
             || echo "[restore] WARNING: redis AOF rewrite reported an error" >&2
         aof_ready=1; break
     fi

@@ -830,6 +830,7 @@ def _shim_job(
     require_signature: str = "true",
     recorded: str | None = None,
     private: bool = True,
+    digest: str = "sha256:" + _DIGEST,
 ):
     """The real shim.sh against a fake `docker` (inspect answers the running
     backend's version label, pull succeeds, run records its argv and leaves the
@@ -870,7 +871,7 @@ def _shim_job(
         "#!/bin/sh\n"
         f'printf \'%s\\n\' "$*" >> "{cosign_calls}"\n'
         '[ "$FAKE_COSIGN_OK" = 1 ] || { echo "no matching signatures" >&2; exit 1; }\n'
-        f'printf \'[{{"critical":{{"image":{{"docker-manifest-digest":"sha256:{_DIGEST}"}}}}}}]\\n\'\n'
+        'printf \'[{"critical":{"image":{"docker-manifest-digest":"%s"}}}]\\n\' "$FAKE_COSIGN_DIGEST"\n'
     )
     for f in (fake / "docker", fake / "cosign"):
         f.chmod(0o755)
@@ -887,6 +888,7 @@ def _shim_job(
         "SHIM_REQUIRE_SIGNATURE": require_signature,
         "FAKE_RUNNING": running,
         "FAKE_COSIGN_OK": "1" if cosign_ok else "0",
+        "FAKE_COSIGN_DIGEST": digest,
     }
     log = tmp_path / "shim.log"
     out = log.open("w")
@@ -969,6 +971,18 @@ def test_an_unsigned_executor_image_is_never_run_for_an_update(tmp_path):
     assert "no valid signature" in r.state["error"]
     assert not _ran(r) and not [c for c in r.docker if c.startswith("pull ")]
     assert not (r.private / "rollback_target.json").exists()
+
+
+def test_a_digest_of_two_lines_is_no_digest(tmp_path):
+    """The shim checked the verified digest with `grep -Eqx`, which matches line
+    by line: a value of two lines passed as long as one of them looked like a
+    digest, and the shim went on to pull `...@<both lines>`. The whole value has
+    to be one sha256 digest. (The JSON escape reaches jq, which prints a newline.)"""
+    r = _shim_job(tmp_path, {"action": "update", "target_tag": "v2.1.0"}, digest=f"latest\\nsha256:{_DIGEST}")
+    assert r.state["status"] == "failed", r.log
+    assert "no valid signature" in r.state["error"]
+    assert "produced no sha256 digest" in r.log
+    assert not _ran(r) and not [c for c in r.docker if c.startswith("pull ")]
 
 
 def test_the_signature_opt_out_runs_by_tag_and_says_so(tmp_path):

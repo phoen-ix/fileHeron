@@ -318,9 +318,9 @@ fi
 aof_ready=0
 for _ in $(seq 1 60); do
     info="$(docker exec "$REDIS_LOADER" redis-cli INFO persistence 2>/dev/null | tr -d '\r' || true)"
-    if echo "$info" | grep -q '^aof_enabled:1$' \
-       && echo "$info" | grep -q '^aof_rewrite_in_progress:0$'; then
-        echo "$info" | grep -q '^aof_last_bgrewrite_status:ok$' \
+    if grep -q '^aof_enabled:1$' <<<"$info" \
+       && grep -q '^aof_rewrite_in_progress:0$' <<<"$info"; then
+        grep -q '^aof_last_bgrewrite_status:ok$' <<<"$info" \
             || { loader_down; fail "redis AOF rewrite reported an error after CONFIG SET appendonly yes"; }
         aof_ready=1; break
     fi

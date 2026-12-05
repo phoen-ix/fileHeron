@@ -145,7 +145,7 @@ running_backend_version() {
     case "$v" in
         *[!0-9.v]*) v="" ;;
     esac
-    if [ -n "$v" ] && printf '%s' "$v" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+'; then
+    if [[ $v =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
         printf '%s' "$v"
     fi
 }
@@ -188,7 +188,8 @@ verify_image() {
         return 1
     fi
     digest=$(jq -r '.[0].critical.image."docker-manifest-digest" // ""' "$VERIFY_OUT" 2>/dev/null || true)
-    if ! printf '%s' "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}'; then
+    # The whole value, not one line of it: `grep -x` took a digest with a second line.
+    if ! [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
         log "signature check of $1 produced no sha256 digest"
         return 1
     fi
@@ -271,8 +272,7 @@ while true; do
             case "$target_tag" in
                 *[!0-9.v]*) target_tag="" ;;
             esac
-            if [ -z "$target_tag" ] \
-               || ! printf '%s' "$target_tag" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+'; then
+            if ! [[ $target_tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
                 fail_job "invalid target_tag"
                 continue
             fi

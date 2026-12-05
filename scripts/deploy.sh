@@ -105,7 +105,7 @@ is_published_tag() {
     case "$1" in
         latest|dev-*) return 0 ;;
     esac
-    printf '%s' "$1" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'
+    [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 }
 
 if [ "$PULL_OK" = "false" ] && is_published_tag "$FH_TAG"; then

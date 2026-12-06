@@ -50,7 +50,7 @@ test.describe('status & updates', () => {
   });
 
   test('automatic updates are switched on only with the password', async ({ admin: page }) => {
-    const before = await api<{ enabled: boolean; scope: string; min_age_hours: number }>(
+    const before = await api<{ enabled: boolean; scope: string; channel: string; min_age_hours: number }>(
       '/api/admin/settings/auto-update',
     );
     try {
@@ -67,6 +67,15 @@ test.describe('status & updates', () => {
       await page.reload();
       await expect(page.getByTestId('auto-update-enabled')).toBeChecked();
       await expect(page.getByTestId('auto-update-min-age')).toHaveValue('48');
+
+      // While it is on, a channel change needs the password too.
+      await page.getByTestId('auto-update-channel').selectOption('testing');
+      await page.getByTestId('auto-update-save').click();
+      await stepUp(page, PASSWORD);
+      await expect(toast(page, 'Automatic update settings saved.')).toBeVisible();
+      await expect(page.getByTestId('auto-update-line')).toContainText('Release channel: Testing');
+      await page.reload();
+      await expect(page.getByTestId('auto-update-channel')).toHaveValue('testing');
 
       // Turning it off needs no password.
       await page.getByTestId('auto-update-enabled').uncheck();

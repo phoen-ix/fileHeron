@@ -137,6 +137,7 @@ via `/admin/settings/advanced`.
 | `UPDATES_BACKUP_KEEP` / `UPDATES_BACKUP_MAX_AGE_DAYS` | `3` / `30` | Retention of `backups/pre-update/`, applied on each update (0 = no limit; the newest is always kept). ↻ |
 | `UPDATES_INFRA_SYNC` | `true` | Let an update fast-forward the checkout and recreate changed db/redis/clamav/tusd. ↻ |
 | `UPDATES_AUTO_ENABLED` / `UPDATES_AUTO_SCOPE` / `UPDATES_AUTO_MIN_AGE_HOURS` | `false` / `patch` / `24` | Automatic updates: on/off, which releases (`patch`, `minor`, `any`) and how long a release must be public first. Changed on Status & updates, which asks for the admin password. ↻ |
+| `UPDATES_CHANNEL` | `stable` | Release channel: `stable` offers only full releases, `testing` also the pre-releases each tag is published as first. Changed on Status & updates, which asks for the admin password while automatic updates are on. |
 | `BACKUP_RESTIC_REPO` / `BACKUP_RESTIC_PASSWORD` | empty | Optional offsite restic push - read by the host `scripts/backup.sh`, not by the app. |
 | `METRICS_BEARER_TOKEN` / `METRICS_ALLOWED_IPS` / `METRICS_CACHE_TTL_SEC` | empty/empty/`60` | `/api/metrics` auth + cache. |
 | `OIDC_ALLOW_INSECURE_HTTP` | `false` | Disables HTTPS enforcement for OIDC discovery, JWKS **and the client-secret-bearing token exchange**. Only for a self-hosted IdP on a trusted private network with no TLS. |

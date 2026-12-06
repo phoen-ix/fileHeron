@@ -1,0 +1,133 @@
+name: Promote a server pre-release to stable
+
+# A `v*` tag publishes a GitHub PRE-release (server-release.yml): instances on
+# the testing channel are offered it, stable instances and fresh installs
+# (`:latest`) are not. This run makes it stable: it moves `:latest` on all five
+# images and marks the release non-pre-release and latest. A release exists only
+# once the tag's whole build matrix was published, so `:latest` can never point
+# at a mixed-version stack.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Pre-release to promote, e.g. v2.36.0'
+        required: true
+        type: string
+      skip_soak:
+        description: 'Promote before the 48 h soak is over (needs a reason)'
+        type: boolean
+        default: false
+      reason:
+        description: 'Why the soak is skipped (added to the release notes)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read     # the job widens its own
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write   # gh release edit
+      packages: write   # re-tag the published manifests as :latest
+    env:
+      TAG: ${{ inputs.tag }}
+      # The five images this job retags and verifies - one list for both loops.
+      FH_RELEASE_IMAGES: >-
+        fileheron-backend fileheron-worker fileheron-frontend
+        fileheron-updater-shim fileheron-updater-executor
+    steps:
+      # Everything is refused here, before anything is moved.
+      #
+      # The stable release to beat is the newest non-pre-release `vX.Y.Z`, not
+      # GitHub's "latest": a `client-v*` release takes that flag when it is
+      # published, and comparing against it would let an older pre-release
+      # through and move `:latest` backwards.
+      - name: Refuse anything but a soaked pre-release newer than stable
+        id: checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SKIP_SOAK: ${{ inputs.skip_soak }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the tag input must be vX.Y.Z, e.g. v2.36.0"
+          if [ "$SKIP_SOAK" = true ] && [ -z "${REASON//[[:space:]]/}" ]; then
+            fail "skip_soak needs a reason"
+          fi
+          release="$(gh release view "$TAG" --json isDraft,isPrerelease,publishedAt)" \
+            || fail "$TAG has no GitHub release"
+          [ "$(jq -r .isDraft <<<"$release")" = false ] || fail "$TAG is a draft"
+          [ "$(jq -r .isPrerelease <<<"$release")" = true ] || fail "$TAG is not a pre-release"
+          age=$(( $(date +%s) - $(date -d "$(jq -r .publishedAt <<<"$release")" +%s) ))
+          soak_skipped=false
+          if [ "$age" -lt $((48 * 3600)) ]; then
+            [ "$SKIP_SOAK" = true ] \
+              || fail "$TAG was published $((age / 3600)) h ago; the soak is 48 h (skip_soak with a reason overrides it)"
+            soak_skipped=true
+          fi
+          stable="$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' \
+            | jq -r '.[] | select((.draft or .prerelease) | not) | .tag_name' \
+            | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -1)"
+          if [ -n "$stable" ]; then
+            [ "$(printf '%s\n' "$stable" "$TAG" | sort -V | tail -1)" = "$TAG" ] \
+              || fail "$TAG is not newer than the stable $stable"
+          fi
+          echo "soak_skipped=$soak_skipped" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # imagetools re-points the tag at the already-pushed manifest - no rebuild,
+      # no re-upload. `--prefer-index=false` is what makes it the SAME manifest:
+      # with one single-platform source, buildx's default wraps it in a new
+      # one-entry index with its own digest, which nothing signed - v2.29.0's
+      # `:latest` answered `cosign verify` with "no signatures found" although it
+      # served the signed bytes. The verify step below fails the run (and so the
+      # promotion) if `:latest` ever stops verifying again.
+      - name: Point :latest at the tag
+        run: |
+          set -euo pipefail
+          for img in $FH_RELEASE_IMAGES; do
+            BASE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${img}"
+            echo "retagging ${BASE}:${TAG} -> :latest"
+            docker buildx imagetools create --prefer-index=false \
+              --tag "${BASE}:latest" "${BASE}:${TAG}"
+          done
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # The identity is the TAG's release run: this run's own ref is a branch.
+      - name: ":latest verifies under the tag's signing identity"
+        run: |
+          set -euo pipefail
+          IDENTITY="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/server-release.yml@refs/tags/${TAG}"
+          for img in $FH_RELEASE_IMAGES; do
+            BASE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${img}"
+            cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity "$IDENTITY" "${BASE}:latest" >/dev/null
+            echo "${BASE}:latest verifies"
+          done
+
+      - name: Mark the release stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOAK_SKIPPED: ${{ steps.checks.outputs.soak_skipped }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          set -euo pipefail
+          notes=()
+          if [ "$SOAK_SKIPPED" = true ]; then
+            line="Promoted to stable before the 48 h soak: ${REASON}"
+            gh release view "$TAG" --json body --jq .body > body.md
+            printf '\n\n%s\n' "$line" >> body.md
+            echo "$line" >> "$GITHUB_STEP_SUMMARY"
+            notes=(--notes-file body.md)
+          fi
+          gh release edit "$TAG" --prerelease=false --latest "${notes[@]}"

@@ -96,7 +96,7 @@ fi
 # "there is nothing published under this name and building is the point".
 #
 # `latest` belongs here and missing it was a real hole: it is a CI-maintained
-# alias (server-release.yml's publish-latest job), it is the SHIPPED DEFAULT
+# alias (promote-release.yml moves it), it is the SHIPPED DEFAULT
 # (.env.example, install.sh), and it is exempt from the prune below - so on a
 # stock self-host it is the ONLY local rollback anchor there is. A guard that
 # protected `vX.Y.Z` and not `latest` protected the configuration almost nobody

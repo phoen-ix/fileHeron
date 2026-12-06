@@ -1101,13 +1101,17 @@ def test_the_shim_container_is_hardened_and_owns_the_private_dir():
     assert "data/updater-private/" in gitignore
 
 
+def _workflow(name: str) -> dict:
+    import yaml
+
+    return yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+
+
 def test_every_release_image_is_signed_by_the_workflow():
     """The identity the shim and the executor verify is this workflow on a
     release tag, so the signing must happen HERE, with the OIDC token, for every
     matrix leg - the boot-smoked backend included, after its push."""
-    import yaml
-
-    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "server-release.yml").read_text(encoding="utf-8"))
+    wf = _workflow("server-release.yml")
     build = wf["jobs"]["build"]
     assert build["permissions"]["id-token"] == "write"
     installer = [s for s in build["steps"] if str(s.get("uses", "")).startswith("sigstore/cosign-installer@")]
@@ -1117,30 +1121,165 @@ def test_every_release_image_is_signed_by_the_workflow():
     conditions = [str(s.get("if", "")) for s in signing]
     assert any("boot_smoke != true" in c for c in conditions), "the direct-push legs are not signed"
     assert any("boot_smoke == true" in c for c in conditions), "the boot-smoked backend is not signed"
-    for job in ("gate", "publish-latest", "release"):
+    for job in ("gate", "release"):
         assert "id-token" not in wf["jobs"][job].get("permissions", {}), f"{job} does not sign"
+    assert "id-token" not in _workflow("promote-release.yml")["jobs"]["promote"]["permissions"]
 
 
-def test_latest_is_the_signed_manifest_itself_and_the_release_proves_it():
+def test_a_tag_publishes_a_pre_release_and_leaves_latest_alone():
+    """A tag is for the testing channel. `:latest` is what fresh installs pull
+    and the stable channel reads GitHub's non-pre-releases, so neither moves
+    before promote-release.yml says so."""
+    wf = _workflow("server-release.yml")
+    release = wf["jobs"]["release"]
+    assert release["needs"] == ["build"]
+    publish = [s for s in release["steps"] if "action-gh-release" in str(s.get("uses", ""))]
+    assert publish[0]["with"]["prerelease"] is True
+    assert publish[0]["with"]["make_latest"] is False
+    for name, job in wf["jobs"].items():
+        for step in job.get("steps", []):
+            text = str(step.get("run", "")) + str(step.get("with", ""))
+            assert "imagetools create" not in text and ":latest" not in text, f"{name} moves :latest"
+
+
+def test_a_promotion_points_latest_at_the_signed_manifest_and_proves_it():
     """`:latest` must carry the version tag's DIGEST, or no signature covers it.
     With one single-platform source - the boot-smoked backend is a plain
     `docker push` - `imagetools create` wraps it in a new one-entry index by
     default: v2.29.0's backend `:latest` answered `cosign verify` with "no
     signatures found" while serving the signed bytes. `--prefer-index=false` is
-    a carbon copy (reproduced against a local registry on 2026-10-31), and the
-    job verifies every `:latest` before the release that gates on it."""
-    import yaml
-
-    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "server-release.yml").read_text(encoding="utf-8"))
-    job = wf["jobs"]["publish-latest"]
-    runs = [str(s.get("run", "")) for s in job["steps"]]
-    creates = [r for r in runs if "imagetools create" in r]
-    assert creates, "publish-latest no longer moves :latest with imagetools"
-    for r in creates:
-        assert "--prefer-index=false" in r, "imagetools create would re-wrap a single manifest"
-    names = [str(s.get("name", "")) + str(s.get("uses", "")) for s in job["steps"]]
+    a carbon copy (reproduced against a local registry on 2026-10-31). Every
+    `:latest` is verified under the TAG's release identity - the promotion's own
+    ref is a branch - before the release is marked stable, and nothing moves
+    before the refusal checks."""
+    wf = _workflow("promote-release.yml")
+    job = wf["jobs"]["promote"]
+    assert job["permissions"] == {"contents": "write", "packages": "write"}
+    assert job["env"]["TAG"] == "${{ inputs.tag }}"
+    matrix = _workflow("server-release.yml")["jobs"]["build"]["strategy"]["matrix"]["include"]
+    assert sorted(job["env"]["FH_RELEASE_IMAGES"].split()) == sorted(leg["image"] for leg in matrix)
+    steps = job["steps"]
+    runs = [str(s.get("run", "")) for s in steps]
+    checks = next(i for i, s in enumerate(steps) if s.get("id") == "checks")
     move = next(i for i, r in enumerate(runs) if "imagetools create" in r)
-    verify = next(i for i, r in enumerate(runs) if "cosign verify" in r and ':latest"' in r)
-    assert move < verify, ":latest is verified before it is moved"
-    assert any(n.startswith("sigstore/cosign-installer@") for n in names[:verify])
-    assert "publish-latest" in wf["jobs"]["release"]["needs"]
+    verify = next(i for i, r in enumerate(runs) if "cosign verify" in r)
+    edit = next(i for i, r in enumerate(runs) if "gh release edit" in r)
+    assert checks < move < verify < edit
+    assert [i for i, r in enumerate(runs) if "imagetools create" in r] == [move]
+    assert "--prefer-index=false" in runs[move], "imagetools create would re-wrap a single manifest"
+    assert '--tag "${BASE}:latest" "${BASE}:${TAG}"' in runs[move]
+    identity = "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/server-release.yml@refs/tags/${TAG}"
+    assert f'IDENTITY="{identity}"' in runs[verify]
+    assert '--certificate-identity "$IDENTITY" "${BASE}:latest"' in runs[verify]
+    assert "github.ref" not in str(wf), "the promotion's ref is a branch, never the tag's identity"
+    assert any(str(s.get("uses", "")).startswith("sigstore/cosign-installer@") for s in steps[:verify])
+    assert "--prerelease=false --latest" in runs[edit]
+
+
+def _promotion_checks(
+    tmp_path,
+    *,
+    tag: str = "v2.36.0",
+    exists: bool = True,
+    draft: bool = False,
+    prerelease: bool = True,
+    age_h: float = 49,
+    skip: bool = False,
+    reason: str = "",
+    stable: tuple[str, ...] = ("v2.35.1",),
+):
+    """The promotion's refusal step against a fake `gh`. The release list also
+    carries a newer client release, pre-release and draft, none of them the
+    stable server release a promotion must beat."""
+    import os
+    import shutil
+    import time
+
+    bash = shutil.which("bash")
+    assert bash
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "gh").write_text(
+        "#!/bin/sh\n"
+        'case "$1 $2" in\n'
+        '  "release view") [ -n "$FAKE_RELEASE" ] || exit 1; printf \'%s\\n\' "$FAKE_RELEASE" ;;\n'
+        '  "api --paginate") printf \'%s\\n\' "$FAKE_RELEASES" ;;\n'
+        "  *) exit 2 ;;\n"
+        "esac\n"
+    )
+    (fake / "gh").chmod(0o755)
+    published = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - age_h * 3600))
+    releases = [{"tag_name": t, "draft": False, "prerelease": False} for t in stable] + [
+        {"tag_name": "client-v9.9.9", "draft": False, "prerelease": False},
+        {"tag_name": "v9.0.0", "draft": False, "prerelease": True},
+        {"tag_name": "v9.1.0", "draft": True, "prerelease": False},
+    ]
+    out = tmp_path / "github_output"
+    out.touch()
+    step = next(s for s in _workflow("promote-release.yml")["jobs"]["promote"]["steps"] if s.get("id") == "checks")
+    result = _run(
+        [bash, "-c", step["run"]],
+        {
+            "PATH": f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+            "TAG": tag,
+            "SKIP_SOAK": "true" if skip else "false",
+            "REASON": reason,
+            "GITHUB_OUTPUT": str(out),
+            "FAKE_RELEASE": json.dumps({"isDraft": draft, "isPrerelease": prerelease, "publishedAt": published})
+            if exists
+            else "",
+            "FAKE_RELEASES": json.dumps(releases),
+        },
+    )
+    return result, out.read_text()
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "refusal"),
+    [
+        pytest.param({"tag": "v2.36"}, "must be vX.Y.Z", id="not-a-version"),
+        pytest.param({"tag": "v2.36.0-rc1"}, "must be vX.Y.Z", id="suffix"),
+        pytest.param({"tag": "client-v1.7.0"}, "must be vX.Y.Z", id="client-tag"),
+        pytest.param({"exists": False}, "has no GitHub release", id="no-release"),
+        pytest.param({"draft": True}, "is a draft", id="draft"),
+        pytest.param({"prerelease": False}, "is not a pre-release", id="already-stable"),
+        pytest.param({"age_h": 47}, "the soak is 48 h", id="soak-not-over"),
+        pytest.param({"age_h": 1, "skip": True}, "needs a reason", id="skip-without-reason"),
+        pytest.param({"age_h": 1, "skip": True, "reason": "  "}, "needs a reason", id="blank-reason"),
+        pytest.param({"skip": True}, "needs a reason", id="skip-without-reason-after-soak"),
+        pytest.param({"tag": "v2.35.0"}, "not newer than the stable v2.35.1", id="older-than-stable"),
+        pytest.param({"tag": "v2.9.0", "stable": ("v2.10.0",)}, "not newer than the stable v2.10.0", id="numeric"),
+    ],
+)
+def test_a_promotion_is_refused_before_anything_moves(tmp_path, kwargs, refusal):
+    result, output = _promotion_checks(tmp_path, **kwargs)
+    assert result.returncode != 0
+    assert "::error::" in result.stdout and refusal in result.stdout, result.stdout + result.stderr
+    assert output == ""
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "skipped"),
+    [
+        pytest.param({}, "false", id="soaked"),
+        pytest.param({"age_h": 1, "skip": True, "reason": "fixes a data-loss bug"}, "true", id="skip-with-reason"),
+        pytest.param({"tag": "v2.10.0", "stable": ("v2.9.0",)}, "false", id="numeric"),
+        pytest.param({"stable": ()}, "false", id="no-stable-yet"),
+    ],
+)
+def test_a_soaked_or_justified_pre_release_newer_than_stable_is_promoted(tmp_path, kwargs, skipped):
+    result, output = _promotion_checks(tmp_path, **kwargs)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert output == f"soak_skipped={skipped}\n"
+
+
+def test_a_skipped_soak_is_recorded_on_the_release_and_the_run():
+    step = next(
+        s
+        for s in _workflow("promote-release.yml")["jobs"]["promote"]["steps"]
+        if "gh release edit" in str(s.get("run", ""))
+    )
+    assert step["env"]["SOAK_SKIPPED"] == "${{ steps.checks.outputs.soak_skipped }}"
+    assert step["env"]["REASON"] == "${{ inputs.reason }}"
+    run = step["run"]
+    assert "${REASON}" in run and "--notes-file body.md" in run and '>> "$GITHUB_STEP_SUMMARY"' in run

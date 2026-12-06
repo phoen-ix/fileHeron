@@ -91,7 +91,7 @@ historical cadence.
 `cleanup_stale_uploads`, `cleanup_abandoned_uploads`, `cleanup_expired_tokens`,
 `ops_check` (cron + Redis health → `ops_alert`), `disk_check` (low-storage flag),
 `anomaly_check` (heuristic alerts), `rescan_inbound_attachments`,
-`release_check` (~daily; filters backend `vX.Y.Z` tags, matched in full).
+`release_check` (~daily; filters backend `vX.Y.Z` tags, matched in full; pre-releases only on the `testing` channel, `updates.channel`).
 
 **Every 5 min:** `imap_poll` (self-gated on `imap.enabled`/mode/interval), `expire_secrets` (ends and shreds expired secrets and any nobody can read any more, and closes unanswered secret requests past their time).
 **Every minute:** `drain_pending_update` (applies a postponed update once transfers drain, and reports how a handed-off update ended).

@@ -11,19 +11,19 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read     # each job widens its own: build/publish-latest packages, release contents
+  contents: read     # each job widens its own: build packages, release contents
 
 jobs:
   # Everything that can be decided from a checkout alone, decided FIRST.
   #
   # The release-notes check used to be the opening step of the `release` job,
-  # which is `needs: [build, publish-latest]`. So a tag whose RELEASE_NOTES.md
-  # had not been rewritten spent the full CI + e2e + five-image build, pushed
-  # all five version-tagged images, moved `:latest` on every one of them, and
-  # only THEN failed - leaving the images public with no GitHub release
-  # attached. Release tags are immutable by repo ruleset, so the only recovery
-  # is another patch version. It costs a checkout and a grep; there is no
-  # reason for it to run last (audit 2026-07-30, P20).
+  # which runs after the build. So a tag whose RELEASE_NOTES.md had not been
+  # rewritten spent the full CI + e2e + five-image build, pushed all five
+  # version-tagged images, and only THEN failed - leaving the images public
+  # with no GitHub release attached. Release tags are immutable by repo
+  # ruleset, so the only recovery is another patch version. It costs a
+  # checkout and a grep; there is no reason for it to run last (audit
+  # 2026-07-30, P20).
   #
   # NO job-level `if:` here, and that is load-bearing. A `workflow_dispatch`
   # run carries no tag and must still build `dev-<sha>` images - but a job
@@ -133,13 +133,13 @@ jobs:
       # verifies before it runs an executor image as root with the docker
       # socket, and what the executor verifies before it deploys an app image.
       # A leaked registry token can push an image; it cannot produce that
-      # certificate. Signatures attach to the DIGEST, so publish-latest's
-      # re-tag below needs no second signature. A workflow_dispatch run signs
-      # under `refs/heads/<branch>`, which the verifiers reject by design.
+      # certificate. Signatures attach to the DIGEST, so promote-release.yml's
+      # re-tag as `:latest` needs no second signature. A workflow_dispatch run
+      # signs under `refs/heads/<branch>`, which the verifiers reject by design.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
-      # Only the immutable version tag is published here. `:latest` is moved in
-      # a separate job that needs the WHOLE matrix - see publish-latest below.
+      # Only the immutable version tag is published here. `:latest` moves only
+      # when promote-release.yml makes the release stable.
       - name: Compute image tags
         id: tags
         run: |
@@ -280,75 +280,14 @@ jobs:
             cosign sign --yes "${t%:*}@${DIGEST}"
           done
 
-  # Move `:latest` only once EVERY image in the matrix has been published.
-  #
-  # Each leg used to push `:latest` itself, and the matrix runs fail-fast:
-  # false - so one failing leg left `:latest` a mixed-version stack: a frontend
-  # from this release against a backend from the previous one, or vice versa.
-  # install.sh defaults FH_TAG=latest, so that lands on fresh self-host
-  # installs, and nothing about it looks broken until something misbehaves at
-  # runtime. `needs: build` makes this job wait for the whole matrix, so a
-  # single failure now leaves `:latest` pointing at the last complete release
-  # (audit 2026-07-30).
-  #
-  # imagetools re-points the tag at the already-pushed manifest - no rebuild,
-  # no re-upload. `--prefer-index=false` is what makes it the SAME manifest:
-  # with one single-platform source, buildx's default wraps it in a new
-  # one-entry index with its own digest, which nothing signed - v2.29.0's
-  # `:latest` answered `cosign verify` with "no signatures found" although it
-  # served the signed bytes. The verify step below fails the job (and so the
-  # release) if `:latest` ever stops verifying again.
-  publish-latest:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      # The five images this job retags and verifies - one list for both loops.
-      FH_RELEASE_IMAGES: >-
-        fileheron-backend fileheron-worker fileheron-frontend
-        fileheron-updater-shim fileheron-updater-executor
-    permissions:
-      contents: read
-      packages: write   # re-tag the published manifests as :latest
-    steps:
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Point :latest at ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          REPO_LOWER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
-          for img in $FH_RELEASE_IMAGES; do
-            BASE="ghcr.io/${REPO_LOWER}/${img}"
-            echo "retagging ${BASE}:${GITHUB_REF_NAME} -> :latest"
-            docker buildx imagetools create --prefer-index=false \
-              --tag "${BASE}:latest" "${BASE}:${GITHUB_REF_NAME}"
-          done
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - name: ":latest verifies under this run's signing identity"
-        env:
-          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/server-release.yml@${{ github.ref }}
-        run: |
-          set -euo pipefail
-          REPO_LOWER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
-          for img in $FH_RELEASE_IMAGES; do
-            BASE="ghcr.io/${REPO_LOWER}/${img}"
-            cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              --certificate-identity "$IDENTITY" "${BASE}:latest" >/dev/null
-            echo "${BASE}:latest verifies"
-          done
-
   release:
     # Only when a real `v*` tag triggered the workflow - manual runs
-    # skip the release publish. Gated on publish-latest too: the GitHub Release
-    # is what the in-app Update banner reads, so it must not announce a version
-    # whose `:latest` never landed.
+    # skip the release publish. A PRE-release, and `:latest` stays where it
+    # is: only instances on the testing channel are offered it until
+    # promote-release.yml makes it stable (`:latest` is what fresh installs
+    # pull).
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, publish-latest]
+    needs: [build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -390,3 +329,5 @@ jobs:
           # banner (/admin/system), so it must NOT be auto-generated. Update
           # RELEASE_NOTES.md per release; it also lists the published images.
           body_path: release-body.md
+          prerelease: true
+          make_latest: false

@@ -20,7 +20,7 @@ from app.models.notification import Notification
 from app.models.user import UserRole
 from app.services import auto_update as au
 from app.services import maintenance as maintenance_svc
-from app.services import release_apply, settings_registry
+from app.services import release_apply, release_check, settings_registry
 from app.services import settings as settings_svc
 from app.services.release_check import CacheKeys
 from app.utils.timeutil import utc_now
@@ -80,15 +80,17 @@ def _admin(make_user, email: str = "auto-admin@test.local"):
 # --- settings --------------------------------------------------------------------
 
 
-def test_it_ships_off_patch_only_after_24_hours(db):
+def test_it_ships_off_patch_only_after_24_hours_on_stable(db):
     s = au.get_settings(db)
-    assert (s.enabled, s.scope, s.min_age_hours) == (False, "patch", 24)
+    assert (s.enabled, s.scope, s.min_age_hours, s.channel) == (False, "patch", 24, "stable")
 
 
 def test_stored_values_are_clamped(db):
     _set(db, K.UPDATES_AUTO_SCOPE, "everything")
     _set(db, K.UPDATES_AUTO_MIN_AGE_HOURS, "99999")
+    _set(db, K.UPDATES_CHANNEL, "beta")
     assert au.get_settings(db).scope == "patch"
+    assert au.get_settings(db).channel == "stable"
     assert au.get_settings(db).min_age_hours == au.MIN_AGE_HOURS_MAX
     _set(db, K.UPDATES_AUTO_MIN_AGE_HOURS, "-5")
     assert au.get_settings(db).min_age_hours == 0
@@ -97,7 +99,7 @@ def test_stored_values_are_clamped(db):
 def test_the_keys_are_not_registry_tunables():
     """/settings/advanced has no step-up; a registry key would let any admin
     session turn automatic updates on without the password."""
-    auto_keys = {K.UPDATES_AUTO_ENABLED, K.UPDATES_AUTO_SCOPE, K.UPDATES_AUTO_MIN_AGE_HOURS}
+    auto_keys = {K.UPDATES_AUTO_ENABLED, K.UPDATES_AUTO_SCOPE, K.UPDATES_AUTO_MIN_AGE_HOURS, K.UPDATES_CHANNEL}
     assert not auto_keys & set(settings_registry.BY_KEY)
 
 
@@ -119,7 +121,7 @@ def test_the_keys_are_not_registry_tunables():
 )
 def test_scope(db, scope, latest, reason):
     _cache(db, latest)
-    tag, why = au.eligible_target(db, au.AutoUpdateSettings(True, scope, 24))
+    tag, why = au.eligible_target(db, au.AutoUpdateSettings(True, scope, 24, "stable"))
     assert why == reason
     assert tag == (latest if reason == "eligible" else None)
 
@@ -127,12 +129,12 @@ def test_scope(db, scope, latest, reason):
 @pytest.mark.parametrize(("hours_ago", "reason"), [(23.5, "too_new"), (24.5, "eligible")])
 def test_the_wait_after_publication(db, hours_ago, reason):
     _cache(db, "v2.19.2", published_h_ago=hours_ago)
-    assert au.eligible_target(db, au.AutoUpdateSettings(True, "patch", 24))[1] == reason
+    assert au.eligible_target(db, au.AutoUpdateSettings(True, "patch", 24, "stable"))[1] == reason
 
 
 def test_no_wait_installs_a_fresh_release(db):
     _cache(db, "v2.19.2", published_h_ago=0.1)
-    assert au.eligible_target(db, au.AutoUpdateSettings(True, "patch", 0))[0] == "v2.19.2"
+    assert au.eligible_target(db, au.AutoUpdateSettings(True, "patch", 0, "stable"))[0] == "v2.19.2"
 
 
 @pytest.mark.parametrize("checked", [49, None])
@@ -149,7 +151,7 @@ def test_an_unknown_publication_time_installs_nothing(db):
 def test_a_dev_build_is_never_auto_updated(db, monkeypatch):
     monkeypatch.setattr(version_mod, "VERSION", "0.0.0-dev")
     _cache(db, "v2.19.2")
-    assert au.eligible_target(db, au.AutoUpdateSettings(True, "any", 0))[1] == "not_a_release_build"
+    assert au.eligible_target(db, au.AutoUpdateSettings(True, "any", 0, "stable"))[1] == "not_a_release_build"
 
 
 def test_a_release_that_failed_automatically_is_not_retried(db):
@@ -377,7 +379,13 @@ async def test_the_settings_route_reads_the_defaults(client, make_user, login_as
     h = await _headers(make_user, login_as)
     r = await client.get("/api/admin/settings/auto-update", headers=h)
     assert r.status_code == 200, r.text
-    assert r.json() == {"enabled": False, "scope": "patch", "min_age_hours": 24, "skipped_tag": None}
+    assert r.json() == {
+        "enabled": False,
+        "scope": "patch",
+        "min_age_hours": 24,
+        "channel": "stable",
+        "skipped_tag": None,
+    }
 
 
 @pytest.mark.asyncio
@@ -403,10 +411,16 @@ async def test_turning_it_on_with_the_password(client, db, make_user, login_as):
         headers=h,
     )
     assert r.status_code == 200, r.text
-    assert r.json() == {"enabled": True, "scope": "minor", "min_age_hours": 72, "skipped_tag": None}
-    assert au.get_settings(db) == au.AutoUpdateSettings(True, "minor", 72)
+    assert r.json() == {
+        "enabled": True,
+        "scope": "minor",
+        "min_age_hours": 72,
+        "channel": "stable",
+        "skipped_tag": None,
+    }
+    assert au.get_settings(db) == au.AutoUpdateSettings(True, "minor", 72, "stable")
     row = _audit(db, AuditEventType.updates_settings_changed)[-1]
-    assert row.extra["auto_update"] == {"enabled": True, "scope": "minor", "min_age_hours": 72}
+    assert row.extra["auto_update"] == {"enabled": True, "scope": "minor", "min_age_hours": 72, "channel": "stable"}
     assert PASSWORD not in json.dumps(row.extra)
 
 
@@ -445,7 +459,7 @@ async def test_a_no_op_while_on_needs_no_password(client, db, make_user, login_a
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("body", [{"scope": "all"}, {"min_age_hours": 721}, {"min_age_hours": -1}])
+@pytest.mark.parametrize("body", [{"scope": "all"}, {"min_age_hours": 721}, {"min_age_hours": -1}, {"channel": "beta"}])
 async def test_invalid_values_are_refused(client, make_user, login_as, body):
     h = await _headers(make_user, login_as)
     r = await client.put("/api/admin/settings/auto-update", json=body, headers=h)
@@ -482,6 +496,7 @@ async def test_update_status_shows_it_with_its_schedule(client, db, make_user, l
         "enabled": False,
         "scope": "patch",
         "min_age_hours": 24,
+        "channel": "stable",
         "schedule_enabled": True,
         "schedule_kind": "daily",
         "daily_time": "03:30",
@@ -492,8 +507,9 @@ async def test_update_status_shows_it_with_its_schedule(client, db, make_user, l
     _set(db, "cron.auto_update.daily_time", "04:45")
     _set(db, "cron.auto_update.enabled", "false")
     _set(db, K.UPDATES_AUTO_SKIP_TAG, "v2.19.2")
+    _set(db, K.UPDATES_CHANNEL, "testing")
     got = (await client.get("/api/admin/system/update-status", headers=h)).json()["auto_update"]
-    assert (got["enabled"], got["scope"], got["min_age_hours"]) == (True, "any", 0)
+    assert (got["enabled"], got["scope"], got["min_age_hours"], got["channel"]) == (True, "any", 0, "testing")
     assert (got["daily_time"], got["schedule_enabled"], got["skipped_tag"]) == ("04:45", False, "v2.19.2")
 
 
@@ -529,6 +545,82 @@ async def test_postpone_still_writes_the_admins_record(client, db, make_user, lo
     assert not _audit(db, AuditEventType.update_auto_scheduled)
 
 
+# --- the release channel --------------------------------------------------------------------
+
+
+def _releases(monkeypatch, payload):
+    """The re-check a channel change runs, answered without the network."""
+
+    async def fetch(_url):
+        if isinstance(payload, Exception):
+            raise payload
+        return payload
+
+    monkeypatch.setattr(release_check, "_fetch_releases", fetch)
+
+
+_FULL_AND_PRE = [
+    {"tag_name": "v2.20.0", "html_url": "u-pre", "body": "", "published_at": "", "prerelease": True},
+    {"tag_name": "v2.19.2", "html_url": "u-full", "body": "", "published_at": ""},
+]
+
+
+@pytest.mark.asyncio
+async def test_changing_the_channel_while_on_needs_the_password(client, db, make_user, login_as, monkeypatch):
+    _releases(monkeypatch, _FULL_AND_PRE)
+    h = await _headers(make_user, login_as)
+    _enable(db)
+    r = await client.put("/api/admin/settings/auto-update", json={"channel": "testing"}, headers=h)
+    assert r.status_code == 403, r.text
+    assert r.json()["code"] == "INVALID_PASSWORD"
+    assert au.get_settings(db).channel == "stable"
+
+    r = await client.put(
+        "/api/admin/settings/auto-update", json={"channel": "testing", "password": PASSWORD}, headers=h
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["channel"] == "testing"
+    row = _audit(db, AuditEventType.updates_settings_changed)[-1]
+    assert row.extra["auto_update"]["channel"] == "testing"
+
+
+@pytest.mark.asyncio
+async def test_a_channel_change_while_off_needs_no_password_and_re_checks_at_once(
+    client, db, make_user, login_as, monkeypatch
+):
+    _releases(monkeypatch, _FULL_AND_PRE)
+    h = await _headers(make_user, login_as)
+    r = await client.put("/api/admin/settings/auto-update", json={"channel": "testing"}, headers=h)
+    assert r.status_code == 200, r.text
+    assert au.get_settings(db).channel == "testing"
+    version = (await client.get("/api/admin/system/status", headers=h)).json()["version"]
+    assert (version["latest"], version["latest_prerelease"]) == ("v2.20.0", True)
+
+    r = await client.put("/api/admin/settings/auto-update", json={"channel": "stable"}, headers=h)
+    assert r.status_code == 200, r.text
+    version = (await client.get("/api/admin/system/status", headers=h)).json()["version"]
+    assert (version["latest"], version["latest_prerelease"]) == ("v2.19.2", False)
+
+
+@pytest.mark.asyncio
+async def test_switching_to_stable_drops_a_cached_pre_release_when_the_check_fails(
+    client, db, make_user, login_as, monkeypatch
+):
+    h = await _headers(make_user, login_as)
+    _set(db, K.UPDATES_CHANNEL, "testing")
+    _cache(db, "v2.20.0")
+    _set(db, CacheKeys.LATEST_PRERELEASE, "true")
+    _releases(monkeypatch, RuntimeError("GitHub unreachable"))
+
+    r = await client.put("/api/admin/settings/auto-update", json={"channel": "stable"}, headers=h)
+    assert r.status_code == 200, r.text
+    cached = release_check.read_cached(db)
+    assert "GitHub unreachable" in cached["last_check_error"]  # the re-check ran, and failed
+    assert (cached["latest_version"], cached["latest_prerelease"]) == (None, False)
+    version = (await client.get("/api/admin/system/status", headers=h)).json()["version"]
+    assert (version["latest"], version["update_available"]) == (None, False)
+
+
 # --- config backup ------------------------------------------------------------------------
 
 
@@ -537,4 +629,6 @@ def test_config_backup_keeps_the_setting_but_not_the_runtime_state():
 
     transient = config_backup._TRANSIENT_SETTING_KEYS
     assert {K.UPDATES_AUTO_SKIP_TAG, K.MAINTENANCE_HANDOFF_JOB} <= transient
-    assert not {K.UPDATES_AUTO_ENABLED, K.UPDATES_AUTO_SCOPE, K.UPDATES_AUTO_MIN_AGE_HOURS} & transient
+    assert (
+        not {K.UPDATES_AUTO_ENABLED, K.UPDATES_AUTO_SCOPE, K.UPDATES_AUTO_MIN_AGE_HOURS, K.UPDATES_CHANNEL} & transient
+    )

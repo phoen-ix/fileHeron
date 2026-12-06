@@ -177,6 +177,7 @@ def system_status(
             "release_notes": cached.get("latest_body"),
             "release_url": cached.get("latest_url"),
             "release_published_at": cached.get("latest_published_at"),
+            "latest_prerelease": cached["latest_prerelease"],
         },
     }
 
@@ -422,6 +423,7 @@ def update_status(db: Session = Depends(get_db), _admin: User = Depends(get_curr
         "enabled": auto.enabled,
         "scope": auto.scope,
         "min_age_hours": auto.min_age_hours,
+        "channel": auto.channel,
         "schedule_enabled": cron.enabled,
         "schedule_kind": cron.kind,
         "daily_time": cron.daily_time,

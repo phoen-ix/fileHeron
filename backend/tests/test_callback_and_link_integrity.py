@@ -131,25 +131,36 @@ def test_the_two_tag_patterns_are_one_object():
 def test_a_tag_the_endpoint_would_refuse_is_never_offered(tag):
     from app.services.release_check import _select_backend_release
 
-    assert _select_backend_release([{"tag_name": tag}]) is None
+    assert _select_backend_release([{"tag_name": tag}], "stable") is None
 
 
 def test_a_real_release_is_still_selected():
     """Control: filtering harder must not stop updates being found."""
     from app.services.release_check import _select_backend_release
 
-    got = _select_backend_release([{"tag_name": "client-v1.1.0"}, {"tag_name": "v2.5.0", "html_url": "x"}])
+    got = _select_backend_release([{"tag_name": "client-v1.1.0"}, {"tag_name": "v2.5.0", "html_url": "x"}], "stable")
     assert got is not None and got["tag_name"] == "v2.5.0"
 
 
-@pytest.mark.parametrize("flag", ["prerelease", "draft"])
-def test_an_unfinished_release_is_skipped(flag):
+@pytest.mark.parametrize(("flag", "channel"), [("prerelease", "stable"), ("draft", "stable"), ("draft", "testing")])
+def test_an_unfinished_release_is_skipped(flag, channel):
     """The button pulls images and restarts the stack; a draft is not something
-    to offer as THE update."""
+    to offer as THE update, nor a pre-release to an instance on stable."""
     from app.services.release_check import _select_backend_release
 
-    got = _select_backend_release([{"tag_name": "v9.9.9", flag: True}, {"tag_name": "v2.5.0", "html_url": "x"}])
+    got = _select_backend_release(
+        [{"tag_name": "v9.9.9", flag: True}, {"tag_name": "v2.5.0", "html_url": "x"}], channel
+    )
     assert got is not None and got["tag_name"] == "v2.5.0"
+
+
+def test_the_testing_channel_is_offered_a_pre_release():
+    from app.services.release_check import _select_backend_release
+
+    got = _select_backend_release(
+        [{"tag_name": "v9.9.9", "prerelease": True}, {"tag_name": "v2.5.0", "html_url": "x"}], "testing"
+    )
+    assert got is not None and got["tag_name"] == "v9.9.9"
 
 
 def test_the_endpoint_accepts_what_the_check_offers():

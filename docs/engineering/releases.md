@@ -263,6 +263,13 @@ on which half of a fix is live.
 through two releases; README's version badges read the git tags live, this line
 does not.
 
+### Cutting a release
+
+1. Prepare the release commit (`RELEASE_NOTES.md`, the per-tag row below, §Current state here and in `CLAUDE.md`), push, wait for green CI.
+2. Push the annotated tag `vX.Y.Z` (`-m "file:Heron vX.Y.Z"`). `server-release.yml` gates, builds, signs and publishes a GitHub **pre-release**: instances on the Testing channel are offered it, Stable instances, `:latest` and fresh installs are not.
+3. After at least 48 h on the testing hosts (the reference host is meant to run Testing), run **Promote release** (`promote-release.yml`, `gh workflow run promote-release.yml -f tag=vX.Y.Z`). It moves `:latest` to the same signed images and turns the pre-release into the full, "Latest" release; Stable instances are offered it from their next release check. An urgent fix may skip the soak: `-f skip_soak=true -f reason="..."`, and the reason is appended to the release page.
+4. A testing release that misbehaves is never promoted; fix forward with the next patch.
+
 ### Migrations, host steps and default moves
 
 A rollback past any migration below needs an

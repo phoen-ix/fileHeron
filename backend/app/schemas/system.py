@@ -69,6 +69,7 @@ class VersionInfo(APIBaseModel):
     release_notes: str | None = None
     release_url: str | None = None
     release_published_at: str | None = None
+    latest_prerelease: bool
 
 
 class SystemStatusResponse(APIBaseModel):
@@ -108,6 +109,7 @@ class AutoUpdateStatus(APIBaseModel):
     enabled: bool
     scope: str
     min_age_hours: int
+    channel: str
     schedule_enabled: bool
     schedule_kind: str
     daily_time: str

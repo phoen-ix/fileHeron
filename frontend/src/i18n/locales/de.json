@@ -630,7 +630,8 @@
       "published": "Veröffentlicht {when}",
       "view_release": "Release-Notes auf GitHub",
       "release_notes": "Release-Notes anzeigen",
-      "changelog": "Changelog"
+      "changelog": "Changelog",
+      "testing_badge": "Test-Release"
     },
     "update": {
       "check_now": "Jetzt prüfen",
@@ -706,6 +707,7 @@
         "on_paused": "Automatische Updates sind für {scope} an, aber die Aufgabe auto_update ist unter Geplante Aufgaben ausgeschaltet, daher wird nichts installiert.",
         "skipped": "{tag} ließ sich nicht automatisch installieren und wird nicht erneut automatisch versucht.",
         "settings_link": "Einstellungen",
+        "channel_testing": "Release-Kanal: Test, inklusive Vorabversionen.",
         "scope": {
           "patch": "Patch-Releases",
           "minor": "Patch- und Minor-Releases",
@@ -1031,6 +1033,12 @@
     "title": "Automatische Updates",
     "intro": "Neue Releases installieren, ohne dass jemand auf Update klickt. Standardmäßig aus. Ein automatisches Update läuft wie ein verschobenes: Neue Übertragungen pausieren, laufende werden beendet (höchstens für die Wartezeit oben), die Sicherung vor dem Update wird angelegt, falls sie aktiv ist, und die App startet neu. Admins werden benachrichtigt, wenn eines geplant ist und wenn es endet.",
     "enabled_label": "Neue Releases automatisch installieren",
+    "channel_label": "Release-Kanal",
+    "channel": {
+      "stable": "Stabil",
+      "testing": "Test (auch Vorabversionen)"
+    },
+    "channel_help": "Bestimmt, welche Releases dieser Instanz angeboten werden, für Update und für automatische Updates. Test erhält jedes neue Release zuerst, als Vorabversion, bevor es zu Stabil hochgestuft wird. Wechselst du zurück auf Stabil, bleibt die laufende Version installiert, bis ein neueres stabiles Release erscheint.",
     "scope_label": "Welche Releases",
     "scope": {
       "patch": "Nur Patch-Releases (z. B. v2.19.1 → v2.19.2)",

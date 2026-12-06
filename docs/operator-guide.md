@@ -407,6 +407,15 @@ one-click rollback. Manual path:
 git pull && docker compose pull && docker compose up -d --build
 ```
 
+**Release channel.** Each release is published for testing first and promoted once it
+has run on testing instances for at least two days. **Stable** - the default - offers
+only promoted releases; **Testing** also offers each release as soon as it is out, so
+the instance helps prove it. Choose it under **Status & updates**, above the automatic
+update settings; it applies to manual and automatic updates alike, and the page marks a
+release that has not been promoted yet as a *Testing release*. Switching back to Stable
+never goes back a version: the instance keeps the one it runs until a newer stable
+release is out. `install.sh` and `FH_TAG=latest` always mean the newest stable release.
+
 **Automatic updates** are off by default. Turn them on under **Status & updates**; it
 asks for your password, because they install releases without anyone entering it.
 Choose which releases qualify (**patch only** - the default -, patch and minor, or any)

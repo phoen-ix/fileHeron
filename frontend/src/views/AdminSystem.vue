@@ -356,6 +356,7 @@ const autoUpdateLine = computed(() => {
       hours: a.min_age_hours,
       minutes: a.interval_minutes,
     });
+  if (a.channel === 'testing') line = `${line} ${t('admin_system.update.auto.channel_testing')}`;
   return a.skipped_tag ? `${line} ${t('admin_system.update.auto.skipped', { tag: a.skipped_tag })}` : line;
 });
 
@@ -454,6 +455,9 @@ const headlineFailures = computed(() => {
           <dd>
             <span v-if="status.version.latest" class="fh-mono">{{ status.version.latest }}</span>
             <span v-else class="muted">{{ t('admin_system.version.never_checked') }}</span>
+            <span v-if="status.version.latest_prerelease" class="fh-pill" data-state="warn" data-testid="testing-badge">
+              {{ t('admin_system.version.testing_badge') }}
+            </span>
             <span v-if="status.version.last_check_at" class="sha">
               ·
               {{ t('admin_system.version.checked', { when: fmtTime(status.version.last_check_at) }) }}
@@ -496,7 +500,17 @@ const headlineFailures = computed(() => {
 
         <div v-if="status.version.update_available" class="update-banner">
           <div class="banner-text">
-            <strong>{{ t('admin_system.version.update_available_title', { v: status.version.latest }) }}</strong>
+            <strong>
+              {{ t('admin_system.version.update_available_title', { v: status.version.latest }) }}
+              <span
+                v-if="status.version.latest_prerelease"
+                class="fh-pill"
+                data-state="warn"
+                data-testid="testing-badge"
+              >
+                {{ t('admin_system.version.testing_badge') }}
+              </span>
+            </strong>
             <p v-if="status.version.release_published_at" class="banner-sub">
               {{
                 t('admin_system.version.published', {
@@ -659,6 +673,14 @@ const headlineFailures = computed(() => {
                     v: updaterStatus?.rollback_target,
                   })
           }}
+          <span
+            v-if="confirming === 'update' && status.version.latest_prerelease"
+            class="fh-pill"
+            data-state="warn"
+            data-testid="testing-badge"
+          >
+            {{ t('admin_system.version.testing_badge') }}
+          </span>
         </h2>
         <p class="modal-body">
           {{

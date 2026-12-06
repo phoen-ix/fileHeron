@@ -20,11 +20,13 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import cast, get_args
 
 from sqlalchemy.orm import Session
 
 from ..config import settings as app_settings
 from ..models.audit_log import AuditEventType
+from ..schemas.updates_settings import UpdateChannel
 from ..utils.timeutil import to_naive_utc, utc_now
 from . import settings as settings_svc
 from .audit import record_audit_event
@@ -47,16 +49,19 @@ class AutoUpdateSettings:
     enabled: bool
     scope: str
     min_age_hours: int
+    channel: UpdateChannel
 
 
 def get_settings(db: Session) -> AutoUpdateSettings:
     keys = settings_svc.Keys
     scope = settings_svc.get(db, keys.UPDATES_AUTO_SCOPE) or app_settings.UPDATES_AUTO_SCOPE
     age = settings_svc.get_int(db, keys.UPDATES_AUTO_MIN_AGE_HOURS, app_settings.UPDATES_AUTO_MIN_AGE_HOURS)
+    channel = settings_svc.get(db, keys.UPDATES_CHANNEL) or app_settings.UPDATES_CHANNEL
     return AutoUpdateSettings(
         enabled=settings_svc.get_bool(db, keys.UPDATES_AUTO_ENABLED, app_settings.UPDATES_AUTO_ENABLED),
         scope=scope if scope in SCOPES else "patch",
         min_age_hours=max(0, min(MIN_AGE_HOURS_MAX, age)),
+        channel=cast(UpdateChannel, channel if channel in get_args(UpdateChannel) else "stable"),
     )
 
 

@@ -130,6 +130,7 @@ def _auto_update_response(db: Session) -> AutoUpdateSettingsResponse:
         enabled=s.enabled,
         scope=cast(AutoUpdateScope, s.scope),  # get_settings only yields SCOPES
         min_age_hours=s.min_age_hours,
+        channel=s.channel,
         skipped_tag=auto_update_svc.skipped_tag(db),
     )
 
@@ -143,31 +144,42 @@ def get_auto_update_settings(
 
 
 @router.put("/settings/auto-update", response_model=AutoUpdateSettingsResponse)
-def update_auto_update_settings(
+async def update_auto_update_settings(
     payload: UpdateAutoUpdateSettingsRequest,
     request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> AutoUpdateSettingsResponse:
     """Automatic updates install releases with nobody entering a password, so
-    turning them on - or changing scope or wait while they are on - is itself
-    step-up gated, like the Update button. Turning them off is not. These keys
-    are deliberately not registry tunables: /settings/advanced has no step-up."""
+    turning them on - or changing scope, wait or channel while they are on - is
+    itself step-up gated, like the Update button. Turning them off is not. These
+    keys are deliberately not registry tunables: /settings/advanced has no
+    step-up. A channel change re-runs the release check at once, so the offered
+    release follows the new channel."""
     current = auto_update_svc.get_settings(db)
     enabled = current.enabled if payload.enabled is None else payload.enabled
     scope = current.scope if payload.scope is None else payload.scope
     min_age = current.min_age_hours if payload.min_age_hours is None else payload.min_age_hours
-    changed = (enabled, scope, min_age) != (current.enabled, current.scope, current.min_age_hours)
+    channel = current.channel if payload.channel is None else payload.channel
+    changed = (enabled, scope, min_age, channel) != (
+        current.enabled,
+        current.scope,
+        current.min_age_hours,
+        current.channel,
+    )
     if enabled and changed:
+        from starlette.concurrency import run_in_threadpool
+
         from ....services.step_up import verify_password_or_403
 
-        verify_password_or_403(db, admin, payload.password or "", request=request)
+        await run_in_threadpool(verify_password_or_403, db, admin, payload.password or "", request=request)
     if changed:
         keys = settings_svc.Keys
         for key, value in (
             (keys.UPDATES_AUTO_ENABLED, "true" if enabled else "false"),
             (keys.UPDATES_AUTO_SCOPE, scope),
             (keys.UPDATES_AUTO_MIN_AGE_HOURS, str(min_age)),
+            (keys.UPDATES_CHANNEL, channel),
         ):
             settings_svc.set_value(db, key=key, value=value, actor=admin)
         record_audit_event(
@@ -176,10 +188,14 @@ def update_auto_update_settings(
             actor_user_id=admin.id,
             target_type="settings",
             target_id="auto_update",
-            metadata={"auto_update": {"enabled": enabled, "scope": scope, "min_age_hours": min_age}},
+            metadata={
+                "auto_update": {"enabled": enabled, "scope": scope, "min_age_hours": min_age, "channel": channel}
+            },
             request=request,
         )
         db.commit()
+    if channel != current.channel:
+        await release_check_svc.run_check(db, manual=True)
     return _auto_update_response(db)
 
 

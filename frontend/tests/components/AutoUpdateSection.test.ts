@@ -21,7 +21,7 @@ import AutoUpdateSection from '@/components/admin/AutoUpdateSection.vue';
 
 function settings(over: Record<string, unknown> = {}) {
   return {
-    data: { enabled: false, scope: 'patch', min_age_hours: 24, skipped_tag: null, ...over },
+    data: { enabled: false, scope: 'patch', channel: 'stable', min_age_hours: 24, skipped_tag: null, ...over },
   };
 }
 
@@ -63,6 +63,7 @@ describe('AutoUpdateSection', () => {
     getAutoUpdateSettings.mockResolvedValue(settings());
     const w = await mountIt();
     expect(w.find<HTMLInputElement>('[data-testid="auto-update-enabled"]').element.checked).toBe(false);
+    expect(w.find<HTMLSelectElement>('[data-testid="auto-update-channel"]').element.value).toBe('stable');
     expect(w.find<HTMLSelectElement>('[data-testid="auto-update-scope"]').element.value).toBe('patch');
     expect(w.find<HTMLInputElement>('[data-testid="auto-update-min-age"]').element.value).toBe('24');
     expect(w.find('input[type="password"]').exists()).toBe(false);
@@ -83,6 +84,7 @@ describe('AutoUpdateSection', () => {
     expect(updateAutoUpdateSettings).toHaveBeenCalledWith({
       enabled: true,
       scope: 'patch',
+      channel: 'stable',
       min_age_hours: 24,
       password: 'pw',
     });
@@ -108,8 +110,49 @@ describe('AutoUpdateSection', () => {
     expect(updateAutoUpdateSettings).toHaveBeenCalledWith({
       enabled: false,
       scope: 'minor',
+      channel: 'stable',
       min_age_hours: 24,
     });
+  });
+
+  it('shows the stored release channel', async () => {
+    getAutoUpdateSettings.mockResolvedValue(settings({ channel: 'testing' }));
+    const w = await mountIt();
+    expect(w.find<HTMLSelectElement>('[data-testid="auto-update-channel"]').element.value).toBe('testing');
+    expect(save(w).element.disabled).toBe(true);
+  });
+
+  it('a channel change while it is on asks for the password and sends both', async () => {
+    getAutoUpdateSettings.mockResolvedValue(settings({ enabled: true }));
+    const w = await mountIt();
+    await w.find('[data-testid="auto-update-channel"]').setValue('testing');
+    await submitSettings(w);
+    expect(updateAutoUpdateSettings).not.toHaveBeenCalled();
+    expect(dialog(w).exists()).toBe(true);
+    await confirmPassword(w, 'pw');
+    expect(updateAutoUpdateSettings).toHaveBeenCalledWith({
+      enabled: true,
+      scope: 'patch',
+      channel: 'testing',
+      min_age_hours: 24,
+      password: 'pw',
+    });
+    expect(w.emitted('saved')).toHaveLength(1);
+  });
+
+  it('a channel change while it is off needs no password', async () => {
+    getAutoUpdateSettings.mockResolvedValue(settings({ channel: 'testing' }));
+    const w = await mountIt();
+    await w.find('[data-testid="auto-update-channel"]').setValue('stable');
+    await submitSettings(w);
+    expect(dialog(w).exists()).toBe(false);
+    expect(updateAutoUpdateSettings).toHaveBeenCalledWith({
+      enabled: false,
+      scope: 'patch',
+      channel: 'stable',
+      min_age_hours: 24,
+    });
+    expect(w.emitted('saved')).toHaveLength(1);
   });
 
   it('shows a wrong password inside the dialog and keeps it open', async () => {

@@ -32,6 +32,7 @@ drain. Gate `services/maintenance.py`, counters `services/transfer_activity.py`.
 ## Self-update + release check
 
 - **An update is an UPGRADE: availability is a semver comparison.** `release_check.is_newer` (dev builds keep the old "differs" reading) and `_select_backend_release` takes the HIGHEST eligible version - GitHub lists by creation date, so the old "first match" + `latest != VERSION` offered, and mailed every admin, a DOWNGRADE whenever the cache lagged a manual upgrade or a backport was published after a newer release. `POST /api/admin/system/update` refuses a lower target (`409 DOWNGRADE_REFUSED`); Rollback is the way back because only it restores the schema pointer.
+- **Release channels: a tag is a GitHub PRE-release until the owner promotes it.** `server-release.yml` publishes every `vX.Y.Z` as a pre-release and leaves `:latest` alone; `promote-release.yml` (manual) flips the SAME release to a full one and moves `:latest`, so a stable host installs the very images a testing host ran - signed once, never rebuilt, same version number. It refuses a tag that is not a pre-release, one published less than 48 h ago unless `skip_soak` comes with a `reason` (appended to the release body), and one not newer than the current stable release (that would move `:latest` backwards). An instance's channel is `updates.channel` (`UPDATES_CHANNEL`, default `stable`): `_select_backend_release` skips drafts always and pre-releases unless the channel is `testing`, and the highest accepted version wins. `release.latest_prerelease` marks the cached offer so the page can badge it. The channel rides `PUT /api/admin/settings/auto-update` so the existing gate covers it (a change while automatic updates are on needs the password), and a change re-runs the check at once; switching to `stable` first drops a cached pre-release, so an unreachable GitHub cannot leave one on offer. Going back to stable never downgrades: the instance stays on its version until a newer stable release exists. A bad testing release is simply never promoted - the fix ships as the next patch, and stable hosts skip straight to it.
 - **The executor's `auto_rollback` waits for the RESOLVED anchor, never `latest`.** A backend reports its baked `FH_VERSION`, so on an install still on `FH_TAG=latest` the self-heal restored the old image and then timed out waiting for "latest", writing "auto-rollback FAILED" about a stack that had recovered. Unresolved anchor = accept any version but the one that failed. The job `action` must be `update` or `rollback`.
 - **`release_check.DEFAULT_UPDATES_API_URL` is the ONE default updates URL and must stay the LIST endpoint.** `routers/admin/settings/home_motd_updates.py` kept its own copy, left on `/releases/latest` - and the Updates form prefills its input from that GET, so *opening the page and pressing Save* pinned `updates.api_url` to the one endpoint that can never yield a backend release (`/releases/latest` returns GitHub's newest release whatever its tag, i.e. a `client-v*` one here). The locale `admin_updates.url_placeholder` was a third copy. Pinned by `test_the_two_default_urls_are_one_object` + `test_the_url_placeholder_teaches_the_working_endpoint`. `/releases/latest` stays a supported *fork* override - don't reject it, just never hand it to anyone by default. An operator who already saved the bad URL must retype it; the field is `min_length=1` and cannot be cleared back to the default.
 - **`RELEASE_TAG_RE` is `r"v\d+\.\d+\.\d+"` with NO `^`.** Anchoring is the `fullmatch` at each of the three call sites, so a site reaching for `.match` silently re-accepts `v1.2.3-rc1` - which `html_release_url_for_tag` did. Pinned by `test_all_three_tag_call_sites_anchor_the_same_way`. (`tests/infra/test_deploy_scripts.py` names an anchored form, correctly - that is `deploy.sh`'s own `is_published_tag` guard, a different regex.) Without the filter, GitHub's "latest" is usually a `client-v*` desktop tag.
@@ -87,7 +88,7 @@ mounted. Two inputs reach that privileged side, and both are treated as hostile:
   names the workflow and ref: `https://github.com/<owner>/fileHeron/.github/
   workflows/server-release.yml@refs/tags/vX.Y.Z`, issuer
   `https://token.actions.githubusercontent.com`. Signatures attach to the
-  DIGEST, so `publish-latest`'s re-tag needs none; a `workflow_dispatch` run
+  DIGEST, so `promote-release.yml`'s re-tag of `:latest` needs none; a `workflow_dispatch` run
   signs under `refs/heads/<branch>`, which the verifiers reject by design.
 
 **The shim is the enforcement point**, because it alone decides which executor
@@ -96,7 +97,7 @@ selects an OLDER executor, which is why it never does (a rollback runs the
 running release's executor, below). For a pending job, in order, each failing
 the job with the hand fix in the message:
 
-1. tag shape (`case` by character set, then `grep -Eqx`); `action` ∈
+1. tag shape (`case` by character set, then `[[ =~ ]]`); `action` ∈
    {update, rollback};
 2. the running version, from `docker inspect <project>-backend`'s
    `org.opencontainers.image.version` label (the baked `FH_VERSION`) - never

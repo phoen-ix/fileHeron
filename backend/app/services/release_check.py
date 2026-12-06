@@ -37,7 +37,8 @@ and the newest tag it saw, which is what identifies a `/releases/latest`
 override handing back a `client-v*` tag.
 
 Cache lives in `app_settings` under `release.*`:
-  - latest_version / latest_published_at / latest_body / latest_url
+  - latest_version / latest_published_at / latest_body / latest_url /
+    latest_prerelease
   - last_check_at, last_check_error, last_success_at
   - consecutive_failures (scheduled runs only - see `_note_scheduled_outcome`)
   - notified_version (dedup key for the bell/email fan-out)
@@ -57,6 +58,7 @@ from ..models.notification import NotificationCategory
 from ..utils.http_fetch import ResponseTooLargeError, fetch_json_capped, mib
 from ..utils.net import assert_public_http_url
 from ..utils.timeutil import utc_now
+from . import auto_update as auto_update_svc
 from . import settings as settings_svc
 from .cron_tracker import CRON_FAILED_KEY, track_cron
 
@@ -144,6 +146,7 @@ class CacheKeys:
     LATEST_PUBLISHED_AT = "release.latest_published_at"
     LATEST_BODY = "release.latest_body"
     LATEST_URL = "release.latest_url"
+    LATEST_PRERELEASE = "release.latest_prerelease"
     LAST_CHECK_AT = "release.last_check_at"  # every attempt - for UI
     # Advanced only when an attempt actually returned a tag. Display-only
     # since v1.28.0: it fed a 24h skip guard that no longer exists, and the
@@ -259,10 +262,10 @@ def _candidates(payload) -> list[dict]:
     return [e for e in entries if isinstance(e, dict)]
 
 
-def _select_backend_release(payload) -> dict | None:
+def _select_backend_release(payload, channel: str) -> dict | None:
     """Return the HIGHEST-versioned release object whose ``tag_name`` is exactly
-    a backend release tag (``vX.Y.Z``) and which is neither a draft nor a
-    prerelease, or None.
+    a backend release tag (``vX.Y.Z``) and which is not a draft, nor a
+    prerelease unless ``channel`` is "testing", or None.
 
     Highest by version, not first in the list. GitHub orders the list by
     creation date, so "the first match" is the newest VERSION only until
@@ -276,9 +279,10 @@ def _select_backend_release(payload) -> dict | None:
         key = version_key(tag) if isinstance(tag, str) else None
         if key is None:
             continue
-        if entry.get("prerelease") or entry.get("draft"):
+        if entry.get("draft") or (entry.get("prerelease") and channel != "testing"):
             # Never offer an unfinished release as THE update: the button
-            # pulls images and restarts the stack.
+            # pulls images and restarts the stack. A pre-release is only
+            # offered to an instance on the testing channel.
             continue
         if best_key is None or key > best_key:
             best, best_key = entry, key
@@ -292,6 +296,7 @@ def _write_cache(
     published_at: str | None,
     body: str | None,
     url: str | None,
+    prerelease: bool | None,
     error: str | None,
 ) -> None:
     if version is not None:
@@ -302,6 +307,8 @@ def _write_cache(
         settings_svc.set_value(db, key=CacheKeys.LATEST_BODY, value=body[:_BODY_MAX_BYTES], actor=None)
     if url is not None:
         settings_svc.set_value(db, key=CacheKeys.LATEST_URL, value=url, actor=None)
+    if prerelease is not None:
+        settings_svc.set_value(db, key=CacheKeys.LATEST_PRERELEASE, value=str(prerelease).lower(), actor=None)
     # Every attempt advances `last_check_at` (the UI's "checked X mins ago").
     # Only successful attempts advance `last_success_at`, which the UI shows as
     # "last success" so a stale-but-cached version is distinguishable from a
@@ -370,7 +377,7 @@ def _fail(db: Session, msg: str, *, manual: bool) -> dict:
     the last release it really did see (alongside `last_check_error` and the
     now-lagging `last_success_at`), and `last_success_at` does not advance.
     """
-    _write_cache(db, version=None, published_at=None, body=None, url=None, error=msg)
+    _write_cache(db, version=None, published_at=None, body=None, url=None, prerelease=None, error=msg)
     if not manual:
         _note_scheduled_outcome(db, ok=False)
     return {"ok": False, "error": msg}
@@ -385,6 +392,19 @@ async def run_check(db: Session, *, manual: bool) -> dict:
     tick: both fetch and both cache, but only a scheduled tick moves the
     consecutive-failure counter that decides whether the cron reports failure.
     """
+    channel = auto_update_svc.get_settings(db).channel
+    if channel == "stable" and settings_svc.get_bool(db, CacheKeys.LATEST_PRERELEASE):
+        # Switched back from testing. A failed check keeps the cache, so drop
+        # the pre-release first: a stable instance never keeps offering one.
+        for key in (
+            CacheKeys.LATEST_VERSION,
+            CacheKeys.LATEST_PUBLISHED_AT,
+            CacheKeys.LATEST_BODY,
+            CacheKeys.LATEST_URL,
+            CacheKeys.LATEST_PRERELEASE,
+        ):
+            settings_svc.set_value(db, key=key, value=None, actor=None)
+        db.commit()
     url = _configured_url(db)
     try:
         payload = await _fetch_releases(url)
@@ -407,7 +427,7 @@ async def run_check(db: Session, *, manual: bool) -> dict:
         logger.warning("release_check: %s", msg)
         return _fail(db, msg, manual=manual)
 
-    match = _select_backend_release(payload)
+    match = _select_backend_release(payload, channel)
     if match is None:
         # Releases came back and none is a backend release. THIS is the
         # filter/fork/pagination question: a fresh fork with only client-v*
@@ -417,6 +437,8 @@ async def run_check(db: Session, *, manual: bool) -> dict:
         # newest tag seen is what separates those without a round trip.
         newest = candidates[0].get("tag_name") or "?"
         msg = f"no backend release (vX.Y.Z) among the {len(candidates)} release(s) returned (newest: {newest})"
+        if channel != "testing":
+            msg += "; the stable channel skips pre-releases"
         logger.warning("release_check: %s", msg)
         return _fail(db, msg, manual=manual)
 
@@ -428,6 +450,7 @@ async def run_check(db: Session, *, manual: bool) -> dict:
         published_at=match.get("published_at") or "",
         body=match.get("body") or "",
         url=release_url,
+        prerelease=bool(match.get("prerelease")),
         error=None,
     )
     if not manual:
@@ -492,6 +515,7 @@ def read_cached(db: Session) -> dict:
         "latest_published_at": settings_svc.get(db, CacheKeys.LATEST_PUBLISHED_AT) or None,
         "latest_body": settings_svc.get(db, CacheKeys.LATEST_BODY) or None,
         "latest_url": settings_svc.get(db, CacheKeys.LATEST_URL) or None,
+        "latest_prerelease": settings_svc.get_bool(db, CacheKeys.LATEST_PRERELEASE),
         "last_check_at": settings_svc.get(db, CacheKeys.LAST_CHECK_AT) or None,
         "last_success_at": settings_svc.get(db, CacheKeys.LAST_SUCCESS_AT) or None,
         "last_check_error": (settings_svc.get(db, CacheKeys.LAST_CHECK_ERROR) or None),

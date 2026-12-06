@@ -1,3 +1,33 @@
+# file:Heron v2.36.0
+
+**Release channels: choose whether this instance gets each release first, or only
+once it has proven itself.** From this release on, every new version is published
+for testing first and promoted to a stable release after it has run on testing
+instances for at least two days.
+
+**New**
+
+- **Release channel** under **Status & updates**, above the automatic update
+  settings. **Stable**, the default, offers only promoted releases. **Testing**
+  also offers each release as soon as it is out. The channel applies to manual and
+  automatic updates; changing it while automatic updates are on asks for your
+  password.
+- A release that has not been promoted yet is marked *Testing release* on the
+  page, in the update banner and in the update dialog.
+- Switching back to Stable never goes back a version: the instance keeps the one
+  it runs until a newer stable release is out.
+
+## On this update
+
+- A minor release: automatic updates install it only where they include minor
+  versions.
+- No migration. Every instance starts on **Stable**, which offers exactly what
+  was offered before: only full releases. `UPDATES_CHANNEL=testing` in `.env`
+  sets the default for an instance that has not chosen one.
+- `install.sh` and `FH_TAG=latest` keep meaning the newest stable release.
+- `docker-compose.yml` does not change.
+- No desktop client release.
+
 # file:Heron v2.35.1
 
 **The weekly restore drill no longer raises a false alarm; nothing changes in

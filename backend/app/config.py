@@ -218,6 +218,9 @@ class Settings(BaseSettings):
     UPDATES_AUTO_ENABLED: bool = False
     UPDATES_AUTO_SCOPE: str = "patch"
     UPDATES_AUTO_MIN_AGE_HOURS: int = 24
+    # Release channel: "stable" offers only full releases; "testing" also the
+    # pre-releases every tag is published as before the owner promotes it.
+    UPDATES_CHANNEL: str = "stable"
     # Where finalized files live + tusd's working dir + AV quarantine.
     # Must all be on the SAME filesystem (atomic os.rename across them).
     STORAGE_ROOT: str = "/data/files"

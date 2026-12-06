@@ -771,3 +771,38 @@ async def test_a_lagging_cache_does_not_offer_a_downgrade(client, db, make_user,
     r = await client.get("/api/admin/system/status", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
     assert r.json()["version"]["update_available"] is False
+
+
+# --- release channels: a tag is published as a pre-release first ------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("channel", "offered", "prerelease"), [("stable", "v2.17.2", False), ("testing", "v2.18.0", True)]
+)
+async def test_the_channel_decides_whether_a_pre_release_is_offered(db, monkeypatch, channel, offered, prerelease):
+    settings_svc.set_value(db, key=settings_svc.Keys.UPDATES_CHANNEL, value=channel, actor=None)
+    db.commit()
+    payload = [
+        {"tag_name": "v2.18.0", "html_url": "u3", "body": "", "published_at": "", "prerelease": True},
+        {"tag_name": "v2.19.0", "html_url": "u4", "body": "", "published_at": "", "draft": True},
+        {"tag_name": "v2.17.2", "html_url": "u2", "body": "", "published_at": ""},
+        {"tag_name": "v2.16.3", "html_url": "u1", "body": "", "published_at": ""},
+    ]
+    monkeypatch.setattr(rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse(payload)))  # type: ignore[arg-type]
+
+    r = await rc.run_check(db, manual=True)
+    assert r["latest_version"] == offered
+    cached = rc.read_cached(db)
+    assert (cached["latest_version"], cached["latest_prerelease"]) == (offered, prerelease)
+
+
+@pytest.mark.asyncio
+async def test_on_stable_only_pre_releases_is_a_named_miss(db, monkeypatch):
+    payload = [{"tag_name": "v2.18.0", "html_url": "u", "body": "", "published_at": "", "prerelease": True}]
+    monkeypatch.setattr(rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse(payload)))  # type: ignore[arg-type]
+
+    r = await rc.run_check(db, manual=True)
+    assert r["ok"] is False
+    assert "stable channel skips pre-releases" in r["error"]
+    assert rc.read_cached(db)["latest_prerelease"] is False

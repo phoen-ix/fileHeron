@@ -8,6 +8,7 @@ import {
   type AutoUpdateScope,
   type AutoUpdateSettingsResponse,
   type UpdateAutoUpdateSettingsRequest,
+  type UpdateChannel,
 } from '@/api/admin';
 import StepUpDialog from '@/components/StepUpDialog.vue';
 import { useApiError } from '@/composables/useApiError';
@@ -27,6 +28,7 @@ const errorMsg = ref<string | null>(null);
 const saved = ref<AutoUpdateSettingsResponse | null>(null);
 const enabled = ref(false);
 const scope = ref<AutoUpdateScope>('patch');
+const channel = ref<UpdateChannel>('stable');
 const minAgeHours = ref(24);
 const stepUpOpen = ref(false);
 const stepUpError = ref<string | null>(null);
@@ -36,6 +38,7 @@ const changed = computed(
     saved.value !== null &&
     (enabled.value !== saved.value.enabled ||
       scope.value !== saved.value.scope ||
+      channel.value !== saved.value.channel ||
       minAgeHours.value !== saved.value.min_age_hours),
 );
 // Mirrors the backend rule: an automatic update skips the password every
@@ -47,6 +50,7 @@ function apply(data: AutoUpdateSettingsResponse) {
   saved.value = data;
   enabled.value = data.enabled;
   scope.value = data.scope;
+  channel.value = data.channel;
   minAgeHours.value = data.min_age_hours;
 }
 
@@ -80,6 +84,7 @@ async function save(password?: string) {
   const payload: UpdateAutoUpdateSettingsRequest = {
     enabled: enabled.value,
     scope: scope.value,
+    channel: channel.value,
     min_age_hours: minAgeHours.value,
   };
   if (password !== undefined) payload.password = password;
@@ -109,6 +114,15 @@ onMounted(load);
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
 
     <form v-else class="form" @submit.prevent="onSave">
+      <label class="fh-field">
+        <span class="fh-field-label">{{ t('admin_auto_update.channel_label') }}</span>
+        <select v-model="channel" class="fh-field-input" data-testid="auto-update-channel">
+          <option value="stable">{{ t('admin_auto_update.channel.stable') }}</option>
+          <option value="testing">{{ t('admin_auto_update.channel.testing') }}</option>
+        </select>
+        <span class="fh-field-help">{{ t('admin_auto_update.channel_help') }}</span>
+      </label>
+
       <div>
         <label class="toggle">
           <input v-model="enabled" type="checkbox" data-testid="auto-update-enabled" />

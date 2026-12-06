@@ -135,10 +135,13 @@ export function updateUpdatesSettings(payload: UpdateUpdatesSettingsRequest) {
 // automatic update skips the one every manual update asks for.
 
 export type AutoUpdateScope = 'patch' | 'minor' | 'any';
+/** Which releases this instance is offered: stable only, or pre-releases too. */
+export type UpdateChannel = 'stable' | 'testing';
 
 export interface AutoUpdateSettingsResponse {
   enabled: boolean;
   scope: AutoUpdateScope;
+  channel: UpdateChannel;
   min_age_hours: number;
   skipped_tag: string | null;
 }
@@ -146,6 +149,7 @@ export interface AutoUpdateSettingsResponse {
 export interface UpdateAutoUpdateSettingsRequest {
   enabled?: boolean;
   scope?: AutoUpdateScope;
+  channel?: UpdateChannel;
   min_age_hours?: number;
   password?: string;
 }
@@ -310,6 +314,8 @@ export interface SystemStatusResponse {
     release_notes: string | null;
     release_url: string | null;
     release_published_at: string | null;
+    /** The offered release is a GitHub pre-release (Testing channel). */
+    latest_prerelease: boolean;
   };
 }
 
@@ -348,6 +354,7 @@ export interface UpdaterStatus {
 export interface AutoUpdateStatus {
   enabled: boolean;
   scope: AutoUpdateScope;
+  channel: UpdateChannel;
   min_age_hours: number;
   schedule_enabled: boolean;
   schedule_kind: 'interval' | 'daily';

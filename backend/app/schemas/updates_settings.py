@@ -15,6 +15,8 @@ from pydantic import Field
 from .common import APIBaseModel
 
 AutoUpdateScope = Literal["patch", "minor", "any"]
+# stable: full releases only; testing: pre-releases too.
+UpdateChannel = Literal["stable", "testing"]
 
 
 class UpdatesSettingsResponse(APIBaseModel):
@@ -29,6 +31,7 @@ class AutoUpdateSettingsResponse(APIBaseModel):
     enabled: bool
     scope: AutoUpdateScope
     min_age_hours: int
+    channel: UpdateChannel
     # The release whose automatic install failed; not retried automatically.
     skipped_tag: str | None = None
 
@@ -41,4 +44,5 @@ class UpdateAutoUpdateSettingsRequest(APIBaseModel):
     enabled: bool | None = None
     scope: AutoUpdateScope | None = None
     min_age_hours: int | None = Field(default=None, ge=0, le=720)
+    channel: UpdateChannel | None = None
     password: str | None = Field(default=None, max_length=512)

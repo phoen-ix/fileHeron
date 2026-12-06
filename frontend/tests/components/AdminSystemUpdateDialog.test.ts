@@ -39,6 +39,7 @@ const systemStatus = {
     release_notes: null,
     release_url: null,
     release_published_at: null,
+    latest_prerelease: false,
   },
 };
 
@@ -222,6 +223,30 @@ describe('AdminSystem update dialog - pre-update backup', () => {
     w.unmount();
   });
 
+  it('marks a pre-release as a testing release on the card, the banner and the dialog', async () => {
+    getUpdaterStatus.mockResolvedValue(updaterStatus());
+    systemStatus.version.latest_prerelease = true;
+    try {
+      const w = await makeWrapper();
+      expect(w.findAll('[data-testid="testing-badge"]')).toHaveLength(2);
+      expect(w.text()).not.toContain(en.admin_system.version.never_checked);
+      await openDialog(w, 'Update to v1.1.0');
+      expect(w.find('.fh-modal [data-testid="testing-badge"]').text()).toBe(en.admin_system.version.testing_badge);
+      w.unmount();
+    } finally {
+      systemStatus.version.latest_prerelease = false;
+    }
+  });
+
+  it('a stable release carries no testing badge', async () => {
+    getUpdaterStatus.mockResolvedValue(updaterStatus());
+    const w = await makeWrapper();
+    expect(w.text()).not.toContain(en.admin_system.version.never_checked);
+    await openDialog(w, 'Update to v1.1.0');
+    expect(w.find('[data-testid="testing-badge"]').exists()).toBe(false);
+    w.unmount();
+  });
+
   it('rollback offers no backup box', async () => {
     getUpdaterStatus.mockResolvedValue(updaterStatus());
     const w = await makeWrapper();
@@ -287,6 +312,7 @@ describe('AdminSystem - automatic updates on the update card', () => {
   const auto = (over: Record<string, unknown> = {}) => ({
     enabled: true,
     scope: 'patch',
+    channel: 'stable',
     min_age_hours: 24,
     schedule_enabled: true,
     schedule_kind: 'daily',
@@ -327,6 +353,17 @@ describe('AdminSystem - automatic updates on the update card', () => {
     expect(line(w).text()).toContain('patch and minor releases');
     expect(line(w).text()).toContain('nothing is installed');
     w.unmount();
+  });
+
+  it('names the Testing channel, and not the Stable one', async () => {
+    getUpdaterStatus.mockResolvedValue(updaterStatus({ auto_update: auto({ channel: 'testing' }) }));
+    const w = await makeWrapper();
+    expect(line(w).text()).toContain(en.admin_system.update.auto.channel_testing);
+    w.unmount();
+    getUpdaterStatus.mockResolvedValue(updaterStatus({ auto_update: auto() }));
+    const s = await makeWrapper();
+    expect(line(s).text()).not.toContain(en.admin_system.update.auto.channel_testing);
+    s.unmount();
   });
 
   it('names a release it will not retry', async () => {

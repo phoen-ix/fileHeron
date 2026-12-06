@@ -287,6 +287,8 @@ class Keys:
     UPDATES_AUTO_ENABLED = "updates.auto_enabled"
     UPDATES_AUTO_SCOPE = "updates.auto_scope"
     UPDATES_AUTO_MIN_AGE_HOURS = "updates.auto_min_age_hours"
+    # Release channel (stable | testing); same route and gate as the three above.
+    UPDATES_CHANNEL = "updates.channel"
     # Runtime state, kept out of config backup: a release whose automatic
     # install failed or rolled back, so it is not retried automatically.
     UPDATES_AUTO_SKIP_TAG = "updates.auto_skip_tag"

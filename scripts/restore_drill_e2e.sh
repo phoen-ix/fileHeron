@@ -283,15 +283,44 @@ if [ -z "$REDIS_KEYS" ]; then
     loader_down
     fail "redis never finished loading $BACKUP/redis.rdb within 60s (DBSIZE never returned a number)"
 fi
-log "redis loaded ${REDIS_KEYS} keys from the snapshot"
 
-# A hard failure, not the warning restore.sh emits. There, a human is watching
+# What the snapshot HOLDS, read from the file itself - DBSIZE alone cannot say.
+#
+# A server that loads an RDB drops every key whose TTL has already passed. The
+# drill runs ~1.5 h after the nightly backup, and since the move to Valkey
+# (v2.35.0) started the dataset afresh, every key in it carries a TTL: ARQ
+# results (1 h), the health-check key, in-progress markers. So on 2026-12-06 a
+# sound 41 KB snapshot of 161 keys loaded as 0, and the `DBSIZE == 0` hard fail
+# below called it "empty or not loaded" - a false alarm that would have repeated
+# every Sunday. valkey-check-rdb reports keys read and keys already expired;
+# it runs AFTER the load, so its expired count is never below what the load
+# dropped. It reads a pre-Valkey Redis RDB too (it only notes that loading
+# needs `rdb-version-check relaxed`).
+rdb_check="$(docker exec "$REDIS_LOADER" valkey-check-rdb /data/dump.rdb 2>&1 | tr -d '\r')" \
+    || { loader_down; fail "valkey-check-rdb rejected $BACKUP/redis.rdb: $(tail -n 3 <<<"$rdb_check")"; }
+RDB_KEYS="$(sed -n 's/^\[info\] \([0-9][0-9]*\) keys read$/\1/p' <<<"$rdb_check")"
+RDB_EXPIRED="$(sed -n 's/^\[info\] \([0-9][0-9]*\) already expired$/\1/p' <<<"$rdb_check")"
+case "$RDB_KEYS$RDB_EXPIRED" in
+    ''|*[!0-9]*) loader_down
+                 fail "valkey-check-rdb printed no key counts for $BACKUP/redis.rdb: $(tail -n 3 <<<"$rdb_check")" ;;
+esac
+log "redis loaded ${REDIS_KEYS} of ${RDB_KEYS} keys in the snapshot (${RDB_EXPIRED} expired since the backup)"
+
+# Hard failures, not the warnings restore.sh emits. There, a human is watching
 # and an empty redis costs rate-limit buckets and queued jobs, not data. Here
 # the whole point is to be the control that goes red on its own - and a drill
-# that only warns is a drill that passes.
-if [ "$REDIS_KEYS" -eq 0 ]; then
+# that only warns is a drill that passes. "Empty" and "not loaded" stay two
+# diagnoses; "every key had expired" is neither, and passes.
+if [ "$RDB_KEYS" -eq 0 ]; then
     loader_down
-    fail "redis restored 0 keys from $BACKUP/redis.rdb - the snapshot is empty or was not loaded"
+    fail "the redis snapshot $BACKUP/redis.rdb holds 0 keys - the backup captured an empty redis"
+fi
+if [ "$REDIS_KEYS" -eq 0 ] && [ "$RDB_KEYS" -gt "$RDB_EXPIRED" ]; then
+    loader_down
+    fail "redis restored 0 keys although $BACKUP/redis.rdb holds $((RDB_KEYS - RDB_EXPIRED)) unexpired - the snapshot was not loaded"
+fi
+if [ "$REDIS_KEYS" -eq 0 ]; then
+    log "  info: all ${RDB_KEYS} keys in the snapshot carried a TTL that has passed - nothing left to load"
 fi
 
 # Rebuild the AOF from what was just loaded, so the AOF-on service start below
@@ -346,7 +375,9 @@ if [ -z "$REDIS_KEYS_AFTER" ]; then
     fail "redis never became readable after the AOF-on restart (DBSIZE never returned a number)"
 fi
 log "redis serving ${REDIS_KEYS_AFTER} keys after the AOF-on restart"
-if [ "$REDIS_KEYS_AFTER" -eq 0 ]; then
+# Only meaningful when the loader held something: a snapshot whose keys had
+# all expired (see above) loads as 0 and restarts as 0, correctly.
+if [ "$REDIS_KEYS" -gt 0 ] && [ "$REDIS_KEYS_AFTER" -eq 0 ]; then
     fail "redis came back empty after restart - the AOF did not adopt the restored dataset"
 fi
 

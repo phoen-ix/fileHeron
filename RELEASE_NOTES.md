@@ -1,3 +1,10 @@
+# file:Heron v2.35.1
+
+**Fixed**
+
+- The weekly restore drill no longer reports a sound backup as empty when
+  every redis key in it has expired since the backup was taken.
+
 # file:Heron v2.35.0
 
 **Maintenance: the cache server is Valkey now, and every part runs on current

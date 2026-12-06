@@ -179,7 +179,25 @@ if [ -z "$REDIS_KEYS" ]; then
 else
     echo "[restore] redis loaded ${REDIS_KEYS} keys from the snapshot"
     if [ "$REDIS_KEYS" -eq 0 ]; then
-        echo "[restore] WARNING: the redis snapshot loaded 0 keys - check ${BACKUP}/redis.rdb" >&2
+        # A loading server drops keys whose TTL has passed, and an instance can
+        # hold nothing but TTL'd keys (ARQ results, health-check): an older
+        # snapshot of such an instance loads as 0 and is fine. Same reading as
+        # restore_drill_e2e.sh, which fails where this warns.
+        rdb_check="$(docker exec "$REDIS_LOADER" valkey-check-rdb /data/dump.rdb 2>&1 | tr -d '\r' || true)"
+        rdb_keys="$(sed -n 's/^\[info\] \([0-9][0-9]*\) keys read$/\1/p' <<<"$rdb_check")"
+        rdb_expired="$(sed -n 's/^\[info\] \([0-9][0-9]*\) already expired$/\1/p' <<<"$rdb_check")"
+        case "$rdb_keys$rdb_expired" in
+            ''|*[!0-9]*)
+                echo "[restore] WARNING: the redis snapshot loaded 0 keys and valkey-check-rdb could not read ${BACKUP}/redis.rdb" >&2 ;;
+            *)
+                if [ "$rdb_keys" -eq 0 ]; then
+                    echo "[restore] WARNING: the redis snapshot ${BACKUP}/redis.rdb holds 0 keys" >&2
+                elif [ "$rdb_keys" -gt "$rdb_expired" ]; then
+                    echo "[restore] WARNING: redis loaded 0 keys although ${BACKUP}/redis.rdb holds $((rdb_keys - rdb_expired)) unexpired - the snapshot was not loaded" >&2
+                else
+                    echo "[restore] all ${rdb_keys} keys in the snapshot have expired since the backup - nothing left to load"
+                fi ;;
+        esac
     fi
 fi
 

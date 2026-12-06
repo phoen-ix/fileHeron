@@ -391,7 +391,8 @@ _STUB_DOCKER = """#!/bin/sh
 echo "docker $*" >> "$DOCKER_LOG"
 case "$*" in
   "compose ps -q redis") echo cid ;;
-  *"redis-cli DBSIZE"*) echo 3 ;;
+  *"redis-cli DBSIZE"*) echo "${STUB_DBSIZE:-3}" ;;
+  *"valkey-check-rdb"*) [ -n "${STUB_RDB_CHECK:-}" ] && cat "$STUB_RDB_CHECK" ;;
   *"CONFIG SET appendonly yes"*) echo OK ;;
   *"INFO persistence"*) printf 'aof_enabled:1\\naof_rewrite_in_progress:0\\naof_last_bgrewrite_status:ok\\n' ;;
 esac
@@ -500,3 +501,125 @@ def test_a_backup_of_neither_shape_changes_nothing(tmp_path: Path) -> None:
     assert r.returncode == 2, r.stdout + r.stderr
     assert Path(env["DOCKER_LOG"]).read_text() == "", "nothing may run before the shape is known"
     assert (root / "data" / "files" / "sentinel.bin").exists()
+
+
+# --- a snapshot whose keys have all expired is not an empty snapshot ------------
+#
+# 2026-12-06: the weekly drill failed "redis restored 0 keys ... the snapshot is
+# empty or was not loaded" on a sound 41 KB snapshot of 161 keys. Since the move
+# to Valkey every key in the dataset carries a TTL (ARQ results live an hour),
+# the drill runs ~1.5 h after the backup, and a loading server drops expired
+# keys - so DBSIZE was 0 and the control blamed the backup. The verdict now reads
+# valkey-check-rdb's counts. These outputs are verbatim from valkey 9.2.1 on the
+# reference host's backups (the second is a Redis 8 RDB from before the move).
+
+_CHECK_ALL_EXPIRED = """[offset 0] Checking RDB file /data/dump.rdb
+[offset 80] AUX FIELD aof-base = '0'
+[offset 41431] Checksum OK
+[offset 41431] \\o/ RDB looks OK! \\o/
+[info] 161 keys read
+[info] 161 expires
+[info] 161 already expired
+[info] 0 functions
+"""
+_CHECK_THREE_LIVE = """[offset 41491] \\o/ RDB looks OK, but loading requires config 'rdb-version-check relaxed'
+[info] 164 keys read
+[info] 161 expires
+[info] 161 already expired
+[info] 0 functions
+"""
+_CHECK_EMPTY = """[offset 0] Checking RDB file /data/dump.rdb
+[info] 0 keys read
+[info] 0 expires
+[info] 0 already expired
+[info] 0 functions
+"""
+
+
+def _run_drill_redis_verdict(tmp_path: Path, dbsize: int, check: str | None, check_exit: int = 0):
+    """The real text of the drill's redis verdict, from the check-rdb read up to
+    the AOF rebuild, under bash with `docker` answering as valkey-check-rdb."""
+    import shutil
+    import subprocess
+
+    src = (_ROOT / "scripts" / "restore_drill_e2e.sh").read_text(encoding="utf-8")
+    start = src.index("# What the snapshot HOLDS")
+    end = src.index("# Rebuild the AOF from what was just loaded")
+    (tmp_path / "check.txt").write_text(check or "")
+    script = (
+        "set -euo pipefail\n"
+        'log() { echo "[drill] $*"; }\n'
+        'fail() { echo "[drill] FAIL: $*" >&2; exit 1; }\n'
+        "loader_down() { echo LOADER_DOWN; }\n"
+        f'docker() {{ cat "{tmp_path}/check.txt"; return {check_exit}; }}\n'
+        f"REDIS_KEYS={dbsize} REDIS_LOADER=loader BACKUP=/b\n" + src[start:end] + "echo REACHED_AOF\n"
+    )
+    bash = shutil.which("bash")
+    assert bash
+    return subprocess.run(  # noqa: S603 - this repo's own script text
+        [bash, "-c", script], capture_output=True, text=True, timeout=30
+    )
+
+
+def test_the_drill_passes_a_snapshot_whose_keys_all_expired(tmp_path: Path) -> None:
+    r = _run_drill_redis_verdict(tmp_path, 0, _CHECK_ALL_EXPIRED)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "REACHED_AOF" in r.stdout
+    assert "loaded 0 of 161 keys in the snapshot (161 expired since the backup)" in r.stdout
+    assert "LOADER_DOWN" not in r.stdout
+
+
+def test_the_drill_fails_a_snapshot_that_was_not_loaded(tmp_path: Path) -> None:
+    r = _run_drill_redis_verdict(tmp_path, 0, _CHECK_THREE_LIVE)
+    assert r.returncode == 1
+    assert "holds 3 unexpired - the snapshot was not loaded" in r.stderr
+    assert "LOADER_DOWN" in r.stdout
+
+
+def test_the_drill_fails_an_empty_snapshot(tmp_path: Path) -> None:
+    r = _run_drill_redis_verdict(tmp_path, 0, _CHECK_EMPTY)
+    assert r.returncode == 1
+    assert "holds 0 keys" in r.stderr
+
+
+def test_the_drill_fails_when_check_rdb_rejects_or_says_nothing(tmp_path: Path) -> None:
+    r = _run_drill_redis_verdict(tmp_path, 0, "--- RDB ERROR DETECTED ---\n", check_exit=1)
+    assert r.returncode == 1 and "valkey-check-rdb rejected" in r.stderr
+    r = _run_drill_redis_verdict(tmp_path, 5, "garbage\n")
+    assert r.returncode == 1 and "printed no key counts" in r.stderr
+
+
+def test_the_drill_still_passes_an_ordinary_load(tmp_path: Path) -> None:
+    r = _run_drill_redis_verdict(tmp_path, 3, _CHECK_THREE_LIVE)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "REACHED_AOF" in r.stdout
+
+
+def test_the_drills_restart_check_allows_an_all_expired_snapshot() -> None:
+    drill = (_SCRIPTS / "restore_drill_e2e.sh").read_text()
+    assert '[ "$REDIS_KEYS" -gt 0 ] && [ "$REDIS_KEYS_AFTER" -eq 0 ]' in drill, (
+        "an all-expired snapshot loads as 0 and restarts as 0; failing that is the same false alarm"
+    )
+
+
+def test_restore_reports_an_all_expired_snapshot_without_a_warning(tmp_path: Path) -> None:
+    root, backup, env = _restore_fixture(
+        tmp_path, {"db.sql": b"-- dump\n", "redis.rdb": b"VALKEY081", "KIND": b"kind=pre-update\n"}
+    )
+    (tmp_path / "check.txt").write_text(_CHECK_ALL_EXPIRED)
+    env |= {"STUB_DBSIZE": "0", "STUB_RDB_CHECK": str(tmp_path / "check.txt")}
+    r = _run_restore(root, backup, env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "all 161 keys in the snapshot have expired since the backup" in r.stdout
+    assert "WARNING" not in r.stderr
+
+
+def test_restore_warns_on_a_snapshot_that_was_not_loaded(tmp_path: Path) -> None:
+    root, backup, env = _restore_fixture(
+        tmp_path, {"db.sql": b"-- dump\n", "redis.rdb": b"VALKEY081", "KIND": b"kind=pre-update\n"}
+    )
+    (tmp_path / "check.txt").write_text(_CHECK_THREE_LIVE)
+    env |= {"STUB_DBSIZE": "0", "STUB_RDB_CHECK": str(tmp_path / "check.txt")}
+    r = _run_restore(root, backup, env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "holds 3 unexpired - the snapshot was not loaded" in r.stderr

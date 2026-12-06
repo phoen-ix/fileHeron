@@ -24,6 +24,8 @@ instances for at least two days.
 - No migration. Every instance starts on **Stable**, which offers exactly what
   was offered before: only full releases. `UPDATES_CHANNEL=testing` in `.env`
   sets the default for an instance that has not chosen one.
+- This release itself is stable at once: earlier versions cannot see a testing
+  release, so it could not have been offered to anyone otherwise.
 - `install.sh` and `FH_TAG=latest` keep meaning the newest stable release.
 - `docker-compose.yml` does not change.
 - No desktop client release.

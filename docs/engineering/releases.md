@@ -7,7 +7,16 @@ summary and points here. Read this before changing the code listed below.
 
 ## Current state
 
-Backend **`v2.35.0`** is the newest tag (2026-12-02): the fleet alignment (versions, tooling and container
+Backend **`v2.35.1`** is the newest tag (2026-12-06): the restore drill reads an all-expired redis snapshot as
+sound. Since v2.35.0 started Valkey on an empty dataset, every key carries a TTL (ARQ results 1 h, the health-check
+key, in-progress markers); the drill loads the nightly snapshot ~1.5 h later, the loading server drops expired keys,
+and `DBSIZE` 0 failed a sound 161-key backup on 2026-12-06 04:37. The drill and `restore.sh` now read
+`valkey-check-rdb`'s `keys read` / `already expired` counts in the loader: empty and not-loaded still fail (the drill)
+or warn (`restore.sh`), all-expired passes; the post-restart check applies only when the loader held keys. Also the
+updater shim and the web app's build image on Alpine 3.25.0 (the shim's digest check takes one whole sha256 only),
+shellcheck 0.12.0 in infra-lint, cryptography 51.0.1 and a lock refresh, Node 26.14.0. No migration, no compose
+change, no default move, no client tag; a patch.
+**`v2.35.0`** (2026-12-02): the fleet alignment (versions, tooling and container
 hardening shared by every repository). **Valkey:** the `redis` service runs `valkey/valkey:9.2.1-alpine3.24` and
 keeps its name, because the executor recreates only infra services that already have a container
 (`run.py::plan_infra`); data moves to `data/valkey`, since Valkey reads a Redis 7.4+ RDB only under
@@ -312,6 +321,7 @@ record.
 | v2.33.2 | - | - (a patch: automatic updates install it. The executor recreates redis - its pin moved to `8.12.0-alpine3.23` - with the app stopped and no forced backup (db unchanged), then clamav (`1.5.5`) and tusd (`v2.10.4`) after the new app is verified; where infra sync skips, all three keep their old versions until `git fetch --tags && git merge --ff-only v2.33.2 && docker compose up -d --no-deps redis clamav tusd`, and the ClamAV/tusd fixes arrive only with it. A Rollback moves only the app, so v2.33.1 then runs on the new infra) | - (frontend image on nginx 1.31.10; the web app's minor/patch library group #87) |
 | v2.34.0 | - | - (minor: installed automatically only with `updates.auto_scope` = `minor`. `docker-compose.yml` is unchanged, so the executor recreates only the app containers and a Rollback to v2.33.2 needs nothing) | - (no default moves. Behaviour: the footer's `?off=` link and the confirm / cancel / verify links open a page that waits for a button instead of acting on load; mails already sent keep working. New audit event `notification_preference_changed`; new error code `CONCATENATION_REFUSED` on the tus pre-create hook; `AppError` takes `capture=False`) |
 | v2.35.0 | - | - (minor: installed automatically only with `updates.auto_scope` = `minor`. `docker-compose.yml` changes: `db` (MariaDB 12.3.4) forces the pre-update backup, then `db` and `redis` are recreated with the app stopped; `redis` runs Valkey 9.2.1 on an empty `data/valkey` (queued jobs dropped, rate-limit and lockout windows reset). Where infra sync skips: `git fetch --tags && git merge --ff-only v2.35.0 && docker compose up -d --no-deps db redis clamav tusd`. Optional afterwards: `sudo rm -rf data/redis`. A Rollback to v2.34.0 moves only the app and keeps Valkey) | - (no default moves. The frontend image's nginx runs unprivileged) |
+| v2.35.1 | - | - (a patch: automatic updates install it. `docker-compose.yml` unchanged, so no infra recreate and no forced backup; the executor recreates the updater shim on its v2.35.1 image (Alpine 3.25.0) as its last step. The drill fix lives in `scripts/`, which run from the checkout: where infra sync skips, `git fetch --tags && git merge --ff-only v2.35.1`, or the 2026-12-13 drill fails the same way) | - (the restore drill passes a snapshot whose keys have all expired; empty and not-loaded snapshots still fail it) |
 
 Per-release admin-facing notes for v2.13.0 and newer are in `RELEASE_NOTES.md`,
 one `# file:Heron vX.Y.Z` section each, newest first; older releases live in

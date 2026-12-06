@@ -1,9 +1,42 @@
 # file:Heron v2.35.1
 
+**The weekly restore drill no longer raises a false alarm; nothing changes in
+how file:Heron works.** Since v2.35.0 the drill could fail on a sound backup and
+mail its alarm. Current library versions come with the fix.
+
 **Fixed**
 
 - The weekly restore drill no longer reports a sound backup as empty when
-  every redis key in it has expired since the backup was taken.
+  every redis key in it has expired since the backup was taken. Since the move
+  to Valkey every key in the cache expires, most within an hour, and the drill
+  restores the night's backup about an hour and a half after it was taken. It
+  now reads how many keys the snapshot holds and how many of them have expired:
+  a snapshot that is empty or did not load still fails the drill.
+  `scripts/restore.sh` makes the same distinction in its warning.
+
+**Changed**
+
+- **The updater shim runs on Alpine 3.25.0**, and its check of an image digest
+  is stricter: the whole value has to be one sha256 digest.
+- **Libraries:** cryptography 51.0.1 (with pyOpenSSL 26.5.1), FastAPI 0.165.1,
+  boto3 1.44.18, pydantic-settings 2.16.4, pyotp 2.12.4 and reportlab 5.1.3 on
+  the server; prosemirror-history 1.5.3 and prosemirror-view 1.44.1 in the web
+  app, which Node 26.14.0 builds. cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m),
+  minimatch 11.0.10 and glob 14.0.7 in the web app's build tools; the app
+  itself does not ship them.
+
+## On this update
+
+- A patch release: automatic updates install it. No migration, no default
+  change.
+- `docker-compose.yml` does not change: no infrastructure service is
+  recreated and there is no forced database backup. The updater shim restarts
+  on its new image at the end of the update.
+- The restore drill and `scripts/restore.sh` run from the checkout, so the fix
+  arrives when the updater moves the checkout to v2.35.1. Where it does not
+  (local changes in the checkout, an override file, infra sync switched off),
+  run `git fetch --tags && git merge --ff-only v2.35.1`.
+- No desktop client release.
 
 # file:Heron v2.35.0
 

@@ -70,8 +70,12 @@ def upgrade() -> None:
         op.create_index("ix_storage_purge_queue_due", "storage_purge_queue", ["not_before", "id"])
 
 
+# A deleted file keeps `enc_version` while its bytes are purged; it has nothing
+# left to decrypt (services/file_encryption.py::encrypted_file_criteria).
 _ENCRYPTED_ROWS = {
-    "files": "SELECT COUNT(*) FROM files WHERE enc_version IS NOT NULL",
+    "files": (
+        "SELECT COUNT(*) FROM files WHERE enc_version IS NOT NULL AND storage_path IS NOT NULL AND state <> 'deleted'"
+    ),
     "inbound_attachments": "SELECT COUNT(*) FROM inbound_attachments WHERE enc_version IS NOT NULL",
 }
 

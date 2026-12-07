@@ -27,11 +27,13 @@ import logging
 import re
 from typing import Any
 
+from sqlalchemy import or_, update
 from sqlalchemy.orm import Session
 
 from ..middleware.errors import AppError
 from ..models.file import File, FileState
 from ..models.user import User
+from ..utils.dbresult import updated_rows
 from ..utils.timeutil import utc_now
 from . import file as file_svc
 from . import quota as quota_svc
@@ -246,10 +248,21 @@ def handle_pre_finish(db: Session, body: dict[str, Any]) -> None:
     # to read from.
     tus_upload_id = _check_tus_upload_id(upload.get("ID"))
 
-    file_row = db.query(File).filter(File.id == envelope["file_id"]).one_or_none()
-    if file_row is None or file_row.state != FileState.uploading:
+    # Conditional: once an upload has claimed the row (`finalize_to_disk` wrote
+    # its locator), another upload of the same file may not restamp it and then
+    # pass that claim as the claiming upload's own retry.
+    stamped = db.execute(
+        update(File)
+        .where(
+            File.id == envelope["file_id"],
+            File.state == FileState.uploading,
+            or_(File.storage_path.is_(None), File.tus_upload_id == tus_upload_id),
+        )
+        .values(tus_upload_id=tus_upload_id)
+        .execution_options(synchronize_session=False)
+    )
+    if not updated_rows(stamped):
         raise AppError(404, "FILE_RECORD_MISSING", "Upload was not authorised.")
-    file_row.tus_upload_id = tus_upload_id
     db.commit()
 
 
@@ -273,7 +286,10 @@ def handle_post_finish(db: Session, body: dict[str, Any]) -> None:
         logger.info("post-finish on file %s in state %s; idempotent skip", file_row.id, file_row.state)
         return
 
-    file_svc.finalize_to_disk(db, file=file_row, tus_upload_id=tus_upload_id)
+    # A plain read: another upload of this file may be finalizing right now.
+    # finalize_to_disk claims the row, and the loser moves nothing.
+    if file_svc.finalize_to_disk(db, file=file_row, tus_upload_id=tus_upload_id) is None:
+        return
     db.commit()
 
     # Enqueue the AV scan. The file is in `ready_unscanned` after

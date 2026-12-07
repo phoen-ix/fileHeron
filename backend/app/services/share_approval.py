@@ -104,7 +104,12 @@ def can_approve(db: Session, user: User) -> bool:
 
 def approver_user_ids(db: Session) -> set[int]:
     """Every non-disabled user who may approve - used to fan out the
-    `share_pending_approval` notification. Empty when the feature is off."""
+    `share_pending_approval` notification. Empty when the feature is off.
+
+    `can_approve` in SQL, and pinned to it (`test_share_approval_fanout.py`):
+    the lists name anyone, so they reach employees only - admins are in
+    already, and a client listed or in a listed group was mailed every held
+    share's sender, subject and link."""
     if not is_enabled(db):
         return set()
     mode, allowed_users, allowed_groups = resolve_approver_policy(db)
@@ -114,19 +119,15 @@ def approver_user_ids(db: Session) -> set[int]:
     ids: set[int] = {
         uid for (uid,) in db.query(User.id).filter(User.role.in_(roles), User.is_disabled.is_(False)).all()
     }
+    listed_staff = (User.role == UserRole.employee, User.is_disabled.is_(False))
     if allowed_users:
-        ids.update(
-            uid for (uid,) in db.query(User.id).filter(User.id.in_(allowed_users), User.is_disabled.is_(False)).all()
-        )
+        ids.update(uid for (uid,) in db.query(User.id).filter(User.id.in_(allowed_users), *listed_staff).all())
     if allowed_groups:
         ids.update(
             uid
             for (uid,) in db.query(GroupMember.user_id)
             .join(User, User.id == GroupMember.user_id)
-            .filter(
-                GroupMember.group_id.in_(allowed_groups),
-                User.is_disabled.is_(False),
-            )
+            .filter(GroupMember.group_id.in_(allowed_groups), *listed_staff)
             .all()
         )
     return ids

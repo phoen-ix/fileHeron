@@ -124,6 +124,8 @@ def hidden_categories(db: Session, user: User) -> set[NotificationCategory]:
     """Categories that should not appear in this user's preferences because
     they can never deliver to them:
     - admin-only categories (ops/updates/inbound) for non-admins;
+    - share_pending_approval for clients (approvers are staff,
+      `share_approval.can_approve`);
     - oidc_linked when no SSO provider is enabled (nobody can link SSO).
     """
     from . import oidc_admin
@@ -131,6 +133,8 @@ def hidden_categories(db: Session, user: User) -> set[NotificationCategory]:
     hidden: set[NotificationCategory] = set()
     if user.role != UserRole.admin:
         hidden |= ADMIN_ONLY_CATEGORIES
+    if user.role == UserRole.client:
+        hidden.add(NotificationCategory.share_pending_approval)
     if not oidc_admin.is_any_enabled(db):
         hidden.add(NotificationCategory.oidc_linked)
     return hidden

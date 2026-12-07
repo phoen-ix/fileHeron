@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from datetime import timedelta
 from pathlib import Path
 
+from sqlalchemy import or_, update
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -26,7 +27,8 @@ from ..models.file import File, FileApprovalState, FileState
 from ..models.share import Share, ShareState
 from ..models.user import User
 from ..utils.columns import declared_width
-from ..utils.paths import safe_relative_dir
+from ..utils.dbresult import updated_rows
+from ..utils.paths import BIDI_CONTROLS, safe_relative_dir
 from ..utils.timeutil import utc_now
 from .audit import record_audit_event
 from .quota import release_bytes
@@ -136,9 +138,11 @@ def safe_original_filename(name: str) -> str:
     placeholder. Prevents a path-traversal payload from ever being persisted,
     so no downstream consumer (the desktop 'Save all', a ZIP entry name, a
     Content-Disposition header) can be tricked into escaping its target dir
-    (audit H4, backend defense-in-depth)."""
+    (audit H4, backend defense-in-depth). The bidi formatting characters go
+    too (`utils/paths.BIDI_CONTROLS`), so every surface shows the name in its
+    real order (audit C1-09)."""
     leaf = (name or "").replace("\\", "/").split("/")[-1]
-    leaf = "".join(ch for ch in leaf if ch >= " ").strip()
+    leaf = "".join(ch for ch in leaf if ch >= " " and ch not in BIDI_CONTROLS).strip()
     if leaf in ("", ".", ".."):
         return "file"
     return leaf[:_FILENAME_MAX]
@@ -183,9 +187,12 @@ def create_pending(
     return record
 
 
-def finalize_to_disk(db: Session, *, file: File, tus_upload_id: str, request=None) -> Path:
+def finalize_to_disk(db: Session, *, file: File, tus_upload_id: str, request=None) -> Path | None:
     """Move the tusd working file into permanent storage. Update the row's
     state, storage_path, finalized_at, and clear tus_upload_id.
+
+    Returns None, having moved nothing, when another upload of the same file
+    already claimed the row.
 
     The tusd working file is at ``{TUS_UPLOAD_DIR}/{tus_upload_id}``. (No
     extension; tusd uses raw binary names.)
@@ -235,7 +242,8 @@ def finalize_to_disk(db: Session, *, file: File, tus_upload_id: str, request=Non
 
     when = utc_now()
     backend = get_storage_backend()
-    locator = backend.generate_locator(file.id, when)
+    # A retry of this upload's hook reuses the locator its claim recorded (below).
+    locator = file.storage_path or backend.generate_locator(file.id, when)
 
     # Write the intended locator DOWN before moving the bytes, and commit it.
     #
@@ -252,7 +260,29 @@ def finalize_to_disk(db: Session, *, file: File, tus_upload_id: str, request=Non
     # Recording the intent first makes the failure recoverable: the row now
     # names the locator, so the orphan sweeper has something to act on whichever
     # side of the move the failure lands.
-    file.storage_path = locator
+    #
+    # The same write CLAIMS the row for this upload. Pre-create is idempotent
+    # (accepted residual #1), so one file can have two tus uploads, and the state
+    # flips only after the move: a second post-finish arriving mid-copy passed
+    # its caller's state check, wrote this same locator and moved its own bytes
+    # over the first, under the scan the first one queued. Only the hook whose
+    # conditional UPDATE lands may touch storage - and tusd's retry of the
+    # claiming upload's own hook lands again, or a move that failed after the
+    # claim left the row `uploading` for good while the client saw success.
+    # (`handle_pre_finish` refuses to restamp a claimed row, so no other upload
+    # can pass as this one.)
+    claimed = updated_rows(
+        db.execute(
+            update(File)
+            .where(
+                File.id == file.id,
+                File.state == FileState.uploading,
+                or_(File.storage_path.is_(None), File.tus_upload_id == tus_upload_id),
+            )
+            .values(storage_path=locator, tus_upload_id=tus_upload_id)
+            .execution_options(synchronize_session=False)
+        )
+    )
     # COMMIT, not flush. A flush is invisible to everyone outside this
     # transaction, so the "recording the intent first makes the failure
     # recoverable" above was not true: a rollback took the locator with it and
@@ -266,6 +296,15 @@ def finalize_to_disk(db: Session, *, file: File, tus_upload_id: str, request=Non
     # nothing else pending - `tus_upload_id` was committed by the pre-finish
     # hook - so this commits the locator and only the locator.
     db.commit()
+    if not claimed:
+        logger.warning(
+            "finalize: file %s is not waiting for tusd upload %s (another upload claimed it, or it left "
+            "`uploading`); nothing moved",
+            file.id,
+            tus_upload_id,
+        )
+        return None
+    file.storage_path = locator
 
     backend.finalize(str(src), locator)
 

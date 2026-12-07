@@ -294,7 +294,7 @@ def _dispatch_share_created(db: Session, share: Share, *, notify_recipients: boo
         )
 
 
-def _notify_approvers_pending(db: Session, share: Share) -> None:
+def notify_approvers_pending(db: Session, share: Share) -> None:
     """Fan a share_pending_approval notification to every eligible approver
     (minus the creator)."""
     from ..models.notification import NotificationCategory
@@ -483,7 +483,7 @@ def create_share(
             metadata=audit_meta,
             request=request,
         )
-        _notify_approvers_pending(db, share)
+        notify_approvers_pending(db, share)
         return share
 
     record_audit_event(
@@ -1044,6 +1044,9 @@ def approve_share(
             approval_decided_by_id=user.id,
             approval_decided_at=now,
             rejection_reason=None,
+            # Rows resubmitted before resubmit_share cleared it still carry
+            # the rejection's stamp.
+            terminated_at=None,
         )
     )
     if updated_rows(result) == 0:
@@ -1298,6 +1301,10 @@ def resubmit_share(db: Session, *, user: User, share: Share, request=None) -> Sh
             approval_decided_by_id=None,
             approval_decided_at=None,
             rejection_reason=None,
+            # The share is not ended any more. The rejection's stamp, kept, made
+            # a later quarantine count the orphan grace from the rejection and
+            # reclaim the share's clean files that night.
+            terminated_at=None,
         )
     )
     if updated_rows(result) == 0:
@@ -1312,7 +1319,7 @@ def resubmit_share(db: Session, *, user: User, share: Share, request=None) -> Sh
         target_id=share.id,
         request=request,
     )
-    _notify_approvers_pending(db, share)
+    notify_approvers_pending(db, share)
     return share
 
 
@@ -1651,7 +1658,7 @@ def register_files_added(
     from . import share_approval as approval_svc
 
     if added_count > 0 and approval_svc.files_awaiting_review(db, share):
-        _notify_approvers_pending(db, share)
+        notify_approvers_pending(db, share)
     elif notify and added_count > 0 and share.state == ShareState.active:
         if _ready_to_announce(db, share):
             _notify_recipients_files_added(db, share, actor=user, added_count=added_count)

@@ -194,14 +194,16 @@ def _public_link_summary(
     Approvers are the reason this exists: a link on a pending share is invisible
     to them and goes live on approval. Never carries the URL.
 
-    The audience is the same one that may see the full roster, so it reuses that
-    predicate rather than being a fourth hand-written copy of it."""
+    The audience is the one that may see the full roster, so it reuses that
+    predicate rather than being a fourth hand-written copy of it - plus whoever
+    decides files added to a LIVE share, which releases them to the link's
+    holders. The summary names nobody, so it widens no roster."""
     # This guard stays FIRST and separate: `may_see_full` answers True for a
     # null viewer (no viewer, no projection), while a link summary for a null
     # viewer is None. The two semantics genuinely invert here.
     if viewer is None:
         return None
-    if not roster.may_see_full(share.id):
+    if not roster.may_see_full(share.id) and not share_approval_svc.can_decide_added_files(db, viewer, share):
         return None
     link = public_link_svc.get_active_link_for_share(db, share.id)
     if link is None:

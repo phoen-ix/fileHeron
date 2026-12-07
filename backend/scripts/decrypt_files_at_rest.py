@@ -47,7 +47,7 @@ from app.utils.timeutil import utc_now  # noqa: E402
 
 
 def _encrypted_ids(db) -> list[tuple[str, object]]:
-    files = db.query(File.id).filter(File.enc_version.isnot(None), File.storage_path.isnot(None))
+    files = db.query(File.id).filter(*file_encryption.encrypted_file_criteria())
     atts = db.query(InboundAttachment.id).filter(
         InboundAttachment.enc_version.isnot(None), InboundAttachment.storage_key.isnot(None)
     )
@@ -59,10 +59,8 @@ def _encrypted_ids(db) -> list[tuple[str, object]]:
 def _target(db, kind: str, row_id) -> file_encryption.Target | None:
     db.expire_all()
     if kind == file_encryption.KIND_FILE:
-        f = db.get(File, row_id)
-        if f is None or f.enc_version is None or not f.storage_path:
-            return None
-        return file_encryption.target_for_file(f)
+        f = db.query(File).filter(File.id == row_id, *file_encryption.encrypted_file_criteria()).one_or_none()
+        return None if f is None else file_encryption.target_for_file(f)
     a = db.get(InboundAttachment, row_id)
     if a is None or a.enc_version is None or not a.storage_key:
         return None

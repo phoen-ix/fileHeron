@@ -42,6 +42,7 @@ from ..models.public_link_attempt import (
 from ..models.share import Share, ShareState
 from ..models.user import User, UserRole
 from ..utils import signed_token
+from ..utils.client_ip import source_of
 from ..utils.columns import declared_width
 from ..utils.crypto import (
     argon2_hash,
@@ -110,7 +111,7 @@ def _assert_publishing_needs_no_review(db: Session, share: Share, actor: User, *
             "APPROVAL_REQUIRED",
             "Only an admin can raise or remove the download limit of an approved share's link."
             if widening
-            else "This share was approved without a public link. Ask an approver to attach one.",
+            else "This share was approved without a public link. Ask an admin to attach one.",
         )
     # A share that was never held can still be one the policy WOULD hold with
     # a link on it (scope `outbound_to_clients`, internal recipients only, or a
@@ -322,65 +323,38 @@ def _record_attempt(
     db.flush()
 
 
-# A single IP that fails repeatedly throttles ITSELF (the router returns
+# A single source that fails repeatedly throttles ITSELF (the router returns
 # 429) but must NOT be able to set the link-wide lock - otherwise anyone
 # holding the URL can DoS the legitimate recipients with ~10 bad guesses
 # (audit finding M5). The link-wide lock only escalates when failures span
-# several distinct IPs - the genuine distributed-brute-force signal.
+# several distinct sources - the genuine distributed-brute-force signal.
 MIN_DISTINCT_IPS_FOR_LOCK = 3
 
 
-def _recent_failure_count(db: Session, link: PublicLink) -> int:
+def _failure_sources(db: Session, link: PublicLink) -> list[str | None]:
+    """The source of each failure in the window: an IPv4 address, or the /64 of
+    an IPv6 one (`client_ip.source_of`). Counted per address, one /64 rotating
+    addresses escaped the per-source 429 and alone supplied the distinct
+    sources that lock the link for every recipient. The per-source cap and the
+    lock keep the window small, so the fold runs here."""
     window_sec = settings_registry.effective(db, settings_registry.K.PUBLIC_LINK_PASSWORD_WINDOW_SEC)
     cutoff = utc_now() - timedelta(seconds=window_sec)
-    return (
-        db.query(PublicLinkAttempt)
-        .filter(
-            PublicLinkAttempt.public_link_id == link.id,
-            PublicLinkAttempt.outcome == PublicLinkAttemptOutcome.failure,
-            PublicLinkAttempt.attempted_at >= cutoff,
-        )
-        .count()
+    rows = db.query(PublicLinkAttempt.ip).filter(
+        PublicLinkAttempt.public_link_id == link.id,
+        PublicLinkAttempt.outcome == PublicLinkAttemptOutcome.failure,
+        PublicLinkAttempt.attempted_at >= cutoff,
     )
-
-
-def recent_ip_failure_count(db: Session, link: PublicLink, ip: str | None) -> int:
-    if ip is None:
-        return 0
-    window_sec = settings_registry.effective(db, settings_registry.K.PUBLIC_LINK_PASSWORD_WINDOW_SEC)
-    cutoff = utc_now() - timedelta(seconds=window_sec)
-    return (
-        db.query(PublicLinkAttempt)
-        .filter(
-            PublicLinkAttempt.public_link_id == link.id,
-            PublicLinkAttempt.ip == ip,
-            PublicLinkAttempt.outcome == PublicLinkAttemptOutcome.failure,
-            PublicLinkAttempt.attempted_at >= cutoff,
-        )
-        .count()
-    )
+    return [source_of(ip) if ip else None for (ip,) in rows]
 
 
 def ip_is_rate_limited(db: Session, link: PublicLink, ip: str | None) -> bool:
-    """True when THIS ip has hit the per-IP failure cap in the window.
-    The unlock router refuses it (429) without locking out other IPs."""
-    return recent_ip_failure_count(db, link, ip) >= settings_registry.effective(
+    """True when THIS ip's source has hit the per-source failure cap in the
+    window. The unlock router refuses it (429) without locking out others."""
+    if ip is None:
+        return False
+    source = source_of(ip)
+    return sum(s == source for s in _failure_sources(db, link)) >= settings_registry.effective(
         db, settings_registry.K.PUBLIC_LINK_PASSWORD_RATE_LIMIT
-    )
-
-
-def _recent_distinct_failure_ips(db: Session, link: PublicLink) -> int:
-    window_sec = settings_registry.effective(db, settings_registry.K.PUBLIC_LINK_PASSWORD_WINDOW_SEC)
-    cutoff = utc_now() - timedelta(seconds=window_sec)
-    return (
-        db.query(PublicLinkAttempt.ip)
-        .filter(
-            PublicLinkAttempt.public_link_id == link.id,
-            PublicLinkAttempt.outcome == PublicLinkAttemptOutcome.failure,
-            PublicLinkAttempt.attempted_at >= cutoff,
-        )
-        .distinct()
-        .count()
     )
 
 
@@ -413,23 +387,23 @@ def verify_password(
     if ok:
         return True
 
-    failures = _recent_failure_count(db, link)
-    distinct_ips = _recent_distinct_failure_ips(db, link)
-    # Link-wide lock ONLY for a distributed attack (many IPs). A single
-    # noisy IP is handled per-IP by the router's rate-limit check.
+    sources = _failure_sources(db, link)
+    failures, distinct_sources = len(sources), len(set(sources))
+    # Link-wide lock ONLY for a distributed attack (many sources). A single
+    # noisy source is handled by the router's per-source rate-limit check.
     if (
         failures >= settings_registry.effective(db, settings_registry.K.PUBLIC_LINK_PASSWORD_RATE_LIMIT)
-        and distinct_ips >= MIN_DISTINCT_IPS_FOR_LOCK
+        and distinct_sources >= MIN_DISTINCT_IPS_FOR_LOCK
     ):
         link.locked_until = utc_now() + timedelta(
             seconds=settings_registry.effective(db, settings_registry.K.PUBLIC_LINK_LOCKOUT_SEC)
         )
         _record_attempt(db, link=link, ip=ip, outcome=PublicLinkAttemptOutcome.locked)
         logger.warning(
-            "public_link %s locked: %d failures from %d distinct IPs in %ds window",
+            "public_link %s locked: %d failures from %d distinct sources in %ds window",
             link.id,
             failures,
-            distinct_ips,
+            distinct_sources,
             settings_registry.effective(db, settings_registry.K.PUBLIC_LINK_PASSWORD_WINDOW_SEC),
         )
     return False
@@ -545,8 +519,10 @@ def update_limit(
 def revoke(db: Session, *, actor: User, link: PublicLink, request=None) -> None:
     if link.revoked_at is not None:
         return  # idempotent
-    if link.created_by_id != actor.id and actor.role != UserRole.admin:
-        raise AppError(403, "FORBIDDEN", "Only the link owner or an admin can revoke.")
+    # The SHARE's owner, like every other link route: on an approved share only
+    # an admin may attach a link, and its creator then kept it from the owner.
+    if link.share.created_by_id != actor.id and actor.role != UserRole.admin:
+        raise AppError(403, "FORBIDDEN", "Only the share owner or an admin can do that.")
     link.revoked_at = utc_now()
     db.flush()
     record_audit_event(
@@ -586,10 +562,11 @@ def _notify_owner(
     differ only in what the payload names (audit 2026-11-08)."""
     if not link.notify_on_download:
         return
-    owner = db.query(User).filter(User.id == link.created_by_id).one_or_none()
+    share = db.query(Share).filter(Share.id == link.share_id).one()
+    # The share's owner, not the link's creator: an admin may attach the link.
+    owner = db.query(User).filter(User.id == share.created_by_id).one_or_none()
     if owner is None or owner.is_disabled:
         return
-    share = db.query(Share).filter(Share.id == link.share_id).one()
     share_url = f"{site_svc.get_site_url(db)}/share/{share.id}"
     notif_svc.dispatch(
         db,
@@ -616,7 +593,7 @@ def notify_owner_on_download(
     file: File,
     downloads_remaining: int | None,
 ) -> None:
-    """Dispatch the public_link_downloaded notification to the link owner.
+    """Dispatch the public_link_downloaded notification to the share's owner.
 
     No-op when the link's notify_on_download flag is unset, or the owner
     is missing/disabled. Caller passes the post-decrement counter so the

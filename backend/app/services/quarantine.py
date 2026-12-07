@@ -98,22 +98,26 @@ def quarantine_file(db: Session, *, file: File, signature: str | None = None) ->
         ShareState.active,
         ShareState.pending_approval,
     ):
+        # Recorded so a release puts a HELD share back in the queue: restored
+        # to `active`, it went out with nobody having approved it.
+        prior_state = share.state
         share.state = ShareState.revoked
         # Stamp WHEN. This is the only terminal share transition that did not,
         # so the orphan-reclaim grace window for the share's remaining clean
         # files started whenever the nightly cron got round to filling the
         # field in - up to ~18 hours late - and anyone reading `terminated_at`
         # for incident timing saw the cron's clock, not the quarantine's
-        # (audit #2).
-        if getattr(share, "terminated_at", None) is None:
-            share.terminated_at = utc_now()
+        # (audit #2). Always now: a live share carrying an older stamp (a
+        # rejection before it was resubmitted) handed its clean files to the
+        # reclaim that same night.
+        share.terminated_at = utc_now()
         record_audit_event(
             db,
             event_type=AuditEventType.share_revoked,
             actor_user_id=None,
             target_type="share",
             target_id=share.id,
-            metadata={"reason": "av_quarantine", "trigger_file_id": file.id},
+            metadata={"reason": "av_quarantine", "trigger_file_id": file.id, "prior_state": prior_state.value},
         )
     db.commit()
 

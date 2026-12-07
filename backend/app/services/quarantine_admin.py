@@ -77,8 +77,8 @@ def _refuse_unless_infected(file: File) -> None:
 
 def release(db: Session, *, admin: User, file: File, reason: str, request=None) -> None:
     """Move bytes back to active storage, reset file → clean, restore the
-    parent share if it was revoked specifically by AV (not by an admin
-    after the fact), and re-reserve uploader quota."""
+    parent share to the state the flag ended if it was revoked specifically
+    by AV (not by an admin after the fact), and re-reserve uploader quota."""
     _refuse_unless_infected(file)
 
     # Move bytes back to active storage via the backend (local: rename/copy;
@@ -155,6 +155,7 @@ def release(db: Session, *, admin: User, file: File, reason: str, request=None) 
     # because of THIS quarantine, not by a separate admin action.
     share = db.query(Share).filter(Share.id == file.share_id).one_or_none()
     share_restored = False
+    share_live = False
     if share is not None and share.state == ShareState.revoked:
         last_revoke = (
             db.query(AuditLog)
@@ -172,8 +173,15 @@ def release(db: Session, *, admin: User, file: File, reason: str, request=None) 
             and last_revoke.extra.get("reason") == "av_quarantine"
             and last_revoke.extra.get("trigger_file_id") == file.id
         ):
-            share.state = ShareState.active
+            share.state = _state_before_the_flag(share, last_revoke.extra)
+            # It is not ended any more; a later flag stamps its own time.
+            share.terminated_at = None
             share_restored = True
+            share_live = share.state == ShareState.active
+            if not share_live:
+                from . import share as share_svc
+
+                share_svc.notify_approvers_pending(db, share)
 
     record_audit_event(
         db,
@@ -195,8 +203,21 @@ def release(db: Session, *, admin: User, file: File, reason: str, request=None) 
         file=file,
         category=NotificationCategory.file_quarantine_released,
         actor=admin,
-        share_restored=share_restored,
+        # The notice says the recipients have the share again.
+        share_restored=share_live,
     )
+
+
+def _state_before_the_flag(share: Share, revoke: dict) -> ShareState:
+    """The state the AV flag revoked: a share held for approval goes back to the
+    queue, never live - restored to `active` it was announced to its recipients
+    with nobody having approved it. A revoke written before the state was
+    recorded reads the approval instead: required and never decided = held."""
+    recorded = revoke.get("prior_state")
+    if recorded is None:
+        held = share.approval_was_required and share.approval_decided_at is None
+        return ShareState.pending_approval if held else ShareState.active
+    return ShareState.pending_approval if recorded == ShareState.pending_approval.value else ShareState.active
 
 
 def purge(db: Session, *, admin: User, file: File, request=None) -> None:

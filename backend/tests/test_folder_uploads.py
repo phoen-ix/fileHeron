@@ -43,6 +43,11 @@ PW = "Pass12345678!"
         ("Photos//./2026", "Photos/2026"),
         ("  Photos  / 2026 ", "Photos/2026"),
         ("Pho\x00tos/\x1f2026\x7f", "Photos/2026"),
+        # Bidi formatting characters reorder what a folder name shows (C1-09)...
+        ("Rechnungen\u202efdp/2026", "Rechnungenfdp/2026"),
+        ("\u2066Photos\u2069/\u200f2026\u061c", "Photos/2026"),
+        # ...the joiners that shape a name reorder nothing and stay.
+        ("\U0001f469\u200d\U0001f4bb/2026", "\U0001f469\u200d\U0001f4bb/2026"),
         ("./.", None),
         # Refused outright: the file lands at the top level, not somewhere else.
         ("../etc", None),

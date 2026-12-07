@@ -17,21 +17,41 @@ _MOD = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_MOD)
 
 
-def _engine_with(enc_value):
+def _engine_with(enc_value, *, state="clean"):
     engine = sa.create_engine("sqlite://")
     with engine.begin() as conn:
-        conn.execute(sa.text("CREATE TABLE files (id TEXT PRIMARY KEY, enc_version SMALLINT)"))
+        conn.execute(
+            sa.text(
+                "CREATE TABLE files (id TEXT PRIMARY KEY, enc_version SMALLINT,"
+                " state VARCHAR(20) NOT NULL, storage_path VARCHAR(512))"
+            )
+        )
         conn.execute(sa.text("CREATE TABLE inbound_attachments (id INTEGER PRIMARY KEY, enc_version SMALLINT)"))
-        conn.execute(sa.text("INSERT INTO files (id, enc_version) VALUES ('f1', NULL)"))
+        conn.execute(
+            sa.text("INSERT INTO files (id, enc_version, state, storage_path) VALUES ('f1', NULL, 'clean', 'a')")
+        )
         if enc_value is not None:
-            conn.execute(sa.text(f"INSERT INTO files (id, enc_version) VALUES ('f2', {int(enc_value)})"))
+            conn.execute(
+                sa.text("INSERT INTO files (id, enc_version, state, storage_path) VALUES ('f2', :v, :state, 'b')"),
+                {"v": int(enc_value), "state": state},
+            )
     return engine
 
 
-def test_the_downgrade_refuses_while_a_file_is_encrypted():
-    engine = _engine_with(1)
+@pytest.mark.parametrize("state", ["clean", "infected", "ready_unscanned"])
+def test_the_downgrade_refuses_while_a_file_is_encrypted(state):
+    engine = _engine_with(1, state=state)
     with engine.connect() as conn, pytest.raises(RuntimeError, match="1 encrypted row"):
         _MOD._refuse_if_encrypted(conn)
+    engine.dispose()
+
+
+def test_the_downgrade_proceeds_past_a_deleted_file_that_was_encrypted():
+    """A delete keeps `enc_version` while its bytes are purged, so a guard that
+    counted it refused for good: nothing can decrypt bytes that are gone."""
+    engine = _engine_with(1, state="deleted")
+    with engine.connect() as conn:
+        _MOD._refuse_if_encrypted(conn)  # does not raise
     engine.dispose()
 
 

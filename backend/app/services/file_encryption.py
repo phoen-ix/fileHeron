@@ -463,6 +463,21 @@ def write_new_encrypted(
     }
 
 
+def encrypted_file_criteria() -> tuple[Any, ...]:
+    """The files whose stored bytes are ciphertext. Not a `deleted` row: a
+    delete keeps its locator and key columns while its bytes are purged after
+    the commit, so it has nothing left to decrypt and nothing serves it. The
+    migration's downgrade guard spells the same rule in SQL."""
+    from ..models.file import File as FileModel
+    from ..models.file import FileState
+
+    return (
+        FileModel.enc_version.isnot(None),
+        FileModel.storage_path.isnot(None),
+        FileModel.state != FileState.deleted,
+    )
+
+
 def count_encrypted(db: Session) -> int:
     """Stored objects whose bytes are ciphertext - what a release from before
     encryption at rest would serve as noise."""
@@ -471,12 +486,7 @@ def count_encrypted(db: Session) -> int:
     from ..models.file import File as FileModel
     from ..models.inbound_attachment import InboundAttachment as AttModel
 
-    files = (
-        db.query(func.count(FileModel.id))
-        .filter(FileModel.enc_version.isnot(None), FileModel.storage_path.isnot(None))
-        .scalar()
-        or 0
-    )
+    files = db.query(func.count(FileModel.id)).filter(*encrypted_file_criteria()).scalar() or 0
     atts = (
         db.query(func.count(AttModel.id))
         .filter(AttModel.enc_version.isnot(None), AttModel.storage_key.isnot(None))

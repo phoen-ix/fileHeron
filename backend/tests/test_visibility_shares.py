@@ -13,6 +13,7 @@ from datetime import timedelta
 
 import pytest
 
+from app.models.file import FileApprovalState
 from app.models.share import ShareKind, ShareState
 from app.services import settings as settings_svc
 
@@ -377,3 +378,74 @@ async def test_a_held_submission_is_not_shown_to_staff_who_do_not_approve(world)
     }
     assert {who: await w.surfaces(who, share, file) for who in expected} == expected
     assert {who: await w.lists(who, share) for who in expected} == dict.fromkeys(expected, False)
+
+
+@pytest.mark.asyncio
+async def test_a_held_share_is_announced_to_the_staff_who_approve_and_no_client(world):
+    """The approver list takes any user and any group. `can_approve` has refused
+    a client on it since 2026-11-22, but the notice of a held share - its
+    sender, its subject and its link - still went to everyone the list named: a
+    client in a listed group, a listed employee since made a client (B3-02)."""
+    w = world
+    admin, sender, reviewer, colleague, recipient, _stranger = _cast(w)
+    grouped = w.person("grouped", EMPLOYEE)
+    grouped_client = w.person("grouped_client", CLIENT)
+    demoted = w.person("demoted", CLIENT)
+    team = w.group("Project X", grouped, grouped_client, by=admin)
+    _approval(w, reviewers=[reviewer.id, demoted.id], content_review=True)
+    w.setting(K.SHARE_APPROVAL_APPROVER_GROUPS, str([team.id]))
+    w.connect(recipient, sender)
+
+    r = await w.post(
+        sender,
+        "/api/shares",
+        json={"kind": "outbound", "recipients": {"user_ids": [recipient.id]}, "expires_at": None, "subject": "Q3"},
+    )
+    assert (r.status_code, r.json()["state"]) == (201, "pending_approval"), r.text
+
+    async def told(who: str) -> bool:
+        items = (await w.get(who, "/api/notifications")).json()["items"]
+        return "share_pending_approval" in {i["category"] for i in items}
+
+    expected = {
+        "admin": True,
+        "reviewer": True,
+        "grouped": True,
+        "sender": False,
+        "colleague": False,
+        "recipient": False,
+        "grouped_client": False,
+        "demoted": False,
+    }
+    assert {who: await told(who) for who in expected} == expected
+
+    async def offered(who: str) -> bool:
+        items = (await w.get(who, "/api/notifications/preferences")).json()["items"]
+        return "share_pending_approval" in {i["category"] for i in items}
+
+    # Staff may be made approvers at any time; a client never is one.
+    offers = {"reviewer": True, "colleague": True, "recipient": False, "grouped_client": False, "demoted": False}
+    assert {who: await offered(who) for who in offers} == offers
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("content_review", [True, False])
+async def test_a_public_link_is_named_to_whoever_releases_files_into_its_share(world, content_review):
+    """The page says a public link is attached (never its URL) to the owner,
+    admins and whoever decides. An approver deciding files added to a LIVE share
+    was not told, though releasing them hands them to anyone holding the link
+    (B3-11)."""
+    w = world
+    admin, sender, reviewer, colleague, recipient, _stranger = _cast(w)
+    _approval(w, reviewers=[reviewer.id], content_review=content_review)
+    share = w.share(sender, to=(recipient,), approval_was_required=True)
+    w.file(share)
+    w.link(share, by=admin)
+    w.file(share, "added.txt", approval=FileApprovalState.pending_review)
+
+    async def told(who: str) -> bool | int:
+        r = await w.get(who, f"/api/shares/{share.id}")
+        return r.json()["public_link_summary"] is not None if r.status_code == 200 else r.status_code
+
+    expected = {"sender": True, "admin": True, "reviewer": True, "recipient": False, "colleague": 403}
+    assert {who: await told(who) for who in expected} == expected

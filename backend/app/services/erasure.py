@@ -21,9 +21,10 @@ shows the file count + total bytes about to disappear.
 
 from __future__ import annotations
 
+import json
 import logging
 
-from sqlalchemy import String, cast
+from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
 
 from ..middleware.errors import AppError
@@ -45,6 +46,7 @@ from ..models.user import User
 from ..models.user_recovery_code import UserRecoveryCode
 from ..models.user_totp import UserTOTP
 from ..models.user_webauthn_credential import UserWebAuthnCredential
+from ..utils.columns import declared_width
 from ..utils.timeutil import utc_now
 from . import file as file_svc
 from . import file_encryption
@@ -331,16 +333,7 @@ def _erase_user_locked(db: Session, *, actor: User, target: User, request=None) 
     for (addr,) in db.query(EmailChangeToken.new_email).filter(EmailChangeToken.user_id == target.id).all():
         if addr:
             prior_emails.add(addr)
-    for (extra,) in (
-        db.query(AuditLog.extra)
-        .filter(
-            AuditLog.event_type == AuditEventType.email_changed.value,
-            AuditLog.target_id == str(target.id),
-        )
-        .all()
-    ):
-        if isinstance(extra, dict):
-            prior_emails.update(e for e in (extra.get("old_email"), extra.get("new_email")) if e)
+    prior_emails.update(email_change_history(db, target.id))
     db.query(EmailChangeToken).filter(EmailChangeToken.user_id == target.id).delete(synchronize_session=False)
 
     # 3. Drop ClientEmployeeConnection rows pointing at this user - the
@@ -379,10 +372,6 @@ def _erase_user_locked(db: Session, *, actor: User, target: User, request=None) 
     # (audit 2026-07-30).
     all_emails = {original_email, *prior_emails}
     pii_purged: dict[str, int] = {}
-    # Plaintext email in the forensic login-attempt log.
-    pii_purged["login_attempts"] = (
-        db.query(LoginAttempt).filter(LoginAttempt.email.in_(all_emails)).delete(synchronize_session=False)
-    )
     # Plaintext email in invites - both invites sent TO this user and
     # invites this user created (the latter also carry third-party emails).
     pii_purged["invite_tokens"] = (
@@ -394,45 +383,9 @@ def _erase_user_locked(db: Session, *, actor: User, target: User, request=None) 
     pii_purged["known_devices"] = (
         db.query(KnownDevice).filter(KnownDevice.user_id == target.id).delete(synchronize_session=False)
     )
-    # This user's own bell notifications - payloads can embed names /
-    # filenames. (Notifications to OTHER users that merely reference this
-    # user by then-current name are their data, not ours to delete.)
-    pii_purged["notifications"] = (
-        db.query(Notification).filter(Notification.user_id == target.id).delete(synchronize_session=False)
-    )
     # Dangling single-use auth tokens (no PII, but they're this user's).
     db.query(PasswordResetToken).filter(PasswordResetToken.user_id == target.id).delete(synchronize_session=False)
     db.query(EmailVerifyToken).filter(EmailVerifyToken.user_id == target.id).delete(synchronize_session=False)
-    # Strip IP / UA from this user's download rows but KEEP the row (the
-    # FK now points at the anonymised user) so the sender's "was it
-    # downloaded" history survives without leaking the recipient's PII.
-    pii_purged["download_log_scrubbed"] = (
-        db.query(DownloadLog)
-        .filter(DownloadLog.accessed_by_user_id == target.id)
-        .update(
-            {DownloadLog.ip: None, DownloadLog.ua_fingerprint_hash: None},
-            synchronize_session=False,
-        )
-    )
-    # Scrub the mail log: drop recipient PII (email + bodies/subject can embed
-    # display_name / filenames) but KEEP the row so per-flow counts survive.
-    # Match on user_id OR the plaintext email (invite/verify rows logged before
-    # the invitee had an account carry recipient_user_id=NULL).
-    pii_purged["email_log_scrubbed"] = (
-        db.query(EmailLog)
-        .filter((EmailLog.recipient_user_id == target.id) | EmailLog.recipient_email.in_(all_emails))
-        .update(
-            {
-                EmailLog.recipient_user_id: None,
-                EmailLog.recipient_email: f"erased-{target.id}@erased.invalid",
-                EmailLog.body_text: None,
-                EmailLog.body_html: None,
-                EmailLog.subject: "[erased]",
-                EmailLog.masked: True,
-            },
-            synchronize_session=False,
-        )
-    )
     # Inbound mailbox: a registered user who replied to a share by email leaves
     # their plaintext sender email + display name in inbound_messages, which
     # stays searchable in the admin inbox indefinitely (Art.17 residue). Scrub
@@ -518,114 +471,10 @@ def _erase_user_locked(db: Session, *, actor: User, target: User, request=None) 
 
     pii_purged["secret_requests_deleted"] = request_svc.erase_user(db, target)
 
-    # audit_log rows are retained, but two event types carry the person's
-    # plaintext addresses in their metadata, so the note below - "references the
-    # user by anonymised id" - was never true of them. /admin/audit and its CSV
-    # export handed back an erased subject's real addresses indefinitely, after
-    # an erasure that issued a signed receipt saying otherwise. Keep the events,
-    # drop the addresses. This runs AFTER `prior_emails` has been read off these
-    # same rows, which is what makes the email-keyed purges above complete
-    # (audit 2026-07-30).
-    # Driven by ADDRESS, not by event type. Enumerating the two email-change
-    # events left the same person's plaintext address in `invite_created`,
-    # `invite_revoked` and `email_undeliverable` - and would have missed every
-    # event added afterwards, silently, because nothing ties the list to the
-    # call sites that write addresses (audit #2). Matching on the addresses the
-    # erasure already had to collect closes the family and stays closed.
-    addresses = {a for a in prior_emails if a}
-    addresses.add(target.email)
-    scrubbed = 0
-    seen_rows: set[int] = set()
-    for addr in addresses:
-        audit_rows = (
-            db.query(AuditLog).filter((AuditLog.target_id == addr) | cast(AuditLog.extra, String).contains(addr)).all()
-        )
-        for row in audit_rows:
-            if row.id in seen_rows:
-                continue
-            seen_rows.add(row.id)
-            changed = False
-            if row.target_id in addresses:
-                row.target_id = "[erased]"
-                changed = True
-            extra = dict(row.extra or {})
-            for k, v in list(extra.items()):
-                if isinstance(v, str) and v in addresses:
-                    extra[k] = "[erased]"
-                    changed = True
-            if changed:
-                row.extra = extra
-                scrubbed += 1
-    # The email-change events keep their dedicated pass: they are keyed on the
-    # user id rather than on an address, and one side of the change may be an
-    # address the collection above could not have seen.
-    for row in (
-        db.query(AuditLog)
-        .filter(
-            AuditLog.event_type.in_(
-                (
-                    AuditEventType.email_changed.value,
-                    AuditEventType.email_change_requested.value,
-                )
-            ),
-            AuditLog.target_id == str(target.id),
-        )
-        .all()
-    ):
-        extra = dict(row.extra or {})
-        present = [k for k in ("old_email", "new_email") if k in extra]
-        if not present:
-            continue
-        for k in present:
-            extra[k] = "[erased]"
-        row.extra = extra
-        if row.id not in seen_rows:
-            seen_rows.add(row.id)
-            scrubbed += 1
-    # Filenames are PII too, and the pass above cannot reach them: it matches
-    # values that ARE e-mail addresses, and a filename never is. Every tus
-    # upload writes a `file_finalized` row carrying {"filename": ...} with the
-    # uploader as actor, and expiry writes `file_expired` the same way - so
-    # after an erasure an admin could still recover the subject's filenames
-    # from /api/admin/audit-log?actor_user_id=<id> and its CSV export, which
-    # the file-row scrub above was specifically written to prevent.
-    for row in (
-        db.query(AuditLog)
-        .filter(
-            AuditLog.event_type.in_(
-                (
-                    AuditEventType.file_finalized.value,
-                    AuditEventType.file_expired.value,
-                )
-            ),
-            AuditLog.actor_user_id == target.id,
-        )
-        .all()
-    ):
-        extra = dict(row.extra or {})
-        if "filename" not in extra:
-            continue
-        extra["filename"] = "[erased]"
-        row.extra = extra
-        if row.id not in seen_rows:
-            seen_rows.add(row.id)
-            scrubbed += 1
-
-    pii_purged["audit_log_scrubbed"] = scrubbed
-
-    # The rows stay, the person's address goes: every audited action the
-    # subject took carries their client IP (`audit.record_audit_event` stamps
-    # it from the request), and that is the one personal datum the
-    # download_log and error_log scrubs above exist to remove - it was never
-    # removed here. Actor rows only: a row where the subject is the TARGET
-    # carries the admin's address, not theirs. `request_id` is kept; it is a
-    # per-request random correlation key, not a trait of the person
-    # (audit 2026-11-08).
-    pii_purged["audit_log_ip_scrubbed"] = (
-        db.query(AuditLog)
-        .filter(AuditLog.actor_user_id == target.id, AuditLog.ip.isnot(None))
-        .update({AuditLog.ip: None}, synchronize_session=False)
-    )
+    # The five log tables last: the audit pass reads the addresses `prior_emails`
+    # collected off these same rows, which is what makes the email-keyed purges
+    # complete (audit 2026-07-30).
+    pii_purged.update(scrub_subject_logs(db, subject_id=target.id, addresses=all_emails))
 
     # Deliberately retained: `share_recipients` rows reference the (now
     # anonymised) user by integer FK only - no plaintext PII - so the
@@ -692,6 +541,201 @@ def _erase_user_locked(db: Session, *, actor: User, target: User, request=None) 
         # in a metadata blob.
         "pii_purged": pii_purged,
     }
+
+
+def email_change_history(db: Session, subject_id: int) -> set[str]:
+    """Both sides of every completed email change of this person. audit_log is
+    retained, so it is the only record of an address they moved away from.
+    Text only: a `logs` import of a hand-edited backup can leave any JSON here."""
+    found: set[str] = set()
+    for (extra,) in (
+        db.query(AuditLog.extra)
+        .filter(
+            AuditLog.event_type == AuditEventType.email_changed.value,
+            AuditLog.target_id == str(subject_id),
+        )
+        .all()
+    ):
+        if isinstance(extra, dict):
+            found.update(e for e in (extra.get("old_email"), extra.get("new_email")) if isinstance(e, str) and e)
+    return found
+
+
+def scrub_subject_logs(db: Session, *, subject_id: int, addresses: set[str]) -> dict[str, int]:
+    """What an erasure does to the five log tables, for one subject: their
+    sign-in attempts and bell notifications go, their download and mail rows
+    lose the person, and the audit rows lose their addresses, filenames and IP.
+
+    These are the tables a config backup's `logs` category reloads, so an import
+    of one runs this again for every erased subject over the rows it put back
+    (`config_backup.apply_backup`, step 7) - which is why it must stay
+    idempotent. Caller commits."""
+    addresses = {a for a in addresses if isinstance(a, str) and a}
+    purged: dict[str, int] = {}
+    # Plaintext email in the forensic login-attempt log.
+    purged["login_attempts"] = (
+        db.query(LoginAttempt).filter(LoginAttempt.email.in_(addresses)).delete(synchronize_session=False)
+    )
+    # This user's own bell notifications - payloads can embed names /
+    # filenames. (Notifications to OTHER users that merely reference this
+    # user by then-current name are their data, not ours to delete.)
+    purged["notifications"] = (
+        db.query(Notification).filter(Notification.user_id == subject_id).delete(synchronize_session=False)
+    )
+    # Strip IP / UA from this user's download rows but KEEP the row (the
+    # FK now points at the anonymised user) so the sender's "was it
+    # downloaded" history survives without leaking the recipient's PII.
+    purged["download_log_scrubbed"] = (
+        db.query(DownloadLog)
+        .filter(DownloadLog.accessed_by_user_id == subject_id)
+        .update(
+            {DownloadLog.ip: None, DownloadLog.ua_fingerprint_hash: None},
+            synchronize_session=False,
+        )
+    )
+    # Scrub the mail log: drop recipient PII (email + bodies/subject can embed
+    # display_name / filenames) but KEEP the row so per-flow counts survive.
+    # Match on user_id OR the plaintext email (invite/verify rows logged before
+    # the invitee had an account carry recipient_user_id=NULL).
+    purged["email_log_scrubbed"] = (
+        db.query(EmailLog)
+        .filter((EmailLog.recipient_user_id == subject_id) | EmailLog.recipient_email.in_(addresses))
+        .update(
+            {
+                EmailLog.recipient_user_id: None,
+                EmailLog.recipient_email: f"erased-{subject_id}@erased.invalid",
+                EmailLog.body_text: None,
+                EmailLog.body_html: None,
+                EmailLog.subject: "[erased]",
+                EmailLog.masked: True,
+            },
+            synchronize_session=False,
+        )
+    )
+    purged["audit_log_scrubbed"] = _scrub_audit_rows(db, subject_id=subject_id, addresses=addresses)
+    # The rows stay, the person's address goes: every audited action the
+    # subject took carries their client IP (`audit.record_audit_event` stamps
+    # it from the request), and that is the one personal datum the
+    # download_log and error_log scrubs exist to remove - it was never
+    # removed here. Actor rows only: a row where the subject is the TARGET
+    # carries the admin's address, not theirs. `request_id` is kept; it is a
+    # per-request random correlation key, not a trait of the person
+    # (audit 2026-11-08).
+    purged["audit_log_ip_scrubbed"] = (
+        db.query(AuditLog)
+        .filter(AuditLog.actor_user_id == subject_id, AuditLog.ip.isnot(None))
+        .update({AuditLog.ip: None}, synchronize_session=False)
+    )
+    return purged
+
+
+_AUDIT_TARGET_ID_WIDTH = declared_width(AuditLog.target_id)
+
+
+def _scrub_audit_rows(db: Session, *, subject_id: int, addresses: set[str]) -> int:
+    # audit_log rows are retained, but several event types carry the person's
+    # plaintext addresses in their metadata, so "the audit log references the
+    # user by anonymised id" was never true of them. /admin/audit and its CSV
+    # export handed back an erased subject's real addresses indefinitely, after
+    # an erasure that issued a signed receipt saying otherwise. Keep the events,
+    # drop the addresses (audit 2026-07-30).
+    # Driven by ADDRESS, not by event type. Enumerating the two email-change
+    # events left the same person's plaintext address in `invite_created`,
+    # `invite_revoked` and `email_undeliverable` - and would have missed every
+    # event added afterwards, silently, because nothing ties the list to the
+    # call sites that write addresses (audit #2). Matching on the addresses the
+    # erasure already had to collect closes the family and stays closed.
+    #
+    # Each address is looked for in both forms it is stored in. `extra` is
+    # serialised by json.dumps, which writes `müller` as `m\u00fcller`, so a
+    # LIKE on the plain form never found a non-ASCII address; `autoescape`
+    # because the backslash is MariaDB's LIKE escape. And `target_id` holds 64
+    # characters: send_email files a bounce under the address cut to that.
+    clipped = {a[:_AUDIT_TARGET_ID_WIDTH] for a in addresses}
+    extra_text = cast(AuditLog.extra, String)
+    scrubbed = 0
+    seen_rows: set[int] = set()
+    for addr in addresses:
+        forms = {addr, json.dumps(addr)[1:-1]}
+        audit_rows = (
+            db.query(AuditLog)
+            .filter(
+                (AuditLog.target_id == addr[:_AUDIT_TARGET_ID_WIDTH])
+                | or_(*(extra_text.contains(form, autoescape=True) for form in forms))
+            )
+            .all()
+        )
+        for row in audit_rows:
+            if row.id in seen_rows:
+                continue
+            seen_rows.add(row.id)
+            changed = False
+            if row.target_id in clipped:
+                row.target_id = "[erased]"
+                changed = True
+            extra = dict(row.extra or {})
+            for k, v in list(extra.items()):
+                if isinstance(v, str) and v in addresses:
+                    extra[k] = "[erased]"
+                    changed = True
+            if changed:
+                row.extra = extra
+                scrubbed += 1
+    # The email-change events keep their dedicated pass: they are keyed on the
+    # user id rather than on an address, and one side of the change may be an
+    # address the collection above could not have seen.
+    for row in (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.event_type.in_(
+                (
+                    AuditEventType.email_changed.value,
+                    AuditEventType.email_change_requested.value,
+                )
+            ),
+            AuditLog.target_id == str(subject_id),
+        )
+        .all()
+    ):
+        extra = dict(row.extra or {})
+        present = [k for k in ("old_email", "new_email") if k in extra]
+        if not present:
+            continue
+        for k in present:
+            extra[k] = "[erased]"
+        row.extra = extra
+        if row.id not in seen_rows:
+            seen_rows.add(row.id)
+            scrubbed += 1
+    # Filenames are PII too, and the pass above cannot reach them: it matches
+    # values that ARE e-mail addresses, and a filename never is. Every tus
+    # upload writes a `file_finalized` row carrying {"filename": ...} with the
+    # uploader as actor, and expiry writes `file_expired` the same way - so
+    # after an erasure an admin could still recover the subject's filenames
+    # from /api/admin/audit-log?actor_user_id=<id> and its CSV export, which
+    # the erasure's file-row scrub was specifically written to prevent.
+    for row in (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.event_type.in_(
+                (
+                    AuditEventType.file_finalized.value,
+                    AuditEventType.file_expired.value,
+                )
+            ),
+            AuditLog.actor_user_id == subject_id,
+        )
+        .all()
+    ):
+        extra = dict(row.extra or {})
+        if "filename" not in extra:
+            continue
+        extra["filename"] = "[erased]"
+        row.extra = extra
+        if row.id not in seen_rows:
+            seen_rows.add(row.id)
+            scrubbed += 1
+    return scrubbed
 
 
 def compute_erasure_summary(db: Session, *, target: User) -> dict:

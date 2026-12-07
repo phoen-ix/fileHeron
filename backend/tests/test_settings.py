@@ -29,7 +29,7 @@ def test_set_then_get_plain_value(make_user, db):
 
 
 def test_set_then_get_encrypted_value(make_user, db):
-    """SMTP_PASSWORD is in _ENCRYPTED_KEYS - value is Fernet ciphertext on disk
+    """SMTP_PASSWORD is in ENCRYPTED_KEYS - value is Fernet ciphertext on disk
     but get() returns the plaintext."""
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     secret = "super-secret-smtp-password-42"

@@ -130,8 +130,10 @@ def update_user(
         # evaluated live (services.twofa_policy.is_2fa_required) so the
         # next request from `target` will redirect them through the
         # forced-setup flow without any column writes here.
-    if quota_bytes is not None and quota_bytes != target.quota_bytes:
-        target.quota_bytes = quota_bytes if quota_bytes > 0 else None
+    # 0 means unlimited, which is stored as NULL - compared in that form, or
+    # re-sending "unlimited" for an unlimited user audits a change that is none.
+    if quota_bytes is not None and (quota_bytes or None) != target.quota_bytes:
+        target.quota_bytes = quota_bytes or None
         changed["quota_bytes"] = target.quota_bytes
     if is_disabled is not None and is_disabled != target.is_disabled:
         target.is_disabled = is_disabled

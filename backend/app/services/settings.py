@@ -387,7 +387,9 @@ class Keys:
     IP_BLOCK_RETENTION_DAYS = "retention.ip_block_days"
 
 
-_ENCRYPTED_KEYS: set[str] = {Keys.SMTP_PASSWORD, Keys.IMAP_PASSWORD}
+# The secrets: `set_value` stores these encrypted and nothing else. Public so a
+# config backup decides by the key too, never by a row's `is_encrypted` flag.
+ENCRYPTED_KEYS: frozenset[str] = frozenset({Keys.SMTP_PASSWORD, Keys.IMAP_PASSWORD})
 
 
 # --- the request-scoped read cache -------------------------------------------
@@ -490,7 +492,7 @@ def set_value(
             db.flush()  # the after_flush hook drops the read cache
         return
 
-    encrypted = key in _ENCRYPTED_KEYS
+    encrypted = key in ENCRYPTED_KEYS
     stored = encrypt_setting(value) if encrypted else value
     if row is None:
         row = AppSetting(

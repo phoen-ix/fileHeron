@@ -121,6 +121,11 @@ def _to_response(summary: cb.ImportSummary) -> BackupImportSummaryResponse:
         admins_installed=summary.admins_installed,
         oidc_issuers=summary.oidc_issuers,
         webhook_urls=summary.webhook_urls,
+        smtp_relay=summary.smtp_relay,
+        smtp_user=summary.smtp_user,
+        error_alert_recipients=summary.error_alert_recipients,
+        updates_api_url=summary.updates_api_url,
+        encryption_at_rest_turned=summary.encryption_at_rest_turned,
     )
 
 

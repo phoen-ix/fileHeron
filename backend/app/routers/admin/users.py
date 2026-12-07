@@ -163,13 +163,18 @@ def update_user(
     target = um_svc.get_or_404(db, user_id)
     if target.id == admin.id and payload.is_disabled is True:
         raise AppError(400, "CANNOT_DISABLE_SELF", "An admin cannot disable themselves.")
+    quota = payload.quota_bytes
+    if quota is None and "quota_bytes" in payload.model_fields_set:
+        # An explicit null is the SPA's blank quota field - "unlimited", which
+        # the service spells 0. Its None means "not part of this edit".
+        quota = 0
     um_svc.update_user(
         db,
         actor=admin,
         target=target,
         display_name=payload.display_name,
         role=payload.role,
-        quota_bytes=payload.quota_bytes,
+        quota_bytes=quota,
         is_disabled=payload.is_disabled,
         request=request,
     )

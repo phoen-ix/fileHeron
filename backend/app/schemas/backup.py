@@ -63,3 +63,10 @@ class BackupImportSummaryResponse(BaseModel):
     admins_installed: list[str] = []
     oidc_issuers: list[str] = []
     webhook_urls: list[str] = []
+    # Where mail, error alerts and update checks will go, and an encryption at
+    # rest switch the import flips (audit B6-08).
+    smtp_relay: str | None = None
+    smtp_user: str | None = None
+    error_alert_recipients: list[str] = []
+    updates_api_url: str | None = None
+    encryption_at_rest_turned: Literal["on", "off"] | None = None

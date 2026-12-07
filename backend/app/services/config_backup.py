@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 from cryptography.fernet import InvalidToken
 from sqlalchemy import func, or_
@@ -87,14 +87,16 @@ from ..models.webhook import Webhook
 from ..utils import crypto
 from ..utils.columns import declared_width
 from ..utils.crypto import normalize_email
+from ..utils.text import split_list
 from ..utils.timeutil import utc_now
 from ..version import GIT_SHA, VERSION
 from . import file as file_svc
+from . import file_encryption
 from . import settings as settings_svc
 from . import share as share_svc
 from .audit import record_audit_event
 from .connection import recompute_shared_group_connections_for_user
-from .erasure import erase_user, is_erased
+from .erasure import ERASED_EMAIL_DOMAIN, email_change_history, erase_user, is_erased, scrub_subject_logs
 
 logger = logging.getLogger("fileheron.config_backup")
 
@@ -120,6 +122,10 @@ _TRANSIENT_SETTING_KEYS = {
     settings_svc.Keys.UPDATES_AUTO_SKIP_TAG,
     settings_svc.Keys.MAINTENANCE_HANDOFF_JOB,
     settings_svc.Keys.STORAGE_ENCRYPT_LAST_RUN,
+    # The sticky "setup happened" flag (services/setup.py): the import's
+    # settings wipe deleted it whenever the backup lacked it, reopening the
+    # reversible "an enabled admin exists" fallback (audit B1-07).
+    settings_svc.Keys.SETUP_COMPLETED_AT,
 }
 # Logo locators are system-specific (absolute paths / object keys); the bytes
 # travel in the branding_logo section and locators are regenerated on import.
@@ -363,21 +369,48 @@ def _export_logo(db: Session, warnings: list[str]) -> dict:
     return out
 
 
+def _listed_ids(value: Any) -> list:
+    try:
+        ids = json.loads(value)
+    except TypeError, ValueError:
+        return []
+    return ids if isinstance(ids, list) else []
+
+
 def export_settings_branding(db: Session, *, mode: str, warnings: list[str]) -> dict:
     rows: list[dict] = []
+    allowed_users: set[int] = set()
+    allowed_groups: set[int] = set()
     for s in db.query(AppSetting).all():
         if s.key in _TRANSIENT_SETTING_KEYS or s.key in _LOGO_LOCATOR_KEYS:
             continue
-        if s.is_encrypted:
+        # The key decides the shape, not the stored flag. Older imports took
+        # the flag from the file, so a hand-edited one could leave
+        # smtp.password stored in clear - which then left in clear in every
+        # mode (audit B6-13) - or another key encrypted, which the import now
+        # refuses.
+        if s.key in settings_svc.ENCRYPTED_KEYS:
+            stored = s.value if s.is_encrypted else (s.value and crypto.encrypt_setting(s.value))
             rows.append(
                 {
                     "key": s.key,
                     "is_encrypted": True,
-                    "secret": _emit_secret_str(s.value, mode=mode, warnings=warnings, label=f"setting {s.key}"),
+                    "secret": _emit_secret_str(stored, mode=mode, warnings=warnings, label=f"setting {s.key}"),
                 }
             )
-        else:
-            rows.append({"key": s.key, "is_encrypted": False, "value": s.value})
+            continue
+        value = s.value
+        if s.is_encrypted:
+            try:
+                value = crypto.decrypt_setting(s.value)
+            except Exception:
+                warnings.append(f"could not decrypt setting {s.key}; exported without it")
+                continue
+        rows.append({"key": s.key, "is_encrypted": False, "value": value})
+        if s.key in _JSON_USER_ID_KEYS:
+            allowed_users.update(i for i in _listed_ids(value) if isinstance(i, int))
+        elif s.key in _JSON_GROUP_ID_KEYS:
+            allowed_groups.update(i for i in _listed_ids(value) if isinstance(i, int))
     overrides = [
         _row_to_dict(o, drop=frozenset({"id", "updated_by_id"})) for o in db.query(EmailTemplateOverride).all()
     ]
@@ -385,6 +418,15 @@ def export_settings_branding(db: Session, *, mode: str, warnings: list[str]) -> 
         "app_settings": rows,
         "branding_logo": _export_logo(db, warnings),
         "email_template_overrides": overrides,
+        # Who each allowlisted id IS. An import without the identity categories
+        # has no id map, and the same number on another instance is somebody
+        # else (_remap_by_natural_key).
+        "allowlist_users": {
+            str(i): email for i, email in db.query(User.id, User.email).filter(User.id.in_(allowed_users))
+        },
+        "allowlist_groups": {
+            str(i): name for i, name in db.query(Group.id, Group.name_normalized).filter(Group.id.in_(allowed_groups))
+        },
     }
 
 
@@ -426,9 +468,11 @@ def export_groups(db: Session) -> dict:
         }
         for g in db.query(Group).all()
     ]
+    # The member's email rides along for an import without the users category,
+    # which has no id map to put them back with.
     members = [
-        {"group_id": m.group_id, "user_id": m.user_id, "joined_at": _enc(m.joined_at)}
-        for m in db.query(GroupMember).all()
+        {"group_id": m.group_id, "user_id": m.user_id, "user_email": email, "joined_at": _enc(m.joined_at)}
+        for m, email in db.query(GroupMember, User.email).join(User, User.id == GroupMember.user_id).all()
     ]
     return {"groups": groups, "group_members": members}
 
@@ -723,6 +767,45 @@ class ImportSummary:
     admins_installed: list[str] = field(default_factory=list)
     oidc_issuers: list[str] = field(default_factory=list)
     webhook_urls: list[str] = field(default_factory=list)
+    # And the settings that decide where mail, alerts and update checks go, and
+    # whether new uploads are encrypted - plain rows reloaded verbatim, which no
+    # other line named (audit B6-08).
+    smtp_relay: str | None = None
+    smtp_user: str | None = None
+    error_alert_recipients: list[str] = field(default_factory=list)
+    updates_api_url: str | None = None
+    encryption_at_rest_turned: Literal["on", "off"] | None = None
+
+
+def _plain_settings(sb: dict) -> dict[str, Any]:
+    """The settings a backup carries in the clear, as step 6 writes them."""
+    return {row["key"]: row.get("value") for row in sb.get("app_settings", []) if not row.get("is_encrypted")}
+
+
+def _encrypts_at_rest(plain: dict[str, Any]) -> bool:
+    # A backup without the row turns the switch off: the import replaces the
+    # whole table, and the default is off.
+    return settings_svc.parse_bool(plain.get(settings_svc.Keys.STORAGE_ENCRYPT_AT_REST), False)
+
+
+def _name_installed_settings(db: Session, sb: dict, summary: ImportSummary) -> None:
+    from .release_check import DEFAULT_UPDATES_API_URL
+
+    keys = settings_svc.Keys
+    plain = _plain_settings(sb)
+    host = plain.get(keys.SMTP_HOST)
+    if host:
+        port = plain.get(keys.SMTP_PORT)
+        summary.smtp_relay = f"{host}:{port}" if port else host
+        summary.smtp_user = plain.get(keys.SMTP_USER) or None
+    if (plain.get(keys.ERROR_ALERT_RECIPIENTS_MODE) or "").strip().lower() == "custom":
+        summary.error_alert_recipients = split_list(plain.get(keys.ERROR_ALERT_CUSTOM_RECIPIENTS))
+    api_url = plain.get(keys.UPDATES_API_URL)
+    if api_url and api_url != DEFAULT_UPDATES_API_URL:
+        summary.updates_api_url = api_url
+    encrypting = _encrypts_at_rest(plain)
+    if encrypting != file_encryption.is_enabled(db):
+        summary.encryption_at_rest_turned = "on" if encrypting else "off"
 
 
 def _version_warning(db: Session, parsed: ParsedBackup) -> str | None:
@@ -769,6 +852,12 @@ def preview_backup(db: Session, parsed: ParsedBackup, *, actor: User) -> ImportS
         sb = p["settings_branding"]
         summary.counts["app_settings"] = len(sb.get("app_settings", []))
         summary.counts["branding_logo"] = bool(sb.get("branding_logo", {}).get("present"))
+        _name_installed_settings(db, sb, summary)
+        # What step 6 will drop from, or keep in, the allowlists - said before
+        # the irreversible part, not only in the import's own result.
+        for key, val in _plain_settings(sb).items():
+            if (key in _JSON_USER_ID_KEYS and "users" not in p) or (key in _JSON_GROUP_ID_KEYS and "groups" not in p):
+                _remap_by_natural_key(db, key, val, sb=sb, warnings=summary.warnings)
     if "oidc_webhooks" in p:
         ow = p["oidc_webhooks"]
         summary.counts["oidc_providers"] = len(ow.get("oidc_providers", []))
@@ -824,40 +913,63 @@ def _remap_json_ids(val: str | None, idmap: dict[int, int]) -> str:
     return json.dumps([idmap[i] for i in ids if i in idmap])
 
 
-def _existing_user_ids(db) -> set[int]:
-    from ..models.user import User
-
-    return {i for (i,) in db.query(User.id).all()}
+def _natural_keys(raw: Any) -> dict[str, str]:
+    return {str(k): v for k, v in raw.items() if isinstance(v, str)} if isinstance(raw, dict) else {}
 
 
-def _existing_group_ids(db) -> set[int]:
-    from ..models.group import Group
+def _remap_by_natural_key(db: Session, key: str, val: Any, *, sb: dict, warnings: list[str]) -> Any:
+    """Map each id of an allowlist through what the export recorded it stands
+    for (a user's email, a group's normalised name) to the row that carries
+    that here.
 
-    return {i for (i,) in db.query(Group.id).all()}
-
-
-def _keep_existing_ids(val, existing: set[int], key: str, warnings: list[str]):
-    """Drop ids from a privilege allowlist that name nobody on THIS instance.
-
-    Used when the backup carries no identity categories, so there is no mapping
-    to apply and a raw id means whatever it happens to mean locally - which for
-    an allowlist is a silent privilege grant to a stranger.
+    Used when the backup carries no identity category to remap with. Keeping
+    any id that merely has a local row granted the privilege to whoever holds
+    that number on this instance (audit B6-07), so an id with no match - or none
+    recorded, as in a backup made before the export wrote them - is dropped and
+    named. Not from the 2FA list: there a drop lifts the requirement
+    (`twofa_policy` reads an empty list as no group), so an id that still names
+    a group here is kept, and named - asking too many for 2FA is the safe side.
+    The preview runs this too, so the lines are read before the import.
     """
     try:
-        ids = json.loads(val) if isinstance(val, str) else val
+        ids = json.loads(val)
     except TypeError, ValueError:
         return val
     if not isinstance(ids, list):
         return val
-    kept = [i for i in ids if i in existing]
-    dropped = [i for i in ids if i not in existing]
+    by_group = key in _JSON_GROUP_ID_KEYS
+    named = _natural_keys(sb.get("allowlist_groups" if by_group else "allowlist_users"))
+    name_col, id_col = (Group.name_normalized, Group.id) if by_group else (User.email, User.id)
+    local = dict(db.query(name_col, id_col).filter(name_col.in_(set(named.values()))))
+    still_here: set[int] = set()
+    if key == settings_svc.Keys.TWOFA_REQUIRED_GROUPS:
+        numbers = [i for i in ids if isinstance(i, int)]
+        still_here = {i for (i,) in db.query(Group.id).filter(Group.id.in_(numbers))}
+    out: list[int] = []
+    kept = []
+    dropped = []
+    for i in ids:
+        local_id = local.get(named.get(str(i), ""))
+        if local_id is not None:
+            out.append(local_id)
+        elif isinstance(i, int) and i in still_here:
+            out.append(i)
+            kept.append(i)
+        else:
+            dropped.append(i)
     if dropped:
         warnings.append(
-            f"{key}: dropped {len(dropped)} id(s) that do not exist on this "
-            f"instance ({dropped}) - the backup carried no identity data, so "
-            f"they could not be matched to anyone here."
+            f"{key}: dropped {len(dropped)} id(s) ({dropped}) - nothing on this "
+            "instance has the email or group name the backup recorded for them, "
+            "and a bare id would name whoever holds that number here."
         )
-    return json.dumps(kept)
+    if kept:
+        warnings.append(
+            f"{key}: kept {len(kept)} id(s) ({kept}) the backup does not name a group "
+            "here for - a group on this instance has that id, and dropping it would "
+            "lift mandatory 2FA from its members; check which groups must use 2FA."
+        )
+    return json.dumps(out)
 
 
 def _resolve_log_user(bid, user_id_map, has_users, *, existing_ids):
@@ -964,6 +1076,41 @@ def _reinsert_preserved_audit(db, rows: list[dict]) -> None:
         present.add(key)
         db.add(_build(AuditLog, d, skip=frozenset({"id"})))
     db.flush()
+
+
+def _scrub_restored_logs_of_erased(
+    db, *, erased: list[int], addresses: dict[int, set[str]], has_users: bool, warnings: list[str]
+) -> None:
+    """Step 7 may just have put back what the erasure of each `erased` subject
+    removed, while their `user_erased` receipt survived to say it was gone.
+    Re-apply the erasure's treatment of those tables (audit B6-01) - to every
+    tombstone, since it is idempotent and nothing tells which backups are
+    clean: the envelope's `created_at` is unprotected, and a backup taken after
+    an erasure still carries whatever a logs restore before this fix put back."""
+    for subject_id in erased:
+        # The address the backup's users carried for them, their email-change
+        # history, and wherever their own mail went - without the users
+        # category, only the last two.
+        found = addresses.get(subject_id, set()) | email_change_history(db, subject_id)
+        found.update(
+            a for (a,) in db.query(EmailLog.recipient_email).filter(EmailLog.recipient_user_id == subject_id).distinct()
+        )
+        scrub_subject_logs(
+            db,
+            subject_id=subject_id,
+            addresses={a for a in found if "@" in a and not a.endswith(ERASED_EMAIL_DOMAIN)},
+        )
+    if erased:
+        note = (
+            f"the restored logs of the {len(erased)} user(s) erased on this instance were scrubbed "
+            "again, as their erasure left them"
+        )
+        if not has_users:
+            note += (
+                " - without the backup's users, a sign-in attempt or mail under an "
+                "address no restored row ties to them could not be matched"
+            )
+        warnings.append(note)
 
 
 def _import_logo(db, logo, *, actor, warnings):
@@ -1151,7 +1298,18 @@ def _validate_backup_payload(p: dict, actor: User) -> None:
         for row in sb.get("app_settings", []):
             _ = row["key"]
             if row.get("is_encrypted"):
+                # Only a secret is ever stored encrypted. Any other flagged row
+                # skipped the preview, the allowlist remap and set_value, while
+                # `settings.get` decrypts it all the same: a relay, an update
+                # feed or the encryption switch installed unseen.
+                if row["key"] not in settings_svc.ENCRYPTED_KEYS:
+                    raise ValueError(f"setting {row['key']!r} is marked encrypted but is not a secret")
                 _ingest_secret_str(row.get("secret"))
+            elif not isinstance(row.get("value"), str):
+                # The column is NOT NULL text, and a secret key's value is
+                # encrypted on the way in: anything else failed at flush, after
+                # the share invalidation.
+                raise ValueError(f"setting {row['key']!r} carries no text value")
         for o in sb.get("email_template_overrides", []):
             _build(
                 EmailTemplateOverride, o, overrides={"updated_by_id": actor.id}, skip=frozenset({"id", "updated_by_id"})
@@ -1434,6 +1592,9 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
     # ids happen to collide skips a user it need not have; refusing to
     # resurrect is the safe direction, and the warning names who was skipped.
     erased_local_ids = {u.id for u in db.query(User).all() if is_erased(u)}
+    # The address each skipped subject had in the backup: their log rows are
+    # keyed by it (step 7).
+    erased_addresses: dict[int, set[str]] = {}
     if has_users:
         backup_users = p["users"].get("users", [])
         inserted = updated = skipped_erased = 0
@@ -1441,6 +1602,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             bid = d.get("id")
             if bid in erased_local_ids:
                 skipped_erased += 1
+                erased_addresses.setdefault(bid, set()).add(normalize_email(d["email"]))
                 # Deliberately NOT added to user_id_map: every downstream
                 # consumer does `user_id_map.get(...)` and skips a None, so the
                 # subject's TOTP secret, recovery codes, WebAuthn credentials,
@@ -1525,23 +1687,57 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
                 g.is_company_inbox = bool(d.get("is_company_inbox"))
             group_id_map[d["id"]] = g.id
         db.flush()
-        affected = set(group_id_map.values())
+        # A backup made before the export named members (v2.36.0 and older)
+        # carries bare user ids, and without the users category nothing maps
+        # them: reloading emptied every group, taking the group allowlists and
+        # the 2FA its members are covered by with it. Such a group keeps the
+        # members it has here.
+        unnamed = (
+            set()
+            if has_users
+            else {
+                group_id_map[m["group_id"]]
+                for m in p["groups"].get("group_members", [])
+                if m["group_id"] in group_id_map and not isinstance(m.get("user_email"), str)
+            }
+        )
+        affected = set(group_id_map.values()) - unnamed
         if affected:
             db.query(GroupMember).filter(GroupMember.group_id.in_(affected)).delete(synchronize_session=False)
             db.flush()
-        existing_user_ids = {r[0] for r in db.query(User.id).all()}
+        # Without the users category a member is matched by the email the
+        # export recorded, never by a bare id: that number here is somebody
+        # else, and membership is what group allowlists and 2FA cover.
+        local_by_email = {} if has_users else {e: i for i, e in db.query(User.id, User.email)}
+        unmatched_members = 0
         for m in p["groups"].get("group_members", []):
             gid = group_id_map.get(m["group_id"])
+            if gid in unnamed:
+                continue
+            member_email = m.get("user_email")
             uid = (
                 user_id_map.get(m["user_id"])
                 if has_users
-                else (m["user_id"] if m["user_id"] in existing_user_ids else None)
+                else (local_by_email.get(member_email) if isinstance(member_email, str) else None)
             )
             if gid is None or uid is None:
+                if gid is not None and not has_users:
+                    unmatched_members += 1
                 continue
             db.add(GroupMember(group_id=gid, user_id=uid, joined_at=_dt(m.get("joined_at"))))
         db.flush()
         summary.counts["groups"] = len(group_id_map)
+        if unmatched_members:
+            warnings.append(
+                f"dropped {unmatched_members} group membership(s): the backup carried no users, "
+                "and no account here has the member's email"
+            )
+        if unnamed:
+            warnings.append(
+                f"{len(unnamed)} group(s) kept the members they have on this instance: the backup "
+                "does not name their members (it was made before the export recorded them) and "
+                "carries no users to match them by"
+            )
 
     # 3b. Client<->employee connections. Restore the sticky invite-source rows
     # (remapped) and recompute the derivable shared_group rows from the memberships
@@ -1688,6 +1884,10 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             outcome = _purge_user(db, u, actor=actor)
             if outcome == "deferred":
                 deferred_erasures.append(u.id)
+                # Committed with the purge below, so an erasure that fails after
+                # the import leaves an account nobody can sign in to, not one
+                # that only lost its sessions in step 8.
+                u.is_disabled = True
             summary.purged_users.append(u.email if outcome == "deleted" else f"{u.email} ({outcome})")
         # Commit the purge on its own, for the same reason step 1 commits the
         # share invalidation: _purge_user unlinks file bytes and decrements the
@@ -1733,6 +1933,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         # against what the backup restored, and after this line the old value is
         # gone.
         prefix_before_import = settings_svc.get(db, settings_svc.Keys.SCAN_GUARD_NETWORK_PREFIX_V6)
+        encrypting_before = file_encryption.is_enabled(db)
         db.query(AppSetting).delete(synchronize_session=False)
         db.flush()
         # `_TRANSIENT_SETTING_KEYS` was applied on EXPORT only, so a backup
@@ -1747,7 +1948,10 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         for row in sb.get("app_settings", []):
             key = row["key"]
             if key in _TRANSIENT_SETTING_KEYS or key in _LOGO_LOCATOR_KEYS:
-                skipped_transient += 1
+                # Every backup from before the setup flag became transient
+                # carries it: expected, and no problem worth a warning.
+                if key != settings_svc.Keys.SETUP_COMPLETED_AT:
+                    skipped_transient += 1
                 continue
             if row.get("is_encrypted"):
                 stored = _ingest_secret_str(row.get("secret"))
@@ -1772,35 +1976,31 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
                 # (a settings-only restore is a first-class artifact here) they
                 # used to be written VERBATIM, so a backup naming user 7 granted
                 # those privileges to whoever happens to be id 7 on the target
-                # instance. Symmetrically, a group id landing on a nonexistent
-                # local group silently REMOVES mandatory 2FA from whoever it
-                # covered.
+                # instance. Symmetrically, a group id landing on another local
+                # group moves mandatory 2FA off whoever it covered.
                 #
-                # Same fail-closed rule the rest of this file already uses:
-                # _remap_json_ids drops unmapped ids, and _resolve_log_user
-                # validates a raw id against local rows when there is no
-                # identity import. Drop what cannot be vouched for, and say so.
+                # Same fail-closed rule as _remap_json_ids: an id is mapped by
+                # who it IS (the export records the email or group name beside
+                # it), never by its number. Drop what cannot be vouched for, and
+                # say so - except where a drop is what fails open, the 2FA list
+                # (see _remap_by_natural_key).
                 if key in _JSON_USER_ID_KEYS:
                     val = (
                         _remap_json_ids(val, user_id_map)
                         if has_users
-                        else _keep_existing_ids(val, _existing_user_ids(db), key, warnings)
+                        else _remap_by_natural_key(db, key, val, sb=sb, warnings=warnings)
                     )
                 elif key in _JSON_GROUP_ID_KEYS:
                     val = (
                         _remap_json_ids(val, group_id_map)
                         if has_groups
-                        else _keep_existing_ids(val, _existing_group_ids(db), key, warnings)
+                        else _remap_by_natural_key(db, key, val, sb=sb, warnings=warnings)
                     )
-                db.add(
-                    AppSetting(
-                        key=key,
-                        value=val,
-                        is_encrypted=False,
-                        updated_at=utc_now(),
-                        updated_by_id=actor.id,
-                    )
-                )
+                # Through the one writer that knows which keys are secrets: the
+                # backup's `is_encrypted: false` on a hand-edited smtp.password
+                # stored it in clear, and every later export - "Exclude
+                # secrets" included - carried it in clear (audit B6-13).
+                settings_svc.set_value(db, key=key, value=val, actor=actor)
         # Put this instance's own runtime state back. Nothing in the backup can
         # reach these - they were filtered above - so this restores exactly what
         # was live before the import, or nothing if it was never set.
@@ -1815,6 +2015,20 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
                 )
             )
         db.flush()
+        encrypting_now = file_encryption.is_enabled(db)
+        if encrypting_now != encrypting_before:
+            # The switch's own route audits every flip; a restore that flips it
+            # - a backup from before encryption was on turns it OFF - is the
+            # same change (audit B6-08).
+            record_audit_event(
+                db,
+                event_type=AuditEventType.encryption_at_rest_changed,
+                actor_user_id=actor.id,
+                target_type="settings",
+                target_id="encryption",
+                metadata={"enabled": encrypting_now, "via": "config_import"},
+                request=request,
+            )
         for o in sb.get("email_template_overrides", []):
             db.add(
                 _build(
@@ -1840,8 +2054,17 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         # Snapshot BEFORE the wipe: this import's own destruction record plus
         # every erasure receipt (see _preserved_audit_rows).
         preserved_audit = _preserved_audit_rows(db, since_id=audit_watermark)
+        # An erased subject is named in these logs by the id their tombstone
+        # still carries (step 3 skipped them on it). Their rows go to the
+        # tombstone, where the erasure left them, so the scrub below finds them.
+        log_user_map = {**user_id_map, **{i: i for i in erased_local_ids}}
         _restore_log(
-            db, AuditLog, lg.get("audit_log", []), user_fk="actor_user_id", user_id_map=user_id_map, has_users=has_users
+            db,
+            AuditLog,
+            lg.get("audit_log", []),
+            user_fk="actor_user_id",
+            user_id_map=log_user_map,
+            has_users=has_users,
         )
         _reinsert_preserved_audit(db, preserved_audit)
         _restore_log(
@@ -1849,7 +2072,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             EmailLog,
             lg.get("email_log", []),
             user_fk="recipient_user_id",
-            user_id_map=user_id_map,
+            user_id_map=log_user_map,
             has_users=has_users,
             null_fields=("source_log_id",),
         )
@@ -1858,21 +2081,24 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             DownloadLog,
             lg.get("download_log", []),
             user_fk="accessed_by_user_id",
-            user_id_map=user_id_map,
+            user_id_map=log_user_map,
             has_users=has_users,
             fk_present_checks=(("file_id", File), ("share_id", Share)),
         )
         _restore_log(
-            db, LoginAttempt, lg.get("login_attempts", []), user_fk=None, user_id_map=user_id_map, has_users=has_users
+            db, LoginAttempt, lg.get("login_attempts", []), user_fk=None, user_id_map=log_user_map, has_users=has_users
         )
         _restore_log(
             db,
             Notification,
             lg.get("notifications", []),
             user_fk="user_id",
-            user_id_map=user_id_map,
+            user_id_map=log_user_map,
             has_users=has_users,
             required_user=True,
+        )
+        _scrub_restored_logs_of_erased(
+            db, erased=sorted(erased_local_ids), addresses=erased_addresses, has_users=has_users, warnings=warnings
         )
         summary.counts["logs"] = {k: len(v) for k, v in lg.items()}
 
@@ -1931,13 +2157,33 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         target = db.query(User).filter(User.id == user_id).one_or_none()
         if target is None:
             continue
+        email = target.email
         try:
             erase_user(db, actor=actor, target=target, request=request)
             db.commit()
-        except Exception:
+        except Exception as exc:
             db.rollback()
             logger.exception("config import: deferred erasure failed for user=%s", user_id)
+            reason = exc.code if isinstance(exc, AppError) else type(exc).__name__
             summary.warnings.append(
-                f"user {user_id} could not be erased after the import; their account is still present and disabled"
+                f"{email} (user {user_id}) could not be erased after the import ({reason}); the account "
+                "is still present, disabled and signed out - erase it from its user page"
             )
+            # The response is lost when a long import outlives the proxy's
+            # timeout, and a log line is no record: the audit log says that
+            # this account was disabled, not erased, and why.
+            try:
+                record_audit_event(
+                    db,
+                    event_type=AuditEventType.user_disabled,
+                    actor_user_id=actor.id,
+                    target_type="user",
+                    target_id=user_id,
+                    metadata={"changes": {"is_disabled": True}, "via": "config_import", "erasure_failed": reason},
+                    request=request,
+                )
+                db.commit()
+            except Exception:
+                db.rollback()
+                logger.exception("config import: could not record the failed erasure of user=%s", user_id)
     return summary

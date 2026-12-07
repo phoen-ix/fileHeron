@@ -112,6 +112,36 @@ def test_a_backup_cannot_plant_a_pending_update():
     assert any("transient" in w for w in summary.warnings), "the skip must be reported, not silent"
 
 
+def test_the_setup_flag_an_older_backup_carries_is_skipped_without_a_warning():
+    """`setup.completed_at` became transient after backups had been carrying it
+    for releases: every one exported by v2.36.0 or earlier from an instance set
+    up through the wizard has it. Counting it made every ordinary restore warn
+    about "runtime/transient" keys, a line that named neither the key nor any
+    real problem (review R1). This instance's own flag is kept either way."""
+    import json
+
+    src = _fresh()
+    _admin(src)
+    doc = json.loads(
+        cb.build_backup(
+            src, categories=["settings_branding"], secret_mode="exclude", passphrase=None, include_env=False
+        )
+    )
+    doc["payload"]["settings_branding"]["app_settings"].append(
+        {"key": settings_svc.Keys.SETUP_COMPLETED_AT, "value": "2026-01-01T00:00:00", "is_encrypted": False}
+    )
+
+    tgt = _fresh()
+    actor = _admin(tgt)
+    settings_svc.set_value(tgt, key=settings_svc.Keys.SETUP_COMPLETED_AT, value="2026-02-02T00:00:00", actor=None)
+    tgt.commit()
+    summary = _apply(json.dumps(doc).encode("utf-8"), tgt, actor)
+    tgt.commit()
+
+    assert not any("transient" in w for w in summary.warnings), summary.warnings
+    assert settings_svc.get(tgt, settings_svc.Keys.SETUP_COMPLETED_AT) == "2026-02-02T00:00:00"
+
+
 def test_ordinary_settings_still_import():
     """Control: the filter must not start dropping real configuration."""
     src = _fresh()

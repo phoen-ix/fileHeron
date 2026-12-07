@@ -89,7 +89,12 @@ def update_updates_settings(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> UpdatesSettingsResponse:
-    """Admin-only PUT. URL must be http(s)://; mode is validated by the schema."""
+    """Admin-only PUT. URL must be http(s)://; mode is validated by the schema.
+
+    No password, so a NEW url switches automatic updates off: what this URL
+    answers is what they would install (auto_update.switch_off_for_new_source).
+    It also drops what the previous URL answered (release_check.forget_source),
+    or a forged source set and switched back left its release to install."""
     if not (payload.api_url.startswith("http://") or payload.api_url.startswith("https://")):
         raise AppError(400, "INVALID_URL", "api_url must start with http:// or https://")
     # The same address policy the release check applies on every fetch, at
@@ -105,12 +110,16 @@ def update_updates_settings(
     except AppError as e:
         if e.details.get("reason") != "unresolved":
             raise
+    previous = settings_svc.get(db, settings_svc.Keys.UPDATES_API_URL) or release_check_svc.DEFAULT_UPDATES_API_URL
     settings_svc.set_value(
         db,
         key=settings_svc.Keys.UPDATES_API_URL,
         value=payload.api_url,
         actor=admin,
     )
+    if payload.api_url != previous:
+        auto_update_svc.switch_off_for_new_source(db, actor=admin, request=request)
+        release_check_svc.forget_source(db)
     record_audit_event(
         db,
         event_type=AuditEventType.updates_settings_changed,

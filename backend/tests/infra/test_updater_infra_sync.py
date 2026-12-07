@@ -309,6 +309,34 @@ def test_a_security_option_the_daemon_added_is_not_drift(executor):
     assert executor._runtime_drift("cid", _DB_POLICY) == []
 
 
+def _redis_policy() -> dict:
+    import yaml
+
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+    return {k: services["redis"][k] for k in ("cap_drop", "cap_add", "security_opt")}
+
+
+def test_the_update_that_adds_kill_to_redis_recreates_it_once(executor):
+    """A redis created from a compose file without KILL drifts to the release
+    (one recreate, with the app stopped), and one created from it, which the
+    daemon reports as CAP_KILL, is no drift on any later update."""
+    policy = _redis_policy()
+    assert "KILL" in policy["cap_add"]
+    before = [c for c in policy["cap_add"] if c != "KILL"]
+
+    def running(caps: list[str]) -> None:
+        executor._inspect = lambda _c, _f: json.dumps(
+            {**_DB_RUNNING, "CapAdd": [f"CAP_{c}" for c in caps], "SecurityOpt": policy["security_opt"]}
+        )
+
+    running(before)
+    assert executor._runtime_drift("cid", policy) == [
+        f"cap_add {','.join(sorted(before))} -> {','.join(sorted(policy['cap_add']))}"
+    ]
+    running(policy["cap_add"])
+    assert executor._runtime_drift("cid", policy) == []
+
+
 @pytest.mark.parametrize("answer", [None, "", "not json", "[]"])
 def test_an_unreadable_host_config_is_not_drift(executor, answer):
     executor._inspect = lambda _c, _f: answer
@@ -887,15 +915,99 @@ def test_a_tag_without_a_digest_never_consults_the_running_digests(executor, mon
     assert executor._running_matches_pinned_digest("cid", "mariadb:12.3.3") is False
 
 
-def _canned_cosign(monkeypatch, executor, *, stdout: str, rc: int = 0, stderr: str = ""):
+def _canned_cosign(monkeypatch, executor, *, stdout: str, rc: int = 0, stderr: str = "") -> list[list[str]]:
     import subprocess
+
+    calls: list[list[str]] = []
 
     def run(cmd, **_kw):
         assert cmd[:2] == ["cosign", "verify"]
-        assert "--certificate-oidc-issuer" in cmd and "--certificate-identity-regexp" in cmd
+        assert "--certificate-oidc-issuer" in cmd
+        calls.append(cmd)
         return subprocess.CompletedProcess(cmd, rc, stdout, stderr)
 
     monkeypatch.setattr(executor.subprocess, "run", run)
+    return calls
+
+
+def _verified(digest: str, subject: str | None = None) -> str:
+    entry: dict = {"critical": {"image": {"docker-manifest-digest": digest}}}
+    if subject is not None:
+        entry["optional"] = {"Subject": subject}
+    return json.dumps([entry])
+
+
+def _identity(executor, tag: str) -> str:
+    return f"https://github.com/{executor.GHCR_OWNER}/fileHeron/.github/workflows/server-release.yml@refs/tags/{tag}"
+
+
+# Verbatim from docker/updater-shim/shim.sh of every release from v2.29.0 to
+# v2.36.0 (line 60, byte-identical in all of them): the default these shims hand
+# every executor they start - the one that installs this release included.
+_LEGACY_SHIM_LINE = r'SIGNER_IDENTITY_RE="${SHIM_SIGNER_IDENTITY_RE:-^https://github\\.com/${GHCR_OWNER}/fileHeron/\\.github/workflows/server-release\\.yml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+\$}"'
+
+
+def _legacy_shim_default(owner: str) -> str:
+    """What bash makes of that line: the value an old shim hands over, not a
+    second hand-typed copy of what run.py expects."""
+    import shutil
+    import subprocess
+
+    bash = shutil.which("bash")
+    assert bash, "bash expands the old shim's line"
+    script = f'{_LEGACY_SHIM_LINE}\nprintf %s "$SIGNER_IDENTITY_RE"'
+    # S603: bash running a line of this file, with an environment built here.
+    return subprocess.run(  # noqa: S603
+        [bash, "-c", script], env={"GHCR_OWNER": owner}, capture_output=True, text=True, check=True
+    ).stdout
+
+
+@pytest.mark.parametrize("handed_over", [None, "", "legacy"])
+def test_a_signature_must_name_the_tag_being_installed(executor, monkeypatch, handed_over):
+    """B7-02: any `refs/tags/vX.Y.Z` identity was accepted, and GHCR tags are
+    mutable - a leaked write:packages token could point :v2.37.0 at the digests
+    signed for v2.30.0 and the update deployed them. cosign now checks the exact
+    identity of the tag in the reference. An older shim always hands over its
+    any-tag default, which is no fork override."""
+    if handed_over is None:
+        monkeypatch.delenv("EXECUTOR_SIGNER_IDENTITY_RE", raising=False)
+    else:
+        value = _legacy_shim_default(executor.GHCR_OWNER) if handed_over == "legacy" else ""
+        monkeypatch.setenv("EXECUTOR_SIGNER_IDENTITY_RE", value)
+    executor.STATE_FILE.write_text(json.dumps({"id": "j", "status": "pulling"}))
+    digest = "sha256:" + "ab" * 32
+    calls = _canned_cosign(monkeypatch, executor, stdout=_verified(digest))
+    assert executor.verify_image_signature("ghcr.io/o/fileheron-backend:v2.37.0") == digest
+    (cmd,) = calls
+    assert cmd[cmd.index("--certificate-identity") + 1] == _identity(executor, "v2.37.0")
+    assert "--certificate-identity-regexp" not in cmd
+    assert cmd[-1] == "ghcr.io/o/fileheron-backend:v2.37.0"
+
+
+@pytest.mark.parametrize(
+    ("subject", "ok"),
+    [
+        ("https://github.com/acme/renamed/.github/workflows/server-release.yml@refs/tags/v2.37.0", True),
+        ("https://github.com/acme/renamed/.github/workflows/server-release.yml@refs/tags/v2.30.0", False),
+        ("https://github.com/acme/renamed/.github/workflows/server-release.yml@refs/tags/v2.37.0-rc1", False),
+        (None, False),
+    ],
+)
+def test_a_forks_identity_regexp_still_binds_the_tag(executor, monkeypatch, subject, ok):
+    """A fork that renamed the repository passes its own regexp, which cosign
+    checks; the subject cosign verified must then still name this tag."""
+    custom = r"^https://github\.com/acme/renamed/\.github/workflows/server-release\.yml@refs/tags/v.*$"
+    monkeypatch.setenv("EXECUTOR_SIGNER_IDENTITY_RE", custom)
+    executor.STATE_FILE.write_text(json.dumps({"id": "j", "status": "pulling"}))
+    digest = "sha256:" + "ab" * 32
+    calls = _canned_cosign(monkeypatch, executor, stdout=_verified(digest, subject))
+    assert executor.verify_image_signature("ghcr.io/acme/fileheron-backend:v2.37.0") == (digest if ok else None)
+    (cmd,) = calls
+    assert cmd[cmd.index("--certificate-identity-regexp") + 1] == custom
+    assert "--certificate-identity" not in cmd
+    if not ok:
+        log = json.loads(executor.STATE_FILE.read_text())["log_tail"]
+        assert any("ERROR" in line and "v2.37.0" in line for line in log), log
 
 
 def test_a_verified_signature_yields_its_digest(executor, monkeypatch):
@@ -977,17 +1089,27 @@ def test_an_unverifiable_app_image_stops_the_update_before_anything_changes(exec
     assert executor.read_current_tag() == "v1.0.0"
 
 
-def test_the_default_signer_identity_is_the_release_workflow_on_a_release_tag(executor, monkeypatch):
-    import re
-
+def test_the_default_signer_identity_is_the_release_workflow_on_that_release_tag(executor, monkeypatch):
+    """The release workflow of this repository, on a release tag - never a
+    manual run on a branch, another workflow, another owner or a suffixed tag;
+    and only the one tag being verified."""
     monkeypatch.delenv("EXECUTOR_SIGNER_IDENTITY_RE", raising=False)
-    identity = re.compile(executor._signer_identity_re())
-    base = f"https://github.com/{executor.GHCR_OWNER}/fileHeron/.github/workflows/"
-    assert identity.search(base + "server-release.yml@refs/tags/v2.29.0")
-    assert not identity.search(base + "server-release.yml@refs/heads/main"), "a manual run must not count"
-    assert not identity.search(base + "server-release.yml@refs/tags/v2.29.0-rc1")
-    assert not identity.search(base + "ci.yml@refs/tags/v2.29.0"), "only the release workflow signs releases"
-    other_owner = base.replace(executor.GHCR_OWNER, "someone-else")
-    assert not identity.search(other_owner + "server-release.yml@refs/tags/v2.29.0")
+    executor.STATE_FILE.write_text(json.dumps({"id": "j", "status": "pulling"}))
+    calls = _canned_cosign(monkeypatch, executor, stdout=_verified("sha256:" + "ab" * 32))
+    executor.verify_image_signature("ghcr.io/o/fileheron-backend:v2.29.0")
+    identity = calls[0][calls[0].index("--certificate-identity") + 1]
+    assert identity == (
+        f"https://github.com/{executor.GHCR_OWNER}/fileHeron/.github/workflows/server-release.yml@refs/tags/v2.29.0"
+    )
     monkeypatch.setenv("EXECUTOR_SIGNER_IDENTITY_RE", "^custom$")
-    assert executor._signer_identity_re() == "^custom$"
+    executor.verify_image_signature("ghcr.io/o/fileheron-backend:v2.29.0")
+    assert calls[1][calls[1].index("--certificate-identity-regexp") + 1] == "^custom$"
+
+
+@pytest.mark.parametrize("ref", ["ghcr.io/o/fileheron-backend:latest", "ghcr.io/o/fileheron-backend:v2.29.0-rc1"])
+def test_only_a_release_tag_can_be_verified(executor, monkeypatch, ref):
+    """The identity is the tag's release run; anything else has none."""
+    executor.STATE_FILE.write_text(json.dumps({"id": "j", "status": "pulling"}))
+    calls = _canned_cosign(monkeypatch, executor, stdout=_verified("sha256:" + "ab" * 32))
+    assert executor.verify_image_signature(ref) is None
+    assert calls == []

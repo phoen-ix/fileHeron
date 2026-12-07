@@ -75,8 +75,8 @@ jobs:
         # `up --build` below a no-op rebuild.
         run: |
           for i in 1 2 3; do
-            docker compose -f docker-compose.yml -f docker-compose.e2e.yml build backend worker frontend oidc \
-              && docker compose -f docker-compose.yml -f docker-compose.e2e.yml pull db redis tusd clamav updater-shim && exit 0
+            docker compose -f docker-compose.yml -f docker-compose.e2e.yml build backend worker frontend oidc updater-shim \
+              && docker compose -f docker-compose.yml -f docker-compose.e2e.yml pull db redis tusd clamav && exit 0
             echo "::warning::build attempt $i failed (likely a Docker Hub hiccup); retrying in 20s"
             sleep 20
           done

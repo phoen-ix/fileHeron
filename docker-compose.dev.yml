@@ -1,5 +1,9 @@
 # Dev override: source mounts + uvicorn --reload + DB exposed on host.
-# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+# Usage: make dev (make dev-down), i.e.
+#   COMPOSE_PROJECT_NAME=fileheron_dev docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+# Never without the project name: docker-compose.yml names the LIVE project.
+# Each built service has an image name of its own, so a dev build never takes a
+# release image's name and a local release image never runs as the dev stack.
 services:
   db:
     ports:
@@ -10,12 +14,12 @@ services:
       - "127.0.0.1:${REDIS_EXTERNAL_PORT:-6380}:6379"
 
   backend:
-    # Reinstate the `build:` block stripped from docker-compose.yml so
-    # `docker compose -f docker-compose.yml -f docker-compose.dev.yml`
-    # still builds locally instead of pulling from GHCR.
+    # Reinstate the `build:` block stripped from docker-compose.yml so the dev
+    # stack builds locally instead of pulling from GHCR.
     build:
       context: .
       dockerfile: docker/backend/Dockerfile.dev
+    image: fileheron-backend:dev
     volumes:
       - ./backend/app:/app/app
       - ./backend/alembic:/app/alembic
@@ -52,6 +56,8 @@ services:
     build:
       context: .
       dockerfile: docker/backend/Dockerfile.dev
+    # Its own name: two services building one tag fail on compose >= 2.40.
+    image: fileheron-worker:dev
     volumes:
       - ./backend/app:/app/app
       - ./backend/alembic:/app/alembic
@@ -64,6 +70,7 @@ services:
     build:
       context: .
       dockerfile: docker/frontend/Dockerfile.dev
+    image: fileheron-frontend:dev
     # Compose merges `ports` lists by appending - that would leave both 80 and
     # 5173 mapped to host:8080, which Docker refuses. !override replaces the
     # prod list completely.
@@ -93,3 +100,11 @@ services:
     build:
       context: .
       dockerfile: docker/updater-shim/Dockerfile
+    image: fileheron-updater-shim:dev
+    # The checkout whose data/ this stack mounts (the same root as every data
+    # mount in docker-compose.yml), never .env's: .env.example points them at
+    # /opt/fileHeron, the reference host's live checkout, and the executor this
+    # shim starts would work on that checkout and its job file.
+    environment:
+      UPDATER_HOST_WORKSPACE: ${COMPOSE_HOST_ROOT:-${PWD}}
+      UPDATER_HOST_STATE: ${COMPOSE_HOST_ROOT:-${PWD}}/data/updater

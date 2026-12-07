@@ -39,7 +39,8 @@ export APP_URL="http://localhost:$PORT_BASE"
 export DB_ROOT_PASSWORD=e2e-root-not-a-secret DB_PASSWORD=e2e-db-not-a-secret
 export JWT_SECRET=e2e-jwt-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 export TUS_HOOK_SECRET=e2e-tus-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-# The updater shim is the one image pulled from GHCR.
+# Compose requires it (${FH_TAG:?}); every fileHeron image here is built from
+# this checkout (docker-compose.e2e.yml), so nothing is pulled under it.
 export FH_TAG=latest
 # The base file has no fallback for it (${ENVIRONMENT:?}); the e2e overlay
 # sets development on backend + worker itself.
@@ -47,8 +48,12 @@ export ENVIRONMENT=development
 # Image tags per project, so two checkouts' stacks never run each other's build.
 export E2E_IMAGE_TAG="${COMPOSE_PROJECT_NAME,,}"
 
+# Absolute paths: the specs run from e2e/, and the health check and the EXIT
+# trap's teardown call this after that cd. With relative ones both failed
+# (no such file), so the check passed on an empty answer and the stack was
+# never taken down.
 compose() {
-  docker compose -f docker-compose.yml -f docker-compose.e2e.yml "$@"
+  docker compose -f "$ROOT/docker-compose.yml" -f "$ROOT/docker-compose.e2e.yml" "$@"
 }
 trap throwaway_teardown EXIT
 throwaway_prepare_data
@@ -56,7 +61,7 @@ throwaway_prepare_data
 # stack is the one place the capability policy (cap_drop ALL + a measured
 # cap_add per service, docker-compose.yml) is exercised, so CI runs them too.
 compose up -d --build --wait db redis backend worker tusd frontend oidc
-[ "${E2E_FULL_STACK:-0}" = 1 ] && compose up -d clamav updater-shim
+[ "${E2E_FULL_STACK:-0}" = 1 ] && compose up -d --build clamav updater-shim
 
 cd e2e
 export E2E_BASE_URL="http://localhost:$PORT_BASE" E2E_BACKEND_CONTAINER="$COMPOSE_PROJECT_NAME-backend"

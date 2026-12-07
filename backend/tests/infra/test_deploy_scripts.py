@@ -108,10 +108,8 @@ def harness(tmp_path: Path):
     def run(script: str, *args: str, **env: str):
         # rollback.sh REWRITES .env (it pins FH_TAG there on purpose), so each
         # run starts from a known one or the cases poison each other.
-        if env.pop("FAKE_NO_FH_TAG", None):
-            (tree / ".env").write_text("OTHER=x\n")
-        else:
-            (tree / ".env").write_text("FH_TAG=v1.0.0\nOTHER=x\n")
+        dotenv = "OTHER=x\n" if env.pop("FAKE_NO_FH_TAG", None) else "FH_TAG=v1.0.0\nOTHER=x\n"
+        (tree / ".env").write_text(dotenv + env.pop("FAKE_DOTENV_EXTRA", ""))
         log.write_text("")
         e = {
             **os.environ,
@@ -119,6 +117,7 @@ def harness(tmp_path: Path):
             "FAKE_LOG": str(log),
         }
         e.pop("FH_TAG", None)
+        e.pop("GHCR_OWNER", None)
         e.update(env)
         # S603/S607: argv is an absolute bash resolved here plus a path built
         # from this file's own constants - no untrusted input reaches it. Same
@@ -210,6 +209,22 @@ def test_a_missing_service_image_still_blocks_the_rollback(harness) -> None:
     assert "compose up -d" not in log, f"rolled despite a missing image:\n{log}"
 
 
+@pytest.mark.parametrize(
+    ("script", "args", "env"),
+    [("rollback.sh", ("v1.2.3",), {}), ("deploy.sh", (), {"FH_TAG": "v1.2.3", "FAKE_PULL_FAILS": "1"})],
+)
+def test_a_forks_owner_in_dotenv_is_the_owner_whose_images_are_checked(harness, script, args, env) -> None:
+    """A fork sets GHCR_OWNER in .env (operator guide), and compose runs
+    ghcr.io/${GHCR_OWNER}/... (I1-04). rollback.sh sourced release-common.sh,
+    which fixes REPO_OWNER, BEFORE .env: on a fork it looked for upstream's
+    images, found none and exited 2, so the manual rollback did not work there."""
+    acme = " ".join(f"ghcr.io/acme/fileheron-{s}:v1.2.3" for s in _SERVICES)
+    rc, out, log = harness(script, *args, FAKE_DOTENV_EXTRA="GHCR_OWNER=acme\n", FAKE_PRESENT=acme, **env)
+    assert rc == 0, out
+    inspected = [line.split()[2] for line in log.splitlines() if line.startswith("image inspect ")]
+    assert inspected and all(ref.startswith("ghcr.io/acme/") for ref in inspected), inspected
+
+
 # --- the derivation that stops the two lists drifting again ------------------
 
 
@@ -222,7 +237,7 @@ def test_the_image_list_derives_from_the_service_list(harness) -> None:
     """
     compose = (_ROOT / "docker-compose.yml").read_text()
     for svc in _SERVICES:
-        assert f"ghcr.io/phoen-ix/fileheron-{svc}:" in compose, (
+        assert f"ghcr.io/${{GHCR_OWNER:-phoen-ix}}/fileheron-{svc}:" in compose, (
             f"service {svc} does not run image fileheron-{svc}; the derivation in deploy.sh/rollback.sh no longer holds"
         )
 

@@ -15,7 +15,8 @@ name: fileheron
 # (measured from the pinned images' entrypoints and the live containers'
 # on-disk modes, 2026-10-30). backend, worker and tusd never run as root and get
 # nothing back; mariadb and redis (Valkey) drop to their own users after a short
-# root phase; the frontend's nginx runs as nginx from the start (its caps serve a
+# root phase (Valkey's tini stays root to signal its server, hence its KILL); the
+# frontend's nginx runs as nginx from the start (its caps serve a
 # Rollback, see there); clamav's init stays root (clamav is the one infra
 # image whose daemons write a root-owned-stranger directory before dropping,
 # hence its DAC_OVERRIDE). A new capability is a
@@ -154,10 +155,14 @@ services:
     # The entrypoint (`set -e`) chowns what valkey (uid 999) does not own under
     # /data, then execs `setpriv --reuid=valkey`, so valkey-server keeps nothing.
     # Without SETUID/SETGID setpriv fails and the container does not start.
+    # The image's tini stays PID 1 as root and forwards `docker stop`'s SIGTERM
+    # to that uid-999 server, which takes KILL: without it tini died on EPERM and
+    # every stop SIGKILLed valkey-server before its shutdown save (2026-12-06).
     cap_drop: [ALL]
     cap_add:
       - CHOWN            # `find . ! -user valkey -exec chown valkey` on a daemon-created, root-owned /data (fresh install, CI)
       - DAC_READ_SEARCH  # that find enters appendonlydir (0700 valkey); without it find fails and `set -e` stops the entrypoint
+      - KILL             # tini (root) forwards the stop signal to valkey-server (uid 999)
       - SETGID           # setpriv --regid valkey --clear-groups
       - SETUID           # setpriv --reuid valkey
     mem_limit: ${REDIS_MEM_LIMIT:-512m}
@@ -194,10 +199,12 @@ services:
     # Production deploys pull a SemVer-tagged image from GHCR (published by
     # the `server-release.yml` workflow on every `v*` tag). `FH_TAG` lives
     # in `.env` and has no default: a release tag pins, `latest` (set
-    # explicitly) tracks the most recent release.
+    # explicitly) tracks the most recent release. The owner is GHCR_OWNER's,
+    # like everything the updater verifies and tags, so a fork's update runs the
+    # fork's verified images and never pulls upstream's unverified.
     # The dev override (`docker-compose.dev.yml`) reinstates `build:` so
     # the source tree drives local containers without touching GHCR.
-    image: ghcr.io/phoen-ix/fileheron-backend:${FH_TAG:?set FH_TAG in .env (vX.Y.Z or latest)}
+    image: ghcr.io/${GHCR_OWNER:-phoen-ix}/fileheron-backend:${FH_TAG:?set FH_TAG in .env (vX.Y.Z or latest)}
     container_name: ${COMPOSE_PROJECT_NAME:-fileheron}-backend
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]  # no setuid escalation (audit L23)
@@ -312,7 +319,7 @@ services:
         max-file: "3"
 
   worker:
-    image: ghcr.io/phoen-ix/fileheron-worker:${FH_TAG:?set FH_TAG in .env (vX.Y.Z or latest)}
+    image: ghcr.io/${GHCR_OWNER:-phoen-ix}/fileheron-worker:${FH_TAG:?set FH_TAG in .env (vX.Y.Z or latest)}
     container_name: ${COMPOSE_PROJECT_NAME:-fileheron}-worker
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]  # no setuid escalation (audit L23)
@@ -407,6 +414,10 @@ services:
       # here tusd would accept an arbitrary Upload-Length. Defence in depth for
       # the deferred-length class of bug, not the primary control.
       - "-max-size=${TUSD_MAX_SIZE_BYTES:-1099511627776}"  # 1 TiB
+      # On by default, tusd's download endpoint answers GET /uploads/<id> with the
+      # bytes received so far - unscanned, unapproved, no hook, no download log -
+      # to anyone holding the URL. Nothing here reads a tus URL back.
+      - "-disable-download"
       - "-behind-proxy"
       - "-disable-cors"  # CORS is handled by the front-facing proxy/Vite
     volumes:
@@ -430,7 +441,7 @@ services:
         max-file: "3"
 
   frontend:
-    image: ghcr.io/phoen-ix/fileheron-frontend:${FH_TAG:?set FH_TAG in .env (vX.Y.Z or latest)}
+    image: ghcr.io/${GHCR_OWNER:-phoen-ix}/fileheron-frontend:${FH_TAG:?set FH_TAG in .env (vX.Y.Z or latest)}
     container_name: ${COMPOSE_PROJECT_NAME:-fileheron}-frontend
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]  # no setuid escalation (audit L23)
@@ -485,7 +496,7 @@ services:
     # docs/engineering/self-update.md). It changes rarely. Reachable only from the internal
     # network (no Traefik, no published port). Trust to backend is
     # filesystem-membership via the shared /state bind mount.
-    image: ghcr.io/phoen-ix/fileheron-updater-shim:${FH_TAG:?set FH_TAG in .env (vX.Y.Z or latest)}
+    image: ghcr.io/${GHCR_OWNER:-phoen-ix}/fileheron-updater-shim:${FH_TAG:?set FH_TAG in .env (vX.Y.Z or latest)}
     container_name: ${COMPOSE_PROJECT_NAME:-fileheron}-updater-shim
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]  # no setuid escalation (audit L23)

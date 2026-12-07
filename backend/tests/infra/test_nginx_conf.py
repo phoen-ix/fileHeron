@@ -213,6 +213,17 @@ def test_the_tus_path_stays_uncapped(conf):
     assert "client_max_body_size 0;" in _location_blocks(conf)["/uploads/"]
 
 
+def test_the_tus_path_passes_only_the_tus_methods(conf):
+    """tusd answers GET /uploads/<id> with the bytes received so far, unscanned
+    and unapproved, to anyone holding the URL (B2-01). Nothing in the product
+    sends a GET there, so the edge refuses every method tus does not use, as
+    defence in depth beside tusd's own -disable-download."""
+    body = _location_blocks(conf)["/uploads/"]
+    m = re.search(r"limit_except\s+([A-Z ]+?)\s*\{\s*deny\s+all;\s*\}", body)
+    assert m, "the /uploads/ location passes every method to tusd"
+    assert set(m.group(1).split()) == {"POST", "PATCH", "HEAD", "DELETE", "OPTIONS"}
+
+
 def test_the_version_banner_is_off(conf):
     """`server: nginx/<version>` on every response tells a scanner which CVEs to
     try (host audit 2026-11-14)."""
@@ -300,16 +311,19 @@ def test_the_telemetry_beacons_are_capped_far_below_the_upload_path(conf):
     exist to accept a few hundred bytes of JSON, but inherited the 1024m cap
     that exists for `/api/uploads/direct`.
 
-    Capping at the EDGE is what covers both of them: `/csp-report` reads the
-    body itself and can check Content-Length first, but `/page-404` takes a
-    Pydantic body model, so FastAPI buffers and validates before any handler
-    code - or dependency - runs."""
+    The bound in every topology is the backend's own body limit
+    (middleware/body_limit.py), which the Traefik route past nginx meets too;
+    this cap is defence in depth, so never below it - or the nginx route would
+    refuse beacons the other one accepts."""
+    from app.main import BODY_LIMIT_CAPS
+
     blocks = _location_blocks(conf)
     assert "/api/telemetry/" in blocks, "the telemetry beacons fell back to the /api/ block's 1024m cap"
     body = blocks["/api/telemetry/"]
     m = re.search(r"client_max_body_size\s+(\d+)k;", body)
     assert m, f"expected a kilobyte-scale cap, got: {body}"
     assert int(m.group(1)) <= 256, f"{m.group(1)}k is not a beacon-sized cap"
+    assert int(m.group(1)) * 1024 >= BODY_LIMIT_CAPS["/api/telemetry/"], "nginx refuses what the backend accepts"
 
 
 def test_the_telemetry_block_still_proxies_to_the_backend(conf):
@@ -319,3 +333,114 @@ def test_the_telemetry_block_still_proxies_to_the_backend(conf):
     assert "proxy_pass" in body
     assert "X-Forwarded-For" in body
     assert "X-Real-IP" in body
+
+
+# --- B5-10 / I1-09: the probe limiter's shed is a served 404 -----------------
+#
+# A scanner faster than 5 r/s on the bait paths gets some 404s from the backend
+# and the rest from nginx's @probe_shed. Any header or body detail only one of
+# the two carries tells it when it is being shed - the oracle the 503 -> 404
+# change was meant to close (docs/engineering/scan-guard.md: same envelope, same
+# code, same headers). The bait locations therefore drop every header the
+# backend adds, so a served 404 carries exactly the set nginx adds itself, and
+# the shed sends that same set.
+
+# Written by nginx itself on both answers (Date and Server it never passes on).
+_NGINX_WRITES = {"content-type", "content-length", "date", "server", "connection"}
+
+
+def _bait_locations(conf: str) -> dict[str, str]:
+    bait = {name: body for name, body in _location_blocks(conf).items() if "zone=probe" in body}
+    assert len(bait) == 2, f"expected the two scanner-bait locations, found {sorted(bait)}"
+    return bait
+
+
+def _add_headers(text: str) -> list[tuple[str, str]]:
+    return re.findall(r"^\s*add_header\s+(\S+)\s+(.+?)\s+always;", text, re.M)
+
+
+async def _backend_404(client):
+    """A bait path's 404 as the backend serves it, with an inbound X-Request-Id
+    (the backend echoes it back as X-Client-Request-Id)."""
+    r = await client.get("/wp-login.php", headers={"X-Request-Id": "scanner-chosen"})
+    assert r.status_code == 404, r.text
+    return r
+
+
+async def _production_security_headers() -> set[str]:
+    """What SecurityHeadersMiddleware adds in production (HSTS on top); the
+    test app is not production."""
+    from app.middleware.security_headers import SecurityHeadersMiddleware
+
+    sent: list[dict] = []
+
+    async def inner(scope, receive, send):
+        await send({"type": "http.response.start", "status": 404, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def capture(message):
+        sent.append(message)
+
+    async def receive():
+        return {"type": "http.request", "body": b""}
+
+    mw = SecurityHeadersMiddleware(inner, is_production=True)
+    await mw({"type": "http", "method": "GET", "path": "/x", "headers": []}, receive, capture)
+    return {k.decode().lower() for k, _v in sent[0]["headers"]}
+
+
+async def test_the_bait_locations_drop_every_header_the_backend_adds(conf, client):
+    backend = {k.lower() for k in (await _backend_404(client)).headers} | await _production_security_headers()
+    backend -= _NGINX_WRITES
+    assert {"x-request-id", "x-client-request-id", "permissions-policy", "strict-transport-security"} <= backend, (
+        f"vacuity guard: the backend's header set was not read ({sorted(backend)})"
+    )
+    for name, body in _bait_locations(conf).items():
+        hidden = {h.lower() for h in re.findall(r"^\s*proxy_hide_header\s+(\S+);", body, re.M)}
+        assert backend <= hidden, f"{name}: a served 404 still carries {sorted(backend - hidden)}; a shed one does not"
+        assert not _add_headers(body), f"{name}: its own add_header drops the server-level set the shed sends"
+
+
+def test_the_shed_sends_exactly_what_nginx_adds_to_a_served_404(conf):
+    server_level = re.split(r"location\s+[^\{]+\{", conf, maxsplit=1)[0]
+    added = _add_headers(server_level)
+    assert len(added) == 5, f"vacuity guard: {added}"
+    assert _add_headers(_location_blocks(conf)["@probe_shed"]) == added
+
+
+async def test_the_shed_body_is_the_backends_404_envelope(conf, client):
+    r = await _backend_404(client)
+    shed = _location_blocks(conf)["@probe_shed"]
+    m = re.search(r"return\s+404\s+'([^']*)';", shed)
+    assert m, "the shed no longer answers 404 with a literal body"
+    rid = r.json()["request_id"]
+    assert m.group(1).replace("$request_id", rid).encode() == r.content
+    assert re.search(r"default_type\s+(\S+);", shed).group(1) == r.headers["content-type"]
+
+
+def test_both_bait_locations_shed_with_the_404(conf):
+    """Without `limit_req_status 404` nginx sheds with its default 503 and an HTML
+    page; without the error_page that 404 is nginx's own HTML one."""
+    for name, body in _bait_locations(conf).items():
+        assert re.search(r"^\s*limit_req_status\s+404;", body, re.M), name
+        assert re.search(r"^\s*error_page\s+404\s+=\s+@probe_shed;", body, re.M), name
+
+
+async def test_the_backends_request_id_has_the_shape_of_nginxs():
+    """nginx's $request_id is 32 random hex digits. A uuid4().hex is 32 hex
+    digits too, but its 13th is always `4` and its 17th one of 8/9/a/b: one
+    request's id told a scanner which of the two had answered it."""
+    from app.middleware.request_id import RequestIdMiddleware
+
+    ids: list[str] = []
+
+    async def inner(scope, receive, send):
+        ids.append(scope["state"]["request_id"])
+
+    for _ in range(64):
+        await RequestIdMiddleware(inner)({"type": "http", "headers": []}, None, None)
+    assert all(re.fullmatch(r"[0-9a-f]{32}", i) for i in ids), ids[:3]
+    assert {i[12] for i in ids} != {"4"} and not {i[16] for i in ids} <= set("89ab"), (
+        "the backend still mints uuid4 ids (backend/app/middleware/request_id.py); "
+        "mint 32 random hex digits like nginx's $request_id"
+    )

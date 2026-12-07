@@ -11,7 +11,18 @@
 RUFF_PIN := $(shell sed -n 's/.*"ruff==\([0-9.]*\)".*/\1/p' backend/pyproject.toml)
 
 .PHONY: help lint lint-backend lint-frontend lint-docker typecheck test test-backend \
-	test-frontend test-mariadb up dev down build seed fmt
+	test-frontend test-mariadb up dev dev-down dev-project dev-data down build seed fmt
+
+# The dev stack is a compose project of its own. docker-compose.yml (`name:`) and
+# .env.example both name the LIVE project `fileheron`, so the dev overlay without
+# a name recreated a running production stack as the dev one - development mode,
+# insecure cookies, the source with --reload, db and Valkey published - and
+# Ctrl-C stopped it. COMPOSE_PROJECT_NAME on the command beats both; the overlay
+# gives every service it builds an image name of its own. COMPOSE_HOST_ROOT is
+# the root of every data mount: pinned here to this checkout, as the e2e and docs
+# stacks unset it, so no environment or .env points the dev stack at another data/.
+DEV_PROJECT := fileheron_dev
+DEV_COMPOSE := COMPOSE_PROJECT_NAME=$(DEV_PROJECT) COMPOSE_HOST_ROOT="$(CURDIR)" docker compose -f docker-compose.yml -f docker-compose.dev.yml
 
 help:
 	@echo "Targets:"
@@ -21,9 +32,9 @@ help:
 	@echo "  test / test-backend / test-frontend   pytest (needs backend requirements-dev.lock) + vitest"
 	@echo "  test-mariadb   the three real-MariaDB test files, in throwaway containers"
 	@echo "  build          frontend production build (vue-tsc type-check + vite)"
-	@echo "  dev            docker compose dev stack (auto-reload + HMR)"
+	@echo "  dev / dev-down the docker compose dev stack, project fileheron_dev (auto-reload + HMR)"
 	@echo "  up / down      start / stop the compose stack"
-	@echo "  seed           seed the dev test accounts into a running stack"
+	@echo "  seed           seed the dev test accounts into the running dev stack"
 	@echo "  fmt            autoformat the frontend (prettier)"
 
 lint: lint-backend lint-frontend typecheck
@@ -50,8 +61,11 @@ test-mariadb:
 build:
 	cd frontend && npm run build
 
-dev:
-	docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+dev: dev-project dev-data
+	$(DEV_COMPOSE) up
+
+dev-down: dev-project
+	$(DEV_COMPOSE) down
 
 up:
 	docker compose up -d
@@ -59,8 +73,27 @@ up:
 down:
 	docker compose down
 
-seed:
-	docker compose exec backend python scripts/seed_dev.py
+seed: dev-project
+	$(DEV_COMPOSE) exec backend python scripts/seed_dev.py
+
+# Like scripts/lib/throwaway-stack.sh for the e2e and docs stacks: never a name
+# that could be a checkout's live stack.
+dev-project:
+	@case "$(DEV_PROJECT)" in *_dev) ;; *) echo "make: refusing the dev stack as project '$(DEV_PROJECT)' (must end in _dev; fileheron is the live stack)" >&2; exit 1 ;; esac
+
+# The project name keeps the dev stack off another stack's containers, not off
+# its data: in the live checkout - or one an e2e run is using - `make dev` ran a
+# second Valkey on that AOF and a second root shim on its /state and /private,
+# whose startup sweep fails an in-flight update. So no running container of
+# another project may bind-mount this checkout's data/ (only `dev` starts
+# anything; dev-down and seed need no such check).
+dev-data:
+	@ids=$$(docker ps -q) || { echo "make: cannot list the running containers" >&2; exit 1; }; \
+	[ -n "$$ids" ] || exit 0; \
+	held=$$(docker inspect --format '{{$$p := index .Config.Labels "com.docker.compose.project"}}{{$$n := .Name}}{{range .Mounts}}{{$$p}}|{{$$n}}|{{.Source}}{{println}}{{end}}' $$ids \
+		| awk -F'|' -v data='$(CURDIR)/data' -v dev='$(DEV_PROJECT)' \
+			'$$1 != dev && ($$3 == data || index($$3, data "/") == 1) { print "  " substr($$2, 2) " (project " ($$1 == "" ? "none" : $$1) "): " $$3 }'); \
+	[ -z "$$held" ] || { printf "make: refusing the dev stack - running containers use this checkout's data/; run it from a separate clone:\n%s\n" "$$held" >&2; exit 1; }
 
 # mypy runs in CI's infra-lint job, and used to be invisible here - it was
 # absent from this file and from CONTRIBUTING's gate table, so the documented

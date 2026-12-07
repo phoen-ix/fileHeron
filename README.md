@@ -73,11 +73,14 @@ done
 docker compose up -d       # binds everything to 127.0.0.1; add a Traefik route on the host
 ```
 
-**Development** (auto-reload + HMR + DB exposed on `127.0.0.1:3307`, override with `DB_EXTERNAL_PORT`):
+**Development** (auto-reload + HMR + DB exposed on `127.0.0.1:3307`, override with `DB_EXTERNAL_PORT`),
+from a separate clone: its project name keeps it off a running stack's containers, not off that
+checkout's `data/`, so `make dev` refuses while a container of another project mounts this one's:
 
 ```bash
 cp .env.example .env       # required - the base compose fail-fasts on the secrets (dev.yml sets development itself)
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+make dev                   # COMPOSE_PROJECT_NAME=fileheron_dev docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+make dev-down              # never a bare `docker compose down`: that is the live project's
 ```
 
 If your host user isn't UID 1000, first make the data dirs writable by the
@@ -247,7 +250,7 @@ gates to run before pushing in [CONTRIBUTING.md](CONTRIBUTING.md).
 ```bash
 make lint && make test                    # ruff + eslint + prettier + mypy, then pytest + vitest (needs backend requirements-dev.lock)
 make test-mariadb                         # the real-MariaDB test files, in throwaway containers
-docker compose -f docker-compose.yml -f docker-compose.dev.yml exec backend pytest -q   # backend (dev stack; the prod image ships no test deps)
+COMPOSE_PROJECT_NAME=fileheron_dev docker compose -f docker-compose.yml -f docker-compose.dev.yml exec backend pytest -q   # backend (dev stack; the prod image ships no test deps)
 cd frontend && npm run build              # vue-tsc type-check + Vite build (the pre-ship gate)
 cd frontend && npx vitest run             # unit + i18n parity
 ```

@@ -12,7 +12,10 @@ how it ended.
 Turning it on, or changing it while it is on, is password-gated
 (`PUT /api/admin/settings/auto-update`): an automatic update skips the password
 every manual update asks for, and a setting that removes a step-up gate must not
-be reachable without one.
+be reachable without one. For the same reason a new `updates.api_url`, which
+decides what they install and is saved without the password, switches them off,
+and they install only what the URL configured now announced
+(`release_check.CacheKeys.SOURCE_URL`).
 """
 
 from __future__ import annotations
@@ -22,10 +25,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import cast, get_args
 
+from fastapi import Request
 from sqlalchemy.orm import Session
 
 from ..config import settings as app_settings
 from ..models.audit_log import AuditEventType
+from ..models.user import User
 from ..schemas.updates_settings import UpdateChannel
 from ..utils.timeutil import to_naive_utc, utc_now
 from . import settings as settings_svc
@@ -69,6 +74,37 @@ def skipped_tag(db: Session) -> str | None:
     return settings_svc.get(db, settings_svc.Keys.UPDATES_AUTO_SKIP_TAG) or None
 
 
+def switch_off_for_new_source(db: Session, *, actor: User, request: Request | None = None) -> bool:
+    """Turn automatic updates off because `updates.api_url` changed; the caller
+    commits. That URL decides what they install - the version, its publication
+    time (the wait) and whether it is a pre-release (the channel) - and it is
+    saved without the password, so a new one must not keep installing on the
+    approval given for the old one: on again is the step-up-gated
+    PUT /settings/auto-update. Returns whether they were on."""
+    current = get_settings(db)
+    if not current.enabled:
+        return False
+    settings_svc.set_value(db, key=settings_svc.Keys.UPDATES_AUTO_ENABLED, value="false", actor=actor)
+    record_audit_event(
+        db,
+        event_type=AuditEventType.updates_settings_changed,
+        actor_user_id=actor.id,
+        target_type="settings",
+        target_id="auto_update",
+        metadata={
+            "auto_update": {
+                "enabled": False,
+                "scope": current.scope,
+                "min_age_hours": current.min_age_hours,
+                "channel": current.channel,
+            },
+            "reason": "updates_api_url_changed",
+        },
+        request=request,
+    )
+    return True
+
+
 def _parse_utc(value: str | None) -> datetime | None:
     """The cache holds both GitHub's `...Z` and our own naive UTC stamps."""
     if not value:
@@ -84,7 +120,7 @@ def eligible_target(db: Session, settings: AutoUpdateSettings) -> tuple[str | No
     """The release the automatic updater would install now, or None with the
     reason it would not."""
     from .. import version as version_mod
-    from .release_check import CacheKeys, is_newer, version_key
+    from .release_check import CacheKeys, cached_from_configured_url, is_newer, version_key
 
     running = version_mod.VERSION
     running_key = version_key(running)
@@ -105,7 +141,9 @@ def eligible_target(db: Session, settings: AutoUpdateSettings) -> tuple[str | No
         return None, "skipped_after_failure"
     now = utc_now()
     checked = _parse_utc(settings_svc.get(db, CacheKeys.LAST_SUCCESS_AT))
-    if checked is None or now - checked > timedelta(hours=CACHE_MAX_AGE_HOURS):
+    # Read from another URL is stale too: the cache outlives a URL change when
+    # a check that started before it writes after it.
+    if checked is None or now - checked > timedelta(hours=CACHE_MAX_AGE_HOURS) or not cached_from_configured_url(db):
         return None, "release_check_stale"
     published = _parse_utc(settings_svc.get(db, CacheKeys.LATEST_PUBLISHED_AT))
     if published is None:

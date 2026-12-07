@@ -40,6 +40,7 @@ Cache lives in `app_settings` under `release.*`:
   - latest_version / latest_published_at / latest_body / latest_url /
     latest_prerelease
   - last_check_at, last_check_error, last_success_at
+  - source_url (the URL the cached release was read from - see `CacheKeys`)
   - consecutive_failures (scheduled runs only - see `_note_scheduled_outcome`)
   - notified_version (dedup key for the bell/email fan-out)
 """
@@ -48,6 +49,7 @@ from __future__ import annotations
 
 import logging
 import re
+from urllib.parse import urlsplit
 
 import httpx
 from sqlalchemy.orm import Session
@@ -159,6 +161,22 @@ class CacheKeys:
     # Dedup: the last version we already notified admins about. If the
     # next poll's `tag_name` matches this, suppress the fan-out.
     NOTIFIED_VERSION = "release.notified_version"
+    # The URL (the effective one, default included) the cached release was read
+    # from. `updates.api_url` is saved without the password, and an automatic
+    # update installs from this cache only while it is still the URL configured
+    # (`auto_update.eligible_target`): a check still waiting on a forged source
+    # when the URL is put back writes after the change cleared the cache.
+    SOURCE_URL = "release.source_url"
+
+
+# What a check learns about the newest release, dropped together.
+_LATEST_KEYS = (
+    CacheKeys.LATEST_VERSION,
+    CacheKeys.LATEST_PUBLISHED_AT,
+    CacheKeys.LATEST_BODY,
+    CacheKeys.LATEST_URL,
+    CacheKeys.LATEST_PRERELEASE,
+)
 
 
 def _utcnow_iso() -> str:
@@ -167,6 +185,20 @@ def _utcnow_iso() -> str:
 
 def _configured_url(db: Session) -> str:
     return settings_svc.get(db, settings_svc.Keys.UPDATES_API_URL) or DEFAULT_UPDATES_API_URL
+
+
+def cached_from_configured_url(db: Session) -> bool:
+    """Whether the cached release was read from the URL configured now."""
+    return settings_svc.get(db, CacheKeys.SOURCE_URL) == _configured_url(db)
+
+
+def forget_source(db: Session) -> None:
+    """`updates.api_url` changed: drop what the previous URL answered and when
+    it last answered; the caller commits. A release another URL announced - a
+    forged one, switched back afterwards - is neither offered nor installed, and
+    nothing counts as checked until the new URL answers."""
+    for key in (*_LATEST_KEYS, CacheKeys.LAST_SUCCESS_AT, CacheKeys.SOURCE_URL):
+        settings_svc.set_value(db, key=key, value=None, actor=None)
 
 
 async def _fetch_releases(url: str):
@@ -289,6 +321,22 @@ def _select_backend_release(payload, channel: str) -> dict | None:
     return best
 
 
+def _release_page(html_url: object, source: str) -> str:
+    """The release page link that is cached, shown on /admin/system and mailed
+    to every admin, or "": https only, and from a GitHub API source only a page
+    of that repository's releases. The source is saved without the password, so
+    its answer must not choose where the product's own mail sends an admin."""
+    if not isinstance(html_url, str) or not html_url.startswith("https://"):
+        return ""
+    parts = urlsplit(source)
+    if parts.hostname == "api.github.com":
+        repo = re.match(r"/repos/([^/]+)/([^/]+)", parts.path)
+        page = f"https://github.com/{repo[1]}/{repo[2]}/releases/".lower() if repo else None
+        if page is None or not html_url.lower().startswith(page):
+            return ""
+    return html_url
+
+
 def _write_cache(
     db: Session,
     *,
@@ -298,7 +346,10 @@ def _write_cache(
     url: str | None,
     prerelease: bool | None,
     error: str | None,
+    source: str | None,
 ) -> None:
+    if source is not None:
+        settings_svc.set_value(db, key=CacheKeys.SOURCE_URL, value=source, actor=None)
     if version is not None:
         settings_svc.set_value(db, key=CacheKeys.LATEST_VERSION, value=version, actor=None)
     if published_at is not None:
@@ -377,7 +428,7 @@ def _fail(db: Session, msg: str, *, manual: bool) -> dict:
     the last release it really did see (alongside `last_check_error` and the
     now-lagging `last_success_at`), and `last_success_at` does not advance.
     """
-    _write_cache(db, version=None, published_at=None, body=None, url=None, prerelease=None, error=msg)
+    _write_cache(db, version=None, published_at=None, body=None, url=None, prerelease=None, error=msg, source=None)
     if not manual:
         _note_scheduled_outcome(db, ok=False)
     return {"ok": False, "error": msg}
@@ -396,13 +447,7 @@ async def run_check(db: Session, *, manual: bool) -> dict:
     if channel == "stable" and settings_svc.get_bool(db, CacheKeys.LATEST_PRERELEASE):
         # Switched back from testing. A failed check keeps the cache, so drop
         # the pre-release first: a stable instance never keeps offering one.
-        for key in (
-            CacheKeys.LATEST_VERSION,
-            CacheKeys.LATEST_PUBLISHED_AT,
-            CacheKeys.LATEST_BODY,
-            CacheKeys.LATEST_URL,
-            CacheKeys.LATEST_PRERELEASE,
-        ):
+        for key in _LATEST_KEYS:
             settings_svc.set_value(db, key=key, value=None, actor=None)
         db.commit()
     url = _configured_url(db)
@@ -443,7 +488,7 @@ async def run_check(db: Session, *, manual: bool) -> dict:
         return _fail(db, msg, manual=manual)
 
     version = match["tag_name"]
-    release_url = match.get("html_url") or ""
+    release_url = _release_page(match.get("html_url"), url)
     _write_cache(
         db,
         version=version,
@@ -452,6 +497,7 @@ async def run_check(db: Session, *, manual: bool) -> dict:
         url=release_url,
         prerelease=bool(match.get("prerelease")),
         error=None,
+        source=url,
     )
     if not manual:
         _note_scheduled_outcome(db, ok=True)

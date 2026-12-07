@@ -165,15 +165,17 @@ def test_the_shim_creates_its_temp_files_on_the_state_filesystem():
     src = SHIM.read_text(encoding="utf-8")
     bare = re.findall(r"\$\(mktemp\)", src)
     assert not bare, f"{len(bare)} bare mktemp calls still write to /tmp"
-    assert 'mktemp "$STATE_DIR/.state.XXXXXX"' in src
+    assert 'tmp="$STATE_DIR/.state.' in _shim_fn("write_state")
 
 
-def test_the_shim_still_chmods_before_the_rename():
-    """A window where the file is 0600 and visible breaks the backend's read."""
-    src = SHIM.read_text(encoding="utf-8")
-    body = src[src.index("install_state() {") :]
-    body = body[: body.index("}")]
-    assert body.index("chmod 0644") < body.index("mv ")
+def test_the_shims_state_file_is_readable_by_the_backend_from_its_creation(tmp_path):
+    """A window where the file is 0600 and visible breaks the backend's read
+    (uid 1000), whatever umask the shim runs under."""
+    r, state, _victim = _shim_fail_job(tmp_path, umask="077")
+    assert r.stdout.splitlines()[-1] == "WROTE", r.stderr
+    assert json.loads(state.read_text())["status"] == "failed"
+    assert state.stat().st_mode & 0o777 == 0o644
+    assert not list(state.parent.glob(".state.*")), "a temp file was left behind"
 
 
 def test_the_shim_marks_an_interrupted_job_failed_on_startup():
@@ -467,7 +469,7 @@ def test_every_blocking_step_extends_the_heartbeat_first():
         window = lines[max(0, idx - 15) : idx]
         return any('heartbeat "$STUCK_THRESHOLD_SEC"' in line for line in window)
 
-    assert preceded_by_long_heartbeat('if verify_image "$executor_image"; then')
+    assert preceded_by_long_heartbeat('if verify_image "$executor_image" "$executor_tag"; then')
     assert preceded_by_long_heartbeat('docker pull "$executor_image" &')
     assert preceded_by_long_heartbeat("docker run --rm \\")
     loop = lines.index("while true; do")
@@ -747,6 +749,83 @@ def _shim_fn(name: str) -> str:
     return body[: body.index("\n}\n") + 3]
 
 
+_RECORD = '{"tag": "v2.35.0"}\n'
+
+
+def _shim_fail_job(tmp_path, *, umask: str = "022", plant: str | None = None, swap_in: str | None = None):
+    """The real shim.sh's fail_job against a /state the backend owns, beside the
+    shim's private rollback record - the file an attacker wants written.
+
+    plant:   a symlink pre-planted at the temp name the write draws ("record":
+             to the record; "dangling": to a file that does not exist), as a
+             backend that guessed the name would - a fake `od` makes it
+             predictable.
+    swap_in: the race of B7-01: a fake `date` (it ran between the old mktemp and
+             the `>` that reopened its name by name) or a fake `jq` (it runs once
+             the redirection has opened the file) first replaces every temp file
+             in /state with a symlink to the record."""
+    import os
+    import shutil
+
+    bash = shutil.which("bash")
+    assert bash and shutil.which("jq") and shutil.which("od")
+    state_dir = tmp_path / "state"
+    state_dir.mkdir()
+    state = state_dir / "current_job.json"
+    state.write_text(json.dumps({"id": "job-1", "status": "pending", "target_tag": "v2.31.0", "tag": "v2.30.0"}))
+    victim = tmp_path / "private" / "rollback_target.json"
+    victim.parent.mkdir()
+    victim.write_text(_RECORD)
+    victim.chmod(0o600)
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    swap = f'for f in "{state_dir}"/.state.*; do [ -e "$f" ] || continue; rm -f "$f"; ln -s "{victim}" "$f"; done\n'
+    for name in ("date", "jq"):
+        (fake / name).write_text(f'#!/bin/sh\n{swap if swap_in == name else ""}exec {shutil.which(name)} "$@"\n')
+    if plant is not None:
+        (fake / "od").write_text("#!/bin/sh\necho ' ab ab ab ab ab ab ab ab ab ab ab ab'\n")
+        target = victim if plant == "record" else victim.parent / "created-by-the-write"
+        (state_dir / (".state." + "ab" * 12)).symlink_to(target)
+    for f in fake.iterdir():
+        f.chmod(0o755)
+    script = (
+        f"set -euo pipefail\nSTATE_FILE={state}\nSTATE_DIR={state_dir}\numask {umask}\n"
+        + _shim_fn("log")
+        + _shim_fn("write_state")
+        + _shim_fn("fail_job")
+        + 'if fail_job "boom"; then echo WROTE; else echo REFUSED; fi\n'
+    )
+    r = _run([bash, "-c", script], {"PATH": f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}"})
+    return r, state, victim
+
+
+@pytest.mark.parametrize("swap_in", ["date", "jq"])
+def test_a_symlink_swapped_in_after_the_temp_file_exists_receives_nothing(tmp_path, swap_in):
+    """B7-01: the shim created its temp file with mktemp and then reopened it BY
+    NAME for jq's output, after a $(date) fork, as root with DAC_OVERRIDE. /state
+    is uid 1000's, so code execution in the backend could unlink the temp file
+    in that window and plant a symlink to /private/rollback_target.json: the job
+    JSON, an attacker-chosen `tag` included, became the record a Rollback is
+    bound to. The chmod by name followed the link too."""
+    r, _state, victim = _shim_fail_job(tmp_path, swap_in=swap_in)
+    assert r.returncode == 0, r.stderr
+    assert victim.read_text() == _RECORD, "the root write went through the planted symlink"
+    assert victim.stat().st_mode & 0o777 == 0o600, "the chmod followed the planted symlink"
+
+
+@pytest.mark.parametrize("plant", ["record", "dangling"])
+def test_noclobber_refuses_a_link_to_a_file_or_to_nothing_at_the_temp_name(tmp_path, plant):
+    """A backend that guessed the random temp name and planted a link to a
+    regular file or to nothing gets a refused write. Not a link to anything else:
+    bash adds O_EXCL only when stat() fails, so a link to a FIFO or a device is
+    opened and followed - the name staying unguessable is what keeps those out."""
+    r, state, victim = _shim_fail_job(tmp_path, plant=plant)
+    assert r.stdout.splitlines()[-1] == "REFUSED", "the planted name was not the one drawn, or it was written through"
+    assert victim.read_text() == _RECORD and victim.stat().st_mode & 0o777 == 0o600
+    assert not (victim.parent / "created-by-the-write").exists()
+    assert json.loads(state.read_text())["status"] == "pending"
+
+
 def test_the_shim_enforces_the_api_rules_inside_the_privileged_boundary():
     """`DOWNGRADE_REFUSED` and the rollback target used to be decided only by
     the backend, from files it owns. The shim repeats both: the running version
@@ -764,7 +843,7 @@ def test_the_shim_enforces_the_api_rules_inside_the_privileged_boundary():
 
 def test_the_shim_verifies_the_executor_image_and_runs_it_by_digest():
     pending = _pending_arm()
-    verify = pending.index('if verify_image "$executor_image"; then')
+    verify = pending.index('if verify_image "$executor_image" "$executor_tag"; then')
     pull = pending.index('docker pull "$executor_image" &')
     run = pending.index("docker run --rm \\")
     assert verify < pull < run
@@ -776,8 +855,8 @@ def test_the_shim_verifies_the_executor_image_and_runs_it_by_digest():
     assert "sha256:[0-9a-f]{64}" in fn, "the digest cosign reports is not shape-checked"
     src = SHIM.read_text(encoding="utf-8")
     assert 'OIDC_ISSUER="https://token.actions.githubusercontent.com"' in src
-    assert "server-release\\\\.yml@refs/tags/v[0-9]+" in src, (
-        "the default identity no longer names the release workflow on a release tag"
+    assert "server-release.yml@refs/tags/$2" in fn, (
+        "the default identity no longer names the release workflow on the image's own tag"
     )
     # Unsigned is allowed for exactly one case: a rollback to the recorded version.
     assert '[ "$action" = "rollback" ] && [ "$bound" = 1 ]' in pending
@@ -831,6 +910,8 @@ def _shim_job(
     recorded: str | None = None,
     private: bool = True,
     digest: str = "sha256:" + _DIGEST,
+    identity_re: str = "",
+    subject: str = "",
 ):
     """The real shim.sh against a fake `docker` (inspect answers the running
     backend's version label, pull succeeds, run records its argv and leaves the
@@ -871,7 +952,8 @@ def _shim_job(
         "#!/bin/sh\n"
         f'printf \'%s\\n\' "$*" >> "{cosign_calls}"\n'
         '[ "$FAKE_COSIGN_OK" = 1 ] || { echo "no matching signatures" >&2; exit 1; }\n'
-        'printf \'[{"critical":{"image":{"docker-manifest-digest":"%s"}}}]\\n\' "$FAKE_COSIGN_DIGEST"\n'
+        'printf \'[{"critical":{"image":{"docker-manifest-digest":"%s"}},"optional":{"Subject":"%s"}}]\\n\' '
+        '"$FAKE_COSIGN_DIGEST" "$FAKE_COSIGN_SUBJECT"\n'
     )
     for f in (fake / "docker", fake / "cosign"):
         f.chmod(0o755)
@@ -889,6 +971,8 @@ def _shim_job(
         "FAKE_RUNNING": running,
         "FAKE_COSIGN_OK": "1" if cosign_ok else "0",
         "FAKE_COSIGN_DIGEST": digest,
+        "FAKE_COSIGN_SUBJECT": subject,
+        "SHIM_SIGNER_IDENTITY_RE": identity_re,
     }
     log = tmp_path / "shim.log"
     out = log.open("w")
@@ -1035,6 +1119,56 @@ def test_an_update_runs_the_targets_executor_and_hands_the_job_over(tmp_path):
         assert env in run, run
 
 
+_IDENTITY = "https://github.com/owner/fileHeron/.github/workflows/server-release.yml@refs/tags/"
+
+
+@pytest.mark.parametrize(
+    ("job", "running", "signed_as"),
+    [
+        ({"action": "update", "target_tag": "v2.31.0"}, "v2.30.0", "v2.31.0"),
+        ({"action": "rollback", "target_tag": "v2.30.0"}, "v2.31.0", "v2.31.0"),
+    ],
+    ids=["update", "rollback"],
+)
+def test_the_executor_signature_must_name_the_tag_it_was_released_as(tmp_path, job, running, signed_as):
+    """B7-02: cosign accepted any `refs/tags/vX.Y.Z` identity, and GHCR tags are
+    mutable: a leaked write:packages token could point :v2.37.0 at the image
+    signed for v2.30.0 and the shim ran it. The identity is now the exact one of
+    the tag the image is pulled as; the executor gets no regexp, so it binds the
+    app images to their tag the same way."""
+    recorded = job["target_tag"] if job["action"] == "rollback" else None
+    r = _shim_job(tmp_path, job, running=running, recorded=recorded)
+    assert r.state["status"] == "healthy", r.log
+    (call,) = r.cosign
+    assert f"--certificate-identity {_IDENTITY}{signed_as} " in call, call
+    assert "--certificate-identity-regexp" not in call
+    assert call.endswith(f"fileheron-updater-executor:{signed_as}")
+    assert "EXECUTOR_SIGNER_IDENTITY_RE= " in _ran(r)[0], "the executor must not get an any-tag regexp"
+
+
+@pytest.mark.parametrize(("subject_tag", "ok"), [("v2.31.0", True), ("v2.30.0", False), (None, False)])
+def test_a_forks_identity_regexp_still_binds_the_tag(tmp_path, subject_tag, ok):
+    """A fork that renamed the repository sets SHIM_SIGNER_IDENTITY_RE, which
+    cosign checks; the subject it verified must then still name the tag."""
+    custom = r"^https://github\.com/acme/renamed/\.github/workflows/server-release\.yml@refs/tags/v.*$"
+    subject = (
+        ""
+        if subject_tag is None
+        else f"https://github.com/acme/renamed/.github/workflows/server-release.yml@refs/tags/{subject_tag}"
+    )
+    r = _shim_job(
+        tmp_path, {"action": "update", "target_tag": "v2.31.0"}, running="v2.30.0", identity_re=custom, subject=subject
+    )
+    (call,) = r.cosign
+    assert f"--certificate-identity-regexp {custom} " in call, call
+    if ok:
+        assert r.state["status"] == "healthy", r.log
+        assert f"EXECUTOR_SIGNER_IDENTITY_RE={custom} " in _ran(r)[0]
+    else:
+        assert r.state["status"] == "failed" and "no valid signature" in r.state["error"], r.log
+        assert not _ran(r)
+
+
 def test_an_unrecorded_rollback_is_warned_not_refused(tmp_path):
     """The first rollback after the shim that records versions is installed has
     no record yet (the installing job was claimed by the previous shim)."""
@@ -1096,7 +1230,12 @@ def test_the_shim_container_is_hardened_and_owns_the_private_dir():
     block = dev[dev.index("\n  updater-shim:\n") + 1 :]
     block = block[: next((m.start() for m in re.finditer(r"^  [a-z][a-z-]*:\n", block[1:], re.M)), len(block)) + 1]
     keys = re.findall(r"^    ([a-z_]+):", block, re.M)
-    assert keys == ["build"], f"the dev override must inherit the hardening, not redefine the service: {keys}"
+    assert keys == ["build", "image", "environment"], f"the dev override must inherit the hardening: {keys}"
+    # compose merges `environment` per key: the dev shim names its own checkout
+    # (test_ops_scripts.py) and inherits every other variable, HOME and the
+    # signature switch included.
+    env_keys = re.findall(r"^      ([A-Z_]+):", block, re.M)
+    assert env_keys == ["UPDATER_HOST_WORKSPACE", "UPDATER_HOST_STATE"], env_keys
     gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "data/updater-private/" in gitignore
 

@@ -7,11 +7,14 @@ Security vulnerabilities: **do not** open a public issue - see [SECURITY.md](SEC
 
 ## Dev setup
 
-Fastest full stack (auto-reload + HMR):
+Fastest full stack (auto-reload + HMR), from a separate clone - never the checkout a running
+instance uses, whose `data/` it would share (`make dev` refuses while another project's container
+mounts this checkout's `data/`):
 
 ```bash
 cp .env.example .env      # required: the base compose fail-fasts on the secrets
-make dev                  # docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+make dev                  # COMPOSE_PROJECT_NAME=fileheron_dev docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+make dev-down             # never a bare `docker compose down`: that is the live project's
 ```
 
 If your host user isn't UID 1000, first make the data dirs writable:

@@ -1,8 +1,12 @@
 """RequestIdMiddleware: ensures every request has a request_id available on
 `request.state.request_id` and echoed back in the X-Request-Id response header.
 
-If the inbound request already includes X-Request-Id (e.g., from Traefik), we
-honor it; otherwise we generate a fresh UUID4.
+The id is always minted here, never taken from the request (an inbound
+X-Request-Id is only echoed back, as X-Client-Request-Id): 32 random hex digits,
+the shape of nginx's $request_id, which the probe limiter's shed
+(docker/frontend/nginx.conf `@probe_shed`) puts in its body. A uuid4's fixed
+version and variant digits told a scanner which of the two had answered. Same
+width as before, so the String(64) columns it is stored in are unaffected.
 
 Implemented as **pure ASGI** (not Starlette's BaseHTTPMiddleware): the latter
 pipes the response through an anyio stream wrapper, which defeats
@@ -13,7 +17,7 @@ response-start message and leaves the body path (incl. sendfile) untouched.
 
 from __future__ import annotations
 
-import uuid
+import secrets
 
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -43,7 +47,7 @@ class RequestIdMiddleware:
         # requests could be collapsed into one (audit #2). A client value is
         # still echoed back for its own tracing, under a separate header, but it
         # is not what anything is stored against.
-        request_id = uuid.uuid4().hex
+        request_id = secrets.token_hex(16)
         client_id = incoming if incoming and len(incoming) <= 64 else None
         # Backed by scope["state"], so request.state.request_id resolves
         # downstream (routers, audit service, error handlers).

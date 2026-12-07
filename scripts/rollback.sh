@@ -12,8 +12,8 @@
 #   scripts/rollback.sh <tag>            # roll back to that tag
 #
 # Works against the GHCR-namespaced images written by deploy.sh
-# (`ghcr.io/phoen-ix/fileheron-*:<tag>`). Plain `docker compose build`
-# without deploy.sh doesn't leave anything to roll back to.
+# (`ghcr.io/<GHCR_OWNER, default phoen-ix>/fileheron-*:<tag>`). Plain
+# `docker compose build` without deploy.sh doesn't leave anything to roll back to.
 #
 # The tag can be either a SemVer release (e.g. `v0.2.0`) or a `local-*`
 # build label written by deploy.sh's fallback path.
@@ -23,13 +23,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
 
-# Shared with deploy.sh: REPO_OWNER, SERVICES, IMAGES, service_image,
-# container_name, wait_healthy.
-# shellcheck source=lib/release-common.sh
-. "$SCRIPT_DIR/lib/release-common.sh"
-
 # Resolve the CURRENT FH_TAG - only so the "(was ...)" message and list_tags'
 # filter can name it. The tag being rolled TO is $1, never this.
+# Before release-common.sh, as in deploy.sh: it fixes REPO_OWNER from
+# GHCR_OWNER, which a fork sets here; read after it, the preflight looked for
+# upstream's images while compose runs the fork's, and refused.
 if [ -f .env ]; then
     set -o allexport
     # shellcheck disable=SC1091
@@ -38,6 +36,11 @@ if [ -f .env ]; then
 fi
 FH_TAG="${FH_TAG:-latest}"
 export FH_TAG
+
+# Shared with deploy.sh: REPO_OWNER, SERVICES, IMAGES, service_image,
+# container_name, wait_healthy.
+# shellcheck source=lib/release-common.sh
+. "$SCRIPT_DIR/lib/release-common.sh"
 
 list_tags() {
     echo "Available image tags (most recent first):"

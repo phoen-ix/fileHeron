@@ -46,18 +46,20 @@ HEARTBEAT_GRACE_SEC="${SHIM_HEARTBEAT_GRACE_SEC:-30}"
 # Image signatures (verify_image below). The images are signed by
 # server-release.yml with cosign (keyless, GitHub's OIDC issuer), and the
 # signing certificate names the workflow that ran: this repository's release
-# workflow on a `v*` tag. A leaked registry token cannot produce that identity;
-# only a tag pushed to the repository can. A fork that renamed the repository
-# overrides the identity; a fork that does not sign sets
-# SHIM_REQUIRE_SIGNATURE=false and is told on every job that it then trusts
-# its registry account alone.
+# workflow on the `v*` tag it built. A leaked registry token cannot produce that
+# identity; only a tag pushed to the repository can. It can re-point a tag at an
+# older signed image, though, so an image must carry the identity of the very
+# tag it is pulled as. A fork that renamed the repository sets the identity
+# regexp, and the subject cosign verified must still name the tag; a fork that
+# does not sign sets SHIM_REQUIRE_SIGNATURE=false and is told on every job that
+# it then trusts its registry account alone.
 # Only an explicit false/0/no switches verification off; any other value,
 # including a typo, keeps it on.
 case "$(printf '%s' "${SHIM_REQUIRE_SIGNATURE:-true}" | tr '[:upper:]' '[:lower:]')" in
     false|0|no) REQUIRE_SIGNATURE=false ;;
     *) REQUIRE_SIGNATURE=true ;;
 esac
-SIGNER_IDENTITY_RE="${SHIM_SIGNER_IDENTITY_RE:-^https://github\\.com/${GHCR_OWNER}/fileHeron/\\.github/workflows/server-release\\.yml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+\$}"
+SIGNER_IDENTITY_RE="${SHIM_SIGNER_IDENTITY_RE:-}"
 OIDC_ISSUER="https://token.actions.githubusercontent.com"
 # server-release.yml signs every image from this release on; older ones carry
 # no signature (see the rollback escape hatch in the poll loop).
@@ -99,39 +101,40 @@ on_signal() {
 trap 'on_signal SIGTERM' TERM
 trap 'on_signal SIGINT' INT
 
-# Replace STATE_FILE atomically with $1, ensuring 0644 mode so the
-# backend (uid 1000 appuser) can read it. Without this, mktemp's
-# default 0600 + mv leaks through, every shim write silently breaks
-# the backend's _read_state, and the backend logs a PermissionError
-# traceback every poll tick. chmod *before* rename so there's no
-# window where the file is 0600 and visible.
+# Replace STATE_FILE with `jq "$@" "$STATE_FILE"`, atomically: a temp file in
+# $STATE_DIR renamed over it. In the container's own /tmp the `mv` onto the
+# /state bind mount was a cross-device copy, and the backend, polling about once
+# a second, could read it half-written (audit 2026-07-30, flow-selfupdate-9).
 #
-# The temp file MUST live in $STATE_DIR. `mktemp` with no argument creates it
-# in the container's own /tmp, and /state is a bind mount - so `mv` was a
-# CROSS-DEVICE move, which degrades to copy-then-unlink and is not atomic. The
-# backend polls this file about once a second during an update, so it could
-# read a half-copied file and fail to parse it (audit 2026-07-30,
-# flow-selfupdate-9). Use shim_mktemp below rather than bare `mktemp`.
-install_state() {
-    chmod 0644 "$1"
-    mv "$1" "$STATE_FILE"
-}
-
-# A temp file on the SAME filesystem as the state file, so install_state's mv
-# is a rename. mktemp creates it exclusively, so a name planted in the
-# backend-owned directory can never be the file the shim writes.
-shim_mktemp() {
-    mktemp "$STATE_DIR/.state.XXXXXX"
+# /state is uid 1000's, so the backend can unlink or replace any name in it, and
+# this root process never opens a path there twice: the temp name is opened once
+# and jq writes through that one descriptor. mktemp and then a `>` by name
+# reopened it after a fork, long enough for the backend to swap in a symlink to
+# /private/rollback_target.json. noclobber refuses a regular file or a dangling
+# link at the name, but bash adds O_EXCL only when stat() fails, so a link to
+# anything else - a FIFO, a device - is opened and followed. What keeps a link
+# away is that the backend cannot know the name: it must stay random (96 bits).
+# umask 022 creates it 0644 for the backend to read; a chmod by name would follow
+# a swapped-in link.
+write_state() {
+    local rand tmp
+    rand=$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
+    [ "${#rand}" -eq 24 ] || return 1
+    tmp="$STATE_DIR/.state.$rand"
+    if (umask 022; set -C; jq "$@" "$STATE_FILE" > "$tmp"); then
+        mv "$tmp" "$STATE_FILE"
+    else
+        rm -f "$tmp"
+        return 1
+    fi
 }
 
 # Mark the pending job failed with $1 as the reason the admin UI shows.
 fail_job() {
-    local tmp
     log "ERROR $1 - marking job failed"
-    tmp=$(shim_mktemp)
-    jq --arg err "$1" --arg now "$(date -u +%Y-%m-%dT%H:%M:%S)" \
-       '. + {status: "failed", error: $err, finished_at: $now}' \
-       "$STATE_FILE" > "$tmp" && install_state "$tmp"
+    # shellcheck disable=SC2016 # $err and $now are jq's
+    write_state --arg err "$1" --arg now "$(date -u +%Y-%m-%dT%H:%M:%S)" \
+        '. + {status: "failed", error: $err, finished_at: $now}'
 }
 
 # The version the running backend was built as, from the docker daemon's view
@@ -174,17 +177,26 @@ private_read_field() {
 }
 
 # Verify the signature of $1 (an image reference by tag) against the release
-# workflow's identity. Sets VERIFIED_DIGEST to the manifest digest and returns
-# 0; returns 1 (VERIFIED_DIGEST empty) when there is no acceptable signature.
+# workflow's identity on $2, the release tag it is pulled as. Sets
+# VERIFIED_DIGEST to the manifest digest and returns 0; returns 1
+# (VERIFIED_DIGEST empty) when there is no acceptable signature.
 # cosign runs as `cmd & wait $!` like every other blocking step (see on_signal):
 # inside a command substitution a SIGTERM could not reach it.
 verify_image() {
     local digest
+    local identity=(--certificate-identity "https://github.com/$GHCR_OWNER/fileHeron/.github/workflows/server-release.yml@refs/tags/$2")
     VERIFIED_DIGEST=""
-    cosign verify --certificate-oidc-issuer "$OIDC_ISSUER" \
-        --certificate-identity-regexp "$SIGNER_IDENTITY_RE" "$1" >"$VERIFY_OUT" 2>"$VERIFY_LOG" &
+    if [ -n "$SIGNER_IDENTITY_RE" ]; then
+        identity=(--certificate-identity-regexp "$SIGNER_IDENTITY_RE")
+    fi
+    cosign verify --certificate-oidc-issuer "$OIDC_ISSUER" "${identity[@]}" "$1" >"$VERIFY_OUT" 2>"$VERIFY_LOG" &
     if ! wait $!; then
         log "signature check of $1 failed: $(tail -n 1 "$VERIFY_LOG" 2>/dev/null | cut -c1-300)"
+        return 1
+    fi
+    if [ -n "$SIGNER_IDENTITY_RE" ] && ! jq -e --arg tag "@refs/tags/$2" \
+            'any(.[]; .optional.Subject // "" | endswith($tag))' "$VERIFY_OUT" >/dev/null 2>&1; then
+        log "signature check of $1: no verified signature was made for $2"
         return 1
     fi
     digest=$(jq -r '.[0].critical.image."docker-manifest-digest" // ""' "$VERIFY_OUT" 2>/dev/null || true)
@@ -314,10 +326,9 @@ while true; do
             log "claiming job=$job_id action=$action target_tag=$target_tag running=${running:-unknown}"
             # Claim atomically: if another shim instance somehow exists,
             # only one flips status from pending → claiming first.
-            tmp=$(shim_mktemp)
-            jq --arg now "$(date -u +%Y-%m-%dT%H:%M:%S)" \
-               '. + {status: "claiming", claimed_at: $now}' \
-               "$STATE_FILE" > "$tmp" && install_state "$tmp"
+            # shellcheck disable=SC2016 # $now is jq's
+            write_state --arg now "$(date -u +%Y-%m-%dT%H:%M:%S)" \
+                '. + {status: "claiming", claimed_at: $now}'
             # Remember what was running, keyed by this job: the loop below
             # promotes it to the rollback record once the job ends healthy. Two
             # steps, because the executor recreates THIS shim as its last step,
@@ -358,7 +369,7 @@ while true; do
             else
                 log "verifying the signature of $executor_image"
                 heartbeat "$STUCK_THRESHOLD_SEC"
-                if verify_image "$executor_image"; then
+                if verify_image "$executor_image" "$executor_tag"; then
                     executor_image="ghcr.io/$GHCR_OWNER/fileheron-updater-executor@$VERIFIED_DIGEST"
                     log "verified: $executor_image"
                 elif [ "$action" = "rollback" ] && [ "$bound" = 1 ] && [ "$executor_tag" = "$target_tag" ]; then

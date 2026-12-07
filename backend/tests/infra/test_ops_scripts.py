@@ -200,6 +200,226 @@ def test_contributing_e2e_recipe_cannot_recreate_the_live_stack() -> None:
     )
 
 
+# --- I1-05: the e2e gate runs the images being released -----------------------
+
+
+def test_the_e2e_stack_builds_every_image_this_repository_publishes() -> None:
+    """The e2e stack is the one place the compose capability policy is exercised
+    (E2E_FULL_STACK in CI), but it ran the last PROMOTED updater shim, pulled as
+    :latest - never the one being released. A shim that cannot run under the
+    policy (read-only rootfs, cap_drop ALL, pids_limit) passed the gate, and on
+    each host the update recreates the shim last with no health wait, so every
+    later Update and Rollback silently stopped working there."""
+    import yaml
+
+    base = yaml.safe_load((_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+    e2e = yaml.safe_load((_ROOT / "docker-compose.e2e.yml").read_text(encoding="utf-8"))["services"]
+    ours = sorted(name for name, svc in base.items() if "/fileheron-" in svc["image"])
+    assert ours == ["backend", "frontend", "updater-shim", "worker"], ours
+    for name in ours:
+        svc = e2e.get(name) or {}
+        assert (svc.get("build") or {}).get("context") == ".", f"the e2e stack pulls {name} instead of building it"
+        assert svc.get("image", "").startswith(f"fileheron-{name}:${{E2E_IMAGE_TAG"), (name, svc.get("image"))
+
+    script = (_SCRIPTS / "e2e.sh").read_text(encoding="utf-8")
+    ups = re.findall(r"^\s*(?:\[.*\] && )?compose up\b.*$", script, re.M)
+    assert any("updater-shim" in up for up in ups), "vacuity guard: e2e.sh no longer starts the shim"
+    for up in ups:
+        assert "--build" in up, f"an `up` that may start a stale image: {up.strip()}"
+
+    run = next(
+        step["run"]
+        for step in yaml.safe_load((_WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"))["jobs"]["playwright"]["steps"]
+        if step.get("name") == "Build the images"
+    )
+    built = set(re.search(r"docker-compose\.e2e\.yml build ([\w -]+)", run).group(1).split())
+    pulled = set(re.search(r"docker-compose\.e2e\.yml pull ([\w -]+)", run).group(1).split())
+    assert set(ours) <= built and not set(ours) & pulled, (built, pulled)
+
+
+# --- I1-02: the dev stack is a project of its own ----------------------------
+#
+# `make dev` ran `docker compose -f docker-compose.yml -f docker-compose.dev.yml
+# up` with no project name, and docker-compose.yml (`name:`) and .env.example
+# both name the LIVE project `fileheron`. On a host running it, the dev stack
+# replaced production - development mode, insecure cookies, the checkout's
+# source with --reload, the database and Valkey published - and Ctrl-C stopped
+# it. With `build:` and no image name of its own, the dev overlay also ran (or
+# overwrote) the local release images.
+
+
+def _make(tmp_path: Path, *args: str, running: tuple[tuple[str, str, str], ...] = ()):
+    """The real Makefile against a fake docker that logs each call as
+    `<project>|<host root>|<args>`. `running`: (project, container, mount source)
+    rows the daemon reports - one per bind mount, as `docker inspect` prints
+    them for the Makefile's template."""
+    import os
+    import shutil
+    import subprocess
+
+    assert shutil.which("make"), "these tests run the Makefile itself"
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    log = tmp_path / "docker.log"
+    mounts = tmp_path / "mounts"
+    mounts.write_text("".join(f"{project}|/{name}|{source}\n" for project, name, source in running))
+    (fake / "docker").write_text(
+        "#!/bin/sh\n"
+        f'printf \'%s|%s|%s\\n\' "$COMPOSE_PROJECT_NAME" "$COMPOSE_HOST_ROOT" "$*" >> "{log}"\n'
+        f'case "$1" in ps) [ -s "{mounts}" ] && echo c1 ;; inspect) cat "{mounts}" ;; esac\n'
+        "exit 0\n"
+    )
+    (fake / "docker").chmod(0o755)
+    # A shell that sourced .env: the live project's name is in the environment,
+    # and a host root that is not this checkout.
+    env = {
+        "PATH": f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+        "COMPOSE_PROJECT_NAME": "fileheron",
+        "COMPOSE_HOST_ROOT": "/opt/fileHeron",
+    }
+    # S603/S607: make running this repository's own Makefile against a fake docker.
+    r = subprocess.run(  # noqa: S603
+        ["make", "-s", "-C", str(_ROOT), *args],  # noqa: S607
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    return r, log.read_text().splitlines() if log.exists() else []
+
+
+_DEV = "compose -f docker-compose.yml -f docker-compose.dev.yml"
+
+
+@pytest.mark.parametrize(
+    ("target", "call"),
+    [
+        ("dev", f"{_DEV} up"),
+        ("dev-down", f"{_DEV} down"),
+        ("seed", f"{_DEV} exec backend python scripts/seed_dev.py"),
+    ],
+)
+def test_the_dev_targets_run_as_the_dev_project(tmp_path: Path, target: str, call: str) -> None:
+    """On this checkout's data/ too: every data mount is <host root>/data/..."""
+    r, calls = _make(tmp_path, target)
+    assert r.returncode == 0, r.stderr
+    assert [c for c in calls if "|compose " in c] == [f"fileheron_dev|{_ROOT}|{call}"]
+    assert all(c.split("|")[2].split()[0] in ("ps", "inspect") for c in calls if "|compose " not in c), calls
+
+
+@pytest.mark.parametrize(
+    ("project", "source"),
+    [
+        ("fileheron", "data/valkey"),
+        ("fileheron", "data/updater-private"),
+        ("fileheron_e2e", "data/db"),
+        ("", "data"),
+    ],
+)
+def test_the_dev_stack_refuses_a_data_dir_a_running_stack_uses(tmp_path: Path, project: str, source: str) -> None:
+    """The project name kept the dev stack off a live stack's containers, not
+    off its data: `make dev` in the live checkout ran a second Valkey on its AOF
+    and a second root shim on its /state and /private, whose startup sweep fails
+    an in-flight update."""
+    rows = (("fileheron_dev", "fileheron_dev-db", "/elsewhere/data/db"), (project, "holder", f"{_ROOT}/{source}"))
+    r, calls = _make(tmp_path, "dev", running=rows)
+    assert r.returncode != 0
+    assert "holder" in r.stderr and f"{_ROOT}/{source}" in r.stderr and "separate clone" in r.stderr, r.stderr
+    assert not [c for c in calls if "|compose " in c], calls
+
+
+@pytest.mark.parametrize(
+    "running",
+    [
+        (),
+        (("fileheron_dev", "fileheron_dev-redis", "{root}/data/valkey"),),
+        (("fileheron", "fileheron-redis", "/opt/other-checkout/data/valkey"),),
+        (("fileheron", "fileheron-backend", "{root}/data-old/files"), ("", "gate", "{root}")),
+    ],
+)
+def test_the_dev_stack_starts_beside_stacks_on_other_data(tmp_path: Path, running) -> None:
+    """Controls: its own containers (a second `make dev`), another checkout's
+    data/, a sibling directory and the checkout itself (a test container) do
+    not block it."""
+    rows = tuple((p, n, s.format(root=_ROOT)) for p, n, s in running)
+    r, calls = _make(tmp_path, "dev", running=rows)
+    assert r.returncode == 0, r.stderr
+    assert [c for c in calls if "|compose " in c] == [f"fileheron_dev|{_ROOT}|{_DEV} up"]
+    assert any("|inspect " in c for c in calls) == bool(rows), "the mounts were not read"
+
+
+def test_the_dev_stack_refuses_the_live_project(tmp_path: Path) -> None:
+    r, calls = _make(tmp_path, "dev", "DEV_PROJECT=fileheron")
+    assert r.returncode != 0
+    assert "fileheron" in r.stderr and calls == []
+
+
+def test_every_documented_dev_command_names_the_dev_project() -> None:
+    """Typed by hand from the docs, a dev command without the name is the live
+    project again."""
+    found = []
+    for name in ("README.md", "CONTRIBUTING.md", "docker-compose.dev.yml"):
+        for line in (_ROOT / name).read_text(encoding="utf-8").splitlines():
+            if "docker compose" in line and "docker-compose.dev.yml" in line:
+                found.append(name)
+                assert "COMPOSE_PROJECT_NAME=fileheron_dev " in line, f"{name}: {line.strip()}"
+    assert {"README.md", "CONTRIBUTING.md"} <= set(found), "vacuity guard: no documented dev command found"
+
+
+def _dev_services() -> dict:
+    import yaml
+
+    class _Loader(yaml.SafeLoader):
+        pass
+
+    _Loader.add_constructor("!override", lambda loader, node: loader.construct_sequence(node))
+    return yaml.load((_ROOT / "docker-compose.dev.yml").read_text(encoding="utf-8"), Loader=_Loader)["services"]  # noqa: S506
+
+
+def test_every_service_the_dev_stack_builds_has_its_own_image_name() -> None:
+    """Without one, compose tags the dev build with the release image's name
+    (ghcr.io/...:<FH_TAG>) - or runs that local release image instead."""
+    services = _dev_services()
+    built = {name: svc for name, svc in services.items() if "build" in svc}
+    assert {"backend", "worker", "frontend", "updater-shim"} <= set(built)
+    images = {name: svc.get("image") for name, svc in built.items()}
+    assert all(images.values()), f"built without an image name of its own: {images}"
+    assert not [i for i in images.values() if i.startswith("ghcr.io/")], images
+    assert len(set(images.values())) == len(images), f"two services share an image name: {images}"
+
+
+def _resolve(value: str, env: dict[str, str]) -> str:
+    """compose's `${VAR}` and `${VAR:-default}`, nested defaults included."""
+    pattern = re.compile(r"\$\{(\w+)(?::-([^${}]*))?\}")
+    while m := pattern.search(value):
+        value = value[: m.start()] + (env.get(m.group(1)) or m.group(2) or "") + value[m.end() :]
+    return value
+
+
+@pytest.mark.parametrize("host_root", [True, False])
+def test_the_dev_shim_hands_its_executor_this_checkout(host_root: bool) -> None:
+    """.env.example points UPDATER_HOST_WORKSPACE/_STATE at /opt/fileHeron - the
+    reference host's LIVE checkout - and the dev setup is `cp .env.example .env`,
+    so a dev shim's executor worked on that checkout and its job file. The dev
+    shim takes both from the root its own data mounts use (`make dev` pins
+    COMPOSE_HOST_ROOT to the checkout; by hand it is the working directory)."""
+    import yaml
+
+    dotenv = dict(
+        line.split("=", 1)
+        for line in (_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+        if line.startswith("UPDATER_HOST_")
+    )
+    assert dotenv.get("UPDATER_HOST_WORKSPACE"), "vacuity guard: .env.example no longer sets the host paths"
+    clone = "/home/dev/fileHeron"
+    env = {**dotenv, "PWD": clone, **({"COMPOSE_HOST_ROOT": clone} if host_root else {})}
+    base = yaml.safe_load((_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]["updater-shim"]
+    shim_env = {**base["environment"], **(_dev_services()["updater-shim"].get("environment") or {})}
+    state_mount = next(v.rsplit(":", 1)[0] for v in base["volumes"] if v.endswith(":/state"))
+    assert _resolve(shim_env["UPDATER_HOST_WORKSPACE"], env) == clone
+    assert _resolve(shim_env["UPDATER_HOST_STATE"], env) == _resolve(state_mount, env) == f"{clone}/data/updater"
+
+
 # --- audit 2026-09-24: an offsite copy that was configured and not written ----
 
 
@@ -623,3 +843,45 @@ def test_restore_warns_on_a_snapshot_that_was_not_loaded(tmp_path: Path) -> None
     r = _run_restore(root, backup, env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "holds 3 unexpired - the snapshot was not loaded" in r.stderr
+
+
+@pytest.mark.parametrize("script", ["e2e.sh", "docs-screenshots.sh"])
+def test_the_throwaway_stacks_compose_works_after_the_scripts_cd_into_e2e(script: str) -> None:
+    """Both scripts `cd e2e` to run Playwright, and their health check and EXIT
+    trap teardown call `compose` after that. With `-f docker-compose.yml`
+    relative, every such call failed with "no such file": e2e.sh's capability
+    check read the empty answer as "all healthy", and the teardown never took the
+    stack down (found 2026-12-07, a local run left all nine containers up).
+    Runs the script's own `compose` from e2e/ with `docker` stubbed out and
+    checks that every compose file it names exists from there."""
+    import os
+    import shutil
+    import subprocess
+
+    src = (_SCRIPTS / script).read_text(encoding="utf-8")
+    m = re.search(r"^compose\(\) \{\n.*?^\}\n", src, re.M | re.S)
+    assert m, f"vacuity guard: {script} no longer defines compose()"
+    assert re.search(r"^cd e2e$", src, re.M), f"vacuity guard: {script} no longer runs from e2e/"
+    bash = shutil.which("bash")
+    assert bash, "bash is required"
+    probe = (
+        f"ROOT={_ROOT}\n"
+        + 'docker() { for a in "$@"; do printf "%s\\n" "$a"; done; }\n'
+        + m.group(0)
+        + "cd e2e && compose ps\n"
+    )
+    # S603: an absolute bash plus this repo's own script text - no untrusted input.
+    r = subprocess.run(  # noqa: S603
+        [bash, "-c", probe],
+        cwd=_ROOT,
+        env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert r.returncode == 0, r.stderr
+    args = r.stdout.splitlines()
+    files = [args[i + 1] for i, a in enumerate(args) if a == "-f"]
+    assert len(files) >= 2, args
+    for f in files:
+        assert (_ROOT / "e2e" / f).resolve().is_file(), f"{script}: compose names {f}, which does not exist from e2e/"

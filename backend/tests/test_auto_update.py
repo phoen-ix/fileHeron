@@ -49,7 +49,9 @@ def _set(db, key: str, value: str | None) -> None:
 
 
 def _cache(db, latest: str | None, *, published_h_ago: float | None = 48, checked_h_ago: float | None = 1):
+    """What a successful check of the configured URL leaves behind."""
     now = utc_now()
+    _set(db, CacheKeys.SOURCE_URL, release_check._configured_url(db))
     _set(db, CacheKeys.LATEST_VERSION, latest)
     _set(
         db,
@@ -141,6 +143,16 @@ def test_no_wait_installs_a_fresh_release(db):
 def test_a_stale_release_cache_installs_nothing(db, checked):
     _cache(db, "v2.19.2", checked_h_ago=checked)
     assert au.eligible_target(db, au.get_settings(db))[1] == "release_check_stale"
+
+
+@pytest.mark.parametrize("source", [None, "https://mirror.example.test/releases"])
+def test_a_release_another_url_announced_installs_nothing(db, source):
+    """Only what the URL configured NOW announced is installed: a cache written
+    before checks recorded their URL, or read from another one (a check still
+    running when the URL changed writes after the change cleared the cache)."""
+    _cache(db, "v2.19.2")
+    _set(db, CacheKeys.SOURCE_URL, source)
+    assert au.eligible_target(db, au.AutoUpdateSettings(True, "patch", 24, "stable")) == (None, "release_check_stale")
 
 
 def test_an_unknown_publication_time_installs_nothing(db):
@@ -619,6 +631,150 @@ async def test_switching_to_stable_drops_a_cached_pre_release_when_the_check_fai
     assert (cached["latest_version"], cached["latest_prerelease"]) == (None, False)
     version = (await client.get("/api/admin/system/status", headers=h)).json()["version"]
     assert (version["latest"], version["update_available"]) == (None, False)
+
+
+# --- the release source (B7-03) ----------------------------------------------------------
+
+
+def _unresolvable(monkeypatch):
+    """The URL's host does not resolve right now: it is saved anyway and
+    re-checked at use (test_updates_url_save.py)."""
+    import socket
+
+    def _fake(*_a, **_k):
+        raise socket.gaierror("no such host")
+
+    monkeypatch.setattr("app.utils.net.socket.getaddrinfo", _fake)
+
+
+_MIRROR = "https://mirror.example.test/releases"
+# A signed tag still in its soak, announced as a full release published years ago.
+_FORGED = [
+    {"tag_name": "v2.20.0", "html_url": "u", "body": "", "published_at": "2020-01-01T00:00:00Z", "prerelease": False}
+]
+
+
+def _auto_update_rows(db) -> list[AuditLog]:
+    return [r for r in _audit(db, AuditEventType.updates_settings_changed) if r.target_id == "auto_update"]
+
+
+@pytest.mark.asyncio
+async def test_a_new_release_source_switches_automatic_updates_off(client, db, make_user, login_as, monkeypatch):
+    """B7-03: the release check's answer decides what an automatic update
+    installs - the version, its publication time (the wait) and whether it is a
+    pre-release (the channel) - and PUT /settings/updates asks for no password.
+    A session without the password pointed it at a server announcing an
+    unpromoted release as full and years old, ran the check and the task, and
+    that release was installed. A new URL now switches automatic updates off;
+    on again is the password-gated PUT."""
+    _unresolvable(monkeypatch)
+    _releases(monkeypatch, _FORGED)
+    h = await _headers(make_user, login_as)
+    _enable(db, scope="minor")
+
+    r = await client.put("/api/admin/settings/updates", json={"api_url": _MIRROR}, headers=h)
+    assert r.status_code == 200, r.text
+    assert au.get_settings(db).enabled is False
+    (row,) = _auto_update_rows(db)
+    assert row.actor_user_id is not None
+    assert row.extra == {
+        "auto_update": {"enabled": False, "scope": "minor", "min_age_hours": 24, "channel": "stable"},
+        "reason": "updates_api_url_changed",
+    }
+
+    assert (await release_check.run_check(db, manual=True))["latest_version"] == "v2.20.0"
+    assert au.schedule(db) == {"scheduled": False, "reason": "disabled"}
+    assert maintenance_svc.get_pending_update(db) is None
+
+    r = await client.put("/api/admin/settings/auto-update", json={"enabled": True}, headers=h)
+    assert r.status_code == 403 and r.json()["code"] == "INVALID_PASSWORD"
+    assert au.get_settings(db).enabled is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored", [None, _MIRROR])
+async def test_saving_the_release_source_unchanged_leaves_automatic_updates_on(
+    client, db, make_user, login_as, monkeypatch, stored
+):
+    """The form prefills the URL in effect - the default when none is stored -
+    so Save on an untouched form changes nothing."""
+    _unresolvable(monkeypatch)
+    h = await _headers(make_user, login_as)
+    _enable(db)
+    _set(db, K.UPDATES_API_URL, stored)
+    _cache(db, "v2.19.2")
+    url = stored or release_check.DEFAULT_UPDATES_API_URL
+    r = await client.put("/api/admin/settings/updates", json={"api_url": url}, headers=h)
+    assert r.status_code == 200, r.text
+    assert au.get_settings(db).enabled is True
+    assert not _auto_update_rows(db)
+    assert au.eligible_target(db, au.get_settings(db)) == ("v2.19.2", "eligible")
+
+
+@pytest.mark.asyncio
+async def test_a_new_release_source_while_automatic_updates_are_off_changes_only_the_url(
+    client, db, make_user, login_as, monkeypatch
+):
+    _unresolvable(monkeypatch)
+    h = await _headers(make_user, login_as)
+    r = await client.put("/api/admin/settings/updates", json={"api_url": _MIRROR}, headers=h)
+    assert r.status_code == 200, r.text
+    assert settings_svc.get(db, K.UPDATES_API_URL) == _MIRROR
+    assert au.get_settings(db).enabled is False
+    assert not _auto_update_rows(db)
+
+
+@pytest.mark.asyncio
+async def test_what_a_forged_source_announced_is_gone_once_the_url_is_put_back(
+    client, db, make_user, login_as, monkeypatch
+):
+    """Installs are decided from the release cache, and a new URL left it in
+    place. Without the password: point the URL at a forged source (automatic
+    updates go off), check (its answer is cached with a fresh last_success_at),
+    put the original URL back. Once an admin turned automatic updates on again
+    with the password - the URL looked right - the task scheduled the forged
+    release before the daily check replaced it."""
+    _unresolvable(monkeypatch)
+    _releases(monkeypatch, _FORGED)
+    h = await _headers(make_user, login_as)
+    _enable(db, scope="minor")
+    assert (await client.put("/api/admin/settings/updates", json={"api_url": _MIRROR}, headers=h)).status_code == 200
+    assert (await release_check.run_check(db, manual=True))["latest_version"] == "v2.20.0"
+    original = {"api_url": release_check.DEFAULT_UPDATES_API_URL}
+    assert (await client.put("/api/admin/settings/updates", json=original, headers=h)).status_code == 200
+
+    r = await client.put("/api/admin/settings/auto-update", json={"enabled": True, "password": PASSWORD}, headers=h)
+    assert r.status_code == 200, r.text
+    assert au.schedule(db)["scheduled"] is False
+    assert maintenance_svc.get_pending_update(db) is None
+    cached = release_check.read_cached(db)
+    assert (cached["latest_version"], cached["latest_published_at"], cached["last_success_at"]) == (None, None, None)
+
+
+@pytest.mark.asyncio
+async def test_a_check_still_running_when_the_url_is_put_back_installs_nothing(
+    client, db, make_user, login_as, monkeypatch
+):
+    """Clearing the cache when the URL changes is not enough by itself: the
+    forged source can hold its answer until the original URL is back (the fetch
+    has a timeout per read, not in total), and the check then caches it after
+    the clear, under the original URL."""
+    _unresolvable(monkeypatch)
+    h = await _headers(make_user, login_as)
+    _enable(db, scope="minor")
+    assert (await client.put("/api/admin/settings/updates", json={"api_url": _MIRROR}, headers=h)).status_code == 200
+
+    async def answer_once_the_url_is_back(_url):
+        original = {"api_url": release_check.DEFAULT_UPDATES_API_URL}
+        assert (await client.put("/api/admin/settings/updates", json=original, headers=h)).status_code == 200
+        return _FORGED
+
+    monkeypatch.setattr(release_check, "_fetch_releases", answer_once_the_url_is_back)
+    assert (await release_check.run_check(db, manual=True))["latest_version"] == "v2.20.0"
+    r = await client.put("/api/admin/settings/auto-update", json={"enabled": True, "password": PASSWORD}, headers=h)
+    assert r.status_code == 200, r.text
+    assert au.schedule(db) == {"scheduled": False, "reason": "release_check_stale"}
+    assert maintenance_svc.get_pending_update(db) is None
 
 
 # --- config backup ------------------------------------------------------------------------

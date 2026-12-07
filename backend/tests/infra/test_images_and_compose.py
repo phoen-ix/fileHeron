@@ -360,6 +360,16 @@ def test_the_drill_copies_the_db_init_file_compose_actually_mounts():
     )
 
 
+def test_tusd_never_serves_an_upload_back(compose):
+    """tusd's download endpoint is on by default: GET /uploads/<id> streams the
+    bytes received so far to anyone holding the URL - unscanned, unapproved,
+    unlogged, and from the company's domain (B2-01). No client of this product
+    reads a tus URL back; a finished upload is served by the backend only."""
+    command = yaml.safe_load(compose)["services"]["tusd"]["command"]
+    assert "-disable-download" in command
+    assert "-hooks-http=http://backend:8000/api/internal/tus-hooks" in command, "vacuity guard: not tusd's argv"
+
+
 def test_every_infra_image_is_pinned_by_digest(compose):
     """A tag on Docker Hub is re-pointed at rebuilds, and a tag-only pin follows
     them silently (the reference host ran older builds of three of these four
@@ -384,7 +394,10 @@ def test_every_infra_image_is_pinned_by_digest(compose):
 
 _CAPABILITY_SETS = {
     "db": ["CHOWN", "DAC_READ_SEARCH", "SETGID", "SETUID"],
-    "redis": ["CHOWN", "DAC_READ_SEARCH", "SETGID", "SETUID"],
+    # KILL: the image's tini stays PID 1 as root and must forward `docker stop`'s
+    # SIGTERM to the uid-999 server; without it tini exits on EPERM and the
+    # server is SIGKILLed before its shutdown save (measured 2026-12-06).
+    "redis": ["CHOWN", "DAC_READ_SEARCH", "KILL", "SETGID", "SETUID"],
     "backend": [],
     "worker": [],
     "tusd": [],
@@ -478,3 +491,45 @@ def test_scripts_pull_the_alpine_the_shim_is_built_on():
     assert runs, "vacuity guard: no `docker run ... alpine` found"
     stray = [f"{name}: {line[:100]}" for name, line in runs if f" {pinned} " not in f"{line} "]
     assert not stray, f"`docker run` of an alpine other than {pinned}: {stray}"
+
+
+# --- I1-04: the app images follow GHCR_OWNER ---------------------------------
+
+
+def _interpolate(value: str, env: dict[str, str]) -> str:
+    """compose's `${VAR:-default}` and `${VAR:?error}`, the two forms used here."""
+
+    def sub(m: re.Match) -> str:
+        name, op, arg = m.groups()
+        if env.get(name):
+            return env[name]
+        assert op == ":-", f"{name} is required"
+        return arg
+
+    return re.sub(r"\$\{(\w+)(:-|:\?)([^}]*)\}", sub, value)
+
+
+@pytest.mark.parametrize("owner", [None, "acme"])
+def test_the_app_images_follow_ghcr_owner_as_the_updater_and_the_scripts_do(compose, owner):
+    """A fork sets GHCR_OWNER, as the operator guide says. The executor verifies
+    and tags ghcr.io/<GHCR_OWNER>/fileheron-<img>:<tag> and the shim verifies its
+    executor there, but compose named ghcr.io/phoen-ix literally: its `up` then
+    pulled and ran UPSTREAM's images, unverified, or failed into a rollback."""
+    env = {"FH_TAG": "v2.37.0", **({"GHCR_OWNER": owner} if owner else {})}
+    run_py = (ROOT / "docker" / "updater-executor" / "run.py").read_text(encoding="utf-8")
+    default = re.search(r'^GHCR_OWNER = os\.environ\.get\("GHCR_OWNER", "([^"]+)"\)$', run_py, re.M)
+    assert default, "run.py no longer reads GHCR_OWNER with a default"
+    want = owner or default.group(1)
+    services = yaml.safe_load(compose)["services"]
+    assert _interpolate(services["updater-shim"]["environment"]["GHCR_OWNER"], env) == want
+    for svc in ("backend", "worker", "frontend", "updater-shim"):
+        assert _interpolate(services[svc]["image"], env) == f"ghcr.io/{want}/fileheron-{svc}:v2.37.0", svc
+        script = subprocess.run(  # noqa: S603 - this repository's own script
+            ["bash", "-c", f". scripts/lib/release-common.sh && service_image {svc}"],  # noqa: S607
+            cwd=ROOT,
+            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **({"GHCR_OWNER": owner} if owner else {})},
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert script.stdout == f"ghcr.io/{want}/fileheron-{svc}", script.stderr

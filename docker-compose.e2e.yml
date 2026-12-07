@@ -57,6 +57,16 @@ services:
         VITE_DIRECT_UPLOAD_THRESHOLD: "1"
     image: fileheron-frontend:${E2E_IMAGE_TAG:-e2e}
 
+  # The release's own shim, built from this checkout: E2E_FULL_STACK runs it
+  # under the compose policy (read-only rootfs, no capability but one, a pids
+  # ceiling). Pulled as :latest it was the last PROMOTED shim, so a new one that
+  # cannot run there passed the gate.
+  updater-shim:
+    build:
+      context: .
+      dockerfile: docker/updater-shim/Dockerfile
+    image: fileheron-updater-shim:${E2E_IMAGE_TAG:-e2e}
+
   # A stand-in OpenID Connect provider (e2e/oidc/idp.py) for the SSO journeys:
   # the backend talks to it as http://oidc:9000, the browser opens its sign-in
   # form on 127.0.0.1:E2E_IDP_PORT. Same image as the backend (Python, PyJWT,

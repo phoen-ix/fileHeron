@@ -93,25 +93,25 @@ async def test_run_check_filters_client_tags_from_list(db, monkeypatch):
     payload = [
         {
             "tag_name": "client-v0.8.0",
-            "html_url": "https://github.com/.../client-v0.8.0",
+            "html_url": "https://github.com/phoen-ix/fileHeron/releases/tag/client-v0.8.0",
             "body": "client release notes",
             "published_at": "2026-05-25T11:10:23Z",
         },
         {
             "tag_name": "client-v0.7.2",
-            "html_url": "https://github.com/.../client-v0.7.2",
+            "html_url": "https://github.com/phoen-ix/fileHeron/releases/tag/client-v0.7.2",
             "body": "client release notes",
             "published_at": "2026-05-24T10:00:00Z",
         },
         {
             "tag_name": "v1.1.7",
-            "html_url": "https://github.com/.../v1.1.7",
+            "html_url": "https://github.com/phoen-ix/fileHeron/releases/tag/v1.1.7",
             "body": "## v1.1.7\n- backend fix",
             "published_at": "2026-05-16T10:00:00Z",
         },
         {
             "tag_name": "v1.1.6",
-            "html_url": "https://github.com/.../v1.1.6",
+            "html_url": "https://github.com/phoen-ix/fileHeron/releases/tag/v1.1.6",
             "body": "older backend",
             "published_at": "2026-05-01T08:00:00Z",
         },
@@ -806,3 +806,57 @@ async def test_on_stable_only_pre_releases_is_a_named_miss(db, monkeypatch):
     assert r["ok"] is False
     assert "stable channel skips pre-releases" in r["error"]
     assert rc.read_cached(db)["latest_prerelease"] is False
+
+
+# --- the release page link (B7-03) ------------------------------------------
+
+_FORK_MIRROR = "https://mirror.example.test/releases"
+_FORK_API = "https://api.github.com/repos/acme/widgets/releases"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("source", "html_url", "kept"),
+    [
+        (None, "https://github.com/phoen-ix/fileHeron/releases/tag/v9.9.9", True),
+        (None, "https://github.com/PHOEN-IX/fileheron/releases/tag/v9.9.9", True),
+        (None, "javascript:alert(document.domain)", False),
+        (None, "http://github.com/phoen-ix/fileHeron/releases/tag/v9.9.9", False),
+        (None, "https://evil.example/phoen-ix/fileHeron/releases/tag/v9.9.9", False),
+        (None, "https://github.com.evil.example/phoen-ix/fileHeron/releases/tag/v9.9.9", False),
+        (None, "https://github.com/someone-else/fileHeron/releases/tag/v9.9.9", False),
+        (None, "https://github.com/phoen-ix/fileHeron/issues/1", False),
+        (_FORK_API, "https://github.com/acme/widgets/releases/tag/v9.9.9", True),
+        (_FORK_API, "https://github.com/phoen-ix/fileHeron/releases/", False),
+        (_FORK_MIRROR, "https://mirror.example.test/notes/v9.9.9", True),
+        (_FORK_MIRROR, "javascript:alert(document.domain)", False),
+        (_FORK_MIRROR, "data:text/html,<script>alert(1)</script>", False),
+        (_FORK_MIRROR, None, False),
+    ],
+)
+async def test_only_an_https_release_page_of_the_source_is_linked_and_mailed(
+    db, make_user, monkeypatch, source, html_url, kept
+):
+    """The URL is saved without the password, and the `html_url` its answer
+    carried was cached as is, linked on /admin/system and mailed to every admin
+    as the "Release notes on GitHub" button: a link of the source's choosing in
+    the product's own mail. Only https is kept, and from a GitHub API source only
+    a page of that repository's releases."""
+    from app import version as version_mod
+    from app.models.notification import Notification, NotificationCategory
+    from app.models.user import UserRole
+
+    make_user(email="adm-link@test.local", role=UserRole.admin)
+    monkeypatch.setattr(version_mod, "VERSION", "v1.0.0")
+    if source:
+        settings_svc.set_value(db, key=settings_svc.Keys.UPDATES_API_URL, value=source, actor=None)
+        db.commit()
+
+    async def fetch(_url):
+        return [{"tag_name": "v9.9.9", "html_url": html_url, "body": "", "published_at": ""}]
+
+    monkeypatch.setattr(rc, "_fetch_releases", fetch)
+    assert (await rc.run_check(db, manual=True))["latest_version"] == "v9.9.9"
+    assert rc.read_cached(db)["latest_url"] == (html_url if kept else None)
+    (sent,) = db.query(Notification).filter(Notification.category == NotificationCategory.release_available).all()
+    assert sent.payload_json["release_url"] == (html_url if kept else "")

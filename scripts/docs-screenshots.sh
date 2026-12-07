@@ -36,7 +36,7 @@ export APP_URL=https://files.heron-demo.example
 export DB_ROOT_PASSWORD=docs-root-not-a-secret DB_PASSWORD=docs-db-not-a-secret
 export JWT_SECRET=docs-jwt-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 export TUS_HOOK_SECRET=docs-tus-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-# The updater shim is the one image pulled from GHCR.
+# Compose requires it (${FH_TAG:?}); the images are built from this checkout.
 export FH_TAG=latest
 # The base file has no fallback for it (${ENVIRONMENT:?}); the e2e overlay
 # sets development on backend + worker itself.
@@ -45,8 +45,10 @@ export ENVIRONMENT=development
 DOCS_FH_VERSION="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || echo 0.0.0-dev)"
 export DOCS_FH_VERSION
 
+# Absolute paths: the tour runs from e2e/, and the EXIT trap's teardown calls
+# this after that cd (scripts/e2e.sh has the same reason).
 compose() {
-  docker compose -f docker-compose.yml -f docker-compose.e2e.yml -f docker-compose.docs.yml "$@"
+  docker compose -f "$ROOT/docker-compose.yml" -f "$ROOT/docker-compose.e2e.yml" -f "$ROOT/docker-compose.docs.yml" "$@"
 }
 export STACK_LOG_TAIL=200  # read by throwaway_teardown
 trap throwaway_teardown EXIT

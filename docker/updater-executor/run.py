@@ -725,20 +725,37 @@ def _pull(ref: str, *, quiet: bool = False) -> int:
 # image with cosign (keyless, GitHub's OIDC issuer), and the signing certificate
 # names the workflow that ran: THIS repository's release workflow on a `v*` tag.
 # A leaked registry token cannot produce that identity; only a tag pushed to the
-# repository can. The shim verifies the executor image the same way before
-# running it; this verifies what the executor is about to deploy.
+# repository can. It can re-point a tag, though, so each image must carry the
+# identity of its OWN tag. The shim verifies the executor image the same way
+# before running it; this verifies what the executor is about to deploy.
 _OIDC_ISSUER = "https://token.actions.githubusercontent.com"
 _DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
 
 
-def _signer_identity_re() -> str:
-    """The certificate identity a signature must carry. Forks publish under their
-    own owner: the default follows GHCR_OWNER, and EXECUTOR_SIGNER_IDENTITY_RE
-    (passed through by the shim) overrides it for a renamed repository."""
-    return os.environ.get("EXECUTOR_SIGNER_IDENTITY_RE") or (
-        rf"^https://github\.com/{re.escape(GHCR_OWNER)}/fileHeron/\.github/workflows/"
+def _release_identity(tag: str) -> str:
+    """The certificate identity of an image published as `tag`: the release
+    workflow's run on THAT tag. Any release tag used to pass, so an older signed
+    image re-tagged as a newer release verified and was deployed (GHCR tags are
+    mutable). Forks publish under their own owner."""
+    return f"https://github.com/{GHCR_OWNER}/fileHeron/.github/workflows/server-release.yml@refs/tags/{tag}"
+
+
+def _custom_identity_re() -> str | None:
+    """EXECUTOR_SIGNER_IDENTITY_RE, a renamed fork's regexp passed through by the
+    shim. Older shims always pass one - their any-tag default, no override."""
+    value = os.environ.get("EXECUTOR_SIGNER_IDENTITY_RE") or ""
+    legacy = (
+        rf"^https://github\.com/{GHCR_OWNER}/fileHeron/\.github/workflows/"
         r"server-release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$"
     )
+    return value if value and value != legacy else None
+
+
+def _signed_for(entry: object, tag: str) -> bool:
+    """Whether one of cosign's verified signatures names release `tag`."""
+    optional = entry.get("optional") if isinstance(entry, dict) else None
+    subject = optional.get("Subject") if isinstance(optional, dict) else None
+    return isinstance(subject, str) and subject.endswith(f"@refs/tags/{tag}")
 
 
 def _signature_required() -> bool:
@@ -750,18 +767,20 @@ def _signature_required() -> bool:
 def verify_image_signature(ref: str) -> str | None:
     """The verified manifest digest of `ref`, or None with the reason in the
     job log. The caller pulls BY THAT DIGEST, so what runs is what was
-    verified even if the tag is re-pointed in between."""
+    verified even if the tag is re-pointed in between. The signature must be
+    the one made for `ref`'s own tag: cosign checks the exact identity, or a
+    fork's regexp and then the subject it verified."""
+    tag = ref.rsplit(":", 1)[-1]
+    if not _TAG_RE.fullmatch(tag):
+        log_line(f"ERROR {ref} is not a release tag, so no signature can be bound to it")
+        return None
+    custom = _custom_identity_re()
+    identity = (
+        ["--certificate-identity-regexp", custom] if custom else ["--certificate-identity", _release_identity(tag)]
+    )
     try:
         result = subprocess.run(
-            [
-                "cosign",
-                "verify",
-                "--certificate-oidc-issuer",
-                _OIDC_ISSUER,
-                "--certificate-identity-regexp",
-                _signer_identity_re(),
-                ref,
-            ],
+            ["cosign", "verify", "--certificate-oidc-issuer", _OIDC_ISSUER, *identity, ref],
             capture_output=True,
             text=True,
             timeout=300,
@@ -775,9 +794,13 @@ def verify_image_signature(ref: str) -> str | None:
         log_line(f"ERROR {ref} carries no valid signature from the release workflow: {why[:300]}")
         return None
     try:
-        digest = json.loads(result.stdout)[0]["critical"]["image"]["docker-manifest-digest"]
+        verified = json.loads(result.stdout)
+        digest = verified[0]["critical"]["image"]["docker-manifest-digest"]
     except ValueError, LookupError, TypeError:
         log_line(f"ERROR could not read the verified digest of {ref}")
+        return None
+    if custom and not any(_signed_for(entry, tag) for entry in verified):
+        log_line(f"ERROR no verified signature of {ref} was made for {tag} (EXECUTOR_SIGNER_IDENTITY_RE)")
         return None
     if not isinstance(digest, str) or not _DIGEST_RE.fullmatch(digest):
         log_line(f"ERROR the verified digest of {ref} is not a sha256 digest")

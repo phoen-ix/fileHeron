@@ -361,3 +361,35 @@ async def test_admin_files_pagination(make_user, db, client, login_as):
     assert r1.json()["total"] == 5
     assert len(r1.json()["items"]) == 2
     assert len(r3.json()["items"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_from_and_to_with_an_offset_are_read_as_utc(make_user, db, client, login_as):
+    """The column is naive UTC. An aware bound reached the comparison as its
+    wall-clock fields, so `from=00:00+01:00` filtered from 00:00 UTC, an hour
+    late, and missed the upload at 23:30 UTC the day before (audit B8-06)."""
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
+    rec = make_user(email="r@test.local", role=UserRole.client)
+    share = share_svc.create_share(
+        db,
+        created_by=admin,
+        kind=ShareKind.outbound,
+        recipient_user_ids=[rec.id],
+        recipient_group_ids=[],
+        expires_at=_future(),
+        subject="s",
+        message=None,
+    )
+    f = _make_file(db, share=share, uploader=admin, name="late.pdf")
+    f.created_at = datetime(2026, 11, 30, 23, 30)
+    db.commit()
+
+    token, _ = await login_as("admin@test.local", "Pass12345678!")
+    resp = await client.get(
+        "/api/admin/files",
+        params={"from": "2026-12-01T00:00:00+01:00", "to": "2026-12-01T23:59:59+01:00"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert [i["file_id"] for i in resp.json()["items"]] == [f.id]

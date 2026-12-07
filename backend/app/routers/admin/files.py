@@ -19,6 +19,7 @@ from ...schemas.file_admin import (
     FileUploaderRef,
 )
 from ...services import file_admin as file_admin_svc
+from ...utils.timeutil import to_naive_utc
 
 router = APIRouter()
 
@@ -48,8 +49,9 @@ def admin_list_files(
         share_state=share_state,
         orphaned=orphaned,
         include_inactive=include_inactive,
-        from_ts=from_ts,
-        to_ts=to_ts,
+        # Naive UTC, like the audit, mail and error-log filters (audit B8-06).
+        from_ts=to_naive_utc(from_ts),
+        to_ts=to_naive_utc(to_ts),
         sort=sort,
         direction=direction,
         page=page,

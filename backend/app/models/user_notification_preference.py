@@ -18,7 +18,7 @@ from sqlalchemy import ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..database import Base
-from .notification import NotificationCategory
+from .notification import LenientEnum, NotificationCategory
 
 if TYPE_CHECKING:
     from .user import User
@@ -36,7 +36,7 @@ class UserNotificationPreference(Base):
 
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     category: Mapped[NotificationCategory] = mapped_column(
-        SAEnum(NotificationCategory, native_enum=False, length=40),
+        LenientEnum(NotificationCategory, length=40),
         primary_key=True,
     )
     channel: Mapped[NotificationChannel] = mapped_column(
@@ -63,7 +63,7 @@ class UserNotificationTopicPreference(Base):
 
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     category: Mapped[NotificationCategory] = mapped_column(
-        SAEnum(NotificationCategory, native_enum=False, length=40),
+        LenientEnum(NotificationCategory, length=40),
         primary_key=True,
     )
     topic: Mapped[str] = mapped_column(String(40), primary_key=True)

@@ -90,8 +90,8 @@ from ..utils.crypto import normalize_email
 from ..utils.text import split_list
 from ..utils.timeutil import utc_now
 from ..version import GIT_SHA, VERSION
+from . import cron_schedule, file_encryption, settings_registry
 from . import file as file_svc
-from . import file_encryption
 from . import settings as settings_svc
 from . import share as share_svc
 from .audit import record_audit_event
@@ -126,7 +126,30 @@ _TRANSIENT_SETTING_KEYS = {
     # settings wipe deleted it whenever the backup lacked it, reopening the
     # reversible "an enabled admin exists" fallback (audit B1-07).
     settings_svc.Keys.SETUP_COMPLETED_AT,
+    # A restored stamp under 6 h old let the drain worker lift the maintenance
+    # window an operator had opened for the restore (audit B6-10).
+    settings_svc.Keys.MAINTENANCE_UPDATE_HANDOFF_AT,
 }
+# Exported by every build until they joined the set above, so finding them in
+# a backup says nothing odd about the file.
+_LATE_TRANSIENT_KEYS = {
+    settings_svc.Keys.SETUP_COMPLETED_AT,
+    settings_svc.Keys.MAINTENANCE_UPDATE_HANDOFF_AT,
+}
+# The release cache (`release_check.CacheKeys`): what the last check saw.
+_RELEASE_CACHE_PREFIX = "release."
+
+
+def _is_transient(key: str) -> bool:
+    """Instance state, never exported and never imported - an import keeps
+    this instance's own. Beside the listed keys, the keys that are written per
+    task or per check: restored, a day-old `cron.<task>.last_run_at` made every
+    daily task whose slot had passed due on the next tick - `auto_update`
+    included, installing a release from the backup's cached one at midday
+    instead of its nightly slot (audit B7-11)."""
+    return key in _TRANSIENT_SETTING_KEYS or key.startswith(_RELEASE_CACHE_PREFIX) or cron_schedule.is_clock_key(key)
+
+
 # Logo locators are system-specific (absolute paths / object keys); the bytes
 # travel in the branding_logo section and locators are regenerated on import.
 _LOGO_LOCATOR_KEYS = {
@@ -382,7 +405,7 @@ def export_settings_branding(db: Session, *, mode: str, warnings: list[str]) -> 
     allowed_users: set[int] = set()
     allowed_groups: set[int] = set()
     for s in db.query(AppSetting).all():
-        if s.key in _TRANSIENT_SETTING_KEYS or s.key in _LOGO_LOCATOR_KEYS:
+        if _is_transient(s.key) or s.key in _LOGO_LOCATOR_KEYS:
             continue
         # The key decides the shape, not the stored flag. Older imports took
         # the flag from the file, so a hand-edited one could leave
@@ -477,6 +500,10 @@ def export_groups(db: Session) -> dict:
     return {"groups": groups, "group_members": members}
 
 
+def _known_category(model):
+    return model.category.in_(list(NotificationCategory))
+
+
 def export_users(db: Session, *, mode: str, warnings: list[str]) -> dict:
     users = [
         _row_to_dict(u, drop=frozenset({"failed_login_count", "locked_until", "lockout_email_sent_at"}))
@@ -506,9 +533,11 @@ def export_users(db: Session, *, mode: str, warnings: list[str]) -> dict:
         for r in db.query(UserRecoveryCode).all()
     ]
     webauthn = [_row_to_dict(c, drop=frozenset({"id"})) for c in db.query(UserWebAuthnCredential).all()]
+    # A category a newer release wrote (this one rolled back to) is left out:
+    # the import validates every category and would refuse the whole file.
     prefs = [
         {"user_id": p.user_id, "category": p.category.value, "channel": p.channel.value}
-        for p in db.query(UserNotificationPreference).all()
+        for p in db.query(UserNotificationPreference).filter(_known_category(UserNotificationPreference))
     ]
     topic_prefs = [
         {
@@ -517,7 +546,7 @@ def export_users(db: Session, *, mode: str, warnings: list[str]) -> dict:
             "topic": p.topic,
             "channel": p.channel.value,
         }
-        for p in db.query(UserNotificationTopicPreference).all()
+        for p in db.query(UserNotificationTopicPreference).filter(_known_category(UserNotificationTopicPreference))
     ]
     # invite-source connections are sticky and not derivable from group
     # membership, so they must travel in the backup; shared_group rows are
@@ -552,18 +581,40 @@ def export_users(db: Session, *, mode: str, warnings: list[str]) -> dict:
 # export could not have been restored anyway.
 _MAX_EXPORT_LOG_ROWS = 25_000
 
+# The column of each log table that names a person, and where the logs section
+# records who each of those ids is - for an import without the users category,
+# which has no id map (see `_log_users_by_email`).
+_LOG_USER_FKS = {
+    "audit_log": "actor_user_id",
+    "email_log": "recipient_user_id",
+    "download_log": "accessed_by_user_id",
+    "notifications": "user_id",
+}
+_LOG_USERS_KEY = "log_users"
+
+
+def _log_counts(lg: dict) -> dict[str, int]:
+    return {k: len(v) for k, v in lg.items() if k != _LOG_USERS_KEY}
+
 
 def export_logs(db: Session, *, warnings: list[str]) -> dict:
     from sqlalchemy.orm import undefer
 
-    def _dump(model, *, options=()):
-        rows = db.query(model).options(*options).order_by(model.id.desc()).limit(_MAX_EXPORT_LOG_ROWS + 1).all()
+    def _dump(model, *, options=(), where=()):
+        rows = (
+            db.query(model)
+            .options(*options)
+            .filter(*where)
+            .order_by(model.id.desc())
+            .limit(_MAX_EXPORT_LOG_ROWS + 1)
+            .all()
+        )
         if len(rows) > _MAX_EXPORT_LOG_ROWS:
             rows = rows[:_MAX_EXPORT_LOG_ROWS]
             warnings.append(f"{model.__tablename__}: exported only the newest {_MAX_EXPORT_LOG_ROWS} rows")
         return [_row_to_dict(r, drop=frozenset({"id"})) for r in reversed(rows)]
 
-    return {
+    out: dict[str, Any] = {
         "audit_log": _dump(AuditLog),
         # body_text / body_html are deferred on the model, so _row_to_dict's
         # getattr over every column fired two extra SELECTs per row and pulled
@@ -574,8 +625,11 @@ def export_logs(db: Session, *, warnings: list[str]) -> dict:
         ),
         "download_log": _dump(DownloadLog),
         "login_attempts": _dump(LoginAttempt),
-        "notifications": _dump(Notification),
+        "notifications": _dump(Notification, where=(_known_category(Notification),)),
     }
+    named = {row[fk] for table, fk in _LOG_USER_FKS.items() for row in out[table] if isinstance(row.get(fk), int)}
+    out[_LOG_USERS_KEY] = {str(i): email for i, email in db.query(User.id, User.email).filter(User.id.in_(named))}
+    return out
 
 
 def build_backup(
@@ -808,6 +862,16 @@ def _name_installed_settings(db: Session, sb: dict, summary: ImportSummary) -> N
         summary.encryption_at_rest_turned = "on" if encrypting else "off"
 
 
+_ACTOR_KEPT_WARNING = "the importing admin was not in the backup; account kept to preserve the audit trail"
+
+
+def _skipped_erased_warning(n: int) -> str:
+    return (
+        f"{n} user(s) in this backup were erased on this instance under the right to "
+        "erasure; they were NOT recreated and their tombstones were kept"
+    )
+
+
 def _version_warning(db: Session, parsed: ParsedBackup) -> str | None:
     cur = _current_alembic_revision(db)
     bak = parsed.alembic_revision
@@ -868,18 +932,35 @@ def preview_backup(db: Session, parsed: ParsedBackup, *, actor: User) -> ImportS
         summary.counts["group_members"] = len(p["groups"].get("group_members", []))
         summary.purged_groups = sorted(g.name for g in db.query(Group).all() if g.name_normalized not in backup_nn)
     if "users" in p:
-        backup_emails = {normalize_email(u["email"]) for u in p["users"].get("users", [])}
-        existing_emails = {row[0] for row in db.query(User.email).all()}
+        # apply_backup's rules, not set arithmetic on emails: it skips a backup
+        # row whose id is a tombstone here and keeps every tombstone and the
+        # importing admin, so the preview listed purges and counted inserts and
+        # admins that never happen - and the skip was said only afterwards
+        # (audit B6-12).
+        local = db.query(User).all()
+        erased_ids = {u.id for u in local if is_erased(u)}
+        rows = p["users"].get("users", [])
+        restored = [u for u in rows if u.get("id") not in erased_ids]
+        existing_emails = {u.email for u in local}
+        restored_emails = {normalize_email(u["email"]) for u in restored}
+        backup_emails = {normalize_email(u["email"]) for u in rows}
         summary.counts["users_total"] = len(backup_emails)
-        summary.counts["users_insert"] = len(backup_emails - existing_emails)
-        summary.counts["users_update"] = len(backup_emails & existing_emails)
-        summary.purged_users = sorted(existing_emails - backup_emails)
+        summary.counts["users_insert"] = len(restored_emails - existing_emails)
+        summary.counts["users_update"] = len(restored_emails & existing_emails)
+        if skipped := len(rows) - len(restored):
+            summary.counts["users_skipped_erased"] = skipped
+            summary.warnings.append(_skipped_erased_warning(skipped))
+        summary.purged_users = sorted(
+            u.email for u in local if u.email not in backup_emails and not is_erased(u) and u.id != actor.id
+        )
+        if actor.email not in backup_emails:
+            summary.warnings.append(_ACTOR_KEPT_WARNING)
         # Name the ADMINS the import installs. "users_insert: 6" told an admin
         # nothing about what they were approving: a backup handed over "from the
         # old server" can carry an admin row with a known password hash, and the
         # preview had no way to show it (audit #2).
         summary.admins_installed = sorted(
-            normalize_email(u["email"]) for u in p["users"].get("users", []) if str(u.get("role", "")).endswith("admin")
+            normalize_email(u["email"]) for u in restored if str(u.get("role", "")).endswith("admin")
         )
     ow = p.get("oidc_webhooks", {})
     if ow:
@@ -889,7 +970,7 @@ def preview_backup(db: Session, parsed: ParsedBackup, *, actor: User) -> ImportS
         summary.oidc_issuers = sorted(str(d.get("issuer_url") or "") for d in ow.get("oidc_providers", []))
         summary.webhook_urls = sorted(str(d.get("url") or "") for d in ow.get("webhooks", []))
     if "logs" in p:
-        summary.counts["logs"] = {k: len(v) for k, v in p["logs"].items()}
+        summary.counts["logs"] = _log_counts(p["logs"])
     if "env_snapshot" in p:
         summary.env_snapshot_present = True
         summary.env_dotenv = _render_dotenv(p["env_snapshot"])
@@ -972,12 +1053,22 @@ def _remap_by_natural_key(db: Session, key: str, val: Any, *, sb: dict, warnings
     return json.dumps(out)
 
 
-def _resolve_log_user(bid, user_id_map, has_users, *, existing_ids):
-    if bid is None:
-        return None
-    if has_users:
-        return user_id_map.get(bid)
-    return bid if bid in existing_ids else None
+def _log_users_by_email(db, lg: dict, *, erased: set[int]) -> dict[int, int]:
+    """The id map for a logs import WITHOUT the users category: each id the
+    logs name, through the email the export recorded for it, to the account
+    that has that email here. A bare id is never trusted - that number here is
+    somebody else, and their bell would show another person's notifications.
+
+    The one exception is an id that is a tombstone here and whose email matched
+    nothing: it keeps its tombstone, so the scrub in step 7 treats the rows as
+    the erasure did. Wrongly claimed, another instance's rows are anonymised
+    rather than handed to a live account."""
+    named = _natural_keys(lg.get(_LOG_USERS_KEY))
+    local = dict(db.query(User.email, User.id).filter(User.email.in_(set(named.values()))))
+    out = {int(k): local[e] for k, e in named.items() if k.isdecimal() and e in local}
+    for i in erased:
+        out.setdefault(i, i)
+    return out
 
 
 def _restore_log(
@@ -987,28 +1078,31 @@ def _restore_log(
     *,
     user_fk,
     user_id_map,
-    has_users,
     required_user=False,
     fk_present_checks=(),
     null_fields=(),
-):
+) -> int:
     """Reload a log table. `fk_present_checks` = [(field, ref_model)] - a row whose
     non-null value isn't present in ref_model is SKIPPED (config backup excludes
     files/shares, so cross-system download_log rows reference rows that don't exist
     here and would raise an IntegrityError). `null_fields` are forced to None (stale
-    self-refs like email_log.source_log_id that won't survive the id reassignment)."""
-    existing_ids = {r[0] for r in db.query(User.id).all()}
+    self-refs like email_log.source_log_id that won't survive the id reassignment).
+    A person `user_id_map` does not map is detached (the row is dropped when
+    `required_user`); returns how many rows that happened to."""
     present: dict[str, set] = {
         field: {r[0] for r in db.query(ref_model.id).all()} for field, ref_model in fk_present_checks
     }
     db.query(model).delete(synchronize_session=False)
     db.flush()
+    unmatched = 0
     for row in rows:
         d = dict(row)
-        if user_fk and user_fk in d:
-            resolved = _resolve_log_user(d.get(user_fk), user_id_map, has_users, existing_ids=existing_ids)
-            if required_user and resolved is None:
-                continue
+        if user_fk and d.get(user_fk) is not None:
+            resolved = user_id_map.get(d[user_fk])
+            if resolved is None:
+                unmatched += 1
+                if required_user:
+                    continue
             d[user_fk] = resolved
         if any(d.get(field) is not None and d.get(field) not in present[field] for field, _ref in fk_present_checks):
             continue
@@ -1017,6 +1111,7 @@ def _restore_log(
                 d[nf] = None
         db.add(_build(model, d, skip=frozenset({"id"})))
     db.flush()
+    return unmatched
 
 
 def _preserved_audit_rows(db, *, since_id: int) -> list[dict]:
@@ -1065,7 +1160,10 @@ def _reinsert_preserved_audit(db, rows: list[dict]) -> None:
         d = dict(row)
         if d.get("actor_user_id") is not None and d["actor_user_id"] not in existing:
             d["actor_user_id"] = None
-        created = d.get("created_at")
+        # The snapshot went through `_row_to_dict`, so the stamp is still the
+        # encoded `{"__dt__": ...}` - keyed as that, it never met the reloaded
+        # row and every restore added the receipt again (audit B6-05).
+        created = _dt(d.get("created_at"))
         key = (
             d.get("event_type"),
             d.get("target_id"),
@@ -1172,6 +1270,7 @@ def _purge_user(db, user, *, actor) -> str:
         )
         .all()
     )
+    unlink_failed = False
     for f in doomed:
         try:
             file_svc.hard_delete(
@@ -1183,6 +1282,12 @@ def _purge_user(db, user, *, actor) -> str:
             )
         except Exception:
             logger.exception("config import: purge byte-unlink failed for file=%s", f.id)
+            unlink_failed = True
+    if unlink_failed:
+        # Deleting the user now would cascade the row of bytes still stored
+        # away, and no sweeper walks a row that is gone (audit B6-06). The
+        # deferred erasure retries the unlink and reports a second failure.
+        return "deferred"
     sp = db.begin_nested()
     try:
         db.delete(user)
@@ -1347,7 +1452,7 @@ def _reconcile_after_import(
     actor: User,
     request,
     summary: ImportSummary,
-    prefix_before_import: str | None,
+    prefix_before_import: int | None,
     imported_oidc: bool,
 ) -> None:
     """Replay the side effects the raw `AppSetting` writes skipped.
@@ -1356,8 +1461,6 @@ def _reconcile_after_import(
     the irreversible share invalidation, so a failure here must be reported
     rather than allowed to unwind anything.
     """
-    from ..models.ip_block import IpBlock
-    from ..utils.timeutil import utc_now
     from . import scan_guard as scan_guard_svc
 
     # 1. The scan-guard process cache holds the PRE-import snapshot for up to
@@ -1375,34 +1478,25 @@ def _reconcile_after_import(
     #    matches by CIDR CONTAINMENT the orphaned row keeps denying service
     #    while the admin page shows nothing to release.
     #
-    #    Through `release()`, exactly as `scan_guard.update_settings` does, so
-    #    each freed block still writes its own `ip_block_released` row - a
-    #    hand-stamped `released_at` made a prefix change silently swallow every
-    #    live network block.
+    #    Through `scan_guard.release_v6_network_blocks`, the one definition
+    #    `update_settings` uses too: only AUTOMATIC IPv6 network rows derive
+    #    from the prefix (an IPv4 escalation is always a /24, a manual block's
+    #    network is the CIDR the admin typed), and each freed block writes its
+    #    own `ip_block_released` row.
+    #
+    #    Effective values, as `scan_guard.update_settings` compares them: a raw
+    #    read is None where no row was ever saved, so a target on the default
+    #    skipped the check, and a backup on the default "changed" an explicit
+    #    "64" (audit B6-11). None here means the import carried no settings.
     try:
-        prefix_now = settings_svc.get(db, settings_svc.Keys.SCAN_GUARD_NETWORK_PREFIX_V6)
+        prefix_now = int(settings_registry.effective(db, settings_svc.Keys.SCAN_GUARD_NETWORK_PREFIX_V6))
         if prefix_before_import is not None and prefix_now != prefix_before_import:
-            released = 0
-            for row in (
-                db.query(IpBlock)
-                .filter(
-                    IpBlock.is_network.is_(True),
-                    IpBlock.released_at.is_(None),
-                    IpBlock.expires_at > utc_now(),
-                )
-                .all()
-            ):
-                if (
-                    scan_guard_svc.release(
-                        db,
-                        block_id=row.id,
-                        actor_id=getattr(actor, "id", None),
-                        via="config_import_v6_prefix_changed",
-                        request=request,
-                    )
-                    is not None
-                ):
-                    released += 1
+            released = scan_guard_svc.release_v6_network_blocks(
+                db,
+                actor_id=getattr(actor, "id", None),
+                via="config_import_v6_prefix_changed",
+                request=request,
+            )
             if released:
                 db.commit()
                 summary.counts["network_blocks_released"] = released
@@ -1426,20 +1520,27 @@ def _reconcile_after_import(
     #    Refusing the whole import is not available here (the destructive share
     #    invalidation has already committed), so force it off and say so: an
     #    admin then sees "off" and can fix it deliberately.
+    #    Read as the guard reads itself (`get_settings`: a probe-path signal
+    #    never saved is ON), and the switch is audited like the form's.
     try:
-        if settings_svc.get_bool(db, settings_svc.Keys.SCAN_GUARD_ENABLED, False) and not any(
-            settings_svc.get_bool(db, k, False)
-            for k in (
-                settings_svc.Keys.SCAN_GUARD_SIGNAL_PROBE_PATH,
-                settings_svc.Keys.SCAN_GUARD_SIGNAL_API_404,
-                settings_svc.Keys.SCAN_GUARD_SIGNAL_AUTH_FAILURE,
-            )
+        guard = scan_guard_svc.get_settings(db)
+        if guard["enabled"] and not any(
+            guard[k] for k in ("signal_probe_path", "signal_api_404", "signal_auth_failure")
         ):
             settings_svc.set_value(
                 db,
                 key=settings_svc.Keys.SCAN_GUARD_ENABLED,
                 value="false",
                 actor=actor,
+            )
+            record_audit_event(
+                db,
+                event_type=AuditEventType.scan_guard_settings_changed,
+                actor_user_id=getattr(actor, "id", None),
+                target_type="settings",
+                target_id="scan_guard",
+                metadata={"keys": [settings_svc.Keys.SCAN_GUARD_ENABLED], "via": "config_import_no_signals"},
+                request=request,
             )
             db.commit()
             scan_guard_svc.reset_cache()
@@ -1520,7 +1621,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
     )
     db.commit()
 
-    prefix_before_import: str | None = None
+    prefix_before_import: int | None = None
     user_id_map: dict[int, int] = {}
     group_id_map: dict[int, int] = {}
 
@@ -1660,11 +1761,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             # "drop what cannot be vouched for, and say so" rule the JSON-id
             # remap above already follows.
             summary.counts["users_skipped_erased"] = skipped_erased
-            warnings.append(
-                f"{skipped_erased} user(s) in this backup were erased on this "
-                "instance under the right to erasure; they were NOT recreated "
-                "and their tombstones were kept"
-            )
+            warnings.append(_skipped_erased_warning(skipped_erased))
 
     if has_groups:
         for d in p["groups"].get("groups", []):
@@ -1866,7 +1963,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
                 # local evidence that the subject was erased at all.
                 continue
             if u.id == actor.id:
-                warnings.append("the importing admin was not in the backup; account kept to preserve the audit trail")
+                warnings.append(_ACTOR_KEPT_WARNING)
                 continue
             # `groups.created_by_id` is ON DELETE CASCADE, so hard-deleting a
             # user takes every group they created with them - including groups
@@ -1926,13 +2023,12 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         # backup-supplied value still cannot land, which is the protection the
         # comment below describes.
         preserved_transient = {
-            row.key: (row.value, row.is_encrypted)
-            for row in db.query(AppSetting).filter(AppSetting.key.in_(_TRANSIENT_SETTING_KEYS))
+            row.key: (row.value, row.is_encrypted) for row in db.query(AppSetting) if _is_transient(row.key)
         }
         # Read BEFORE the wipe: the post-import reconciliation compares it
         # against what the backup restored, and after this line the old value is
         # gone.
-        prefix_before_import = settings_svc.get(db, settings_svc.Keys.SCAN_GUARD_NETWORK_PREFIX_V6)
+        prefix_before_import = int(settings_registry.effective(db, settings_svc.Keys.SCAN_GUARD_NETWORK_PREFIX_V6))
         encrypting_before = file_encryption.is_enabled(db)
         db.query(AppSetting).delete(synchronize_session=False)
         db.flush()
@@ -1947,10 +2043,11 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         skipped_transient = 0
         for row in sb.get("app_settings", []):
             key = row["key"]
-            if key in _TRANSIENT_SETTING_KEYS or key in _LOGO_LOCATOR_KEYS:
-                # Every backup from before the setup flag became transient
-                # carries it: expected, and no problem worth a warning.
-                if key != settings_svc.Keys.SETUP_COMPLETED_AT:
+            if _is_transient(key) or key in _LOGO_LOCATOR_KEYS:
+                # Only a key no export ever wrote is worth a line: the clocks,
+                # the release cache and the late keys ride in every backup made
+                # before they became transient.
+                if key in _LOGO_LOCATOR_KEYS or key in _TRANSIENT_SETTING_KEYS - _LATE_TRANSIENT_KEYS:
                     skipped_transient += 1
                 continue
             if row.get("is_encrypted"):
@@ -2057,50 +2154,49 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         # An erased subject is named in these logs by the id their tombstone
         # still carries (step 3 skipped them on it). Their rows go to the
         # tombstone, where the erasure left them, so the scrub below finds them.
-        log_user_map = {**user_id_map, **{i: i for i in erased_local_ids}}
-        _restore_log(
-            db,
-            AuditLog,
-            lg.get("audit_log", []),
-            user_fk="actor_user_id",
-            user_id_map=log_user_map,
-            has_users=has_users,
+        log_user_map = (
+            {**user_id_map, **{i: i for i in erased_local_ids}}
+            if has_users
+            else _log_users_by_email(db, lg, erased=erased_local_ids)
+        )
+        unmatched = _restore_log(
+            db, AuditLog, lg.get("audit_log", []), user_fk=_LOG_USER_FKS["audit_log"], user_id_map=log_user_map
         )
         _reinsert_preserved_audit(db, preserved_audit)
-        _restore_log(
+        unmatched += _restore_log(
             db,
             EmailLog,
             lg.get("email_log", []),
-            user_fk="recipient_user_id",
+            user_fk=_LOG_USER_FKS["email_log"],
             user_id_map=log_user_map,
-            has_users=has_users,
             null_fields=("source_log_id",),
         )
-        _restore_log(
+        unmatched += _restore_log(
             db,
             DownloadLog,
             lg.get("download_log", []),
-            user_fk="accessed_by_user_id",
+            user_fk=_LOG_USER_FKS["download_log"],
             user_id_map=log_user_map,
-            has_users=has_users,
             fk_present_checks=(("file_id", File), ("share_id", Share)),
         )
-        _restore_log(
-            db, LoginAttempt, lg.get("login_attempts", []), user_fk=None, user_id_map=log_user_map, has_users=has_users
-        )
-        _restore_log(
+        _restore_log(db, LoginAttempt, lg.get("login_attempts", []), user_fk=None, user_id_map=log_user_map)
+        unmatched += _restore_log(
             db,
             Notification,
             lg.get("notifications", []),
-            user_fk="user_id",
+            user_fk=_LOG_USER_FKS["notifications"],
             user_id_map=log_user_map,
-            has_users=has_users,
             required_user=True,
         )
+        if unmatched and not has_users:
+            warnings.append(
+                f"{unmatched} log row(s) named a person the backup records no email for, or whose email "
+                "no account here has: they were kept without the person (their bell notifications dropped)"
+            )
         _scrub_restored_logs_of_erased(
             db, erased=sorted(erased_local_ids), addresses=erased_addresses, has_users=has_users, warnings=warnings
         )
-        summary.counts["logs"] = {k: len(v) for k, v in lg.items()}
+        summary.counts["logs"] = _log_counts(lg)
 
     # 8. Revoke all sessions (identity replaced wholesale).
     if has_users:

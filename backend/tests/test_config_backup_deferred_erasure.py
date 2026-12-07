@@ -133,3 +133,59 @@ def test_a_failed_deferred_erasure_leaves_a_record_that_outlives_the_response(db
         "via": "config_import",
         "erasure_failed": "ERASURE_FILE_DELETE_FAILED",
     }
+
+
+# --- a byte unlink that fails during the purge (audit B6-06) -----------------
+
+
+def test_a_file_that_will_not_unlink_stops_the_hard_delete_of_its_owner(db, monkeypatch):
+    """`_purge_user` logged a failed unlink and deleted the user anyway, and the
+    cascade took the file row with it: the purged person's bytes stayed on disk
+    or in the bucket with no row any sweeper or retry could reach, while the
+    result listed them as purged. A failure now defers to the erasure, which
+    retries the unlink and says when it fails again."""
+    from app.models.file import File, FileState
+    from app.models.share import Share, ShareKind, ShareState
+    from app.services import file as file_svc
+
+    actor = _admin(db)
+    raw = cb.build_backup(db, categories=["users"], secret_mode="exclude", passphrase=None, include_env=False)
+    leaver = User(
+        email="leaver@test.local", password_hash=argon2_hash(_PASSWORD), display_name="L", role=UserRole.client
+    )
+    db.add(leaver)
+    db.flush()
+    share = Share(created_by_id=leaver.id, kind=ShareKind.outbound, state=ShareState.expired)
+    db.add(share)
+    db.flush()
+    db.add(
+        File(
+            id="stuck",
+            share_id=share.id,
+            original_filename="stuck.bin",
+            mime_type="application/octet-stream",
+            size_bytes=10,
+            state=FileState.clean,
+            storage_path="/data/stuck.bin",
+            uploaded_by_id=leaver.id,
+        )
+    )
+    db.commit()
+
+    class _Backend:
+        def delete(self, path):
+            raise OSError("EIO")
+
+    monkeypatch.setattr(file_svc, "get_storage_backend", lambda: _Backend())
+    monkeypatch.setattr(file_svc, "release_bytes", lambda **k: None)
+    summary = cb.apply_backup(db, parsed=cb.parse_backup(raw, passphrase=None), actor=actor, request=None)
+    db.commit()
+    db.expire_all()
+
+    stuck = db.get(File, "stuck")
+    assert stuck is not None, "the cascade took the row of bytes still on disk"
+    assert stuck.state != FileState.deleted
+    assert summary.purged_users == ["leaver@test.local (deferred)"]
+    assert db.get(User, leaver.id).is_disabled is True
+    assert any("leaver@test.local" in w and "could not be erased" in w for w in summary.warnings), summary.warnings
+    assert _failure_records(db)

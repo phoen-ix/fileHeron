@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
+from ..models.app_setting import TEXT_MAX_BYTES
 from .common import APIBaseModel
 
 
@@ -53,6 +54,13 @@ class UpdateEmailTemplateRequest(APIBaseModel):
     # None/"" subject ⇒ inherit the built-in subject.
     subject: str | None = Field(default=None, max_length=512)
     body_html: str = Field(..., min_length=1, max_length=50_000)
+
+    @field_validator("body_html")
+    @classmethod
+    def _fits_its_column(cls, v: str) -> str:
+        if (n := len(v.encode())) > TEXT_MAX_BYTES:
+            raise ValueError(f"the body is {n} bytes; at most {TEXT_MAX_BYTES} fit")
+        return v
 
 
 class PreviewEmailTemplateRequest(APIBaseModel):

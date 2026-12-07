@@ -144,3 +144,33 @@ def test_get_site_url_helper_strips_trailing_slash(make_user, db):
     )
     db.commit()
     assert site_svc.get_site_url(db) == "https://files.example.com"
+
+
+@pytest.mark.asyncio
+async def test_put_refuses_anything_but_scheme_host_and_port(make_user, db, client, login_as):
+    """Every mailed and handed-over link is `site.url` + a root-mounted SPA
+    route, so a path, query or fragment pasted from the address bar broke
+    every one of them - `/admin/settings/d/<token>`, a token inside the query
+    string - and the save succeeded (audit B6-14)."""
+    make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
+    token, _ = await login_as("admin@test.local", "Pass12345678!")
+    headers = {"Authorization": f"Bearer {token}"}
+    for bad in [
+        "https://files.example.com/admin/settings",
+        "https://files.example.com/?lang=de",
+        "https://files.example.com/#top",
+        "https://user:pw@files.example.com",
+        "https://files.example.com:99999",
+        "https://:443",
+    ]:
+        resp = await client.put("/api/admin/settings/site", json={"site_url": bad}, headers=headers)
+        assert resp.status_code == 422, f"{bad!r} should be rejected, got {resp.status_code}"
+    assert settings_svc.get(db, settings_svc.Keys.SITE_URL) is None
+
+    for good, stored in [
+        ("https://files.example.com/", "https://files.example.com"),
+        ("http://files.example.com:8443", "http://files.example.com:8443"),
+    ]:
+        resp = await client.put("/api/admin/settings/site", json={"site_url": good}, headers=headers)
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["site_url"] == stored

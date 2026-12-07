@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from pydantic import Field
+
 from .common import APIBaseModel
+
+# The banner's length, as the SPA's field caps it (`maxlength`).
+MESSAGE_MAX = 280
 
 
 class MaintenanceSettingsResponse(APIBaseModel):
@@ -16,4 +21,4 @@ class MaintenanceSettingsResponse(APIBaseModel):
 
 class UpdateMaintenanceSettingsRequest(APIBaseModel):
     enabled: bool
-    message: str | None = None
+    message: str | None = Field(default=None, max_length=MESSAGE_MAX)

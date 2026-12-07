@@ -32,7 +32,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from sqlalchemy import and_, or_, update
 from sqlalchemy.orm import Session, contains_eager
@@ -67,7 +67,7 @@ from ..utils.crypto import (
 )
 from ..utils.dbresult import updated_rows
 from ..utils.like import LIKE_ESCAPE, contains
-from ..utils.timeutil import utc_now
+from ..utils.timeutil import to_naive_utc, utc_now
 from . import policy_gate, settings_registry
 from . import settings as settings_svc
 from .audit import record_audit_event
@@ -510,11 +510,7 @@ class CreatedSecret:
 
 
 def normalise_expiry(expires_at: datetime | None) -> datetime | None:
-    if expires_at is None:
-        return None
-    if expires_at.tzinfo is not None:
-        expires_at = expires_at.astimezone(timezone.utc).replace(tzinfo=None)
-    return expires_at
+    return to_naive_utc(expires_at)
 
 
 def _connected_employee_ids(db: Session, client_id: int) -> set[int]:

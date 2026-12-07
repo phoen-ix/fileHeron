@@ -175,3 +175,21 @@ async def test_create_user_direct_requires_admin(client, db, make_user, login_as
         },
     )
     assert r.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_create_user_direct_refuses_the_tombstone_domain(client, db, make_user, login_as):
+    """`erased-<n>@erased.invalid` is what marks an account as erased (audit
+    B6-09): a live account created at it would be skipped by every import and
+    answer its own erasure with 409 ALREADY_ERASED."""
+    headers = await _admin_headers(make_user, login_as)
+
+    r = await client.post(
+        "/api/admin/users",
+        headers=headers,
+        json={"email": "Erased-9@Erased.Invalid", "display_name": "N", "password": "FreshPassword123!"},
+    )
+
+    assert r.status_code == 400, r.text
+    assert r.json()["code"] == "INVALID_EMAIL"
+    assert db.query(User).filter(User.email == "erased-9@erased.invalid").count() == 0

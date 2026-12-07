@@ -44,8 +44,16 @@ class UpdateSiteSettingsRequest(BaseModel):
         if not v.startswith(("http://", "https://")):
             raise ValueError("Site URL must start with http:// or https://")
         parsed = urlparse(v)
-        if not parsed.netloc:
+        if not parsed.hostname:
             raise ValueError("Site URL must include a host (e.g. https://files.example.com)")
+        # Every link is this + a route of the root-mounted SPA, so a path,
+        # query or fragment (an address bar pasted from the settings page)
+        # broke every mailed link (audit B6-14). `.port` raises on a bad one.
+        if parsed.path not in ("", "/") or parsed.params or parsed.query or parsed.fragment or v.endswith(("?", "#")):
+            raise ValueError("Site URL must be only the address of the site, e.g. https://files.example.com")
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError("Site URL must not carry a user name or password")
+        _ = parsed.port
         return v.rstrip("/")
 
     @field_validator("site_timezone")

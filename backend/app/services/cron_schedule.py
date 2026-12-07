@@ -169,6 +169,12 @@ def _key(name: str, field: str) -> str:
     return f"cron.{name}.{field}"
 
 
+def is_clock_key(key: str) -> bool:
+    """A task's `last_run_at` stamp - the dispatcher's own clock, instance
+    state rather than configuration (a config import keeps this instance's)."""
+    return key.startswith("cron.") and key.endswith(".last_run_at")
+
+
 def _clamp_interval(spec: CronSpec, value: int) -> int:
     return max(spec.min_interval_min, min(_MAX_INTERVAL_MIN, value))
 

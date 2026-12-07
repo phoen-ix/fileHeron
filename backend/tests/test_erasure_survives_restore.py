@@ -372,3 +372,25 @@ def test_an_address_the_subject_had_moved_away_from_is_scrubbed_too(db):
     everything = _the_five_tables(db)
     assert "before@test.local" not in everything
     assert _SUBJECT_IP not in everything
+
+
+# --- the receipt itself travels in the logs (audit B6-05) --------------------
+
+
+def test_restoring_a_logs_backup_taken_after_the_erasure_keeps_one_receipt(db):
+    """The backup's logs carry the `user_erased` row the import also preserves
+    from the live table. The dedup keyed the preserved copy on the ENCODED
+    `created_at` (`{"__dt__": ...}`) and the reloaded one on its isoformat, so
+    they never matched and every restore added another receipt."""
+    actor = _admin(db)
+    subject = _seed_subject(db)
+    erasure.erase_user(db, actor=actor, target=subject)
+    db.commit()
+    raw = cb.build_backup(db, categories=["logs"], secret_mode="exclude", passphrase=None, include_env=False)
+
+    for _ in range(2):
+        cb.apply_backup(db, parsed=cb.parse_backup(raw, passphrase=None), actor=actor, request=None)
+        db.commit()
+
+    receipts = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.user_erased.value).all()
+    assert [r.target_id for r in receipts] == [str(subject.id)]

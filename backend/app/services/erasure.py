@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
@@ -53,19 +54,30 @@ from . import file_encryption
 from .audit import record_audit_event
 
 # The tombstone `erase_user` writes. ONE definition: this was open-coded three
-# ways - here (email suffix only), in `email_change.py` (suffix OR the display
-# name, i.e. a BROADER predicate), and in `analytics.py` as a raw SQL LIKE. The
-# broader form wins because every caller uses it in the fail-closed direction
-# ("refuse to act on an erased subject"), so widening can only refuse more.
+# ways - here, in `email_change.py` and in `analytics.py` as a raw SQL LIKE.
 ERASED_EMAIL_DOMAIN = "@erased.invalid"
 ERASED_DISPLAY_NAME = "[erased]"
 # For query-side filters, which cannot call a Python predicate.
 ERASED_EMAIL_LIKE = "erased-%@erased.invalid"
+_TOMBSTONE_EMAIL = re.compile(r"erased-\d+@erased\.invalid")
 
 
 def is_erased(user: User) -> bool:
-    """Whether this row is an erasure tombstone rather than a live subject."""
-    return (user.email or "").endswith(ERASED_EMAIL_DOMAIN) or (user.display_name == ERASED_DISPLAY_NAME)
+    """Whether this row is an erasure tombstone rather than a live subject.
+
+    The ADDRESS alone. It also matched the display name `[erased]`, which every
+    name writer accepts, so a client who called themself that made their live
+    account answer its erasure with 409 ALREADY_ERASED and survive an import
+    as a "tombstone" (audit B6-09) - "fail closed" was the wrong direction for
+    an erasure. Any digits, not only the row's own id: a tombstone a config
+    import brought from another instance is one too."""
+    return _TOMBSTONE_EMAIL.fullmatch(user.email or "") is not None
+
+
+def is_reserved_address(email: str) -> bool:
+    """An address no NEW account may take: the tombstone domain, which alone
+    marks an account as erased (`is_erased`)."""
+    return email.strip().lower().endswith(ERASED_EMAIL_DOMAIN)
 
 
 logger = logging.getLogger("fileheron.erasure")
@@ -401,10 +413,11 @@ def _erase_user_locked(db: Session, *, actor: User, target: User, request=None) 
     # reported itself complete (audit 2026-07-30). Unlink the blobs and delete
     # the rows; the message row stays as a business record of correspondence
     # received, which is what the v1.27 decision was actually about.
+    sent_from = _ids_at(db, InboundMessage.id, InboundMessage.sender_email, all_emails)
     target_message_ids = [
         mid
         for (mid,) in db.query(InboundMessage.id)
-        .filter((InboundMessage.sender_user_id == target.id) | InboundMessage.sender_email.in_(all_emails))
+        .filter((InboundMessage.sender_user_id == target.id) | InboundMessage.id.in_(sent_from))
         .all()
     ]
     attachments_purged = 0
@@ -434,7 +447,7 @@ def _erase_user_locked(db: Session, *, actor: User, target: User, request=None) 
 
     pii_purged["inbound_messages_scrubbed"] = (
         db.query(InboundMessage)
-        .filter((InboundMessage.sender_user_id == target.id) | InboundMessage.sender_email.in_(all_emails))
+        .filter(InboundMessage.id.in_(target_message_ids))
         .update(
             {
                 InboundMessage.sender_user_id: None,
@@ -543,6 +556,22 @@ def _erase_user_locked(db: Session, *, actor: User, target: User, request=None) 
     }
 
 
+def _ids_at(db: Session, id_col, address_col, addresses: set[str]) -> list:
+    """Ids of the rows whose `address_col` IS one of `addresses` (up to case).
+
+    These columns compare under `utf8mb4_unicode_ci`, where 'ü' = 'u' and
+    'ß' = 'ss', so the `IN()` alone also matched a lookalike address - another
+    person, whose sign-ins, mail and mailed-in documents the erasure then
+    destroyed and counted in this receipt (audit B8-03). Re-checked here, the
+    `services/user_lookup` rule."""
+    lowered = {a.lower() for a in addresses}
+    return [
+        i
+        for i, address in db.query(id_col, address_col).filter(address_col.in_(addresses))
+        if isinstance(address, str) and address.lower() in lowered
+    ]
+
+
 def email_change_history(db: Session, subject_id: int) -> set[str]:
     """Both sides of every completed email change of this person. audit_log is
     retained, so it is the only record of an address they moved away from.
@@ -574,7 +603,9 @@ def scrub_subject_logs(db: Session, *, subject_id: int, addresses: set[str]) -> 
     purged: dict[str, int] = {}
     # Plaintext email in the forensic login-attempt log.
     purged["login_attempts"] = (
-        db.query(LoginAttempt).filter(LoginAttempt.email.in_(addresses)).delete(synchronize_session=False)
+        db.query(LoginAttempt)
+        .filter(LoginAttempt.id.in_(_ids_at(db, LoginAttempt.id, LoginAttempt.email, addresses)))
+        .delete(synchronize_session=False)
     )
     # This user's own bell notifications - payloads can embed names /
     # filenames. (Notifications to OTHER users that merely reference this
@@ -597,9 +628,10 @@ def scrub_subject_logs(db: Session, *, subject_id: int, addresses: set[str]) -> 
     # display_name / filenames) but KEEP the row so per-flow counts survive.
     # Match on user_id OR the plaintext email (invite/verify rows logged before
     # the invitee had an account carry recipient_user_id=NULL).
+    mailed = _ids_at(db, EmailLog.id, EmailLog.recipient_email, addresses)
     purged["email_log_scrubbed"] = (
         db.query(EmailLog)
-        .filter((EmailLog.recipient_user_id == subject_id) | EmailLog.recipient_email.in_(addresses))
+        .filter((EmailLog.recipient_user_id == subject_id) | EmailLog.id.in_(mailed))
         .update(
             {
                 EmailLog.recipient_user_id: None,

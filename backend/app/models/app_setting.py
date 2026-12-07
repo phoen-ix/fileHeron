@@ -26,6 +26,12 @@ if TYPE_CHECKING:
     from .user import User  # noqa: F401  (only for type hints)
 
 
+# MariaDB TEXT holds 65,535 BYTES and strict mode refuses a longer value at
+# flush (1406). A cap in characters does not bound it: 50,000 characters of
+# Greek or emoji are two to four times that (audit B8-05).
+TEXT_MAX_BYTES = 65_535
+
+
 class AppSetting(Base):
     __tablename__ = "app_settings"
 

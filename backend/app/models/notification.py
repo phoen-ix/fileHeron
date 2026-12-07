@@ -24,10 +24,8 @@ from sqlalchemy import (
     Integer,
     String,
 )
-from sqlalchemy import (
-    Enum as SAEnum,
-)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
 
 from ..database import Base
 from ..utils.timeutil import utc_now
@@ -109,6 +107,36 @@ class NotificationCategory(str, enum.Enum):
     secret_request_update = "secret_request_update"
 
 
+class LenientEnum(TypeDecorator):
+    """A string column holding enum values that LOADS a value this build lacks.
+
+    `SAEnum(native_enum=False)` stores a plain string, which is why a new
+    member needs no migration - but it raises LookupError on loading a member
+    the running code does not have. A Rollback runs the previous release on
+    the same rows, so one notification (or saved preference) of a category
+    added since failed every read of that user's rows (audit B8-04). A known
+    value loads as the member; an unknown one as its raw string, for readers
+    to skip. Writes behave as the non-native enum's did."""
+
+    impl = String
+    cache_ok = True
+
+    def __init__(self, enum_class: type[enum.Enum], length: int):
+        super().__init__(length)
+        self.enum_class = enum_class
+
+    def process_bind_param(self, value, dialect):  # noqa: ARG002 - SQLAlchemy's signature
+        return value.value if isinstance(value, enum.Enum) else value
+
+    def process_result_value(self, value, dialect):  # noqa: ARG002 - SQLAlchemy's signature
+        if value is None:
+            return None
+        try:
+            return self.enum_class(value)
+        except ValueError:
+            return value
+
+
 # Categories only ever dispatched to admins (the dispatch sites filter on
 # role). Non-admins must not see preference toggles for them - they'd be inert.
 ADMIN_ONLY_CATEGORIES = frozenset(
@@ -133,7 +161,7 @@ class Notification(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     category: Mapped[NotificationCategory] = mapped_column(
-        SAEnum(NotificationCategory, native_enum=False, length=40),
+        LenientEnum(NotificationCategory, length=40),
         nullable=False,
         index=True,
     )
@@ -143,3 +171,11 @@ class Notification(Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
 
     user: Mapped[User] = relationship("User", foreign_keys=[user_id])
+
+
+def of_a_known_category():
+    """The filter every reader of notification rows applies: a row a newer
+    release wrote (then rolled back) loads with its raw string category
+    (LenientEnum), which the bell's response model and the SSE replay cannot
+    name. Skipped rather than failing the whole list or replay (audit B8-04)."""
+    return Notification.category.in_(list(NotificationCategory))

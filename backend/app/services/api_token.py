@@ -19,7 +19,7 @@ from __future__ import annotations
 import base64
 import json
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
@@ -30,7 +30,7 @@ from ..models.user import User
 from ..utils.columns import declared_width
 from ..utils.crypto import constant_time_equals, sha256_hex
 from ..utils.like import LIKE_ESCAPE, contains
-from ..utils.timeutil import utc_now
+from ..utils.timeutil import to_naive_utc, utc_now
 from .audit import record_audit_event
 
 TOKEN_PREFIX_BYTES = 4  # 8 hex chars
@@ -123,8 +123,7 @@ def normalize_expiry(expires_at: datetime | None) -> datetime | None:
     never expires. Refuses a past timestamp with 400 INVALID_EXPIRY."""
     if expires_at is None:
         return None
-    if expires_at.tzinfo is not None:
-        expires_at = expires_at.astimezone(timezone.utc).replace(tzinfo=None)
+    expires_at = to_naive_utc(expires_at)
     if expires_at < utc_now():
         raise AppError(400, "INVALID_EXPIRY", "Expiry must be in the future.")
     return expires_at

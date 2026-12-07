@@ -338,3 +338,22 @@ async def test_force_reset_answers_the_records_own_expiry(make_user, db, client,
     assert resp.status_code == 200, resp.text
     record = db.query(PasswordResetToken).filter(PasswordResetToken.user_id == target.id).one()
     assert resp.json()["expires_at"].startswith(record.expires_at.isoformat()[:19])
+
+
+@pytest.mark.asyncio
+async def test_admin_patch_refuses_a_blank_display_name(make_user, db, client, login_as):
+    """`min_length=1` passes "   ", and the service saved it trimmed - an empty
+    name in every picker, share page and mail. The self-service route and
+    admin create both refused it."""
+    make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
+    target = make_user(email="t@test.local", display_name="Theo")
+    token, _ = await login_as("admin@test.local", "Pass12345678!")
+
+    resp = await client.patch(
+        f"/api/admin/users/{target.id}", json={"display_name": "   "}, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert resp.status_code == 400, resp.text
+    assert resp.json()["code"] == "INVALID_DISPLAY_NAME"
+    db.expire_all()
+    assert target.display_name == "Theo"

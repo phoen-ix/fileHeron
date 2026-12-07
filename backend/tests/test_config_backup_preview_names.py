@@ -143,3 +143,41 @@ async def test_the_preview_route_sends_what_it_names(make_user, db, client, logi
     assert body["error_alert_recipients"] == ["ops@elsewhere.test", "pager@elsewhere.test"]
     assert body["updates_api_url"] == "https://feed.elsewhere.test/releases"
     assert body["encryption_at_rest_turned"] == "off"
+
+
+# --- the preview applies the import's own rules (audit B6-12) ----------------
+
+
+def test_the_preview_says_what_the_import_then_does_to_the_users():
+    """A backup of this instance taken before an erasure, and before the
+    importing admin's own account existed. The preview listed the tombstone and
+    the admin under "to be purged", counted the erased subject as an insert and
+    an admin installed, and said nothing of the skip - none of which the import
+    does, and the skip warning arrived only after the irreversible part."""
+    from app.models.user import User
+    from app.services import erasure
+
+    db = _fresh_session()
+    _admin(db, email="old-admin@test.local")
+    subject = _admin(db, email="subject@test.local")
+    _admin(db, email="keeper@test.local", role=UserRole.client)
+    raw = cb.build_backup(db, categories=["users"], secret_mode="exclude", passphrase=None, include_env=False)
+    actor = _admin(db, email="new-admin@test.local")
+    _admin(db, email="leaver@test.local", role=UserRole.client)
+    erasure.erase_user(db, actor=actor, target=subject)
+    db.commit()
+    parsed = cb.parse_backup(raw, passphrase=None)
+
+    preview = cb.preview_backup(db, parsed, actor=actor)
+    applied = cb.apply_backup(db, parsed=parsed, actor=actor, request=None)
+    db.commit()
+
+    assert preview.purged_users == applied.purged_users == ["leaver@test.local"]
+    for key in ("users_insert", "users_update", "users_skipped_erased"):
+        assert preview.counts.get(key) == applied.counts.get(key), key
+    assert preview.counts["users_skipped_erased"] == 1
+    assert preview.admins_installed == ["old-admin@test.local"]
+    assert db.query(User).filter(User.email == "subject@test.local").count() == 0, "the premise: not recreated"
+    for warning in applied.warnings:
+        if "erased" in warning or "importing admin" in warning:
+            assert warning in preview.warnings, warning

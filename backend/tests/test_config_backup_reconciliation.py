@@ -53,7 +53,7 @@ def _live_network_block(db) -> IpBlock:
     return row
 
 
-def _import_with(prefix: str, *, enabled="true", probe="true"):
+def _import_with(prefix: str, *, enabled="true", probe="true", also_blocked=()):
     """Build a backup carrying `prefix`, then import it into an instance that
     has a live network block and (usually) a different prefix."""
     src = _fresh_session()
@@ -77,6 +77,18 @@ def _import_with(prefix: str, *, enabled="true", probe="true"):
     _set(tgt, _K.SCAN_GUARD_NETWORK_PREFIX_V6, "64", tgt_actor)
     tgt.commit()
     block = _live_network_block(tgt)
+    for network, source in also_blocked:
+        tgt.add(
+            IpBlock(
+                subject=network,
+                network=network,
+                is_network=True,
+                reason="network",
+                source=source,
+                expires_at=utc_now() + timedelta(hours=1),
+            )
+        )
+    tgt.commit()
 
     summary = cb.apply_backup(
         tgt,
@@ -123,6 +135,19 @@ def test_an_unchanged_prefix_leaves_the_block_alone():
     assert "network_blocks_released" not in summary.counts
 
 
+def test_a_changed_prefix_releases_only_the_blocks_it_derived():
+    """An IPv4 escalation is always a /24 and a manual block's network is the
+    CIDR the admin typed: neither depends on the IPv6 grouping. Releasing every
+    live network block lifted an admin's deliberate block on a hostile range
+    (audit B5-03)."""
+    kept = (("45.148.10.0/24", "auto"), ("45.148.0.0/16", "manual"))
+    db, block_id, summary = _import_with("56", also_blocked=kept)
+
+    released = {r.network for r in db.query(IpBlock).filter(IpBlock.released_at.is_not(None))}
+    assert released == {db.get(IpBlock, block_id).network}
+    assert summary.counts.get("network_blocks_released") == 1
+
+
 def test_an_enabled_guard_with_no_signals_is_forced_off():
     db, _b, summary = _import_with("64", enabled="true", probe="false")
     assert settings_svc.get_bool(db, _K.SCAN_GUARD_ENABLED, False) is False, (
@@ -144,3 +169,66 @@ def test_the_scan_guard_cache_is_reset():
     db, _b, _s = _import_with("56")
     assert sg._cache_expires == 0.0 or sg._snapshot is None, "the import left the pre-import snapshot cached"
     assert db is not None
+
+
+# --- the guard's own definitions (audit B6-11) -------------------------------
+#
+# The reconcile compared the RAW stored prefix (None on an instance that never
+# saved one, which skipped the check) and read every signal with default off,
+# where `scan_guard` itself compares effective values and treats a missing
+# probe-path signal as on. And a forced OFF wrote no audit row.
+
+
+def _import_rows(rows: dict, *, target_prefix=None):
+    """Import a backup whose scan-guard rows are exactly `rows` into an
+    instance with a live /64 network block and `target_prefix` stored (None:
+    never saved, so the default applies)."""
+    src = _fresh_session()
+    src_actor = _admin(src)
+    for key, value in rows.items():
+        _set(src, key, value, src_actor)
+    src.commit()
+    raw = cb.build_backup(src, categories=_CATS, secret_mode="exclude", passphrase=None, include_env=False)
+    tgt = _fresh_session()
+    tgt_actor = _admin(tgt)
+    if target_prefix is not None:
+        _set(tgt, _K.SCAN_GUARD_NETWORK_PREFIX_V6, target_prefix, tgt_actor)
+        tgt.commit()
+    block = _live_network_block(tgt)
+    summary = cb.apply_backup(tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=tgt_actor, request=None)
+    tgt.commit()
+    return tgt, tgt.get(IpBlock, block.id), summary
+
+
+def test_a_prefix_never_saved_here_is_compared_as_its_default():
+    from app.services import settings_registry
+
+    assert settings_registry.effective(_fresh_session(), _K.SCAN_GUARD_NETWORK_PREFIX_V6) == 64, "the premise"
+    _db, block, summary = _import_rows({_K.SCAN_GUARD_NETWORK_PREFIX_V6: "56"})
+    assert block.released_at is not None, "the /64 block outlived the switch to /56, invisibly"
+    assert summary.counts.get("network_blocks_released") == 1
+
+
+def test_the_default_written_out_is_no_change():
+    _db, block, summary = _import_rows({}, target_prefix="64")
+    assert block.released_at is None, "released under a false 'prefix differs'"
+    assert "network_blocks_released" not in summary.counts
+    _db, block, summary = _import_rows({_K.SCAN_GUARD_NETWORK_PREFIX_V6: "64"})
+    assert block.released_at is None
+
+
+def test_a_probe_path_signal_never_saved_is_on():
+    """`scan_guard.get_settings` defaults the probe-path signal ON, so this
+    guard fires - forcing it off disabled a working guard."""
+    db, _block, summary = _import_rows({_K.SCAN_GUARD_ENABLED: "true"}, target_prefix="64")
+    assert sg.get_settings(db)["enabled"] is True
+    assert not any("no signals" in w for w in summary.warnings), summary.warnings
+
+
+def test_forcing_the_guard_off_is_audited():
+    from app.models.audit_log import AuditEventType, AuditLog
+
+    db, _block, _summary = _import_with("64", enabled="true", probe="false")
+    rows = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.scan_guard_settings_changed.value).all()
+    assert [(r.target_type, r.target_id) for r in rows] == [("settings", "scan_guard")]
+    assert rows[0].extra["keys"] == [_K.SCAN_GUARD_ENABLED]

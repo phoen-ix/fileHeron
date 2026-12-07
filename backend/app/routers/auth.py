@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..dependencies import get_current_user, get_db
 from ..middleware.errors import AppError
+from ..models.audit_log import AuditEventType
 from ..models.refresh_token import RefreshToken
 from ..models.user import User
 from ..schemas.auth import (
@@ -46,6 +47,7 @@ from ..services import email as email_svc
 from ..services import email_change as email_change_svc
 from ..services import jwt_session, settings_registry
 from ..services import rate_limit as rate_limit_svc
+from ..services.audit import record_audit_event
 from ..utils.client_ip import get_client_ip
 from ..utils.crypto import refresh_token_hash
 from ..utils.timeutil import utc_now
@@ -448,14 +450,26 @@ def list_sessions(
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
 def revoke_session(
     session_id: int,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
+    """Audited like the admin's revoke: a user who spotted a stolen session and
+    ended it left the investigating admin no row saying when or from where."""
     row = db.query(RefreshToken).filter(RefreshToken.id == session_id, RefreshToken.user_id == user.id).one_or_none()
     if row is None:
         raise AppError(404, "SESSION_NOT_FOUND", "Session not found.")
     if row.revoked_at is None:
         row.revoked_at = utc_now()
+        record_audit_event(
+            db,
+            event_type=AuditEventType.refresh_token_self_revoked,
+            actor_user_id=user.id,
+            target_type="refresh_token",
+            target_id=row.id,
+            metadata={"reason": "self_revoked"},
+            request=request,
+        )
     db.commit()
 
 
@@ -507,6 +521,15 @@ def revoke_other_sessions(
     # The chokepoint revokes ALL rows including the caller's and stamps the
     # per-user mark; the count above is what the caller actually asked about.
     jwt_session.revoke_all_user_refresh_tokens(db, user.id)
+    record_audit_event(
+        db,
+        event_type=AuditEventType.refresh_token_self_revoked,
+        actor_user_id=user.id,
+        target_type="user",
+        target_id=user.id,
+        metadata={"count": revoked, "reason": "self_revoked_others"},
+        request=request,
+    )
 
     if current is None:
         db.commit()

@@ -1,8 +1,10 @@
-"""An SSO callback does not mint a session for a password-locked account.
+"""A password lockout does not refuse SSO sign-in (owner's call, audit B1-17).
 
-The password, recovery and passkey doors all refuse `users.locked_until`;
-the OIDC callback did not, so it wrote `last_login_at`, a refresh token and a
-login audit row for an account every other door was turning away.
+`users.locked_until` is set by wrong passwords, which anyone who knows the
+address can type; SSO uses no password. The callback refused a locked account,
+so an outsider typing five wrong passwords every 15 minutes kept an SSO user out
+of the product for as long as they cared to - the reasoning that already took
+the lock off API tokens (L30). The lock now gates the password paths only.
 """
 
 from __future__ import annotations
@@ -31,25 +33,35 @@ async def _callback(client, monkeypatch, provider, *, sub, email):
     )
 
 
+async def _locked_out_by_a_stranger(client, email: str) -> None:
+    for _ in range(5):
+        r = await client.post("/api/auth/login", json={"email": email, "password": "not-the-password"})
+        assert r.status_code == 401, r.text
+
+
 @pytest.mark.asyncio
-async def test_a_locked_linked_account_gets_no_session(db, client, monkeypatch, make_provider, make_user):
+async def test_a_linked_account_locked_by_wrong_passwords_still_signs_in_by_sso(
+    db, client, monkeypatch, make_provider, make_user
+):
     p = make_provider()
     u = make_user(email="locked@example.com", role=UserRole.client)
     u.oidc_provider_id, u.oidc_subject = p.id, "sub-locked"
-    u.locked_until = utc_now() + timedelta(minutes=10)
     db.commit()
+    await _locked_out_by_a_stranger(client, "locked@example.com")
+    db.expire_all()
+    assert db.query(User).filter(User.id == u.id).one().locked_until > utc_now()
 
     r = await _callback(client, monkeypatch, p, sub="sub-locked", email="locked@example.com")
 
     assert r.status_code == 302, r.text
-    assert "oidc_error=ACCOUNT_LOCKED" in r.headers["location"]
-    assert "fh_refresh" not in r.headers.get("set-cookie", "")
+    assert "oidc_error" not in r.headers["location"], r.headers["location"]
+    assert "fh_refresh=" in r.headers.get("set-cookie", "")
     db.expire_all()
-    assert db.query(User).filter(User.id == u.id).one().last_login_at is None
+    assert db.query(User).filter(User.id == u.id).one().last_login_at is not None
 
 
 @pytest.mark.asyncio
-async def test_a_locked_account_is_not_auto_linked_either(db, client, monkeypatch, make_provider, make_user):
+async def test_a_locked_client_is_still_auto_linked(db, client, monkeypatch, make_provider, make_user):
     p = make_provider()
     u = make_user(email="fresh@example.com", role=UserRole.client)
     u.locked_until = utc_now() + timedelta(minutes=10)
@@ -58,7 +70,16 @@ async def test_a_locked_account_is_not_auto_linked_either(db, client, monkeypatc
     r = await _callback(client, monkeypatch, p, sub="sub-fresh", email="fresh@example.com")
 
     assert r.status_code == 302, r.text
-    assert "oidc_error=ACCOUNT_LOCKED" in r.headers["location"]
+    assert "oidc_error" not in r.headers["location"], r.headers["location"]
     db.expire_all()
-    after = db.query(User).filter(User.id == u.id).one()
-    assert after.oidc_subject is None, "the lock must be checked before the link is written"
+    assert db.query(User).filter(User.id == u.id).one().oidc_subject == "sub-fresh"
+
+
+@pytest.mark.asyncio
+async def test_the_password_door_stays_locked(db, client, make_user):
+    make_user(email="still@example.com", password="CorrectHorse12345!", role=UserRole.client)
+    await _locked_out_by_a_stranger(client, "still@example.com")
+
+    r = await client.post("/api/auth/login", json={"email": "still@example.com", "password": "CorrectHorse12345!"})
+
+    assert (r.status_code, r.json()["code"]) == (423, "ACCOUNT_LOCKED")

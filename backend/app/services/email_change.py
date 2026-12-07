@@ -10,7 +10,9 @@ The shared ``_apply_email_change`` is the only place ``users.email`` is
 mutated. It always lands the new address with ``email_verified=True`` - in the
 verified modes because control was just proven, in ``immediate`` because the
 admin is trusted - so the email-verified login gate is never tripped (which
-would otherwise lock the user out).
+would otherwise lock the user out). That is why ``immediate`` applies only to a
+change an admin makes: a user changing their own address always proves the new
+one (``verify_new`` at least).
 
 Services do the DB work; routers do the awaited email sends *after commit*.
 Each public function therefore returns a small outcome object carrying the
@@ -40,7 +42,7 @@ from . import oidc as oidc_svc
 from . import user_management as um_svc
 from .audit import record_audit_event
 from .auth import spend_reset_links
-from .erasure import is_erased
+from .erasure import is_erased, is_reserved_address
 from .jwt_session import revoke_all_user_refresh_tokens
 
 logger = logging.getLogger("fileheron.email_change")
@@ -93,6 +95,11 @@ class ConfirmOutcome:
 
 
 def _assert_email_available(db: Session, em: str, *, exclude_user_id: int) -> None:
+    # The tombstone domain marks an account as erased (`erasure.is_erased`): a
+    # live account moved onto it would be skipped by every import and answer
+    # its own erasure with 409 ALREADY_ERASED (audit B6-09).
+    if is_reserved_address(em):
+        raise AppError(400, "INVALID_EMAIL", "This address is reserved for erased accounts.")
     taken = db.query(User.id).filter(User.email == em, User.id != exclude_user_id).first()
     if taken is not None:
         raise AppError(409, "EMAIL_TAKEN", "That email address is already in use.")
@@ -152,7 +159,9 @@ def _apply_email_change(
         oidc_svc.unlink(db, user=user, request=request)
         oidc_reset = True
         if oidc_mode == "reset_setpw":
-            set_password_token = um_svc.force_password_reset(db, actor=initiated_by, target=user, request=request).token
+            set_password_token = um_svc.force_password_reset(
+                db, actor=initiated_by, target=user, request=request, forced_by_admin=initiated_by.id != user.id
+            ).token
 
     # An email change is an identity-sensitive event (same posture as a
     # password reset): drop every refresh session so the next access is a
@@ -206,6 +215,12 @@ def request_email_change(
 
     by_admin = initiated_by.id != target.id
     mode = email_change_policy.effective_verification_mode(db)
+    if mode == "immediate" and not by_admin:
+        # `immediate` trusts the admin, not the account holder. Applied at once
+        # and marked verified, a self-service change claimed an address the user
+        # need not own: shares sent to it reached them, and its owner's SSO
+        # sign-in was auto-linked into their account. They prove it instead.
+        mode = "verify_new"
     oidc_mode = email_change_policy.effective_oidc_mode(db)
     old_email = target.email
 

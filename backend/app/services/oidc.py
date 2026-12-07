@@ -50,13 +50,13 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..middleware.errors import AppError
 from ..models.audit_log import AuditEventType
+from ..models.login_attempt import LoginOutcome
 from ..models.oidc_provider import OIDCPreset, OIDCProvider
 from ..models.user import User, UserRole
 from ..utils.columns import declared_width
 from ..utils.crypto import normalize_email
 from ..utils.http_fetch import ResponseTooLargeError, fetch_json_capped
 from ..utils.net import assert_public_http_url
-from . import rate_limit as rate_limit_svc
 from .audit import record_audit_event
 from .oidc_admin import get_client_secret, is_provider_usable
 
@@ -426,8 +426,9 @@ async def _verify_token_response(
 
 
 def _notify_account_linked(db: Session, *, user: User, provider: OIDCProvider) -> None:
-    """Best-effort security notice that an SSO identity was auto-linked.
-    Never raises into the login path (the dispatcher swallows failures)."""
+    """Best-effort security notice that an SSO identity was linked - auto-linked
+    at sign-in or connected from the account page. Never raises into the login
+    path (the dispatcher swallows failures)."""
     try:
         from ..models.notification import NotificationCategory
         from . import notification as notif_svc
@@ -450,6 +451,24 @@ def _notify_account_linked(db: Session, *, user: User, provider: OIDCProvider) -
         logger.warning("oidc_linked notification failed for user=%s", user.id, exc_info=True)
 
 
+def _refused(
+    db: Session,
+    request,
+    err: AppError,
+    *,
+    user: User | None,
+    outcome: LoginOutcome,
+    email_value: str | None = None,
+) -> AppError:
+    """Record a refused SSO sign-in (committed) and hand back the error to raise."""
+    from .auth import record_refused_sign_in
+
+    record_refused_sign_in(
+        db, user=user, request=request, reason=err.code.lower(), via="oidc", outcome=outcome, email_value=email_value
+    )
+    return err
+
+
 async def handle_callback(
     db: Session,
     *,
@@ -468,7 +487,15 @@ async def handle_callback(
        NOT yet linked to any provider → set `oidc_provider_id` +
        `oidc_subject` on it, audit `oidc_linked`, return.
     3. Otherwise raise ``OIDC_NO_ACCOUNT`` - admin must invite first.
+
+    A refusal past the token check writes the `login_attempts` row and the
+    `login_failure` audit every other sign-in path writes (`_refused`): it was
+    a log line and a redirect, so a disabled employee trying SSO, or an unknown
+    identity probing, left no trace. The login lock is not read: it is set by
+    wrong passwords anyone can type, and SSO uses no password
+    (`auth.assert_account_may_sign_in`).
     """
+
     if not state_cookie or state_cookie != state_param:
         raise AppError(401, "OIDC_STATE_MISMATCH", "OIDC state mismatch - try again.")
 
@@ -494,14 +521,13 @@ async def handle_callback(
         by_sub = None
     if by_sub is not None:
         if by_sub.is_disabled:
-            raise AppError(403, "ACCOUNT_DISABLED", "Account is disabled.")
-        # The password, recovery and passkey paths all refuse a locked account;
-        # this one minted a session for it - harmless in effect (the lock is
-        # password-guessing damage control and SSO never touches the password)
-        # but it wrote last_login_at, a refresh token and a login audit row for
-        # an account the other doors were turning away.
-        if rate_limit_svc.is_account_locked(by_sub):
-            raise AppError(423, "ACCOUNT_LOCKED", "Account is temporarily locked.")
+            raise _refused(
+                db,
+                request,
+                AppError(403, "ACCOUNT_DISABLED", "Account is disabled."),
+                user=by_sub,
+                outcome=LoginOutcome.account_disabled,
+            )
         return by_sub
 
     email, email_verified = _extract_email(claims, provider)
@@ -520,9 +546,13 @@ async def handle_callback(
             local = None
         if local is not None and local.oidc_provider_id is None:
             if local.is_disabled:
-                raise AppError(403, "ACCOUNT_DISABLED", "Account is disabled.")
-            if rate_limit_svc.is_account_locked(local):
-                raise AppError(423, "ACCOUNT_LOCKED", "Account is temporarily locked.")
+                raise _refused(
+                    db,
+                    request,
+                    AppError(403, "ACCOUNT_DISABLED", "Account is disabled."),
+                    user=local,
+                    outcome=LoginOutcome.account_disabled,
+                )
             if local.role in (UserRole.admin, UserRole.employee):
                 # Never auto-link a STAFF account on an UNauthenticated
                 # callback: if the IdP's email claim can be influenced (a realm
@@ -569,10 +599,17 @@ async def handle_callback(
             return local
 
     # 3. No auto-create. Admin must invite first.
-    raise AppError(
-        403,
-        "OIDC_NO_ACCOUNT",
-        "No fileHeron account exists for this identity. Ask an admin to invite you first.",
+    raise _refused(
+        db,
+        request,
+        AppError(
+            403,
+            "OIDC_NO_ACCOUNT",
+            "No fileHeron account exists for this identity. Ask an admin to invite you first.",
+        ),
+        user=None,
+        outcome=LoginOutcome.unknown_email,
+        email_value=normalize_email(email) if email else None,
     )
 
 
@@ -659,6 +696,9 @@ async def handle_connect_callback(
         },
         request=request,
     )
+    # The same notice an auto-link sends: a link made with a borrowed session
+    # is a standing way into the account, and the owner was told nothing.
+    _notify_account_linked(db, user=user, provider=provider)
     return user
 
 

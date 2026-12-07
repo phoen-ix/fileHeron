@@ -108,6 +108,10 @@ def update_user(
     else:
         reassert_admin_remains = False
 
+    if display_name is not None and not display_name.strip():
+        # The schema's min_length passes "   ", saved as "" (self-service and
+        # admin create both refuse it).
+        raise AppError(400, "INVALID_DISPLAY_NAME", "Display name is required.")
     if display_name is not None and display_name.strip() != target.display_name:
         target.display_name = display_name.strip()
         changed["display_name"] = display_name.strip()
@@ -231,10 +235,16 @@ class ForcedReset(NamedTuple):
     expires_at: datetime
 
 
-def force_password_reset(db: Session, *, actor: User, target: User, request=None) -> ForcedReset:
+def force_password_reset(
+    db: Session, *, actor: User, target: User, request=None, forced_by_admin: bool = True
+) -> ForcedReset:
     """Generate a fresh password-reset token for `target`. Returns the
     plaintext (admin can share via out-of-band channel; in dev SMTP-less
     mode the email-with-logs-fallback also surfaces it).
+
+    `forced_by_admin=False` for the set-password link a user's OWN email change
+    mints when it unlinks their SSO: that was audited as a reset an admin
+    forced, which no admin had done.
 
     Caller commits."""
     from datetime import timedelta
@@ -256,7 +266,7 @@ def force_password_reset(db: Session, *, actor: User, target: User, request=None
         actor_user_id=actor.id,
         target_type="user",
         target_id=target.id,
-        metadata={"forced_by_admin": True},
+        metadata={"forced_by_admin": forced_by_admin},
         request=request,
     )
     # The record's own expiry, not a second utc_now() + 1h in the router that
@@ -291,11 +301,14 @@ async def create_user_as_admin(
     commits."""
     from ..utils.crypto import argon2_hash, normalize_email
     from . import invite as invite_svc
+    from .erasure import is_reserved_address
     from .hibp import assert_password_not_breached
 
     em = normalize_email(email)
     if not em:
         raise AppError(400, "INVALID_EMAIL", "Email cannot be empty.")
+    if is_reserved_address(em):
+        raise AppError(400, "INVALID_EMAIL", "This address is reserved for erased accounts.")
     if not display_name or not display_name.strip():
         raise AppError(400, "INVALID_DISPLAY_NAME", "Display name is required.")
     await assert_password_not_breached(db, password)

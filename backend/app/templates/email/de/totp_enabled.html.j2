@@ -1,0 +1,15 @@
+{% extends "layout.html.j2" %}
+{% import "_components.html.j2" as ui %}
+{% block subject %}Zwei-Faktor-Authentifizierung wurde aktiviert{% endblock %}
+{% block content %}
+  {{ ui.eyebrow("Sicherheitshinweis") }}
+  {{ ui.headline("Zwei-Faktor-Authentifizierung wurde aktiviert") }}
+  {{ ui.para("Hallo " ~ display_name ~ ",") }}
+  {{ ui.para("Für dein " ~ app_name ~ "-Konto wurde gerade die Zwei-Faktor-Authentifizierung aktiviert. Bei der Anmeldung wird jetzt zusätzlich ein Code aus der eingerichteten Authenticator-App abgefragt.") }}
+  {% call ui.specs() %}
+    {{ ui.spec("Quelle", ip_hint|default("unbekannt")) }}
+  {% endcall %}
+  {{ ui.note("Falls du das warst, kannst du diese E-Mail ignorieren.") }}
+  {% call ui.para() %}Falls <strong>nicht</strong>, hat jemand anderes Zugriff auf dein Konto. Setze dein Passwort sofort zurück - dabei werden auch alle Sitzungen beendet - und sag deinem Administrator, dass der Authenticator an deinem Konto nicht deiner ist.{% endcall %}
+  {{ ui.button(reset_url, "Passwort zurücksetzen", gap=0) }}
+{% endblock %}

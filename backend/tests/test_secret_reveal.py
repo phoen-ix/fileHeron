@@ -455,3 +455,38 @@ def test_a_links_claim_refuses_past_the_limit(db, people, scope):
     rec = db.query(SecretRecipient).filter_by(secret_id=s.id).one()
     assert secret_reveal._claim_for_recipient(db, s, rec) is True
     assert secret_reveal._claim_for_recipient(db, s, rec) is False
+
+
+# ---- IPv6: one /64 is one source -----------------------------------------------
+# One host holds a whole /64 and can rotate through it. Counted per address, it
+# escaped the per-source throttle and alone supplied the distinct sources that
+# lock the secret for its real recipient - `public_link` folds through
+# `client_ip.source_of` for the same reason.
+
+
+def test_rotating_addresses_in_one_ipv6_64_are_one_throttled_source(db, people):
+    enable(db, **{K.SECRETS_PASSPHRASE_RATE_LIMIT: "3"})
+    a, _, _ = people
+    created = send(db, a, link=True, passphrase=PASS)
+    for i in range(3):
+        with pytest.raises(AppError) as e:
+            _token_reveal(db, created.link_token, "nope", f"2001:db8:1:2::{i + 1}")
+        assert e.value.code == "SECRET_PASSPHRASE_INVALID"
+    with pytest.raises(AppError) as e:
+        _token_reveal(db, created.link_token, PASS, "2001:db8:1:2::99")
+    assert e.value.status_code == 429, "a fresh /128 in the same /64 is the same source"
+    rec = db.query(SecretRecipient).filter_by(kind=SecretRecipientKind.link).one()
+    assert rec.locked_until is None, "one /64 must not be able to lock everyone out"
+    assert _token_reveal(db, created.link_token, PASS, "2001:db8:9:9::1").content == CONTENT
+
+
+def test_three_ipv6_networks_still_lock_the_link(db, people):
+    enable(db, **{K.SECRETS_PASSPHRASE_RATE_LIMIT: "3"})
+    a, _, _ = people
+    created = send(db, a, link=True, passphrase=PASS)
+    for net in (1, 2, 3):
+        with pytest.raises(AppError):
+            _token_reveal(db, created.link_token, "nope", f"2001:db8:{net}::1")
+    with pytest.raises(AppError) as e:
+        _token_reveal(db, created.link_token, PASS, "203.0.113.9")
+    assert e.value.status_code == 423 and e.value.code == "SECRET_LOCKED"

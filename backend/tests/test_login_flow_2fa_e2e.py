@@ -58,7 +58,7 @@ async def _enable_2fa(client, email, password):
     enable = await client.post(
         "/api/account/2fa/enable",
         headers={"Authorization": f"Bearer {access}"},
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": pyotp.TOTP(secret).now(), "password": password},
     )
     assert enable.status_code == 200, enable.text
     return secret, enable.json()["recovery_codes"]

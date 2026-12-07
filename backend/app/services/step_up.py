@@ -109,9 +109,10 @@ def clear_window(user: User) -> None:
 
 def password_matches(user: User, password: str) -> bool:
     """An SSO-only account has no usable local password hash, so it cannot
-    clear a step-up gate - deliberately. The recovery is the same CLI escape
-    hatch the rest of the operator surface uses; silently waiving the check for
-    such accounts would make the gate opt-out by provisioning method."""
+    clear a step-up gate - deliberately. An SSO-only account has only a
+    placeholder hash; it sets a real password through Forgot password, which is
+    also the way past this gate. Silently waiving the check for such accounts
+    would make the gate opt-out by provisioning method."""
     return bool(user.password_hash) and argon2_verify(user.password_hash, password)
 
 

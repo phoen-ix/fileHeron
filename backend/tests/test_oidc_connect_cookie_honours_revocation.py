@@ -72,7 +72,7 @@ async def staff(make_user, login_as, make_provider):
 
 
 async def _start(client, provider, headers) -> tuple[str, str, str]:
-    r = await client.post(f"/api/account/oidc/connect/start/{provider.id}", headers=headers)
+    r = await client.post(f"/api/account/oidc/connect/start/{provider.id}", headers=headers, json={"password": PW})
     assert r.status_code == 200, r.text
     query = parse_qs(urlsplit(r.json()["redirect_url"]).query)
     return query["state"][0], query["nonce"][0], r.cookies[COOKIE]

@@ -14,7 +14,7 @@ from app.models.user_recovery_code import UserRecoveryCode
 from app.services import auth as auth_svc
 from app.services import hibp as hibp_svc
 from app.services import totp as totp_svc
-from app.utils.crypto import argon2_hash
+from app.utils.crypto import argon2_hash, new_recovery_code
 
 
 @pytest.mark.asyncio
@@ -61,10 +61,11 @@ def test_email_verify_token_is_single_use(make_user, db):
 
 def test_recovery_code_is_single_use(make_user, db):
     user = make_user(email="rc@test.local")
-    db.add(UserRecoveryCode(user_id=user.id, code_hash=argon2_hash("ABCD2345")))
+    code = new_recovery_code()  # the form the product mints: XXXX-XXXX
+    db.add(UserRecoveryCode(user_id=user.id, code_hash=argon2_hash(code)))
     db.commit()
 
-    assert totp_svc.consume_recovery_code(db, user=user, code="ABCD2345", request=None) is True
+    assert totp_svc.consume_recovery_code(db, user=user, code=code, request=None) is True
     db.commit()
     # Same code again → already used → False.
-    assert totp_svc.consume_recovery_code(db, user=user, code="ABCD2345", request=None) is False
+    assert totp_svc.consume_recovery_code(db, user=user, code=code, request=None) is False

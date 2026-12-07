@@ -114,7 +114,7 @@
     "FINAL_SIZE_MISMATCH": "The uploaded size did not match what was announced.",
     "FORBIDDEN": "You don't have permission to do that.",
     "FORBIDDEN_KIND": "You cannot create that kind of share.",
-    "GROUP_IN_USE": "This group is still a recipient of an active share and can't be deleted.",
+    "GROUP_IN_USE": "This group is still the audience of a share (active, awaiting approval or rejected), an active secret or an open secret request and can't be deleted.",
     "GROUP_NAME_REQUIRED": "Enter a group name.",
     "GROUP_NAME_TAKEN": "A group with that name already exists.",
     "GROUP_NOT_FOUND": "One or more selected groups do not exist anymore.",
@@ -192,6 +192,7 @@
     "OIDC_BAD_ISSUER": "The identity provider's response could not be verified.",
     "OIDC_BAD_NONCE": "The sign-in attempt could not be verified. Please start again.",
     "OIDC_BAD_SIGNATURE": "The identity provider's response could not be verified.",
+    "OIDC_DENIED": "Sign-in was cancelled or refused at your identity provider. Start again to try once more.",
     "OIDC_DISABLED": "Single sign-on is not enabled.",
     "OIDC_DISCOVERY_TOO_LARGE": "The identity provider's configuration response was too large.",
     "OIDC_EMAIL_MISMATCH": "The identity provider returned a different email than your fileHeron account. Connect refused.",
@@ -265,7 +266,7 @@
     "TOTP_ALREADY_ENABLED": "Two-factor auth is already on for this account.",
     "TOTP_NOT_ENABLED": "Two-factor auth is not enabled.",
     "TOTP_REQUIRED": "Enter your six-digit code from your authenticator app.",
-    "TOTP_SECRET_UNAVAILABLE": "Your two-factor secret cannot be read. An administrator must re-enrol your device.",
+    "TOTP_SECRET_UNAVAILABLE": "Your two-factor secret cannot be read. Sign in with a recovery code, then turn two-factor authentication off and on again.",
     "TOTP_SETUP_MISSING": "Begin two-factor setup first.",
     "TUSD_INVALID_UPLOAD_ID": "This upload could not be identified. Please start it again.",
     "TUS_ENVELOPE_EXPIRED": "The upload authorisation expired. Please start the upload again.",
@@ -750,12 +751,12 @@
     "mode": {
       "verify_new": "Confirm via the new address",
       "verify_both": "Confirm via both addresses",
-      "immediate": "Apply immediately (no verification)"
+      "immediate": "Apply admin changes immediately"
     },
     "mode_help": {
       "verify_new": "Recommended. The email only changes after a link sent to the new address is clicked. The old address keeps working and gets a security notice with a cancel link.",
       "verify_both": "Strongest. A link is sent to both the old and new address; the change applies only when both are clicked. Note: if the old mailbox is inaccessible, the change is blocked - use an admin change with 'apply immediately' instead.",
-      "immediate": "The address changes at once (admins are trusted). A security notice is still sent to the old address. Relies on the address being typed correctly."
+      "immediate": "An admin's change applies at once. A change users make themselves is still confirmed via the new address. A security notice is still sent to the old address. Relies on the address being typed correctly."
     },
     "oidc_label": "When the user signs in via SSO",
     "oidc": {
@@ -986,7 +987,7 @@
     "title": "Site URL",
     "intro": "The URL the SPA is served from. Used in every email link, public-link URL, in-app notification deep link, and post-OIDC browser redirect.",
     "url_label": "Public site URL",
-    "url_help": "Include the scheme (https:// recommended). No trailing slash. Saving here takes effect immediately for new emails and notifications.",
+    "url_help": "Only the address of the site: scheme and host, optionally a port (e.g. https://files.example.com) - no path. Saving here takes effect immediately for new emails and notifications.",
     "env_fallback": "Falls back to the APP_URL env var: {url}",
     "override_active": "Override active",
     "security_note": "Two surfaces stay on the env value and are NOT changed by this field: WebAuthn passkey RP origin (changing it silently invalidates every registered passkey) and OIDC redirect URI (IdPs reject mismatches against their pre-registered URI).",
@@ -1226,6 +1227,7 @@
       "share_pending_approval": "Share needs approval",
       "share_approved": "Share approved",
       "share_rejected": "Share rejected",
+      "share_files_discarded": "Added files discarded",
       "public_link_downloaded": "Public link downloaded",
       "file_quarantined": "File quarantined",
       "file_quarantine_released": "Quarantined file released",

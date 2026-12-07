@@ -57,6 +57,7 @@ from ..middleware.errors import AppError
 from ..models.oidc_provider import OIDCProvider
 from ..models.user import User
 from ..redis_client import get_redis
+from ..schemas.account import ConnectStartRequest
 from ..schemas.common import OkResponse
 from ..schemas.oidc_connect import (
     ConnectStartResponse,
@@ -166,16 +167,27 @@ def _set_state_cookie(response: Response, packed: str) -> None:
 @router.post("/connect/start/{provider_id}", response_model=ConnectStartResponse)
 async def connect_start(
     provider_id: str,
+    payload: ConnectStartRequest,
+    request: Request,
     response: Response,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ConnectStartResponse:
+    """Step-up gated, like adding a passkey: a linked identity is a standing way
+    into the account, and a borrowed session could link one at an IdP whose
+    email claim it can influence - the reason staff never auto-link."""
+    from starlette.concurrency import run_in_threadpool
+
+    from ..services.step_up import verify_password_or_403
+
     if user.oidc_provider_id and user.oidc_provider_id != provider_id:
         raise AppError(
             409,
             "OIDC_ALREADY_LINKED",
             "You're already linked to another OIDC provider - disconnect that first.",
         )
+    # In the threadpool: Argon2id on the event loop freezes every stream.
+    await run_in_threadpool(verify_password_or_403, db, user, payload.password, request=request)
     provider = oidc_admin_svc.get_enabled_provider(db, provider_id)
     url, state, nonce = await oidc_svc.build_authorize_url(provider, kind="connect")
     _remember_state(state)
@@ -192,8 +204,11 @@ async def connect_start(
 async def connect_callback(
     provider_id: str,
     request: Request,
-    code: str = Query(...),
-    state: str = Query(...),
+    # Optional, so an IdP's error redirect (no `code`) reaches the handler
+    # instead of failing validation into FastAPI's raw 422 body.
+    code: str | None = Query(default=None),
+    state: str | None = Query(default=None),
+    error: str | None = Query(default=None),
     fh_oidc_connect_state: str | None = Cookie(default=None),
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
@@ -201,7 +216,7 @@ async def connect_callback(
     back in the SPA rather than on a raw JSON body at an /api/ URL with no way
     back (audit 2026-07-30). The account view already renders `oidc_error`."""
     try:
-        return await _connect_callback_inner(provider_id, request, code, state, fh_oidc_connect_state, db)
+        return await _connect_callback_inner(provider_id, request, code, state, error, fh_oidc_connect_state, db)
     except AppError as e:
         logger.info("oidc connect callback failed provider=%s code=%s", provider_id, e.code)
         from ..services import site as site_svc
@@ -223,8 +238,9 @@ async def connect_callback(
 async def _connect_callback_inner(
     provider_id: str,
     request: Request,
-    code: str,
-    state: str,
+    code: str | None,
+    state: str | None,
+    error: str | None,
     fh_oidc_connect_state: str | None,
     db: Session,
 ) -> RedirectResponse:
@@ -238,6 +254,7 @@ async def _connect_callback_inner(
         or issued_at is None
         or not cookie_state
         or not cookie_nonce
+        or not state
         or cookie_state != state
     ):
         raise mismatch
@@ -245,6 +262,10 @@ async def _connect_callback_inner(
     # not name stays live, so a forged callback cannot burn a connect in flight.
     if not _claim_state(cookie_state):
         raise mismatch
+    # After the claim: the user cancelled or refused at the IdP (RFC 6749
+    # §4.1.2.1), which ends this connect like any other outcome.
+    if error or not code:
+        raise AppError(403, "OIDC_DENIED", "The sign-in was cancelled or refused at the identity provider.")
     if signed_token.now_epoch() - issued_at > oidc_svc.STATE_TTL_SEC:
         raise mismatch
     user = db.query(User).filter(User.id == cookie_user_id).one_or_none()

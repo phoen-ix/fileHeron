@@ -329,6 +329,15 @@ def generate_recovery_codes(count: int = 10) -> list[str]:
     return [new_recovery_code() for _ in range(count)]
 
 
+def canonical_recovery_code(code: str) -> str:
+    """A typed recovery code in the form `new_recovery_code` mints. Case,
+    spaces and the hyphen are not part of the secret, but codes were matched
+    byte for byte: `k7xq-2l9p` or `K7XQ2L9P` from a phone keyboard failed,
+    and each miss counted towards the login lockout."""
+    chars = "".join(code.split()).replace("-", "").upper()
+    return f"{chars[:4]}-{chars[4:]}" if len(chars) == 8 else code
+
+
 # ---------------------------------------------------------------------------
 # Secrets (v2.24.0)
 #

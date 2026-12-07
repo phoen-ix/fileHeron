@@ -76,7 +76,7 @@ async def test_connect_start_refuses_it(url, client, make_provider, served, sign
     provider = make_provider()
     served.url = url
 
-    r = await client.post(f"/api/account/oidc/connect/start/{provider.id}", headers=signed_in)
+    r = await client.post(f"/api/account/oidc/connect/start/{provider.id}", headers=signed_in, json={"password": PW})
     assert r.status_code == 503, r.text
     assert r.json()["code"] == "OIDC_BAD_DISCOVERY"
     assert "redirect_url" not in r.json()
@@ -91,9 +91,10 @@ async def test_login_start_refuses_it(url, client, make_provider, served):
     served.url = url
 
     r = await client.get(f"/api/auth/oidc/start/{provider.id}", follow_redirects=False)
-    assert r.status_code == 503, r.text
-    assert r.json()["code"] == "OIDC_BAD_DISCOVERY"
-    assert "location" not in r.headers
+    # Back to the login page with the code - never on to the hostile address.
+    assert r.status_code == 302, r.text
+    assert r.headers["location"].endswith("/login?oidc_error=OIDC_BAD_DISCOVERY")
+    assert oidc_svc.STATE_COOKIE not in r.cookies
 
 
 @pytest.mark.asyncio
@@ -101,7 +102,7 @@ async def test_control_https_goes_through(client, make_provider, served, signed_
     provider = make_provider()
     served.url = "https://idp.example.com/application/o/authorize/"
 
-    r = await client.post(f"/api/account/oidc/connect/start/{provider.id}", headers=signed_in)
+    r = await client.post(f"/api/account/oidc/connect/start/{provider.id}", headers=signed_in, json={"password": PW})
     assert r.status_code == 200, r.text
     assert r.json()["redirect_url"].startswith("https://idp.example.com/application/o/authorize/?response_type=code")
     assert len(served.store.keys) == 1
@@ -115,6 +116,6 @@ async def test_plain_http_is_allowed_only_under_the_opt_out(client, make_provide
     served.url = "http://localhost:8084/authorize"
     monkeypatch.setattr(settings, "OIDC_ALLOW_INSECURE_HTTP", True)
 
-    r = await client.post(f"/api/account/oidc/connect/start/{provider.id}", headers=signed_in)
+    r = await client.post(f"/api/account/oidc/connect/start/{provider.id}", headers=signed_in, json={"password": PW})
     assert r.status_code == 200, r.text
     assert r.json()["redirect_url"].startswith("http://localhost:8084/authorize?")

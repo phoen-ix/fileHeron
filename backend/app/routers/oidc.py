@@ -64,8 +64,15 @@ async def start(
     provider_id: str,
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
-    provider = oidc_admin_svc.get_enabled_provider(db, provider_id)
-    url, state, nonce = await oidc_svc.build_authorize_url(provider, kind="login")
+    """The login page navigates the browser here, so a failure - provider gone
+    or switched off, discovery down - goes back to the login page like a failed
+    callback does, not as a JSON body at an /api/ URL."""
+    try:
+        provider = oidc_admin_svc.get_enabled_provider(db, provider_id)
+        url, state, nonce = await oidc_svc.build_authorize_url(provider, kind="login")
+    except AppError as e:
+        logger.info("oidc start failed provider=%s code=%s", provider_id, e.code)
+        return _error_redirect(db, e.code)
     response = RedirectResponse(url=url, status_code=302)
     response.set_cookie(
         key=oidc_svc.STATE_COOKIE,
@@ -96,13 +103,16 @@ def _error_redirect(db: Session, code: str, *, path: str = "/login") -> Redirect
 async def callback(
     provider_id: str,
     request: Request,
-    code: str = Query(...),
-    state: str = Query(...),
+    # Optional, so an IdP's error redirect reaches the handler: required, it
+    # failed validation first and the browser was shown FastAPI's raw 422.
+    code: str | None = Query(default=None),
+    state: str | None = Query(default=None),
+    error: str | None = Query(default=None),
     fh_oidc_state: str | None = Cookie(default=None),
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
     try:
-        return await _callback_inner(provider_id, request, code, state, fh_oidc_state, db)
+        return await _callback_inner(provider_id, request, code, state, error, fh_oidc_state, db)
     except AppError as e:
         logger.info("oidc callback failed provider=%s code=%s", provider_id, e.code)
         return _error_redirect(db, e.code)
@@ -111,20 +121,25 @@ async def callback(
 async def _callback_inner(
     provider_id: str,
     request: Request,
-    code: str,
-    state: str,
+    code: str | None,
+    state: str | None,
+    error: str | None,
     fh_oidc_state: str | None,
     db: Session,
 ) -> RedirectResponse:
     provider = oidc_admin_svc.get_enabled_provider(db, provider_id)
 
     cookie_state, cookie_provider_id, cookie_nonce = _unpack_state(fh_oidc_state)
-    if cookie_provider_id != provider.id or not cookie_nonce:
+    if cookie_provider_id != provider.id or not cookie_nonce or not state or cookie_state != state:
         raise AppError(
             401,
             "OIDC_STATE_MISMATCH",
             "OIDC state mismatch - try again.",
         )
+    # RFC 6749 §4.1.2.1: an IdP that hands over no code - the user cancelled
+    # or refused consent - redirects back with `error` and no `code`.
+    if error or not code:
+        raise AppError(403, "OIDC_DENIED", "The sign-in was cancelled or refused at the identity provider.")
 
     user = await oidc_svc.handle_callback(
         db,

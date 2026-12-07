@@ -80,7 +80,9 @@ async def _enrolled(make_user, client, login_as, email: str):
     setup = await client.post("/api/account/2fa/setup", headers=headers)
     assert setup.status_code == 200, setup.text
     secret = setup.json()["secret_b32"]
-    enable = await client.post("/api/account/2fa/enable", headers=headers, json={"code": pyotp.TOTP(secret).now()})
+    enable = await client.post(
+        "/api/account/2fa/enable", headers=headers, json={"code": pyotp.TOTP(secret).now(), "password": PW}
+    )
     assert enable.status_code == 200, enable.text
     return headers, secret, enable.json()["recovery_codes"]
 

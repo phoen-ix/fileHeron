@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -21,6 +21,7 @@ from ..schemas.account import (
     MeResponse,
     PendingEmailChangeResponse,
     RequestEmailChangeRequest,
+    TotpEnableStepUpRequest,
     UpdateAdminNavModeRequest,
     UpdateAdminNavOpenRequest,
     UpdateDefaultLandingPageRequest,
@@ -40,7 +41,6 @@ from ..schemas.two_factor import (
     RecoveryCodeRegenerateRequest,
     RecoveryCodesResponse,
     TotpDisableRequest,
-    TotpEnableRequest,
     TotpSetupResponse,
     TotpStatusResponse,
 )
@@ -447,7 +447,7 @@ async def create_invite(
     # role-granting surface (POST/PATCH /api/admin/users) is admin-gated; this
     # was the one hole, and the SPA only renders the form on the admin page so
     # it was invisible from the UI.
-    if user.role != UserRole.admin and payload.target_role != UserRole.client:
+    if not invite_svc.may_invite(user, payload.target_role):
         raise AppError(
             403,
             "INVITE_ROLE_NOT_ALLOWED",
@@ -579,13 +579,33 @@ def totp_setup(
 
 @setup_router.post("/2fa/enable", response_model=RecoveryCodesResponse)
 def totp_enable(
-    payload: TotpEnableRequest,
+    payload: TotpEnableStepUpRequest,
     request: Request,
+    background: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RecoveryCodesResponse:
+    """Step-up gated like adding a passkey (`TotpEnableStepUpRequest`), and the
+    owner is mailed, as for a password change: an authenticator put on the
+    account by someone else locks its owner out."""
+    from ..services import site as site_svc
+    from ..services.step_up import verify_password_or_403
+    from ..utils.geohash import ip_geohash5
+
+    verify_password_or_403(db, user, payload.password, request=request)
     codes = totp_svc.confirm_enable(db, user=user, code=payload.code, request=request)
     db.commit()
+    ip = get_client_ip(request)
+    geo = ip_geohash5(ip) if ip else None
+    background.add_task(
+        totp_svc.send_enabled_notice,
+        to=user.email,
+        locale=user.locale,
+        display_name=user.display_name,
+        ip_hint=f"~{geo}" if geo else None,
+        app_url=site_svc.get_site_url(db),
+        site_timezone=site_svc.get_site_timezone(db),
+    )
     return RecoveryCodesResponse(recovery_codes=codes)
 
 

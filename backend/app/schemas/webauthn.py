@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import Field
 
+from .auth import PASSWORD_MAX
 from .common import APIBaseModel
 
 
@@ -36,7 +37,7 @@ class WebAuthnRegisterBeginRequest(APIBaseModel):
     account's second factor at login, so registering one must cost the same
     as disabling TOTP does: the current password, not just a live session."""
 
-    password: str = Field(..., min_length=1, max_length=255)
+    password: str = Field(..., min_length=1, max_length=PASSWORD_MAX)
 
 
 class WebAuthnDeleteRequest(APIBaseModel):
@@ -45,7 +46,7 @@ class WebAuthnDeleteRequest(APIBaseModel):
     session must not be able to strip the factor that would have stopped it.
     Same gate as adding one (audit 2026-11-08)."""
 
-    password: str = Field(..., min_length=1, max_length=255)
+    password: str = Field(..., min_length=1, max_length=PASSWORD_MAX)
 
 
 class WebAuthnRegisterBeginResponse(APIBaseModel):
@@ -54,7 +55,7 @@ class WebAuthnRegisterBeginResponse(APIBaseModel):
 
 class WebAuthnAuthBeginRequest(APIBaseModel):
     email: str = Field(..., min_length=3, max_length=320)
-    password: str = Field(..., min_length=1, max_length=255)
+    password: str = Field(..., min_length=1, max_length=PASSWORD_MAX)
 
 
 class WebAuthnAuthBeginResponse(APIBaseModel):

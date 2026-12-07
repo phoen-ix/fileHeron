@@ -7,7 +7,9 @@ from datetime import datetime
 from pydantic import Field
 
 from ..models.user import Locale, UserRole
+from .auth import PASSWORD_MAX
 from .common import APIBaseModel
+from .two_factor import TotpEnableRequest
 from .types import EmailLike
 
 
@@ -93,8 +95,8 @@ class MeResponse(APIBaseModel):
 
 
 class ChangePasswordRequest(APIBaseModel):
-    current_password: str = Field(..., min_length=1, max_length=256)
-    new_password: str = Field(..., min_length=12, max_length=256)
+    current_password: str = Field(..., min_length=1, max_length=PASSWORD_MAX)
+    new_password: str = Field(..., min_length=12, max_length=PASSWORD_MAX)
 
 
 class RequestEmailChangeRequest(APIBaseModel):
@@ -102,7 +104,25 @@ class RequestEmailChangeRequest(APIBaseModel):
     Re-authenticates with the current password before staging the change."""
 
     new_email: EmailLike
-    current_password: str = Field(..., min_length=1, max_length=256)
+    current_password: str = Field(..., min_length=1, max_length=PASSWORD_MAX)
+
+
+class TotpEnableStepUpRequest(TotpEnableRequest):
+    """Body for POST /api/account/2fa/enable: the first code from the new
+    authenticator, and the current password. Enrolling TOTP took a session
+    alone, so a borrowed one could put its own authenticator on the account -
+    after which the owner's next sign-in asked for a code they never had, and
+    nobody could reset it. Registering a passkey already cost the password."""
+
+    password: str = Field(..., min_length=1, max_length=PASSWORD_MAX)
+
+
+class ConnectStartRequest(APIBaseModel):
+    """Body for POST /api/account/oidc/connect/start/{provider_id}: the current
+    password, for the reason `TotpEnableStepUpRequest` gives - a linked SSO
+    identity is a standing way into the account."""
+
+    password: str = Field(..., min_length=1, max_length=PASSWORD_MAX)
 
 
 class UpdateLocaleRequest(APIBaseModel):

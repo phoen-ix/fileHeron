@@ -42,6 +42,7 @@ from ..utils.crypto import (
     SecretUndecryptableError,
     argon2_hash,
     argon2_verify,
+    canonical_recovery_code,
     constant_time_equals,
     decrypt_totp_secret,
     encrypt_totp_secret,
@@ -126,10 +127,13 @@ def _decrypt_or_503(totp: UserTOTP) -> str:
             "totp: secret for user_id=%s could not be decrypted; JWT_SECRET was probably rotated without re-encrypting",
             totp.user_id,
         )
+        # The remedy that exists: no admin route or script can re-enrol a
+        # device, which is what this message used to send people to.
         raise AppError(
             503,
             "TOTP_SECRET_UNAVAILABLE",
-            "Your two-factor secret cannot be read. An administrator must re-enrol your device.",
+            "Your two-factor secret cannot be read. Sign in with a recovery code, "
+            "then turn two-factor authentication off and on again.",
         ) from None
 
 
@@ -178,6 +182,39 @@ def confirm_enable(db: Session, *, user: User, code: str, request) -> list[str]:
         request=request,
     )
     return plaintexts
+
+
+async def send_enabled_notice(
+    *,
+    to: str,
+    locale,
+    display_name: str,
+    ip_hint: str | None,
+    app_url: str,
+    site_timezone: str,
+) -> None:
+    """The security notice that 2FA was just turned on, to the account's own
+    address - not opt-outable, like `password_changed`, whose context it shares.
+    Runs after the response (a background task), so it opens its own session,
+    and a failed send ends here: the mail log records it either way."""
+    from ..database import SessionLocal
+    from . import email as email_svc
+
+    db = SessionLocal()
+    try:
+        subject, body, html = email_svc.render_email(
+            locale,
+            "totp_enabled",
+            {"display_name": display_name, "ip_hint": ip_hint or "unknown", "reset_url": f"{app_url}/forgot-password"},
+            app_url=app_url,
+            site_timezone=site_timezone,
+            db=db,
+        )
+        await email_svc.send_resolved(to=to, subject=subject, text_body=body, html_body=html, category="totp_enabled")
+    except Exception:
+        logger.warning("totp: the enabled notice could not be sent", exc_info=True)
+    finally:
+        db.close()
 
 
 def _matched_step(totp: pyotp.TOTP, code: str) -> int | None:
@@ -251,7 +288,9 @@ def _unused_recovery_hashes(db: Session, user: User) -> list[tuple[int, str]]:
 
 def _match_recovery_hash(pairs: list[tuple[int, str]], code: str) -> int | None:
     """Pure CPU, no DB, no ORM - safe to hand to a thread. Returns the matching
-    row id, or None."""
+    row id, or None. Both consumers match through here, so every route that
+    takes a recovery code reads it the way it was printed."""
+    code = canonical_recovery_code(code)
     for rc_id, code_hash in pairs:
         if argon2_verify(code_hash, code):
             return rc_id

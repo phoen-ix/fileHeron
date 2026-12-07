@@ -29,10 +29,17 @@ is under the secret's own key and is not touched at all.
 ``tests/test_rotate_jwt_secret_covers_every_column.py`` fails when a model
 gains a ``*_encrypted`` column that this script does not rotate.
 
+Every user is signed out, in the same transaction: each live refresh token
+is revoked and ``users.sessions_invalidated_at`` stamped. A new secret alone
+ends only the access JWTs - a refresh token is matched by its plain SHA-256,
+so every browser would have refreshed straight back in, a stolen cookie
+included, while this text promised a forced re-login. API tokens are NOT
+touched: they are unkeyed hashes as well and keep working; revoke them on the
+admin API-tokens page if they may have leaked too.
+
 USAGE
 -----
-1. Plan a maintenance window. All active JWTs will become invalid; the
-   side effect is forced re-login for every user. This is acceptable.
+1. Plan a maintenance window. Every user will have to sign in again.
 2. Generate ``NEW_JWT_SECRET`` (>=32 chars, e.g.
    ``openssl rand -base64 48 | tr -d '=+/' | cut -c1-48``).
 3. Pause the worker (cron jobs may write encrypted rows; this script
@@ -46,9 +53,9 @@ USAGE
 5. Update ``.env`` so ``JWT_SECRET=$NEW_JWT_SECRET``.
 6. Restart:
        docker compose restart backend worker
-   All active JWTs invalidate; users re-login; TOTP / OIDC / public-link
+   Every session has ended; users sign in again; TOTP / OIDC / public-link
    re-view all continue to work because the on-disk ciphertext is
-   already re-keyed.
+   already re-keyed. API tokens keep working (see above).
 
 ROLLBACK
 --------
@@ -97,6 +104,7 @@ sys.path.insert(0, str(_ROOT))
 from cryptography.fernet import Fernet, InvalidToken  # noqa: E402
 from cryptography.hazmat.primitives import hashes  # noqa: E402
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF  # noqa: E402
+from sqlalchemy import update  # noqa: E402
 
 from app.database import SessionLocal  # noqa: E402
 from app.models.app_setting import AppSetting  # noqa: E402
@@ -104,11 +112,15 @@ from app.models.file import File  # noqa: E402
 from app.models.inbound_attachment import InboundAttachment  # noqa: E402
 from app.models.oidc_provider import OIDCProvider  # noqa: E402
 from app.models.public_link import PublicLink  # noqa: E402
+from app.models.refresh_token import RefreshToken  # noqa: E402
 from app.models.secret import Secret, SecretRecipient  # noqa: E402
 from app.models.secret_request import SecretRequestTarget  # noqa: E402
+from app.models.user import User  # noqa: E402
 from app.models.user_totp import UserTOTP  # noqa: E402
 from app.models.webhook import Webhook  # noqa: E402
 from app.utils.crypto import _FERNET_HKDF_INFO  # noqa: E402
+from app.utils.dbresult import updated_rows  # noqa: E402
+from app.utils.timeutil import utc_now  # noqa: E402
 
 
 @dataclass
@@ -182,6 +194,19 @@ def rotate_table(label: str, rows, get_field, set_field, is_bytes: bool, old: Fe
         f"empty={stats.null_or_empty} errors={stats.errors}"
     )
     return stats
+
+
+def end_every_session(db) -> int:
+    """Revoke every live refresh token and stamp every user's
+    `sessions_invalidated_at` - `jwt_session.revoke_all_user_refresh_tokens`
+    for the whole table. Returns the number of sessions ended."""
+    now = utc_now()
+    ended = updated_rows(
+        db.execute(update(RefreshToken).where(RefreshToken.revoked_at.is_(None)).values(revoked_at=now))
+    )
+    db.execute(update(User).values(sessions_invalidated_at=now))
+    print(f"  refresh_tokens: ended={ended} (every user signs in again; API tokens are not touched)")
+    return ended
 
 
 def main() -> int:
@@ -334,6 +359,8 @@ def main() -> int:
             new=new_f,
         )
         total_errors += s.errors
+
+        end_every_session(db)
 
         if args.dry_run:
             db.rollback()

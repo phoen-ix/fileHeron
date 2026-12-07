@@ -231,6 +231,17 @@ class PasskeyAuthResult(NamedTuple):
     user_verified: bool
 
 
+class PasskeyAssertionError(AppError):
+    """A refused assertion in a ceremony begun for `user_id`, answered as the
+    AppError it is. The id is for the sign-in route's `login_attempts` row: the
+    password had already passed at /begin, so a passkey that then fails is the
+    one signal that someone holds the password and not the key."""
+
+    def __init__(self, cause: AppError, *, user_id: int) -> None:
+        super().__init__(cause.status_code, cause.code, cause.message, cause.details)
+        self.user_id = user_id
+
+
 async def authenticate_begin(
     db: Session,
     *,
@@ -304,29 +315,32 @@ async def authenticate_complete(
     challenge = _b64url_decode(state["challenge"])
     user_id = int(state["user_id"])
 
-    cred_id_b64 = credential_response.get("rawId") or credential_response.get("id")
-    if not cred_id_b64:
-        raise AppError(400, "WEBAUTHN_NO_ID", "Missing credential id.")
-    cred_id = _b64url_decode(cred_id_b64)
+    try:
+        cred_id_b64 = credential_response.get("rawId") or credential_response.get("id")
+        if not cred_id_b64:
+            raise AppError(400, "WEBAUTHN_NO_ID", "Missing credential id.")
+        cred_id = _b64url_decode(cred_id_b64)
 
-    record = (
-        db.query(UserWebAuthnCredential)
-        .filter(
-            UserWebAuthnCredential.credential_id == cred_id,
-            UserWebAuthnCredential.user_id == user_id,
+        record = (
+            db.query(UserWebAuthnCredential)
+            .filter(
+                UserWebAuthnCredential.credential_id == cred_id,
+                UserWebAuthnCredential.user_id == user_id,
+            )
+            .one_or_none()
         )
-        .one_or_none()
-    )
-    if record is None:
-        raise AppError(401, "WEBAUTHN_UNKNOWN_CREDENTIAL", "Credential is not registered.")
+        if record is None:
+            raise AppError(401, "WEBAUTHN_UNKNOWN_CREDENTIAL", "Credential is not registered.")
 
-    verification = _verify_and_count(
-        db,
-        record=record,
-        challenge=challenge,
-        credential_response=credential_response,
-        require_user_verification=False,
-    )
+        verification = _verify_and_count(
+            db,
+            record=record,
+            challenge=challenge,
+            credential_response=credential_response,
+            require_user_verification=False,
+        )
+    except AppError as e:
+        raise PasskeyAssertionError(e, user_id=user_id) from e
 
     user = db.query(User).filter(User.id == user_id).one()
     return PasskeyAuthResult(user=user, user_verified=bool(verification.user_verified))

@@ -256,16 +256,15 @@ async def test_a_signin_challenge_is_single_use(db, client, make_user):
     ("state", "status", "code"),
     [
         ("disabled", 403, "ACCOUNT_DISABLED"),
-        ("locked", 423, "ACCOUNT_LOCKED"),
         ("unverified", 403, "EMAIL_NOT_VERIFIED"),
     ],
 )
 async def test_a_valid_passkey_does_not_open_a_closed_account(db, client, make_user, state, status, code):
+    """The login lock is not among these: a passkey uses no password
+    (test_login_lock_gates_password_paths_only.py)."""
     user, pk = _with_passkey(db, make_user, "closed@test.local")
     if state == "disabled":
         user.is_disabled = True
-    elif state == "locked":
-        user.locked_until = datetime(2999, 1, 1)
     else:
         user.email_verified = False
     db.commit()
@@ -519,9 +518,11 @@ async def test_a_passkey_first_sign_in_cannot_be_finished_by_a_passkey(db, clien
 
 
 @pytest.mark.asyncio
-async def test_a_locked_account_cannot_finish_a_pending_sign_in_with_a_passkey(
+async def test_a_password_lock_does_not_stop_a_passkey_finishing_an_sso_sign_in(
     db, client, monkeypatch, make_provider, make_user
 ):
+    """Neither SSO nor a passkey uses the password the login lock guards; it
+    refused this route until the owner's call on audit B1-17."""
     user, _pk, pending = await _sso_pending(
         db, client, monkeypatch, make_provider, make_user, email="lockpk@test.local"
     )
@@ -530,7 +531,7 @@ async def test_a_locked_account_cannot_finish_a_pending_sign_in_with_a_passkey(
 
     r = await client.post("/api/auth/2fa/passkey/begin", json={"pending_token": pending})
 
-    assert r.status_code == 423 and r.json()["code"] == "ACCOUNT_LOCKED"
+    assert r.status_code == 200, r.text
 
 
 # ---- registration ---------------------------------------------------------

@@ -8,17 +8,23 @@ from ..models.user import Locale
 from .common import APIBaseModel
 from .types import EmailLike
 
+# The longest password any route sets, and so the shortest limit any route that
+# checks one may have. The setup wizard took 512 while sign-in took 256, so a
+# longer first-admin password sealed setup and could never sign in; the passkey
+# routes took 255, so a 256-character password could not add a passkey.
+PASSWORD_MAX = 256
+
 
 class RegisterFromInviteRequest(APIBaseModel):
     token: str = Field(..., min_length=10, max_length=128)
-    password: str = Field(..., min_length=12, max_length=256)
+    password: str = Field(..., min_length=12, max_length=PASSWORD_MAX)
     display_name: str = Field(..., min_length=1, max_length=120)
     locale: Locale = Locale.en
 
 
 class LoginRequest(APIBaseModel):
     email: EmailLike
-    password: str = Field(..., min_length=1, max_length=256)
+    password: str = Field(..., min_length=1, max_length=PASSWORD_MAX)
     # Optional: only required when the user has 2FA enabled.
     # On first attempt without a code, server returns 401 TOTP_REQUIRED so the
     # client can prompt and retry with the same email/password + a TOTP code.
@@ -27,7 +33,7 @@ class LoginRequest(APIBaseModel):
 
 class LoginRecoveryRequest(APIBaseModel):
     email: EmailLike
-    password: str = Field(..., min_length=1, max_length=256)
+    password: str = Field(..., min_length=1, max_length=PASSWORD_MAX)
     recovery_code: str = Field(..., min_length=4, max_length=32)
 
 
@@ -61,7 +67,7 @@ class ForgotPasswordRequest(APIBaseModel):
 
 class ResetPasswordRequest(APIBaseModel):
     token: str = Field(..., min_length=10, max_length=128)
-    new_password: str = Field(..., min_length=12, max_length=256)
+    new_password: str = Field(..., min_length=12, max_length=PASSWORD_MAX)
 
 
 class VerifyEmailRequest(APIBaseModel):

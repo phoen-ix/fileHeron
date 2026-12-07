@@ -96,7 +96,11 @@ def test_login_with_an_undecryptable_secret_fails_cleanly(db, user_with_broken_t
         totp_svc.verify_at_login(db, user=user_with_broken_totp, code="123456")
     assert exc.value.status_code == 503
     assert exc.value.code == "TOTP_SECRET_UNAVAILABLE"
-    assert "administrator" in exc.value.message.lower()
+    # The remedy that exists: a recovery code signs in, and turning 2FA off then
+    # takes one alone (`totp._step_up_with_second_factor`). It used to say an
+    # administrator must re-enrol the device - no admin route or script can.
+    assert "recovery code" in exc.value.message
+    assert "administrator" not in exc.value.message.lower()
 
 
 def test_enable_with_an_undecryptable_secret_fails_cleanly(db, user_with_broken_totp):

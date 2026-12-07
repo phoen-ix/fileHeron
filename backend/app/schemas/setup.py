@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from .auth import PASSWORD_MAX
 from .common import APIBaseModel
 
 
@@ -22,7 +23,7 @@ class CompleteSetupRequest(APIBaseModel):
     # rejects duplicates. Matches the rest of the codebase, which doesn't
     # use Pydantic's strict EmailStr (rejects .local TLDs etc).
     email: str = Field(..., min_length=3, max_length=254, pattern=r".+@.+\..+")
-    password: str = Field(..., min_length=12, max_length=512)
+    password: str = Field(..., min_length=12, max_length=PASSWORD_MAX)
     display_name: str = Field(..., min_length=1, max_length=120)
     setup_token: str | None = Field(default=None, max_length=256)
     # The language the wizard was shown in. The first admin was always created

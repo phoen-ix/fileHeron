@@ -8,6 +8,7 @@ Default expiry is 24h. Sending the email is the caller's job (for create);
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -19,6 +20,9 @@ from ..models.user import Locale, User, UserRole
 from ..utils.crypto import normalize_email, random_token, sha256_hex
 from ..utils.timeutil import utc_now
 from .audit import record_audit_event
+from .erasure import is_reserved_address
+
+logger = logging.getLogger("fileheron.invite")
 
 
 def create_invite(
@@ -36,6 +40,10 @@ def create_invite(
     `initial_group_ids` (optional): groups the invitee is added to on
     consume. Caller is responsible for validating that the IDs exist.
     """
+    # The tombstone domain marks an account as erased; an invite to it would
+    # register a live account every import skips (audit B6-09).
+    if is_reserved_address(normalize_email(email)):
+        raise AppError(400, "INVALID_EMAIL", "This address is reserved for erased accounts.")
     plaintext = random_token(32)
     expires_at = utc_now() + ttl
 
@@ -67,10 +75,24 @@ def has_pending_invite(db: Session, *, email_value: str) -> bool:
     return row is not None
 
 
+def may_invite(inviter: User, target_role: UserRole) -> bool:
+    """Who may invite whom: an admin any role, an employee clients only, a
+    client or a disabled account nobody. `POST /api/account/invite` asks it when
+    an invite is created and `consume_invite` again when it is used."""
+    if inviter.is_disabled:
+        return False
+    if inviter.role == UserRole.admin:
+        return True
+    return inviter.role == UserRole.employee and target_role == UserRole.client
+
+
 def consume_invite(db: Session, *, plaintext_token: str) -> InviteToken:
     """Look up an invite by plaintext token. Returns the record on success.
-    Raises AppError if missing / used / expired.
-    """
+    Raises AppError if missing / used / expired, or when its inviter has since
+    been disabled or demoted: an invite carries the inviter's authority at
+    consumption, not only at creation. A hijacked admin session's invite to an
+    attacker's address otherwise stayed redeemable for its 24 h after the
+    responder disabled that admin - an admin again on registration."""
     record = db.query(InviteToken).filter(InviteToken.token_hash == sha256_hex(plaintext_token)).one_or_none()
     if record is None:
         raise AppError(404, "INVITE_INVALID", "Invite is invalid.")
@@ -78,6 +100,14 @@ def consume_invite(db: Session, *, plaintext_token: str) -> InviteToken:
         raise AppError(410, "INVITE_USED", "Invite has already been used.")
     if record.expires_at < utc_now():
         raise AppError(410, "INVITE_EXPIRED", "Invite has expired.")
+    if not may_invite(record.created_by, record.target_role):
+        logger.warning(
+            "invite %s refused: inviter user_id=%s is disabled or may no longer invite a %s",
+            record.id,
+            record.created_by_id,
+            record.target_role.value,
+        )
+        raise AppError(404, "INVITE_INVALID", "Invite is invalid.")
     return record
 
 

@@ -52,6 +52,7 @@ from ..models.secret import (
     SecretViewScope,
 )
 from ..models.user import User, UserRole
+from ..utils.client_ip import source_of
 from ..utils.columns import declared_width
 from ..utils.crypto import (
     SecretPassphraseError,
@@ -70,7 +71,7 @@ logger = logging.getLogger("fileheron.secret_reveal")
 _IP_MAX = declared_width(SecretAccessEvent.__table__.c.ip)
 
 # A link/address is locked for everyone only when the failures come from at
-# least this many addresses - the public-link rule (MIN_DISTINCT_IPS_FOR_LOCK).
+# least this many sources - the public-link rule (MIN_DISTINCT_IPS_FOR_LOCK).
 MIN_DISTINCT_IPS_FOR_LOCK = 3
 
 
@@ -157,17 +158,20 @@ def _failures_since(db: Session, secret: Secret, since: datetime, **filters) -> 
     return int(q.scalar() or 0)
 
 
-def _distinct_failure_ips(db: Session, rec: SecretRecipient, since: datetime) -> int:
-    return int(
-        db.query(func.count(func.distinct(SecretAccessEvent.ip)))
-        .filter(
-            SecretAccessEvent.recipient_id == rec.id,
-            SecretAccessEvent.outcome == SecretAccessOutcome.wrong_passphrase,
-            SecretAccessEvent.created_at >= since,
-        )
-        .scalar()
-        or 0
+def _failure_sources(db: Session, rec: SecretRecipient, since: datetime) -> list[str | None]:
+    """The source of each wrong passphrase through this link or address since
+    `since`: an IPv4 address, or the /64 of an IPv6 one
+    (`client_ip.source_of`), as `public_link._failure_sources` counts them.
+    Counted per address, one /64 rotating addresses escaped the per-source
+    throttle and alone supplied the distinct sources that lock the secret for
+    its real recipient. The throttle and the lock keep the window small, so the
+    fold runs here."""
+    rows = db.query(SecretAccessEvent.ip).filter(
+        SecretAccessEvent.recipient_id == rec.id,
+        SecretAccessEvent.outcome == SecretAccessOutcome.wrong_passphrase,
+        SecretAccessEvent.created_at >= since,
     )
+    return [source_of(ip) if ip else None for (ip,) in rows]
 
 
 def _throttled() -> AppError:
@@ -605,7 +609,8 @@ def reveal_by_token(
         if not passphrase:
             raise AppError(400, "SECRET_PASSPHRASE_REQUIRED", "This secret needs its passphrase.")
         since = now - timedelta(seconds=lim.passphrase_window_sec)
-        if _failures_since(db, secret, since, recipient_id=rec.id, ip=_clip_ip(ip)) >= lim.passphrase_rate_limit:
+        source = source_of(ip) if ip else None
+        if sum(s == source for s in _failure_sources(db, rec, since)) >= lim.passphrase_rate_limit:
             raise _throttled()
     try:
         data_key = _unwrap(secret, passphrase)
@@ -679,9 +684,9 @@ def _token_wrong_passphrase(
         # Throttle + lock: lock this address/link for everyone only when the
         # failures in the window come from several sources. One source is
         # stopped by the per-source throttle above and cannot lock anyone out.
-        since = utc_now() - timedelta(seconds=lim.passphrase_window_sec)
-        failures = _failures_since(db, secret, since, recipient_id=rec.id)
-        if failures >= lim.passphrase_rate_limit and _distinct_failure_ips(db, rec, since) >= MIN_DISTINCT_IPS_FOR_LOCK:
+        sources = _failure_sources(db, rec, utc_now() - timedelta(seconds=lim.passphrase_window_sec))
+        failures = len(sources)
+        if failures >= lim.passphrase_rate_limit and len(set(sources)) >= MIN_DISTINCT_IPS_FOR_LOCK:
             rec.locked_until = utc_now() + timedelta(seconds=lim.passphrase_lockout_sec)
             _event(db, secret, SecretAccessOutcome.locked, rec=rec, ip=ip)
             logger.warning(

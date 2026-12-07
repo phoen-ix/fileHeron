@@ -98,6 +98,9 @@ PASSWORD_RESET_TTL = timedelta(hours=1)
 # lifetime), whatever the source addresses. It bounds the rate, not how many are
 # live: links sent late in one window are still live early in the next.
 _RESET_LINKS_PER_ACCOUNT = 3
+# The per-account window for the code that finishes a sign-in begun with SSO,
+# which the login lock no longer gates (complete_pending_second_factor).
+_PENDING_CODE_BUCKET = "twofa_pending"
 
 # A fixed Argon2 hash used only to equalize wall-clock time on the
 # unknown-email branch of authenticate_first_factor, so a missing account
@@ -623,7 +626,7 @@ async def authenticate_first_factor(
 
 
 def assert_account_may_sign_in(
-    db: Session, user: User, *, email_value: str | None = None, request: Request | None
+    db: Session, user: User, *, email_value: str | None = None, request: Request | None, check_lock: bool = True
 ) -> None:
     """The account-state gate a sign-in passes once its credential has verified:
     disabled -> 403 ACCOUNT_DISABLED, locked -> 423 ACCOUNT_LOCKED (with
@@ -633,10 +636,17 @@ def assert_account_may_sign_in(
     password+passkey completion route each carried their own copy, and the last
     one refused without writing any row at all (audit 2026-11-07).
 
+    `check_lock=False` for a sign-in that uses no password (a passkey alone).
+    `users.locked_until` is set by wrong passwords, which anyone who knows the
+    address can type, so it gates only the password paths - the reasoning L30
+    applied to API tokens (`dependencies.get_actor`). Refusing passkey and SSO
+    sign-in too let a stranger keep a passkey-only or SSO user out for as long
+    as they kept typing.
+
     The pending-token completions (an SSO or passkey FIRST factor finishing with
-    a code or passkey) deliberately keep their own locked-only check: their
-    first factor already judged the account, and the SSO path admits a local
-    account whose email is unverified - a rule that belongs to it, not here."""
+    a code or passkey) deliberately keep their own checks: their first factor
+    already judged the account, and the SSO path admits a local account whose
+    email is unverified - a rule that belongs to it, not here."""
     ip = _request_ip(request)
     email_value = email_value or user.email
     if user.is_disabled:
@@ -652,7 +662,7 @@ def assert_account_may_sign_in(
         )
         db.commit()
         raise AppError(403, "ACCOUNT_DISABLED", "This account has been disabled.")
-    if rate_limit_svc.is_account_locked(user):
+    if check_lock and rate_limit_svc.is_account_locked(user):
         locked_until = user.locked_until.isoformat() if user.locked_until else None
         _record_login_attempt(db, email_value=email_value, ip=ip, outcome=LoginOutcome.locked)
         record_audit_event(
@@ -728,7 +738,10 @@ async def login(
     if totp_svc.is_enabled(user):
         if not totp_code:
             db.commit()
-            raise AppError(401, "TOTP_REQUIRED", "Two-factor code required.")
+            # The prompt for the code, on every 2FA sign-in - not an error, so
+            # it stays out of the error log (`/2fa/complete` with no code at all
+            # still goes in).
+            raise AppError(401, "TOTP_REQUIRED", "Two-factor code required.", capture=False)
         if not totp_svc.verify_at_login(db, user=user, code=totp_code):
             just_locked, should_email = rate_limit_svc.record_failure(db, user=user)
             _record_login_attempt(db, email_value=em_email, ip=ip, outcome=LoginOutcome.bad_totp)
@@ -761,7 +774,7 @@ async def login(
         # session and no record_success: /api/auth/webauthn/begin + /complete
         # (password + passkey) finishes it.
         db.commit()
-        raise AppError(401, "WEBAUTHN_REQUIRED", "Sign in with your passkey to finish.")
+        raise AppError(401, "WEBAUTHN_REQUIRED", "Sign in with your passkey to finish.", capture=False)
 
     # Success path
     rate_limit_svc.record_success(db, user=user)
@@ -1073,8 +1086,20 @@ async def complete_pending_second_factor(
     ip = _request_ip(request)
 
     # Re-check account state: the pending token was minted in a prior request.
-    if rate_limit_svc.is_account_locked(user):
-        raise AppError(423, "ACCOUNT_LOCKED", "Account is temporarily locked.")
+    # The login lock gates only a sign-in that began with the password (`webauthn`:
+    # password + a passkey without user verification). After SSO it is not read -
+    # a stranger's wrong passwords set it - so the code is bounded per account by
+    # a window of its own, as many guesses per lock duration as the lock allows.
+    if via == "webauthn":
+        if rate_limit_svc.is_account_locked(user):
+            raise AppError(423, "ACCOUNT_LOCKED", "Account is temporarily locked.")
+    elif not rate_limit_svc.check_user_allowed(
+        _PENDING_CODE_BUCKET,
+        user.id,
+        settings_registry.effective(db, settings_registry.K.LOCKOUT_THRESHOLD),
+        60 * settings_registry.effective(db, settings_registry.K.LOCKOUT_DURATION_MIN),
+    ):
+        raise AppError(429, "RATE_LIMITED", "Too many attempts; try again shortly.")
     if not totp_svc.is_enabled(user):
         # Nothing to challenge - refuse rather than mint a session, because a
         # token issued for a 2FA user should never outlive their 2FA.
@@ -1120,6 +1145,7 @@ async def complete_pending_second_factor(
     # and locked_until, so calling it at the first factor - as the OIDC callback
     # used to - handed a failing second factor a freshly reset lockout counter.
     rate_limit_svc.record_success(db, user=user)
+    rate_limit_svc.reset_user_window(_PENDING_CODE_BUCKET, user.id)
     access, expires_in, refresh_plain = finalize_successful_login(
         db,
         user=user,
@@ -1140,17 +1166,29 @@ def _require_passkey_signin(db: Session) -> None:
         raise AppError(403, "PASSKEY_SIGNIN_DISABLED", "Passkey sign-in is switched off.")
 
 
-def _record_passkey_failure(db: Session, *, user: User | None, request: Request | None, reason: str, via: str) -> None:
-    """The login_attempts row and the login_failure audit a failed passkey owes
-    - and deliberately NOT record_failure. A credential id is no secret (it
-    travels in clear in every ceremony), so counting failures against the
-    account it names would hand anyone a lever to lock that account out. The
-    routes bound passkey attempts per IP instead."""
+def record_refused_sign_in(
+    db: Session,
+    *,
+    user: User | None,
+    request: Request | None,
+    reason: str,
+    via: str,
+    outcome: LoginOutcome = LoginOutcome.bad_passkey,
+    email_value: str | None = None,
+) -> None:
+    """The login_attempts row and the login_failure audit a refused sign-in owes,
+    committed - and deliberately NOT record_failure.
+
+    A failed passkey: a credential id is no secret (it travels in clear in every
+    ceremony), so counting failures against the account it names would hand
+    anyone a lever to lock that account out. The routes bound passkey attempts
+    per IP instead. An SSO callback that refuses (`oidc.handle_callback`): the
+    IdP proved the identity, the account refused it - no secret was guessed."""
     _record_login_attempt(
         db,
-        email_value=user.email if user is not None else None,
+        email_value=email_value or (user.email if user is not None else None),
         ip=_request_ip(request),
-        outcome=LoginOutcome.bad_passkey,
+        outcome=outcome,
     )
     record_audit_event(
         db,
@@ -1185,12 +1223,12 @@ async def login_with_passkey(
     try:
         user = await webauthn_svc.signin_complete(db, session_key=session_key, credential_response=credential_response)
     except webauthn_svc.PasskeySigninError as e:
-        _record_passkey_failure(db, user=e.user, request=request, reason=f"passkey_{e.reason}", via="passkey")
+        record_refused_sign_in(db, user=e.user, request=request, reason=f"passkey_{e.reason}", via="passkey")
         raise AppError(401, "PASSKEY_SIGNIN_FAILED", "That passkey could not sign you in.") from None
 
-    # The same account-state gate as the password flow; the assertion is spent
-    # either way.
-    assert_account_may_sign_in(db, user, request=request)
+    # The same account-state gate as the password flow, minus the login lock:
+    # no password is used here. The assertion is spent either way.
+    assert_account_may_sign_in(db, user, request=request, check_lock=False)
 
     rate_limit_svc.record_success(db, user=user)
     access, expires_in, refresh_plain = finalize_successful_login(
@@ -1218,9 +1256,9 @@ def _pending_for_passkey(db: Session, pending_token: str, settings) -> tuple[Use
     # passkey a second time.
     if via == "webauthn":
         raise AppError(409, "PASSKEY_ALREADY_PRESENTED", "This sign-in already used your passkey; enter your code.")
+    # No login-lock check: what is left began with SSO, and neither it nor a
+    # passkey uses the password the lock guards (see assert_account_may_sign_in).
     _require_passkey_signin(db)
-    if rate_limit_svc.is_account_locked(user):
-        raise AppError(423, "ACCOUNT_LOCKED", "Account is temporarily locked.")
     return user, via
 
 
@@ -1252,7 +1290,7 @@ async def complete_pending_with_passkey(
     """Finish a pending sign-in with a passkey. Like
     complete_pending_second_factor, record_success waits for this second factor.
     A failed passkey does not count towards the lockout - see
-    _record_passkey_failure."""
+    record_refused_sign_in."""
     user, via = _pending_for_passkey(db, pending_token, settings)
     try:
         result = await webauthn_svc.authenticate_complete(
@@ -1261,16 +1299,16 @@ async def complete_pending_with_passkey(
     except AppError as e:
         if e.code == "WEBAUTHN_NO_CHALLENGE":
             raise
-        _record_passkey_failure(db, user=user, request=request, reason="passkey_verify_failed", via=via)
+        record_refused_sign_in(db, user=user, request=request, reason="passkey_verify_failed", via=via)
         raise
     # The ceremony's session is bound to the account it was started for, and
     # that need not be the one this pending token names: both are bearer values
     # the caller chose. Finish only the sign-in the passkey belongs to.
     if result.user.id != user.id:
-        _record_passkey_failure(db, user=user, request=request, reason="passkey_user_mismatch", via=via)
+        record_refused_sign_in(db, user=user, request=request, reason="passkey_user_mismatch", via=via)
         raise AppError(401, "WEBAUTHN_VERIFY_FAILED", "Passkey verification failed.")
     if totp_svc.is_enabled(user) and not result.user_verified:
-        _record_passkey_failure(db, user=user, request=request, reason="passkey_no_uv", via=via)
+        record_refused_sign_in(db, user=user, request=request, reason="passkey_no_uv", via=via)
         raise AppError(401, "WEBAUTHN_VERIFY_FAILED", "Passkey verification failed.")
 
     rate_limit_svc.record_success(db, user=user)

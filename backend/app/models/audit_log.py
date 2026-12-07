@@ -232,6 +232,13 @@ class AuditEventType(str, enum.Enum):
     secret_request_cancelled = "secret_request_cancelled"
     secret_request_expired = "secret_request_expired"
     secret_request_link_shown = "secret_request_link_shown"  # the requester copied a link again
+    # A user ended their own session(s) from the account page: one
+    # (`self_revoked`) or every other (`self_revoked_others`, with the count).
+    refresh_token_self_revoked = "refresh_token_self_revoked"
+    # A share was announced but its link could not be mailed to the outside
+    # addresses that asked for it (no live public link, or its URL could not
+    # be rebuilt): they were never told (audit 2026-12, B3-10).
+    share_external_link_not_sent = "share_external_link_not_sent"
 
 
 # In SQLite, BigInteger PRIMARY KEY does NOT autoincrement - only INTEGER PK

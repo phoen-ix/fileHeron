@@ -27,7 +27,7 @@ async def _enable_totp(client, email: str, password: str) -> tuple[str, list[str
     enable = await client.post(
         "/api/account/2fa/enable",
         headers={"Authorization": f"Bearer {access}"},
-        json={"code": code},
+        json={"code": code, "password": password},
     )
     assert enable.status_code == 200, enable.text
     return secret, enable.json()["recovery_codes"]
@@ -57,7 +57,7 @@ async def test_enable_with_invalid_code_fails(make_user, client):
     bad = await client.post(
         "/api/account/2fa/enable",
         headers={"Authorization": f"Bearer {access}"},
-        json={"code": "000000"},
+        json={"code": "000000", "password": "LongCorrectHorse123!"},
     )
     assert bad.status_code == 401
     assert bad.json()["code"] == "INVALID_TOTP"

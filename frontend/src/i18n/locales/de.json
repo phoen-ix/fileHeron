@@ -114,7 +114,7 @@
     "FINAL_SIZE_MISMATCH": "Die hochgeladene Größe stimmt nicht mit der angekündigten überein.",
     "FORBIDDEN": "Dafür fehlen die nötigen Rechte.",
     "FORBIDDEN_KIND": "Sie können diese Art von Freigabe nicht erstellen.",
-    "GROUP_IN_USE": "Diese Gruppe ist noch Empfänger einer aktiven Freigabe und kann nicht gelöscht werden.",
+    "GROUP_IN_USE": "Diese Gruppe ist noch Empfänger einer Freigabe (aktiv, in Prüfung oder abgelehnt), eines aktiven Geheimnisses oder einer offenen Geheimnis-Anfrage und kann nicht gelöscht werden.",
     "GROUP_NAME_REQUIRED": "Geben Sie einen Gruppennamen ein.",
     "GROUP_NAME_TAKEN": "Eine Gruppe mit diesem Namen existiert bereits.",
     "GROUP_NOT_FOUND": "Eine oder mehrere ausgewählte Gruppen existieren nicht mehr.",
@@ -192,6 +192,7 @@
     "OIDC_BAD_ISSUER": "Die Antwort des Identitätsanbieters konnte nicht verifiziert werden.",
     "OIDC_BAD_NONCE": "Der Anmeldeversuch konnte nicht verifiziert werden. Bitte erneut beginnen.",
     "OIDC_BAD_SIGNATURE": "Die Antwort des Identitätsanbieters konnte nicht verifiziert werden.",
+    "OIDC_DENIED": "Die Anmeldung wurde beim Identitätsanbieter abgebrochen oder abgelehnt. Bitte erneut beginnen.",
     "OIDC_DISABLED": "Single Sign-on ist nicht aktiviert.",
     "OIDC_DISCOVERY_TOO_LARGE": "Die Konfigurationsantwort des Identitätsanbieters war zu groß.",
     "OIDC_EMAIL_MISMATCH": "Der Identity-Provider hat eine andere E-Mail-Adresse zurückgegeben als dein fileHeron-Konto. Verbindung abgelehnt.",
@@ -265,7 +266,7 @@
     "TOTP_ALREADY_ENABLED": "Zwei-Faktor-Auth ist für dieses Konto bereits aktiv.",
     "TOTP_NOT_ENABLED": "Zwei-Faktor-Auth ist nicht aktiviert.",
     "TOTP_REQUIRED": "Bitte gib den sechsstelligen Code aus deiner Authenticator-App ein.",
-    "TOTP_SECRET_UNAVAILABLE": "Ihr Zwei-Faktor-Schlüssel kann nicht gelesen werden. Ein Administrator muss Ihr Gerät neu registrieren.",
+    "TOTP_SECRET_UNAVAILABLE": "Ihr Zwei-Faktor-Schlüssel kann nicht gelesen werden. Melden Sie sich mit einem Wiederherstellungscode an und schalten Sie die Zwei-Faktor-Authentifizierung dann aus und wieder ein.",
     "TOTP_SETUP_MISSING": "Bitte zuerst die Einrichtung der Zwei-Faktor-Auth starten.",
     "TUSD_INVALID_UPLOAD_ID": "Dieser Upload konnte nicht identifiziert werden. Bitte starten Sie ihn erneut.",
     "TUS_ENVELOPE_EXPIRED": "Die Upload-Autorisierung ist abgelaufen. Bitte starten Sie den Upload erneut.",
@@ -750,12 +751,12 @@
     "mode": {
       "verify_new": "Über die neue Adresse bestätigen",
       "verify_both": "Über beide Adressen bestätigen",
-      "immediate": "Sofort übernehmen (ohne Bestätigung)"
+      "immediate": "Admin-Änderungen sofort übernehmen"
     },
     "mode_help": {
       "verify_new": "Empfohlen. Die E-Mail ändert sich erst, nachdem ein Link an die neue Adresse angeklickt wurde. Die alte Adresse funktioniert weiter und erhält eine Sicherheitsmeldung mit Abbrechen-Link.",
       "verify_both": "Am sichersten. Ein Link wird an die alte und die neue Adresse gesendet; die Änderung wird erst wirksam, wenn beide angeklickt wurden. Hinweis: Ist das alte Postfach nicht erreichbar, wird die Änderung blockiert - nutze dann eine Admin-Änderung mit „sofort übernehmen“.",
-      "immediate": "Die Adresse ändert sich sofort (Admins wird vertraut). Eine Sicherheitsmeldung geht trotzdem an die alte Adresse. Setzt voraus, dass die Adresse korrekt eingegeben wurde."
+      "immediate": "Eine Änderung durch einen Admin gilt sofort. Ändern Benutzer ihre Adresse selbst, wird sie trotzdem über die neue Adresse bestätigt. Eine Sicherheitsmeldung geht trotzdem an die alte Adresse. Setzt voraus, dass die Adresse korrekt eingegeben wurde."
     },
     "oidc_label": "Wenn der Benutzer sich per SSO anmeldet",
     "oidc": {
@@ -986,7 +987,7 @@
     "title": "Site-URL",
     "intro": "Die URL, unter der die SPA erreichbar ist. Wird in allen E-Mail-Links, öffentlichen Link-URLs, In-App-Benachrichtigungen und Post-OIDC-Weiterleitungen verwendet.",
     "url_label": "Öffentliche Site-URL",
-    "url_help": "Schema angeben (https:// empfohlen). Kein abschließender Slash. Speichern wirkt sofort für neue E-Mails und Benachrichtigungen.",
+    "url_help": "Nur die Adresse der Seite: Schema und Host, optional ein Port (z. B. https://files.example.com) - kein Pfad. Speichern wirkt sofort für neue E-Mails und Benachrichtigungen.",
     "env_fallback": "Fallback auf die Umgebungsvariable APP_URL: {url}",
     "override_active": "Override aktiv",
     "security_note": "Zwei Bereiche bleiben auf dem Env-Wert und werden NICHT durch dieses Feld geändert: WebAuthn-Passkey-RP-Origin (Änderung würde alle registrierten Passkeys still invalidieren) und OIDC-Redirect-URI (IdPs akzeptieren nur die vorregistrierte URI exakt).",
@@ -1226,6 +1227,7 @@
       "share_pending_approval": "Freigabe benötigt Genehmigung",
       "share_approved": "Freigabe genehmigt",
       "share_rejected": "Freigabe abgelehnt",
+      "share_files_discarded": "Hinzugefügte Dateien verworfen",
       "public_link_downloaded": "Öffentlicher Link heruntergeladen",
       "file_quarantined": "Datei unter Quarantäne",
       "file_quarantine_released": "Datei aus Quarantäne freigegeben",

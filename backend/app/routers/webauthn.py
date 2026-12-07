@@ -222,11 +222,24 @@ async def auth_complete(
     response: Response,
     db: Session = Depends(get_db),
 ) -> dict:
-    result = await webauthn_svc.authenticate_complete(
-        db,
-        session_key=payload.session,
-        credential_response=payload.credential,
-    )
+    try:
+        result = await webauthn_svc.authenticate_complete(
+            db,
+            session_key=payload.session,
+            credential_response=payload.credential,
+        )
+    except webauthn_svc.PasskeyAssertionError as e:
+        # The password passed at /begin; the passkey did not. Recorded like the
+        # pending-token completion records it, and like it not counted towards
+        # the lockout (`record_refused_sign_in`). This route wrote nothing.
+        auth_svc.record_refused_sign_in(
+            db,
+            user=db.get(User, e.user_id),
+            request=request,
+            reason=f"passkey_{e.code.removeprefix('WEBAUTHN_').lower()}",
+            via="webauthn",
+        )
+        raise
     user = result.user
 
     # The /begin gate verified account state, but that was a prior request -

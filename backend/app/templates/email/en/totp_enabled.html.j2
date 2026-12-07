@@ -1,0 +1,15 @@
+{% extends "layout.html.j2" %}
+{% import "_components.html.j2" as ui %}
+{% block subject %}Two-factor authentication was turned on{% endblock %}
+{% block content %}
+  {{ ui.eyebrow("Security notice") }}
+  {{ ui.headline("Two-factor authentication was turned on") }}
+  {{ ui.para("Hi " ~ display_name ~ ",") }}
+  {{ ui.para("Two-factor authentication was just turned on for your " ~ app_name ~ " account. Signing in now also asks for a code from the authenticator app that was set up.") }}
+  {% call ui.specs() %}
+    {{ ui.spec("sign-in source", ip_hint|default("unknown")) }}
+  {% endcall %}
+  {{ ui.note("If you did this, you can safely ignore this email.") }}
+  {% call ui.para() %}If you did <strong>not</strong>, someone else has access to your account. Reset your password now - that also signs out every session - then tell your administrator that the authenticator on your account is not yours.{% endcall %}
+  {{ ui.button(reset_url, "Reset my password", gap=0) }}
+{% endblock %}

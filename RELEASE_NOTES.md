@@ -1,3 +1,473 @@
+# file:Heron v2.37.0
+
+**The fixes from a full audit of file:Heron (December 2026): sign-in, share
+approval, uploads, mail, configuration backups, the nightly backup and the
+updater.** Most of them need nothing from you. What changes for admins comes
+first; the steps on the host are under *On this update* at the end. Two of them
+are best done before you update, because the nightly backup changes: install
+rsync 3.1.3 or newer, and copy the backup and restore-drill systemd units again.
+
+**Change: turning on two-factor sign-in and connecting SSO ask for your
+password.** Both open a small password dialog, as adding a passkey does, and
+the account's owner is notified when either happens. An authenticator or an SSO
+identity added from a borrowed session would otherwise lock the owner out or
+let someone else in. An account that has only ever signed in through SSO has no
+password: its owner sets one with **Forgot password** first.
+
+**Change: webhooks no longer reach file:Heron's own network.** A webhook URL
+that points at a service of this installation (the database, Valkey, the other
+containers on its Docker network) or at the Docker host is refused when it is
+saved and on every delivery. Receivers elsewhere on your network work as
+before. A webhook that points there today fails with `URL_BLOCKED` after the
+update: run its receiver outside file:Heron's Docker network, or set
+`WEBHOOK_OWN_NETWORK_CIDRS` in `.env` to the networks webhooks must not reach
+(it replaces the automatic list, so what it leaves out is allowed) and run
+`docker compose up -d backend worker`. The setting is meant for a backend on
+the host network, where the automatic list would cover your whole LAN.
+
+**Change: the email-change mode *Apply immediately (no verification)* applies
+only an admin's change at once.** It is now called *Apply admin changes
+immediately*. Someone changing their own address confirms it from the new
+address; a change an admin makes still applies at once. Before, anyone could take an address they do not
+own, receive the shares sent to it and be linked to its SSO sign-in.
+
+**Change: a lockout after wrong passwords blocks only password sign-in.**
+Anyone who knows an address can set it off, so passkey and SSO sign-in, which
+do not use the password, keep working while it lasts. The code step after an
+SSO sign-in has its own limit per account.
+
+**Change: encrypted archives are "unscanned", not "clean".** ClamAV cannot read
+a password-protected archive or document, or an archive past its size and depth
+limits, and reported such files as clean. They are now delivered marked
+*unscanned* and without Preview, as files too large to scan already were.
+Malware ClamAV does find inside such an archive is still quarantined.
+
+**Change: a new release source switches automatic updates off.** Saving a
+different update-check URL on **Status & updates** turns automatic updates off
+and forgets what the old address announced; the page says so. Turn them on
+again (with your password) and press **Check now**. An automatic update installs
+only a release read from the address configured at that moment. On the
+**Testing** channel the release check now runs at least hourly, whatever its
+schedule says (a switched-off check stays off).
+
+**Change: restoring a backup's settings alone matches people by name.**
+Restored without the backup's user accounts and groups, the lists of who may
+approve shares, create public links or API tokens and send secrets, and the
+groups that must use two-factor, were applied by the numbers they had on the
+other instance - user 7 there became whoever is user 7 here. Each entry is now
+matched by email address or group name. One that cannot be matched is dropped,
+and the preview and the import's warnings name it. Backups made before this
+release record no names, so restoring their settings alone drops those entries:
+check the lists afterwards. A two-factor group whose number still exists here
+is kept and named, so two-factor is never lifted by mistake.
+
+**New: `scripts/reset_2fa.py`** for someone who lost both the authenticator and
+the recovery codes, which nothing could clear before:
+`docker compose exec backend python scripts/reset_2fa.py <email>` removes the
+person's authenticator and recovery codes (their passkeys too with
+`--passkeys`) and signs them out everywhere. Where two-factor is required, they
+set it up again at their next sign-in.
+
+**Fixes: sign-in and accounts.**
+
+- Cancelling at the identity provider, a switched-off provider and an
+  unreachable one bring you back to the sign-in page (or the account page) with
+  a message instead of a raw error page.
+- Recovery codes are accepted as people type them: lower case, without the
+  hyphen, with spaces. They were refused and counted towards the lockout. A
+  wrong recovery code after an SSO or passkey sign-in gets the same message as
+  at password sign-in.
+- A deep link keeps its full address through an SSO sign-in and through a
+  passkey sign-in that still asks for a second factor. Someone required to set
+  up two-factor is taken on to their start page once they have saved their
+  recovery codes. An invited person is registered in the language the
+  invitation page was shown in.
+- A pending invite stops working when its sender is disabled or may no longer
+  invite that role.
+- 256 characters is the longest password everywhere: the setup wizard accepted
+  longer ones that could never sign in.
+- When a two-factor secret cannot be read, the message names the remedy that
+  exists: sign in with a recovery code, then turn two-factor off and on again.
+- `rotate_jwt_secret.py` now really signs everyone out, as the runbook says. API
+  tokens keep working.
+- **Sign-in log and audit log:** a failed passkey after a correct password, an
+  SSO sign-in to a disabled account and an SSO identity without an account are
+  recorded like other refused sign-ins, and ending your own sessions is
+  recorded. A reset caused by someone's own email change is no longer logged as
+  forced by an admin. The routine "enter your code" step no longer fills the
+  error log.
+- The hourly token cleanup also deletes reset, verification and email-change
+  links that ended more than `REFRESH_TOKEN_RETENTION_DAYS` ago (30 by default);
+  every Forgot password left a row for good.
+- **Users page:** clearing a quota makes the storage unlimited (the old limit
+  stayed), and a blank display name is refused.
+
+**Fixes: shares and approval.**
+
+- **Files added to an approved share** are offered to the approvers even while
+  the share's own announcement still waits. Releasing them covers only the
+  files the approver reviewed; one uploaded during the decision stays pending.
+  Recipients are mailed only when the sender chose to notify them, and only
+  once the files are scanned. A share approved before its files arrived is
+  announced when an approver releases them, counting only released files.
+- **Discarding added files** takes an optional reason for the sender and a
+  second click; if the files changed meanwhile, the form closes and the
+  approver looks again. The sender is told the added files were removed and the
+  rest of the share is unchanged - not "share rejected, resubmit it" - and the
+  bell says "Files you added to a share were discarded".
+- The sender or an admin can change the expiry of a share that awaits approval
+  (to a date; a "days after it is ready" choice cannot pass before approval). An
+  approver refused because the expiry has passed is told the sender must extend
+  it. An approver previewing an added file is recorded in its access trail, and
+  one deciding added files is told when the share has a public link.
+- **Public links:** admins see the public-link panel on every active share and
+  can create, copy, re-limit or revoke the link there. The share's owner can
+  revoke a link an admin attached, and its download notices go to the owner. A
+  refused download-limit raise says only an admin can raise it. The panel says
+  when the link could not be loaded, with **Retry**, instead of offering a new
+  one. A link or secret locked after wrong passwords no longer shows as locked
+  once the lock has ended. After sending a share held for approval, the upload
+  screen says its public link works once the share is approved.
+- A share's page shows for each outside address whether its link was mailed,
+  will be mailed when the files are ready, or must be sent by hand. It offers
+  Download, Preview and Download all only to someone who may fetch the files,
+  and only while the download limit is not used up.
+- A live share that never received a file ends as failed once the upload stale
+  window has passed (3 hours by default); it stayed in its recipients' lists,
+  empty, for good.
+- Changing a share's download limit while a download runs no longer gives that
+  download back. Resuming a "download all" ZIP no longer splices two archives
+  when a file was replaced by another of the same name and size.
+- Deleting a group is also refused while it is a recipient of a rejected share
+  (which can be resubmitted), an active secret or an open secret request; the
+  message says how many of each.
+- **Lists and secrets:** a new search or sort in the share lists clears the
+  selection, so a bulk action touches only rows you can see. A secret request's
+  answer lifetime shows as it was set ("for 1 hour"), not rounded up to a day;
+  where secrets are limited to fewer than 7 days, the forms start on the
+  longest allowed choice; a just-revealed secret stays on screen when the
+  refresh after it fails.
+- The public share page shows its errors in the page's language. A file too
+  large to scan has no Preview button there or on the share page. Escape
+  closes the file preview even after a click inside it.
+
+**Fixes: uploads.**
+
+- A file dropped again after its upload failed uploads into a new entry
+  instead of completing the abandoned one; Retry still continues where it
+  stopped. Removing a failed file, or Cancel and *Create another*, ends its
+  upload on the server, so the share's announcement no longer waits for it.
+- A share is no longer announced while a small file is still arriving by
+  direct upload (the desktop client sends small files this way). Recipients
+  heard about the files that had landed and never about the late one.
+- An upload whose bytes were stored but whose last step failed is completed
+  and scanned by the next sweep or by the upload server's retry, instead of
+  failing the share. Two uploads of one file that finish together store and
+  scan it once. Cancelling one upload no longer deletes the file while another
+  upload of it is being stored. Parallel direct uploads to one share no longer
+  wait for each other.
+- If none of a new share's files arrive, the progress screen says so and offers
+  to discard the share. Its activity log shows the newest 200 lines, so
+  thousands of files no longer slow it down.
+- A 0- or 1-byte file is no longer charged twice when the desktop client
+  downloads it.
+
+**Fixes: antivirus and quarantine.**
+
+- An admin purge whose file delete fails ends the file anyway and records the
+  leftover bytes ("file purge failed"). Files the retention task purged now end
+  as deleted, so they leave the Quarantine page and the Overview count; rows
+  earlier versions left behind are cleaned up on the next run.
+- Downloading a quarantined file no longer stops after 30 seconds, and it works
+  on S3 storage. CSV exports, configuration backups, erasure receipts and
+  mailed-in attachments are no longer cut off after 30 seconds either, and
+  mailed-in attachments download on S3 too.
+- Moving an infected file into quarantine no longer pauses the worker's other
+  jobs (mail, scans, scheduled tasks) for the length of the copy.
+- With "notify admins on quarantine" on, the mail names the uploader and links
+  to the Quarantine page; it greeted every admin as the uploader.
+- The Release / Purge dialog stays open until its request has answered.
+- A virus flag on a share that was once rejected and later approved no longer
+  lets the nightly cleanup delete the share's other files early. File History
+  marks the files of a rejected share as orphaned, and an admin can reclaim
+  them there.
+
+**Fixes: mail.**
+
+- Saving outgoing or inbound mail settings that would send the stored password
+  to another server or login, or over a less secure connection (no TLS,
+  certificate check off), asks for that password again; testing the saved
+  server with those checks off asks for your own. With inbound mail on *Use my
+  outgoing email (SMTP) account*, such a save asks for your own password in a
+  dialog. Confirming the inbound mail Test dialog no longer also saves the page.
+- A mail that could not be handed to the mail queue (for example while Valkey
+  restarts) is marked as an error and counted as undeliverable, so the hourly
+  check alerts; it stayed "queued" for good. Resending one while the queue is
+  unreachable says the service is unavailable.
+- **Inbound mail:** *Leave untouched* no longer marks fetched messages as read.
+  A connection that drops part-way leaves the remaining messages for the next
+  fetch instead of skipping them; a message that drops it three runs in a row
+  is skipped and left on the server, with an audit entry. A storage error
+  (for example a full disk) skips only that message.
+- A customised English mail used for a language without its own version is
+  entirely English, subject, footer and date format included. `[LOCKED_UNTIL]`
+  in a customised lockout warning shows the local time with its time zone.
+- Resending a logged mail about an account sends it to the account's current
+  address. Notification mails no longer offer an email address to unsubscribe
+  (nothing read it); one-click unsubscribe and the manage link stay.
+
+**Fixes: configuration backup and erasure.**
+
+- Restoring a backup with logs no longer brings back the sign-ins, mail,
+  addresses, file names or notifications of someone erased after the backup was
+  taken: every logs import erases them again. It no longer duplicates the
+  erasure receipt, and a logs-only import matches each row's person by email
+  address, never by a number that belongs to someone else here.
+- An import no longer copies another instance's scheduler clocks, release
+  check or update state, and no longer leaves the replaced logo on storage.
+- The preview lists the same users as the import, and shows the mail relay,
+  alert recipients and update source the backup installs, whether it turns
+  encryption at rest on or off, and which list entries it will drop or keep.
+  An import that switches encryption at rest is recorded in the audit log like
+  the switch itself.
+- A user an import could not erase is left disabled and signed out, named in
+  the result and recorded as `user_disabled` in the audit log; erase them from
+  their user page. A user whose files cannot all be deleted is erased properly
+  instead of deleted with the files left on disk.
+- Notification types from a newer release no longer break the notification
+  settings or the export after a Rollback.
+- Erasing someone also removes their address from audit entries when it has
+  non-ASCII characters or is longer than 64 characters, and no longer removes
+  the sign-ins, mail log or mailed-in documents of a similar-looking address
+  (müller and muller).
+
+**Fixes: admin pages.**
+
+- A settings page that cannot load shows the error in place of the form. It
+  showed default values, and Save then overwrote the real settings (two-factor
+  enforcement, share approval, token and public-link policies and others). The
+  site URL, timezone and email pages show their load error too.
+- A slower answer no longer overwrites a newer choice: email templates, the
+  backup import preview, webhook deliveries, the analytics range. Search
+  results and *Recently changed* scroll to the setting. Cancel in a group's
+  Edit form discards the changes; they came back and were saved with the next
+  edit.
+- The site URL takes only scheme, host and port, and says what to enter; a
+  pasted address with a path broke every link in outgoing mail. Legal pages and
+  email templates too long to store are refused with a clear message, and the
+  maintenance banner is limited to 280 characters.
+- **Status & updates** and **Scheduled tasks** update by themselves when a task
+  finishes. Scheduled tasks keeps a row's unsaved edits, shows the saved
+  schedule after a save, and puts back the schedule in effect when a save is
+  refused.
+- The scan guard page has a control for the most new blocks per minute.
+  Analytics "Top shares" no longer lists shares of erased users, and the admin
+  file list's date filters follow the browser's time zone.
+- **Notifications:** removing one the server had already removed no longer
+  brings it back. A notification that links to this site under another address
+  opens. The bell and **Status & updates** no longer stop receiving live
+  updates ("too many connections") after tabs were closed while connecting.
+
+**Fixes: updates and scheduled tasks.**
+
+- After an update that rolled itself back, **Status & updates** no longer
+  offers a Rollback to the version already running.
+- A postponed or automatic update that fails before restarting anything lifts
+  maintenance mode at once, not 30 minutes later. An update the updater never
+  picks up is marked failed after 30 minutes, reported, and maintenance is
+  lifted. Maintenance an admin turns on by hand is never lifted by an earlier
+  update.
+- A scheduled task stopped by its time limit or a worker shutdown is recorded
+  as failed, with an alert; it stayed "running".
+- A malformed answer from the update source counts as a failed check, not an
+  error. Saving the release channel refreshes the offered update at once, and
+  **Check now** says "Found new release" only for a real upgrade.
+- A pre-update backup waits for Valkey's own background save (up to 5 minutes)
+  instead of failing the update; so does the nightly backup, which also fails
+  now instead of keeping an old snapshot when Valkey refuses to save.
+
+**Fixes: scan guard, webhooks and the error log.**
+
+- Changing the scan guard's IPv6 grouping releases only the automatic IPv6
+  blocks it makes stale; IPv4 and manual blocks stay. Two admins adding
+  allowlist entries at once no longer lose one. The "404 on API paths" signal
+  blocks at the configured number of distinct paths. The credential-stuffing
+  alert no longer reports an office for its own rate-limited sign-ins.
+- Scan guard and error-alert settings take effect the moment they are saved.
+- Webhooks: `occurred_at` is the time of the event, in UTC with its offset, and
+  the same on every retry.
+- With 4xx capture on, only the codes on its list use the capture budget.
+  Errors on secret and secret-request links keep their own paths and alert
+  cooldowns.
+- The nightly history prune deletes inbound-mail attachment files together with
+  their messages.
+
+**For API users.**
+
+- `GET /api/notifications` ignores `unread`, and `unread_count` is the number of
+  notifications the user has. Nothing has marked a notification read since
+  v1.6.1, so the filter matched every one.
+- A wrong recovery code in the second step after SSO or a passkey answers
+  `INVALID_RECOVERY`, as password sign-in does; `INVALID_RECOVERY_CODE` is no
+  longer sent.
+- Shares carry `external_recipient_status`, per outside address.
+- Request bodies are capped at 1 MiB (64 KiB for browser reports; uploads,
+  backup imports and the logo keep their own limits) and answered
+  `413 PAYLOAD_TOO_LARGE` past it.
+
+**Under the hood**, from the same audit: duplicated rules folded into one place
+in the server and the web app, unused code removed, fewer database queries on
+several pages, the admin settings pages on one shared form, and tests that pin
+each change.
+
+## Security
+
+- **SSO subjects are compared exactly.** Where an identity provider's subject is
+  a user name or an address, an account registered there as `Alice` signed in
+  to the file:Heron account linked as `alice`.
+- **SSO set-up.** A provider whose discovery document names a sign-in address
+  that is not `https://` (or `http://` with `OIDC_ALLOW_INSECURE_HTTP`) is
+  refused instead of being sent to the browser. A started SSO connection can be
+  completed only once, and not after **Sign out all other sessions** or a
+  password change.
+- **Password reset.** A reset link stops working once the account's email
+  address or password changes or another of its links is used. Forgot password
+  sends at most three links per account per hour, whoever asks.
+- **IPv6 callers are counted by /64 network** for sign-in, Forgot password,
+  registration, the second-factor step, the first-admin setup, public-link
+  passwords and secret links, as an office behind one IPv4 address already was;
+  so does the credential-stuffing alert. Rotating addresses within one /64 can
+  no longer lock a secret or a public link for its recipient on their own.
+- **No account probing by timing.** The sign-in that sets off a lockout no
+  longer waits for the warning mail, whose delay told whether the account
+  exists.
+- **The setup wizard closes for good** once a first admin exists, however it was
+  created (the wizard, `ADMIN_BOOTSTRAP_EMAIL` or `promote_user.py`).
+- **Accounts.** Invites to and email changes onto the address domain of erased
+  accounts are refused, and an account named "[erased]" is no longer treated
+  as erased. The admin live-status stream refuses an admin who has not yet set
+  up the required two-factor sign-in.
+- **Request size.** The server refuses oversized request bodies itself, whatever
+  proxy sits in front: the documented Traefik routing sends `/api` straight to
+  it, and two large posts could exhaust its memory.
+- **Unfinished uploads.** The upload server handed the bytes of an unfinished
+  large upload - unscanned, unapproved, unlogged - to anyone who had its upload
+  address. That download is switched off.
+- **Share approval.** Releasing a quarantined file from a share waiting for
+  approval sent the share to its recipients unapproved; it now goes back to the
+  approvers. The "waiting for approval" notice goes only to staff who may
+  approve, never to a client.
+- **Mail passwords stay with their server.** Pointing the mail settings at
+  another server, login or a less secure connection kept the stored password,
+  and the next send, poll or test logged in there with it. Email template
+  subjects can no longer contain one-time links (reset, verification,
+  invitation, email-change, secret, answer and download links), and the mail
+  log masks any such token in a subject.
+- **Secret keys stay out of the error log.** Page-not-found and CSP reports
+  were stored with the part of the address after `#`, where secret links carry
+  their key.
+- **The updater** accepts an image only when its signature names the exact
+  release being installed, so an older signed image re-tagged as a newer
+  release is refused. A compromised web container can no longer redirect the
+  updater shim's job file into its private rollback record. A forged release
+  source no longer lingers after the address is changed back, and the release
+  link in the banner and mails must be on `https://` (on that repository's
+  releases page for a GitHub source). A fork that sets `GHCR_OWNER` runs its
+  own verified images after an update instead of pulling upstream's.
+  `install.sh` and `scripts/deploy.sh` verify signatures too.
+- **Configuration backups.** A mail password in a hand-edited backup is stored
+  encrypted, and one an earlier import stored in clear leaves every export as a
+  secret. A backup marking an ordinary setting as encrypted is refused.
+- **Load.** The anonymous branding logo was compressed anew on every request on
+  the server's main loop, which anyone could use to tie up its CPU. Scanner
+  probes that the edge rate-limits get exactly the same 404 as the ones it lets
+  through, so the limit cannot be detected.
+- Also above: webhooks into the stack, "apply immediately" email changes,
+  two-factor and SSO connect without a password, lockouts of passkey and SSO
+  sign-in, encrypted archives stored as clean, allowlists restored by number.
+
+## On this update
+
+- A minor release: automatic updates install it only where the update scope
+  allows minor versions. Like every release since v2.36.0 it reaches the
+  **Testing** channel first and **Stable** once it is promoted.
+- One migration, applied automatically: SSO subjects are compared exactly,
+  case and accents included. Stored links are not changed. Only someone whose
+  identity provider now sends their subject in another case or accent than when
+  they connected is affected: that sign-in no longer finds their account.
+- **The update recreates three services**: Valkey (`redis`), with the app
+  paused for a few seconds, so that from now on it stops cleanly and saves its
+  data; then, once the new app is up, `tusd` (it no longer serves unfinished
+  uploads) and `clamav` (the new `docker/clamav/clamd.conf` that reports
+  encrypted and over-limit archives). The database is unchanged, so there is no
+  forced backup.
+- A Rollback to v2.36.0 moves only the app. ClamAV keeps reporting encrypted and
+  over-limit archives, which v2.36.0 quarantines as infected; release such a
+  file from the Quarantine page.
+- Where the updater cannot sync the infrastructure (local changes in the
+  checkout, an override file, infra sync switched off), the three services and
+  the scripts on the host stay as they are until
+  `git fetch --tags && git merge --ff-only v2.37.0 && docker compose up -d --no-deps redis clamav tusd`.
+  Until then ClamAV still reports encrypted archives as clean.
+- **Once:** after the update, automatic updates install nothing until the
+  release check has run on v2.37.0, because the release it had cached does not
+  record the address it came from. The check runs daily by default (hourly on
+  Testing); **Check now** on **Status & updates** runs it at once.
+- **Changed behaviour to pass on** (details above): two-factor and SSO connect
+  ask for the password, and people who sign in only through SSO set one with
+  Forgot password first; webhooks into the stack fail with `URL_BLOCKED`;
+  *Apply admin changes immediately* applies only admins' email changes; a
+  lockout blocks only password sign-in; encrypted archives arrive *unscanned*.
+
+**On the host - the updater does not do these.** The updater moves the
+checkout to v2.37.0, so the next night's backup already runs the new script:
+do the first two before you update.
+
+- **Install rsync 3.1.3 or newer** (`apt install rsync`); without it the nightly
+  backup fails. The backup now keeps `data/files` and `data/quarantine` as
+  trees in which a file unchanged since the night before is a hard link to the
+  same bytes, so a night copies only what changed and seven nights cost about
+  one copy plus the changes. The database and Valkey are still dumped in full.
+  The first night after the update copies the whole store once. Older backups
+  (`files.tar.gz`) still restore and drill.
+- **Copy `fileheron-backup.service` and `fileheron-restore-drill.service` from
+  `scripts/ops/` again** (keep your own `User=` and paths) and run
+  `sudo systemctl daemon-reload`. They now allow 6 hours instead of 30 minutes
+  (`TimeoutStartSec=6h`): a first full copy stopped by the old limit leaves
+  nothing to link against, and every later night starts from scratch again.
+  The restore drill builds its throwaway copy beside the backups now, not in
+  `/tmp`; `DRILL_WORKDIR` in its unit puts it on another disk. The drill and
+  `scripts/restore.sh` check every file against its recorded checksum first.
+- **`TUS_HOOK_ALLOWED_IPS`**, if you set it to tusd's address: this update
+  recreates tusd, which can give it another address, and every large upload is
+  then refused. Set it to `tusd`, the service name, which v2.37.0 resolves on
+  every hook (then `docker compose up -d backend`). v2.36.0 does not read
+  names; a range of the Docker network (for example `172.18.0.0/16`) works on
+  both, if you change it before the update.
+- **`install.sh` and `scripts/deploy.sh` verify the image signatures**, as the
+  in-app updater does, and pull the verified images by digest. They need Docker
+  Hub (an Alpine image), the Alpine package mirror and Sigstore reachable, and
+  refuse to deploy when they cannot verify (`deploy.sh` exits 4 with nothing
+  changed). A fork that does not sign its images sets
+  `SHIM_REQUIRE_SIGNATURE=false`. `install.sh` installs releases only and
+  writes the one it installed to `.env` (`FH_TAG=vX.Y.Z`, no longer `latest`);
+  a re-run without `--tag` keeps that version, never installs an older one, and
+  checks out the release's tag instead of `main`. Pass `--tag=latest` to move
+  on.
+- **S3 storage:** let the bucket policy allow `s3:ListBucket`. A "download all"
+  archive then checks its files with one listing per 1,000 files; without it,
+  file:Heron checks each file on its own, as before, and says so once in the
+  server log.
+- If you copied the Traefik sample from `docker/traefik/README.md`: the
+  direct-upload body cap (`fileheron-large-body`) is 110 MiB
+  (`maxRequestBodyBytes: 115343360`), not 1 GiB, because Traefik spools every
+  body it accepts there to disk.
+- `make dev` runs as its own compose project, `fileheron_dev`, and refuses to
+  start in a checkout whose `data/` a running stack uses; run it from a
+  separate clone and stop it with `make dev-down`.
+- Desktop client **1.7.0** is released beside it. It still works with servers
+  from v2.6.1 on.
+
 # file:Heron v2.36.0
 
 **Release channels: choose whether this instance gets each release first, or only

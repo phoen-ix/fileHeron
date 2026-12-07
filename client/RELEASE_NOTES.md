@@ -1,3 +1,122 @@
+# Desktop client 1.7.0
+
+**Downloads that never overwrite a file, uploads that survive a break and can be
+cancelled, and folder shares saved as folders.** The fixes from the December
+2026 audit.
+
+Requires server **v2.6.1 or newer** (unchanged). With a server older than
+v2.37.0, a share can still be announced before a file below the direct-upload
+limit has arrived, when that file takes longer than 90 seconds to upload.
+
+---
+
+## Downloads
+
+- **Save all** no longer replaces a file the chosen folder already holds, or
+  one another download is about to save there: the new file is saved as
+  "name (1).ext". A file that appears under the same name while a download runs
+  is kept too. A paused download is continued only if this app paused it in
+  that folder.
+- A download never deletes another program's partial file (such as Firefox's
+  `.part`) or a paused download of another file with the same name; it asks you
+  to choose another name. **Discard** deletes only the app's own partial
+  download. A file whose name ends in `.part` or `.fhdownload` is saved with
+  "_" in place of that dot.
+- **Folder shares:** each file shows its folder, and **Save all to folder**
+  recreates the folders under the folder you choose (names made safe, never
+  outside it). It flattened `a/README.md` and `b/README.md` into `README.md`
+  and `README (1).md`.
+- A download over several connections is charged once against a share's
+  download limit. A 0- or 1-byte file is fetched with one request, without the
+  size probe an older server charged as a download.
+- On Windows, large downloads start at once: the partial file is no longer
+  grown to its full size first, which made the disk write the whole file in
+  zeros.
+- A running download shows **Pause** and **Cancel** when you open its share
+  again, is not started a second time by **Save all**, and tells you when it
+  finishes even after you left the page. Resuming a paused download keeps its
+  progress, also when the server cannot be reached. Pausing or cancelling one
+  that waits behind others takes effect at once.
+- A download the server refuses (file deleted or quarantined, no longer shared
+  with you, download limit reached) says why at once, in your language, and
+  leaves no empty partial file behind. A paused download of a file that has
+  since been deleted or quarantined can be discarded from the share page. When
+  your session has ended, a download stops and asks you to sign in.
+
+## Uploads
+
+- Uploads above the direct-upload limit (100 MB by default) wait out a dropped
+  connection or a restarting server for up to about four minutes, and
+  **Retry** continues a failed one from where the server stopped. An upload the
+  server refuses at the very end (for example because the share ended
+  meanwhile) shows as failed instead of done, and **Retry** uploads it again.
+- **Cancel uploads** on the upload screen, and **Cancel** in **Add files** while
+  files upload (closing its window cancels too). A cancelled upload is ended on
+  the server, so it no longer holds up the share's notice. Signing out stops
+  running uploads, and closing the app or signing out asks first while uploads
+  run.
+- **Add files** stays open when one of several files fails, with the reason
+  under that file; **Upload** retries only the files that have not gone
+  through, and the closing message says how many of how many were added.
+- Recipients of a new share are told once all its files have uploaded and been
+  scanned, instead of after 90 seconds without a new file.
+- After a break, a direct upload no longer sends the file twice: the app renews
+  the session first when less than half of its lifetime is left.
+- Dropping a folder onto **New share** says that folders are not uploaded from
+  the desktop app.
+
+## Signing in and settings
+
+- Pressing Enter again while signing in no longer starts a second sign-in or
+  opens a second main window.
+- A password sign-in to an account that still has to set up two-factor sign-in
+  is refused with a message to set it up on the website first (or to use an API
+  token), instead of opening a main window where everything failed.
+- Signing in again keeps **Diagnostics logging** on when you turned it on in
+  Settings. Settings shows the language you chose, and **Auto** no longer
+  switches the account back to the sign-in language.
+
+## Shares and secrets
+
+- **Edit expiry** opens on the share's current expiry in the instance's time
+  zone, so **OK** without changes keeps it. A date typed in another format
+  (13.12.2026) shows an error instead of the button doing nothing, and
+  **Never expires** greys out the time. **New share** starts from a fresh form
+  after a share was sent.
+- Share and file states (awaiting approval, rejected, scanning, ...) are shown
+  in your language, and the Inbox/Outbox state filter can select every state; a
+  share awaiting approval was missing under the default **Active**. The
+  Sender/Recipient filter lists two people with the same name separately.
+- A share's public link says "Locked until ..." only while the lock lasts.
+- Escape acts only on the page you are looking at: it no longer closes a share
+  or secret page in another tab, or clears a secret you revealed there.
+- A late answer to an earlier recipient search no longer replaces the results
+  for what you typed since. **Send a secret**, **Request a secret** and
+  answering a request flag a passphrase longer than 256 characters before
+  sending.
+- Refreshing Inbox or Outbox, or switching to either, no longer rebuilds every
+  row, so the window stays responsive with many shares.
+- Error answers that are not in the server's usual format (a proxy's error page
+  during an update) show a short translated message, "server is restarting"
+  for a gateway error. Errors in the app's screens are written to `crash.log`.
+
+## Security
+
+- File names are shown and saved without text-direction control characters
+  (such as right-to-left override), so a program can no longer pose as a PDF.
+- The app accepts a server certificate only when its chain ends at a trusted
+  root certificate; a cached intermediate certificate alone no longer does.
+- With Diagnostics logging on, `app.log` no longer records the full address of
+  each download, so it never holds a temporary download link.
+- When signing in with an API token, changing the server address replaces the
+  token with the one saved for that server (or empties it), so a token is never
+  sent to another server.
+- The `.exe` carries a GitHub build provenance attestation:
+  `gh attestation verify fileheron-client.exe -R phoen-ix/fileHeron` checks
+  where it was built. The published SHA-256 only checks that the download is
+  not damaged.
+- Released beside server v2.37.0.
+
 # Desktop client 1.6.4
 
 **Security fixes.**
@@ -25,8 +144,9 @@ Requires server **v2.6.1 or newer** (unchanged).
 - **Download** and **Save all** are offered only for files that have finished
   their antivirus scan. Files still being scanned were offered too, and every
   such download failed ("scan in progress").
-- An upload no longer fails outright when the server briefly answers "bad
-  gateway" while it updates; the upload retries and continues.
+- A large upload (above the direct-upload limit, sent in resumable parts) no
+  longer fails outright when the server briefly answers "bad gateway" while it
+  updates, once its transfer has started; it retries the part and continues.
 - A session that expired while a share page loaded its public link now signs
   you out cleanly instead of showing the page without the link.
 - After adding files to a share with **Notify recipients** unticked, the app no
@@ -98,8 +218,9 @@ Features and settings are unchanged.
 
 - Updated libraries: pydantic 2.14.0, platformdirs 4.12.4 and the time-zone
   database (tzdata 2026.5).
-- certifi 2026.10.23: the app no longer trusts the emSign root certificates,
-  whose intermediate CA keys were compromised (PYSEC-2026-4320).
+- certifi 2026.10.23 no longer carries the emSign root certificates, whose
+  intermediate CA keys were compromised (PYSEC-2026-4320). The app also trusts
+  the Windows certificate store, so it still trusts them where Windows does.
 
 ---
 

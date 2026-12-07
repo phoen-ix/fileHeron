@@ -388,7 +388,7 @@ export function useUpload(shareId: Ref<string | null>) {
   }
 
   // Clear everything for a fresh "create another" round. The Uppy instance
-  // is kept alive (cancelAll, not close) since the composable persists.
+  // is kept alive (cancelAll, not destroy) since the composable persists.
   function reset() {
     try {
       uppy.cancelAll();
@@ -402,14 +402,12 @@ export function useUpload(shareId: Ref<string | null>) {
 
   const isActive = computed(() => items.value.some((i) => ['preparing', 'uploading', 'finalizing'].includes(i.state)));
 
-  const allDone = computed(() => items.value.length > 0 && items.value.every((i) => i.state === 'done'));
-
-  const totalBytes = computed(() => items.value.reduce((acc, i) => acc + i.file.size, 0));
-  const uploadedBytes = computed(() => items.value.reduce((acc, i) => acc + i.bytesUploaded, 0));
-
+  // destroy, not just cancelAll: Uppy's constructor puts 'online'/'offline'
+  // listeners on window that only destroy() takes off, so each share page
+  // visit kept its instance - Tus plugin, items and all - for the tab's life.
   onBeforeUnmount(() => {
     try {
-      uppy.cancelAll();
+      uppy.destroy();
     } catch {
       /* ignore */
     }
@@ -424,8 +422,5 @@ export function useUpload(shareId: Ref<string | null>) {
     retry,
     reset,
     isActive,
-    allDone,
-    totalBytes,
-    uploadedBytes,
   };
 }

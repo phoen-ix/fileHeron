@@ -169,6 +169,7 @@ export const ADMIN_SEARCH_INDEX: readonly AdminSearchEntry[] = [
   { routeName: 'admin-settings-scan-guard', labelKey: 'admin_scan_guard.window_label', keywords: ['counting window', 'time window', 'zeitfenster', 'window seconds'] },
   { routeName: 'admin-settings-scan-guard', labelKey: 'admin_scan_guard.block_minutes_label', keywords: ['block duration', 'first block', 'how long blocked', 'sperrdauer', 'ban length'] },
   { routeName: 'admin-settings-scan-guard', labelKey: 'admin_scan_guard.max_block_minutes_label', keywords: ['maximum block', 'longest block', 'max ban', 'block ceiling'] },
+  { routeName: 'admin-settings-scan-guard', labelKey: 'admin_scan_guard.max_new_blocks_label', keywords: ['block rate', 'blocks per minute', 'new block ceiling', 'flood', 'forged x-forwarded-for', 'sperren pro minute'] },
   { routeName: 'admin-settings-scan-guard', labelKey: 'admin_scan_guard.escalation_label', keywords: ['repeat offenders', 'doubling', 'escalation', 'eskalation', 'wiederholungstäter'] },
   { routeName: 'admin-settings-scan-guard', labelKey: 'admin_scan_guard.min_distinct_label', keywords: ['distinct paths', 'path diversity', 'unique paths'] },
   { routeName: 'admin-settings-scan-guard', labelKey: 'admin_scan_guard.network_section', keywords: ['cidr', 'range', '/24', 'subnet', 'whole network', 'netzwerk'] },

@@ -45,11 +45,12 @@ stream_router = APIRouter(prefix="/api/notifications", tags=["notifications-stre
 
 
 def _unread_count(db: Session, user_id: int) -> int:
-    return (
-        db.query(Notification)
-        .filter(Notification.user_id == user_id, Notification.read_at.is_(None), of_a_known_category())
-        .count()
-    )
+    """The bell's badge: every notification the user still has. The bell is a
+    delete-to-dismiss inbox (read/unread retired in v1.6.1), so nothing sets
+    `read_at` any more and a `read_at IS NULL` filter here matched every row
+    while suggesting otherwise. The wire name `unread_count` stays for the
+    clients that read it."""
+    return db.query(Notification).filter(Notification.user_id == user_id, of_a_known_category()).count()
 
 
 def _to_item(n: Notification) -> NotificationItem:
@@ -99,15 +100,15 @@ def update_preferences(
 
 @router.get("", response_model=NotificationListResponse)
 def list_notifications(
-    unread: bool = Query(False),
     page: int = Query(1, ge=1, le=1000),
     page_size: int = Query(20, ge=1, le=100),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> NotificationListResponse:
+    # No `?unread` filter any more: nothing sets `read_at`, so it matched every
+    # row. A client still sending it gets the same list (unknown query
+    # parameters are ignored).
     base = db.query(Notification).filter(Notification.user_id == user.id, of_a_known_category())
-    if unread:
-        base = base.filter(Notification.read_at.is_(None))
     total = base.count()
     rows = (
         base.order_by(Notification.created_at.desc(), Notification.id.desc())
@@ -117,7 +118,8 @@ def list_notifications(
     )
     return NotificationListResponse(
         items=[_to_item(n) for n in rows],
-        unread_count=_unread_count(db, user.id),
+        # The same rows `_unread_count` counts - no second COUNT.
+        unread_count=total,
         page=page,
         page_size=page_size,
         total=total,
@@ -140,8 +142,7 @@ def delete_one(
     if deleted == 0:
         raise AppError(404, "NOTIFICATION_NOT_FOUND", "Notification not found.")
     db.commit()
-    # `unread_count` is the post-delete count of the user's notifications
-    # (read_at is no longer set, so this is simply how many remain).
+    # `unread_count` is how many of the user's notifications remain.
     return MarkReadResponse(ok=True, unread_count=_unread_count(db, user.id))
 
 

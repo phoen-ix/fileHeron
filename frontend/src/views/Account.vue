@@ -13,6 +13,7 @@ import PasswordStrength from '@/components/PasswordStrength.vue';
 import SessionRow from '@/components/SessionRow.vue';
 import WebAuthnPanel from '@/components/WebAuthnPanel.vue';
 import { useApiError } from '@/composables/useApiError';
+import { ALLOWED_LANDING_ROUTES, LANDING_LABEL_KEYS } from '@/composables/useEffectiveLanding';
 import { useScrollSpy } from '@/composables/useScrollSpy';
 import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
 import { setLocale } from '@/i18n';
@@ -29,6 +30,10 @@ const { t } = useI18n();
 const displayName = ref('');
 const locale = ref<Locale>('en');
 const landingPage = ref<string | null>(null);
+// "Home" is offered only while the home page is on.
+const landingOptions = computed(() =>
+  ALLOWED_LANDING_ROUTES.filter((name) => name !== 'home' || auth.user?.home_page_enabled),
+);
 const nameSaving = ref(false);
 /* --- admin sidebar collapse mode (admins only) ------------------------- */
 const navMode = ref<AdminNavCollapseMode>('accordion');
@@ -370,13 +375,9 @@ function jumpTo(id: string) {
             @change="changeLandingPage(($event.target as HTMLSelectElement).value || null)"
           >
             <option :value="''">{{ $t('account.landing.system_default') }}</option>
-            <option v-if="auth.user?.home_page_enabled" value="home">
-              {{ $t('account.landing.home') }}
+            <option v-for="name in landingOptions" :key="name" :value="name">
+              {{ $t(LANDING_LABEL_KEYS[name]) }}
             </option>
-            <option value="outbox">{{ $t('account.landing.outbox') }}</option>
-            <option value="inbox">{{ $t('account.landing.inbox') }}</option>
-            <option value="share-create">{{ $t('account.landing.share_create') }}</option>
-            <option value="account">{{ $t('account.landing.account') }}</option>
           </select>
           <span class="fh-field-help">{{ $t('account.landing.help') }}</span>
         </div>

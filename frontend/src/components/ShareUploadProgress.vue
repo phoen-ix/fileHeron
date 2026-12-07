@@ -4,8 +4,8 @@
  *
  * Purely presentational - the parent (ShareCreate) owns useUpload and feeds
  * everything in via props. Action buttons appear only once nothing is in
- * flight (gated on isActive, NOT allDone, because the 800ms 'finalizing'
- * timer keeps isActive true until the last file truly settles). */
+ * flight (gated on isActive, NOT on every item being 'done', because the 800ms
+ * 'finalizing' timer keeps isActive true until the last file truly settles). */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -19,7 +19,6 @@ const props = defineProps<{
   publicLink: InlinePublicLinkResult | null;
   log: LogEntry[];
   isActive: boolean;
-  allDone: boolean;
   errorCount: number;
   /** Held for approval: its link opens nothing, and its page shows none, until then. */
   pendingApproval?: boolean;

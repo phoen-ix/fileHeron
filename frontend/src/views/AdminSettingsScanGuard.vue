@@ -1,19 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { getScanGuardSettings, updateScanGuardSettings } from '@/api/admin';
-import { useApiError } from '@/composables/useApiError';
-import { useUiStore } from '@/stores/ui';
+import { useSettingsSection } from '@/composables/useSettingsSection';
 
 const { t } = useI18n();
-const { describe } = useApiError();
-const ui = useUiStore();
-
-const loading = ref(true);
-const saving = ref(false);
-const errorMsg = ref<string | null>(null);
-const loadError = ref<string | null>(null);
 
 const enabled = ref(false);
 const signalProbePath = ref(true);
@@ -46,8 +38,6 @@ const validationError = computed<string | null>(() => {
   if (maxBlockMinutes.value < blockMinutes.value) return t('admin_scan_guard.err_max_below_base');
   return null;
 });
-const canSave = computed(() => !saving.value && validationError.value === null);
-
 function apply(d: Awaited<ReturnType<typeof getScanGuardSettings>>['data']) {
   enabled.value = d.enabled;
   signalProbePath.value = d.signal_probe_path;
@@ -73,26 +63,10 @@ function apply(d: Awaited<ReturnType<typeof getScanGuardSettings>>['data']) {
   activeNetworkBlocks.value = d.active_network_blocks;
 }
 
-async function load() {
-  loading.value = true;
-  errorMsg.value = null;
-  loadError.value = null;
-  try {
-    const { data } = await getScanGuardSettings();
-    apply(data);
-  } catch (err) {
-    loadError.value = describe(err);
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function onSave() {
-  if (!canSave.value) return;
-  saving.value = true;
-  errorMsg.value = null;
-  try {
-    const { data } = await updateScanGuardSettings({
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
+  load: getScanGuardSettings,
+  save: () =>
+    updateScanGuardSettings({
       enabled: enabled.value,
       signal_probe_path: signalProbePath.value,
       signal_api_404: signalApi404.value,
@@ -113,19 +87,16 @@ async function onSave() {
       network_lookback_hours: networkLookbackHours.value,
       max_new_blocks_per_min: maxNewBlocksPerMin.value,
       network_prefix_v6: networkPrefixV6.value,
-    });
-    apply(data);
-    ui.pushToast(t('admin_scan_guard.saved_toast'), 'success');
-  } catch (err) {
-    errorMsg.value = describe(err);
-  } finally {
-    saving.value = false;
-  }
-}
-
-onMounted(() => {
-  void load();
+    }),
+  apply,
+  savedToastKey: 'admin_scan_guard.saved_toast',
 });
+
+const canSave = computed(() => !saving.value && validationError.value === null);
+
+function submit() {
+  if (canSave.value) void onSave();
+}
 </script>
 
 <template>
@@ -134,7 +105,7 @@ onMounted(() => {
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
     <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
-    <form v-else class="policy-form" @submit.prevent="onSave">
+    <form v-else class="policy-form" @submit.prevent="submit">
       <fieldset class="toggle-fieldset">
         <legend class="legend">{{ t('admin_scan_guard.master_section') }}</legend>
         <label class="toggle">
@@ -221,6 +192,11 @@ onMounted(() => {
           <span>{{ t('admin_scan_guard.max_block_minutes_label') }}</span>
           <input v-model.number="maxBlockMinutes" type="number" class="fh-input" min="1" max="43200" />
         </label>
+        <label class="num-field">
+          <span>{{ t('admin_scan_guard.max_new_blocks_label') }}</span>
+          <input v-model.number="maxNewBlocksPerMin" type="number" class="fh-input" min="1" max="10000" />
+        </label>
+        <p class="fh-field-help">{{ t('admin_scan_guard.max_new_blocks_help') }}</p>
         <label class="toggle">
           <input v-model="escalation" type="checkbox" />
           <span
@@ -342,28 +318,6 @@ onMounted(() => {
 }
 .num-field span {
   min-width: 22ch;
-}
-.card {
-  border: 1px solid var(--fh-rule);
-  border-radius: var(--fh-radius-sm);
-  padding: var(--fh-space-4);
-  margin-top: var(--fh-space-5);
-}
-.sec-h2 {
-  margin-top: 0;
-}
-.path {
-  max-width: 28ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tag {
-  font-size: 0.75em;
-  border: 1px solid var(--fh-rule);
-  border-radius: var(--fh-radius-sm);
-  padding: 0 0.4em;
-  margin-left: 0.4em;
 }
 .actions {
   margin-top: var(--fh-space-4);

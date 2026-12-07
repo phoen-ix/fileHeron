@@ -54,7 +54,6 @@ function makeWrapper(props: Record<string, unknown>) {
       publicLink: null,
       log: [],
       isActive: true,
-      allDone: false,
       errorCount: 0,
       ...props,
     },
@@ -92,7 +91,7 @@ describe('ShareUploadProgress', () => {
   });
 
   it('emits view-share and create-another from the action buttons', async () => {
-    const w = makeWrapper({ isActive: false, allDone: true });
+    const w = makeWrapper({ isActive: false });
     await w.find('.actions .fh-btn').trigger('click');
     await w.find('.actions .fh-btn-text').trigger('click');
     expect(w.emitted('view-share')).toBeTruthy();

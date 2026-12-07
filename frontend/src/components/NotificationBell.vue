@@ -87,12 +87,6 @@ const sse = useSSE({
       /* ignore malformed frame */
     }
   },
-  onOpen() {
-    store.connected = true;
-  },
-  onError() {
-    store.connected = false;
-  },
 });
 
 // Someone who must still enrol in two-factor is signed in, but the list and

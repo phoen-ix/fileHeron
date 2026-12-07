@@ -305,7 +305,6 @@
     "generic": "Etwas hat nicht funktioniert. Bitte erneut versuchen.",
     "STEP_UP_REQUIRED": "Bestätigen Sie mit Ihrem Passwort, um das gespeicherte E-Mail-Passwort mit einem anderen Server oder über eine weniger sichere Verbindung zu verwenden.",
     "PENDING_2FA_EXPIRED": "Die Anmeldung ist abgelaufen. Bitte erneut versuchen.",
-    "INVALID_RECOVERY_CODE": "Dieser Wiederherstellungscode ist ungültig. Jeder Code kann nur einmal verwendet werden.",
     "SUBJECT_INVALID": "Geben Sie eine einzelne IP-Adresse oder ein CIDR-Netz ein.",
     "SUBJECT_NOT_BLOCKABLE": "Nur global routbare Adressen können gesperrt werden. Private, Loopback- und Link-local-Adressen werden abgelehnt, weil eine solche Sperre das eigene Frontend, die Uploads oder den Health-Check dieses Servers lahmlegen würde.",
     "SUBJECT_COVERS_SELF": "Diese Sperre würde die Adresse einschließen, von der Sie gerade zugreifen – und wer gesperrt ist, erreicht diese Seite nicht mehr, um sie aufzuheben. Sperren Sie aus einem anderen Netz, oder grenzen Sie den Bereich ein.",
@@ -814,7 +813,7 @@
         "lockout_sec": "Sperrdauer für öffentliche Links (Sekunden)"
       },
       "retention": {
-        "refresh_token_days": "Widerrufene Refresh-Tokens (Tage)",
+        "refresh_token_days": "Abgelaufene Anmelde-Tokens und Links (Tage)",
         "invite_days": "Offene Einladungen (Tage)",
         "audit_log_days": "Audit-Log (Tage, 0 = unbegrenzt)",
         "download_log_days": "Download-Log (Tage, 0 = unbegrenzt)",
@@ -905,7 +904,7 @@
         "max_active_sessions_per_user": "Obergrenze gleichzeitiger Sitzungen pro Benutzer; die älteste wird darüber hinaus entfernt. (1-100, Standard 10.)"
       },
       "retention": {
-        "refresh_token_days": "Wie lange widerrufene/abgelaufene Refresh-Token-Zeilen vor der endgültigen Löschung aufbewahrt werden. (1-3650 Tage, Standard 30.)",
+        "refresh_token_days": "Wie lange widerrufene/abgelaufene Refresh-Tokens sowie benutzte oder abgelaufene Links zum Zurücksetzen, Bestätigen und Ändern der E-Mail-Adresse vor der endgültigen Löschung aufbewahrt werden. (1-3650 Tage, Standard 30.)",
         "invite_days": "Wie lange ungenutzte Einladungen aufbewahrt werden, bevor sie entfernt werden. (1-3650 Tage, Standard 14.)",
         "audit_log_days": "Wie lange Audit-Log-Zeilen aufbewahrt werden. 0 = unbegrenzt. (0-3650 Tage, Standard 365.)",
         "download_log_days": "Wie lange Download-Log-Zeilen aufbewahrt werden. 0 = unbegrenzt. (0-3650 Tage, Standard 90.)",
@@ -1501,7 +1500,6 @@
       "public_link_downloaded": "Öffentlicher Link",
       "account_created": "Neues Konto",
       "reset_password": "Passwort zurücksetzen",
-      "twofa_required": "2FA",
       "login_alert": "Anmeldung",
       "oidc_linked": "SSO-Verknüpfung",
       "file_quarantined": "Quarantäne",
@@ -1523,8 +1521,6 @@
       "share_expiring": "Freigabe „{subject}\" läuft in 24 Stunden ab.",
       "public_link_downloaded": "Öffentlicher Link heruntergeladen: {filename}",
       "account_created": "{invitee_name} hat deine Einladung angenommen.",
-      "password_reset": "Passwort-Reset angefordert.",
-      "twofa_required": "Zwei-Faktor-Authentifizierung ist erforderlich.",
       "login_alert": "Anmeldung von einem neuen Gerät.",
       "file_quarantined": "{filename} wurde durch Antivirus unter Quarantäne gestellt.",
       "file_quarantine_released": "{filename} wurde aus der Quarantäne freigegeben.",
@@ -1790,7 +1786,7 @@
       "activate": {
         "title": "Account direkt aktivieren",
         "body": "Erstellt sofort einen aktiven Account für {email} mit Rolle {role}, ohne auf die Registrierung zu warten. Der Account hat noch kein Passwort: Du erhältst einen Einmal-Link zum Weitergeben, mit dem die Person eines festlegt. Der Einladungslink wird ungültig.",
-        "ready": "{email} ist aktiv und hat noch kein Passwort. Gib der Person diesen Link, um eines festzulegen: Er funktioniert einmal, eine Stunde lang. Danach erstellt „Passwort-Reset erzwingen“ auf der Benutzerseite einen neuen.",
+        "ready": "{email} ist aktiv und hat noch kein Passwort. Gib der Person diesen Link, um eines festzulegen: Er funktioniert einmal, bis {expires}. Danach erstellt „Passwort-Reset erzwingen“ auf der Benutzerseite einen neuen.",
         "field_label": "Link zum Festlegen des Passworts",
         "display_name_label": "Anzeigename",
         "display_name_help": "Standard ist der lokale Teil der E-Mail. Bei Bedarf anpassen; der Benutzer kann ihn später selbst ändern.",
@@ -2945,6 +2941,8 @@
     "window_label": "Zählfenster (Sekunden)",
     "block_minutes_label": "Erste Sperre (Minuten)",
     "max_block_minutes_label": "Längste Sperre (Minuten)",
+    "max_new_blocks_label": "Neue Sperren pro Minute (höchstens)",
+    "max_new_blocks_help": "Eine Obergrenze über alle Quellen. Ist sie erreicht, wird für den Rest dieser Minute keine weitere Quelle gesperrt - so kann eine Flut gefälschter Client-Adressen die Sperrliste nicht füllen.",
     "escalation_label": "Wiederholungstäter länger sperren",
     "escalation_help": "Jede weitere Sperre verdoppelt sich, bis zum Maximum. Es gibt keine dauerhafte Sperre: Jeder Eintrag läuft von selbst ab.",
     "min_distinct_label": "Verschiedene Pfade vor dem Blockieren",

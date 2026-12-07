@@ -126,18 +126,6 @@ describe('useUpload', () => {
     wrapper.unmount();
   });
 
-  it('totalBytes / uploadedBytes reflect the queue', () => {
-    const shareId = ref<string | null>('share-uuid');
-    const wrapper = mount(makeHost(shareId));
-    const u = wrapper.vm.u;
-    u.add([fakeFile('a.txt', 100), fakeFile('b.txt', 250)]);
-    expect(u.totalBytes.value).toBe(350);
-    expect(u.uploadedBytes.value).toBe(0);
-    u.items.value[0].bytesUploaded = 50;
-    expect(u.uploadedBytes.value).toBe(50);
-    wrapper.unmount();
-  });
-
   it('isActive is false for an empty queue', () => {
     const shareId = ref<string | null>('share-uuid');
     const wrapper = mount(makeHost(shareId));

@@ -18,8 +18,8 @@ import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
 import { useAuthStore } from '@/stores/auth';
 import { useUiStore } from '@/stores/ui';
 import type { SecretRecipientsRequest, SecretRequestResponse } from '@/types/api';
-import { siteLocalIsoToEpochMs, siteLocalIsoToUtcIso } from '@/utils/datetime';
-import { DEFAULT_SECRET_LIMITS } from '@/utils/secretLimits';
+import { siteLocalIsoToUtcIso } from '@/utils/datetime';
+import { DEFAULT_SECRET_LIMITS, expiryBlocker, passphraseBlocker } from '@/utils/secretLimits';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -27,8 +27,6 @@ const ui = useUiStore();
 const { t } = useI18n();
 const { describe } = useApiError();
 
-const MIN_PASSPHRASE = 8;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_S = 3600;
 const DAY_S = 24 * HOUR_S;
 
@@ -104,12 +102,8 @@ const blockers = computed<string[]>(() => {
     );
   }
   if (openUntilLocal.value === undefined) out.push(t('secrets.create.blockers.no_expiry_yet'));
-  if (typeof openUntilLocal.value === 'string') {
-    const at = siteLocalIsoToEpochMs(openUntilLocal.value);
-    if (at <= Date.now()) out.push(t('secrets.create.blockers.expiry_past'));
-    else if (at > Date.now() + limits.value.max_expiry_days * DAY_MS + 60_000)
-      out.push(t('secrets.create.blockers.expiry_too_far', { days: limits.value.max_expiry_days }));
-  }
+  const expiryProblem = expiryBlocker(t, openUntilLocal.value, limits.value.max_expiry_days);
+  if (expiryProblem) out.push(expiryProblem);
   if (effectiveMaxViews.value === null && lifetime.value === null)
     out.push(t('secret_requests.create.blockers.no_limit'));
   if (lifetime.value !== null && lifetime.value > limits.value.max_expiry_days * DAY_S)
@@ -120,11 +114,8 @@ const blockers = computed<string[]>(() => {
     else if (v > limits.value.max_views)
       out.push(t('secrets.create.blockers.views_too_many', { max: limits.value.max_views }));
   }
-  if (passphrase.value) {
-    if (passphrase.value.length < MIN_PASSPHRASE)
-      out.push(t('secrets.create.blockers.passphrase_short', { n: MIN_PASSPHRASE }));
-    else if (passphrase.value !== passphraseRepeat.value) out.push(t('secrets.create.blockers.passphrase_mismatch'));
-  }
+  const passphraseProblem = passphraseBlocker(t, passphrase.value, passphraseRepeat.value);
+  if (passphraseProblem) out.push(passphraseProblem);
   return out;
 });
 

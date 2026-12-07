@@ -4,16 +4,14 @@
 FROM node:26.14.0-alpine3.25 AS build
 WORKDIR /build
 
-# Baked-in version metadata. Vite picks up VITE_* env vars at build time
-# and inlines them into the bundle so the SPA can show "running version".
-ARG FH_VERSION=0.0.0-dev
-ARG FH_GIT_SHA=unknown
+# No FH_VERSION / FH_GIT_SHA in this stage: the public bundle carries no build
+# identifier (anonymous /api/health and /api/config-public withhold it on
+# purpose), and a per-release ARG here would also invalidate the `npm ci` layer
+# below on every tag. Only the serve stage takes them, for its LABELs.
 # Empty default -> the SPA falls back to its built-in 100 MB direct/resumable
 # split (see useUpload.ts). e2e sets it to 1 to force the resumable path.
 ARG VITE_DIRECT_UPLOAD_THRESHOLD=
-ENV VITE_FH_VERSION=${FH_VERSION} \
-    VITE_FH_GIT_SHA=${FH_GIT_SHA} \
-    VITE_DIRECT_UPLOAD_THRESHOLD=${VITE_DIRECT_UPLOAD_THRESHOLD}
+ENV VITE_DIRECT_UPLOAD_THRESHOLD=${VITE_DIRECT_UPLOAD_THRESHOLD}
 
 # Copy manifests first for dep cache. The committed lockfile is required (no `*`
 # glob): `npm ci` installs the EXACT locked tree and fails loudly if it's missing

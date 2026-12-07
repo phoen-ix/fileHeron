@@ -3,7 +3,6 @@ import type { MarkReadResponse, NotificationChannel, NotificationListResponse, P
 
 export function listNotifications(
   params: {
-    unread?: boolean;
     page?: number;
     page_size?: number;
   } = {},

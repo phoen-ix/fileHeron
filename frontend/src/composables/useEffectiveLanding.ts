@@ -1,10 +1,21 @@
 import type { MeResponse } from '@/types/api';
 
-/** Pickable landing route names (mirrors `services/account_prefs.py
- *  ALLOWED_LANDING_ROUTES`). Single source of truth for the SPA. */
-const ALLOWED_LANDING_ROUTES = ['home', 'outbox', 'inbox', 'share-create', 'account'] as const;
+/** Pickable landing route names, in the Account picker's order. The backend
+ *  validates the saved value against `services/account_prefs.py
+ *  ALLOWED_LANDING_ROUTES`; `backend/tests/test_frontend_backend_parity.py`
+ *  reads both. Single source of truth for the SPA. */
+export const ALLOWED_LANDING_ROUTES = ['home', 'outbox', 'inbox', 'share-create', 'account'] as const;
 
-type LandingRouteName = (typeof ALLOWED_LANDING_ROUTES)[number];
+export type LandingRouteName = (typeof ALLOWED_LANDING_ROUTES)[number];
+
+/** The Account picker's label for each route. */
+export const LANDING_LABEL_KEYS: Record<LandingRouteName, string> = {
+  home: 'account.landing.home',
+  outbox: 'account.landing.outbox',
+  inbox: 'account.landing.inbox',
+  'share-create': 'account.landing.share_create',
+  account: 'account.landing.account',
+};
 
 /** Map a route name to its URL path. Used to resolve the user's saved
  *  preference into something `router.push()` understands. */

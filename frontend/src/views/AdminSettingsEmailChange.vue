@@ -1,22 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { getEmailChangePolicy, updateEmailChangePolicy } from '@/api/admin';
-import { useApiError } from '@/composables/useApiError';
+import { useSettingsSection } from '@/composables/useSettingsSection';
 import { useAuthStore } from '@/stores/auth';
-import { useUiStore } from '@/stores/ui';
-import type { EmailChangeOidcMode, EmailChangePolicyResponse, EmailChangeVerificationMode } from '@/types/api';
+import type { EmailChangeOidcMode, EmailChangeVerificationMode } from '@/types/api';
 
 const { t } = useI18n();
-const { describe } = useApiError();
-const ui = useUiStore();
 const auth = useAuthStore();
-
-const loading = ref(true);
-const saving = ref(false);
-const errorMsg = ref<string | null>(null);
-const loadError = ref<string | null>(null);
 
 const verificationMode = ref<EmailChangeVerificationMode>('verify_new');
 const selfService = ref(false);
@@ -25,48 +17,24 @@ const oidcMode = ref<EmailChangeOidcMode>('reset_setpw');
 const VERIFICATION_MODES: EmailChangeVerificationMode[] = ['verify_new', 'verify_both', 'immediate'];
 const OIDC_MODES: EmailChangeOidcMode[] = ['reset_setpw', 'reset_only', 'keep'];
 
-function applyResponse(data: EmailChangePolicyResponse) {
-  verificationMode.value = data.verification_mode;
-  selfService.value = data.self_service;
-  oidcMode.value = data.oidc_mode;
-}
-
-async function load() {
-  loading.value = true;
-  errorMsg.value = null;
-  loadError.value = null;
-  try {
-    const { data } = await getEmailChangePolicy();
-    applyResponse(data);
-  } catch (err) {
-    loadError.value = describe(err);
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function onSave() {
-  saving.value = true;
-  errorMsg.value = null;
-  try {
-    const { data } = await updateEmailChangePolicy({
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
+  load: getEmailChangePolicy,
+  save: () =>
+    updateEmailChangePolicy({
       verification_mode: verificationMode.value,
       self_service: selfService.value,
       oidc_mode: oidcMode.value,
-    });
-    applyResponse(data);
-    // The self-service flag drives `can_change_own_email` on /me, which the
-    // Account page reads to show/hide its email-change block.
-    await auth.refreshMe();
-    ui.pushToast(t('admin_settings_email_change.saved_toast'), 'success');
-  } catch (err) {
-    errorMsg.value = describe(err);
-  } finally {
-    saving.value = false;
-  }
-}
-
-onMounted(load);
+    }),
+  apply: (data) => {
+    verificationMode.value = data.verification_mode;
+    selfService.value = data.self_service;
+    oidcMode.value = data.oidc_mode;
+  },
+  // The self-service flag drives `can_change_own_email` on /me, which the
+  // Account page reads to show/hide its email-change block.
+  afterSave: () => auth.refreshMe(),
+  savedToastKey: 'admin_settings_email_change.saved_toast',
+});
 </script>
 
 <template>

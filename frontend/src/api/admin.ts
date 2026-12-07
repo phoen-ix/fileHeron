@@ -302,7 +302,7 @@ export interface SystemStatusResponse {
   recent_failures: CronRunDTO[];
   email_undeliverable_24h: number;
   /** Self-update surface. `running` + `sha` are baked into the image;
-   * `latest` + everything below come from the hourly `release_check`
+   * `latest` + everything below come from `release_check` (daily; at least hourly on the testing channel)
    * cron polling the GitHub releases API. All `latest*` fields are null
    * until the first successful poll. */
   version: {
@@ -579,12 +579,8 @@ export function getWebhookEvents() {
 export function createWebhook(payload: { name: string; url: string; event_types: string[] }) {
   return api.post<WebhookCreateResponse>('/admin/webhooks', payload);
 }
-export function updateWebhook(
-  id: number,
-  payload: Partial<{ name: string; url: string; event_types: string[]; active: boolean }>,
-  rotateSecret = false,
-) {
-  return api.patch<WebhookCreateResponse>(`/admin/webhooks/${id}${rotateSecret ? '?rotate_secret=true' : ''}`, payload);
+export function updateWebhook(id: number, payload: { active: boolean }) {
+  return api.patch<WebhookItem>(`/admin/webhooks/${id}`, payload);
 }
 export function deleteWebhook(id: number) {
   return api.delete(`/admin/webhooks/${id}`);

@@ -111,6 +111,9 @@ describe('AdminUsers: activate an invitation directly', () => {
     const panel = w.get('[data-testid="activated-link"]');
     expect(panel.text()).toContain('ada@example.com');
     expect(panel.text()).toContain('no password yet');
+    // The link's own expiry from the API, not a hard-coded "one hour" (audit B6-19).
+    expect(panel.text()).toMatch(/until .*2030/);
+    expect(panel.text()).not.toMatch(/hour/);
     expect((panel.get('input').element as HTMLInputElement).value).toBe(LINK);
     expect(useUiStore().toasts.map((t) => t.text)).toContain('Account activated.');
 

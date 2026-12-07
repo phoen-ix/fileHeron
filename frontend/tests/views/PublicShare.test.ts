@@ -159,3 +159,22 @@ describe('PublicShare speaks the page language for every refusal', () => {
     expect(w.find('.error-state .fh-field-help').text()).toBe(de.errors.PUBLIC_LINK_RATE_LIMITED);
   });
 });
+
+// The public preview URL is opened without a mint, so for a file clamd never
+// read (409 FILE_NOT_SCANNED) the modal rendered the raw JSON envelope.
+describe('PublicShare preview', () => {
+  const previewButtons = (w: ReturnType<typeof mountView>) =>
+    w.findAll('.file-row button').filter((b) => b.text() === en.file_preview.open);
+
+  it.each([
+    [false, 1],
+    [true, 0],
+  ])('av_unscanned=%s offers %i Preview button(s)', async (avUnscanned, n) => {
+    api.fetchPublicShare.mockResolvedValue({
+      data: share({ preview_enabled: true, files: [{ ...FILE, av_unscanned: avUnscanned }] }),
+    });
+    const w = mountView();
+    await flushPromises();
+    expect(previewButtons(w)).toHaveLength(n);
+  });
+});

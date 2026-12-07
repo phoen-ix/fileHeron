@@ -106,11 +106,19 @@ describe('notifications store', () => {
     expect(api.deleteNotification).not.toHaveBeenCalled();
   });
 
-  it('refresh fetches the inbox', async () => {
+  // Delete-to-dismiss: every notification the user still has, with no
+  // `unread` filter - nothing has set read_at since v1.6.1 (audit 2026-12, B8-09).
+  it('refresh fetches the whole bell', async () => {
     const api: any = await import('@/api/notifications');
     const s = useNotificationsStore();
     await s.refresh();
-    expect(api.listNotifications).toHaveBeenCalledWith(expect.objectContaining({ unread: true }));
+    expect(api.listNotifications).toHaveBeenCalledWith({ page_size: 20 });
+  });
+
+  it('counts a pushed notification whatever its read_at says', () => {
+    const s = useNotificationsStore();
+    s.pushFromSSE({ ...typedNotif(1), read_at: '2026-01-01T00:00:00' });
+    expect(s.unreadCount).toBe(1);
   });
 
   // `refresh` had a `finally` and no `catch`, and every caller is `void
@@ -129,7 +137,6 @@ describe('notifications store', () => {
 
     expect(s.items.map((i) => i.id)).toEqual([1]);
     expect(s.unreadCount).toBe(1);
-    expect(s.loading).toBe(false);
   });
 
   it('removeAll empties the bell', async () => {
@@ -145,10 +152,8 @@ describe('notifications store', () => {
   it('reset clears state', () => {
     const s = useNotificationsStore();
     s.pushFromSSE(fakeNotif(1));
-    s.connected = true;
     s.reset();
     expect(s.items).toEqual([]);
     expect(s.unreadCount).toBe(0);
-    expect(s.connected).toBe(false);
   });
 });

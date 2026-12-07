@@ -332,7 +332,6 @@ const props = withDefaults(
 );
 const emit = defineEmits<{
   'update:modelValue': [value: string];
-  ready: [];
 }>();
 
 const { t } = useI18n();
@@ -493,7 +492,6 @@ onMounted(() => {
       if (tr.docChanged) onDocChanged();
     },
   });
-  emit('ready');
 });
 
 watch(

@@ -1,7 +1,9 @@
-/** Mirror of backend `services/preview.py` - which file types render inline in
- *  the browser, and how. Keep this allowlist in sync with that module. SVG is
- *  deliberately excluded (it can carry script); text of any flavour renders as
- *  plaintext source. */
+/** Which file types render inline in the browser, and how - the SPA's copy
+ *  of backend `services/preview.py::preview_kind`, which the preview routes
+ *  enforce. `backend/tests/test_frontend_backend_parity.py` reads both, so a
+ *  type added on one side fails CI rather than hiding (or offering) a Preview
+ *  the server answers 415 for. SVG is deliberately excluded (it can carry
+ *  script); text of any flavour renders as plaintext source. */
 const PREVIEWABLE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
 export type PreviewKind = 'image' | 'pdf' | 'text';

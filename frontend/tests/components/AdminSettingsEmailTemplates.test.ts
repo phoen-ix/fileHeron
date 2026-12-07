@@ -71,7 +71,7 @@ vi.mock('@/stores/ui', () => ({ useUiStore: () => ({ pushToast, confirm }) }));
 const RichTextEditorStub = defineComponent({
   name: 'RichTextEditor',
   props: ['modelValue', 'placeholders', 'disabled', 'ariaLabel'],
-  emits: ['update:modelValue', 'ready'],
+  emits: ['update:modelValue'],
   setup(props, { emit, expose }) {
     expose({ insertText: vi.fn(), focus: vi.fn() });
     return () =>

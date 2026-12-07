@@ -1,22 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { getSiteSettings, updateSiteSettings } from '@/api/admin';
-import { useApiError } from '@/composables/useApiError';
+import { useSettingsSection } from '@/composables/useSettingsSection';
 import { useSiteStore } from '@/stores/site';
-import { useUiStore } from '@/stores/ui';
 import type { SiteSettingsResponse } from '@/types/api';
 
 const { t } = useI18n();
-const { describe } = useApiError();
-const ui = useUiStore();
 const site = useSiteStore();
 
-const loading = ref(true);
-const saving = ref(false);
-const errorMsg = ref<string | null>(null);
-const loadError = ref<string | null>(null);
 const data = ref<SiteSettingsResponse | null>(null);
 const draft = ref('');
 
@@ -60,50 +53,30 @@ const draftIsValid = computed<boolean>(() => {
 
 const dirty = computed(() => data.value !== null && draft.value.trim() !== data.value.site_timezone);
 
-async function load() {
-  loading.value = true;
-  errorMsg.value = null;
-  loadError.value = null;
-  try {
-    const { data: resp } = await getSiteSettings();
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
+  load: getSiteSettings,
+  save: () => updateSiteSettings({ site_timezone: draft.value.trim() }),
+  apply: (resp) => {
     data.value = resp;
     draft.value = resp.site_timezone;
-  } catch (err) {
-    loadError.value = describe(err);
-  } finally {
-    loading.value = false;
-  }
-}
+  },
+  // Refresh the site store so the new tz takes effect on every other
+  // open admin tab / mounted view without a hard reload.
+  afterSave: () => site.loadConfig(),
+  savedToastKey: 'admin_site_timezone.saved_toast',
+});
 
-async function onSave() {
+function submit() {
   if (!draftIsValid.value) {
     errorMsg.value = t('admin_site_timezone.invalid_tz', { tz: draft.value.trim() });
     return;
   }
-  saving.value = true;
-  errorMsg.value = null;
-  try {
-    const { data: resp } = await updateSiteSettings({
-      site_timezone: draft.value.trim(),
-    });
-    data.value = resp;
-    draft.value = resp.site_timezone;
-    // Refresh the site store so the new tz takes effect on every other
-    // open admin tab / mounted view without a hard reload.
-    await site.loadConfig();
-    ui.pushToast(t('admin_site_timezone.saved_toast'), 'success');
-  } catch (err) {
-    errorMsg.value = describe(err);
-  } finally {
-    saving.value = false;
-  }
+  void onSave();
 }
 
 async function useBrowserTz() {
   draft.value = browserTz.value;
 }
-
-onMounted(load);
 </script>
 
 <template>
@@ -113,7 +86,7 @@ onMounted(load);
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
     <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
-    <form v-else-if="data" @submit.prevent="onSave">
+    <form v-else-if="data" @submit.prevent="submit">
       <label class="fh-field">
         <span class="fh-field-label">{{ t('admin_site_timezone.timezone_label') }}</span>
         <input

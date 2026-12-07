@@ -1,26 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { getShareApprovalSettings, updateShareApprovalSettings } from '@/api/admin';
 import { listGroups } from '@/api/groups';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import PolicyGate from '@/components/admin/PolicyGate.vue';
-import { useApiError } from '@/composables/useApiError';
 import type { PolicyGateValue } from '@/composables/usePolicyAllowlist';
+import { useSettingsSection } from '@/composables/useSettingsSection';
 import { useAuthStore } from '@/stores/auth';
-import { useUiStore } from '@/stores/ui';
-import type { ApprovalScope, ApproverMode, GroupResponse, ShareApprovalSettingsResponse } from '@/types/api';
+import type { ApprovalScope, ApproverMode, GroupResponse } from '@/types/api';
 
 const { t } = useI18n();
-const { describe } = useApiError();
-const ui = useUiStore();
 const auth = useAuthStore();
-
-const loading = ref(true);
-const saving = ref(false);
-const errorMsg = ref<string | null>(null);
-const loadError = ref<string | null>(null);
 
 const enabled = ref(false);
 const gate = ref<PolicyGateValue<ApproverMode>>({ mode: 'admins_only', users: [], groups: [] });
@@ -29,38 +21,14 @@ const exemptApprovers = ref(true);
 const allowContentReview = ref(true);
 const availableGroups = ref<GroupResponse[]>([]);
 
-function applyResponse(data: ShareApprovalSettingsResponse) {
-  enabled.value = data.enabled;
-  gate.value = {
-    mode: data.approver_mode,
-    users: data.approver_users,
-    groups: data.approver_groups,
-  };
-  scope.value = data.scope;
-  exemptApprovers.value = data.exempt_approvers;
-  allowContentReview.value = data.allow_content_review;
-}
-
-async function load() {
-  loading.value = true;
-  errorMsg.value = null;
-  loadError.value = null;
-  try {
-    const [{ data: policy }, { data: groups }] = await Promise.all([getShareApprovalSettings(), listGroups()]);
-    applyResponse(policy);
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
+  load: async () => {
+    const [policy, { data: groups }] = await Promise.all([getShareApprovalSettings(), listGroups()]);
     availableGroups.value = groups.items;
-  } catch (err) {
-    loadError.value = describe(err);
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function onSave() {
-  saving.value = true;
-  errorMsg.value = null;
-  try {
-    const { data } = await updateShareApprovalSettings({
+    return policy;
+  },
+  save: () =>
+    updateShareApprovalSettings({
       enabled: enabled.value,
       approver_mode: gate.value.mode,
       approver_user_ids: gate.value.users.map((u) => u.id),
@@ -68,17 +36,22 @@ async function onSave() {
       scope: scope.value,
       exempt_approvers: exemptApprovers.value,
       allow_content_review: allowContentReview.value,
-    });
-    applyResponse(data);
-    // Refresh /me so the local can_approve_shares flag (nav + UI) updates.
-    await auth.refreshMe();
-    ui.pushToast(t('admin_share_approval.saved_toast'), 'success');
-  } catch (err) {
-    errorMsg.value = describe(err);
-  } finally {
-    saving.value = false;
-  }
-}
+    }),
+  apply: (data) => {
+    enabled.value = data.enabled;
+    gate.value = {
+      mode: data.approver_mode,
+      users: data.approver_users,
+      groups: data.approver_groups,
+    };
+    scope.value = data.scope;
+    exemptApprovers.value = data.exempt_approvers;
+    allowContentReview.value = data.allow_content_review;
+  },
+  // Refresh /me so the local can_approve_shares flag (nav + UI) updates.
+  afterSave: () => auth.refreshMe(),
+  savedToastKey: 'admin_share_approval.saved_toast',
+});
 
 const modes = computed(() => [
   {
@@ -118,8 +91,6 @@ const scopeOptions: { value: ApprovalScope; labelKey: string }[] = [
 const policyIsInert = computed(
   () => enabled.value && gate.value.mode === 'employees_admins' && exemptApprovers.value && scope.value !== 'all',
 );
-
-onMounted(load);
 </script>
 
 <template>

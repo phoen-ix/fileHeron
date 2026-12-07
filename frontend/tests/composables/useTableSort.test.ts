@@ -36,15 +36,6 @@ describe('useTableSort', () => {
     expect(s.sortDir.value).toBe('asc');
   });
 
-  it('reset() goes back to default', () => {
-    const s = useTableSort({ defaultBy: 'created_at', defaultDir: 'desc' });
-    s.toggle('subject');
-    s.toggle('subject'); // now subject desc
-    s.reset();
-    expect(s.sortBy.value).toBe('created_at');
-    expect(s.sortDir.value).toBe('desc');
-  });
-
   // On the default column the "off" step reset to the default - the same state
   // - so its header could never sort ascending (File history "Uploaded").
   it('flips the default column instead of resetting it to itself', () => {

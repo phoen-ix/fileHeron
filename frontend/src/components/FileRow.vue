@@ -76,13 +76,15 @@ const auth = useAuthStore();
 const deleting = ref(false);
 const downloading = ref(false);
 
-// Preview only clean (AV-passed) files of a supported type, and only while the
-// admin global switch is on. previewKind mirrors the backend allowlist.
+// Preview only clean files clamd actually read (an av_unscanned one is
+// refused 409 FILE_NOT_SCANNED by `file.assert_state_previewable`), of a
+// supported type, and only while the admin global switch is on.
 const canPreview = computed(
   () =>
     !props.noFetch &&
     auth.user?.file_preview_enabled !== false &&
     props.file.state === 'clean' &&
+    !props.file.av_unscanned &&
     previewKind(props.file.mime_type) !== null,
 );
 

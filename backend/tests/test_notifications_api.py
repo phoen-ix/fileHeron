@@ -1,4 +1,4 @@
-"""/api/notifications/* endpoints - list / unread / mark / read-all."""
+"""/api/notifications/* endpoints - list / delete one / delete all / preferences."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from app.models.notification import Notification, NotificationCategory
 from app.models.user import UserRole
 
 
-def _seed(db, user_id, n=3, mark_read=0):
+def _seed(db, user_id, n=3, legacy_read=0):
     for i in range(n):
         db.add(
             Notification(
@@ -19,43 +19,35 @@ def _seed(db, user_id, n=3, mark_read=0):
             )
         )
     db.commit()
-    if mark_read:
+    if legacy_read:
+        # `read_at` as a release before v1.6.1 wrote it; nothing sets it now.
         from datetime import datetime, timezone
 
         rows = db.query(Notification).filter(Notification.user_id == user_id).all()
-        for r in rows[:mark_read]:
+        for r in rows[:legacy_read]:
             r.read_at = datetime.now(tz=timezone.utc).replace(tzinfo=None)
         db.commit()
 
 
 @pytest.mark.asyncio
-async def test_list_returns_paginated_with_unread_count(make_user, db, client, login_as):
+@pytest.mark.parametrize("query", ["", "?unread=true"])
+async def test_the_bell_counts_every_notification_the_user_still_has(make_user, db, client, login_as, query):
+    """Delete-to-dismiss: the badge is how many remain. The list filtered and
+    counted on `read_at IS NULL`, which nothing has set since v1.6.1 - a
+    predicate that matched every row while reading as a read/unread model the
+    app no longer has. An older client's `?unread=true` is ignored, not
+    refused."""
     user = make_user(email="u@test.local", role=UserRole.client, password="Pass12345678!")
-    _seed(db, user.id, n=5, mark_read=2)
+    _seed(db, user.id, n=5, legacy_read=2)
     token, _ = await login_as("u@test.local", "Pass12345678!")
     # Phase 7 fires a login_alert notification on every login (the test
     # always presents a "new" device). Account for it in the totals.
-    resp = await client.get("/api/notifications", headers={"Authorization": f"Bearer {token}"})
+    resp = await client.get(f"/api/notifications{query}", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["total"] == 6  # 5 seeded + 1 login_alert
-    assert body["unread_count"] == 4  # 3 unread seeded + 1 login_alert
+    assert body["unread_count"] == 6
     assert len(body["items"]) == 6
-
-
-@pytest.mark.asyncio
-async def test_list_unread_filter(make_user, db, client, login_as):
-    user = make_user(email="u@test.local", role=UserRole.client, password="Pass12345678!")
-    _seed(db, user.id, n=4, mark_read=1)
-    token, _ = await login_as("u@test.local", "Pass12345678!")
-    resp = await client.get(
-        "/api/notifications?unread=true",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["total"] == 4  # 3 unread seeded + 1 login_alert
-    assert all(item["read_at"] is None for item in body["items"])
 
 
 @pytest.mark.asyncio

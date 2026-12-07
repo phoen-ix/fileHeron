@@ -256,7 +256,7 @@ test('U15 a file the scanner stops: the sender is told, the recipient gets it on
     .locator('tbody tr', { hasText: fileName })
     .getByRole('button', { name: 'Release', exact: true })
     .click();
-  const box = adminPage.locator('.confirm-backdrop');
+  const box = adminPage.getByRole('dialog');
   await box.locator('textarea').fill('A false positive, checked by hand.');
   await box.getByRole('button', { name: 'Release', exact: true }).click();
   await expect(adminPage.locator('tbody tr', { hasText: fileName })).toHaveCount(0);
@@ -295,7 +295,7 @@ test('U15 a file the scanner stops and the admin purges is gone for good: the se
     .locator('tbody tr', { hasText: fileName })
     .getByRole('button', { name: 'Purge', exact: true })
     .click();
-  await adminPage.locator('.confirm-backdrop').getByRole('button', { name: 'Purge', exact: true }).click();
+  await adminPage.getByRole('dialog').getByRole('button', { name: 'Purge', exact: true }).click();
   await expect(toast(adminPage, 'File bytes purged from disk.')).toBeVisible();
 
   // The sender is told it is gone for good, in the bell and by mail ...

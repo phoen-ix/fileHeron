@@ -168,6 +168,10 @@ class Notification(Base):
     payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     link_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now, index=True)
+    # DEPRECATED: nothing has set it since v1.6.1 retired read/unread (the bell
+    # is delete-to-dismiss), and no query filters on it. Only echoed as
+    # `NotificationItem.read_at` (null on every row written since) for API
+    # compatibility. Kept until a release drops it with a guarded migration.
     read_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
 
     user: Mapped[User] = relationship("User", foreign_keys=[user_id])

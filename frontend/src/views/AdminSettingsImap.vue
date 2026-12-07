@@ -38,7 +38,6 @@ const {
   handledTestError: handledSaveError,
 } = useTestStepUp(onSave);
 const isPasswordSet = ref(false);
-const lastPollAt = ref<string | null>(null);
 const passwordTouched = ref(false);
 const passwordField = ref<HTMLInputElement | null>(null);
 
@@ -75,7 +74,6 @@ function hydrate(s: ImapSettingsResponse) {
     tls_insecure: s.tls_insecure,
   };
   isPasswordSet.value = s.is_password_set;
-  lastPollAt.value = s.last_poll_at;
   passwordTouched.value = false;
 }
 

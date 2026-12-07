@@ -305,7 +305,6 @@
     "generic": "Something didn't work. Please try again.",
     "STEP_UP_REQUIRED": "Confirm with your password to use the saved mail password with another server or a less secure connection.",
     "PENDING_2FA_EXPIRED": "That sign-in timed out. Please start again.",
-    "INVALID_RECOVERY_CODE": "That recovery code is not valid. Each code can only be used once.",
     "SUBJECT_INVALID": "Enter a single IP address or a CIDR network.",
     "SUBJECT_NOT_BLOCKABLE": "Only globally routable addresses can be blocked. Private, loopback and link-local addresses are refused, because blocking one would take down this server's own frontend, uploads or health check.",
     "SUBJECT_COVERS_SELF": "That block would include the address you are connecting from, and a blocked admin cannot reach this page to undo it. Block it from another network, or narrow the range.",
@@ -814,7 +813,7 @@
         "lockout_sec": "Public-link lockout duration (seconds)"
       },
       "retention": {
-        "refresh_token_days": "Revoked refresh tokens (days)",
+        "refresh_token_days": "Expired sign-in tokens and links (days)",
         "invite_days": "Pending invites (days)",
         "audit_log_days": "Audit log (days, 0 = keep forever)",
         "download_log_days": "Download log (days, 0 = keep forever)",
@@ -905,7 +904,7 @@
         "max_active_sessions_per_user": "Cap on concurrent signed-in sessions per user; the oldest is evicted past this. (1-100, default 10.)"
       },
       "retention": {
-        "refresh_token_days": "How long revoked/expired refresh-token rows are kept before hard deletion. (1-3650 days, default 30.)",
+        "refresh_token_days": "How long revoked/expired refresh tokens, and used or expired reset, verification and email-change links, are kept before hard deletion. (1-3650 days, default 30.)",
         "invite_days": "How long unused invites are kept before they are purged. (1-3650 days, default 14.)",
         "audit_log_days": "How long audit-log rows are kept. 0 keeps them forever. (0-3650 days, default 365.)",
         "download_log_days": "How long download-log rows are kept. 0 keeps them forever. (0-3650 days, default 90.)",
@@ -1501,7 +1500,6 @@
       "public_link_downloaded": "Public link",
       "account_created": "New account",
       "reset_password": "Password reset",
-      "twofa_required": "2FA",
       "login_alert": "Sign-in",
       "oidc_linked": "SSO link",
       "file_quarantined": "Quarantine",
@@ -1523,8 +1521,6 @@
       "share_expiring": "Share \"{subject}\" expires in 24 hours.",
       "public_link_downloaded": "Public link downloaded: {filename}",
       "account_created": "{invitee_name} accepted your invite.",
-      "password_reset": "Password reset requested.",
-      "twofa_required": "Two-factor authentication is required.",
       "login_alert": "Sign-in from a new device.",
       "file_quarantined": "{filename} was quarantined by antivirus.",
       "file_quarantine_released": "{filename} was released from quarantine.",
@@ -1790,7 +1786,7 @@
       "activate": {
         "title": "Activate account directly",
         "body": "Create an active account for {email} with role {role} without waiting for them to register. The account has no password yet: you are shown a one-time link to hand to them, with which they set one. The invite link will no longer work.",
-        "ready": "{email} is active and has no password yet. Hand them this link to set one: it works once, for one hour. After that, “Force password reset” on their user page makes a new one.",
+        "ready": "{email} is active and has no password yet. Hand them this link to set one: it works once, until {expires}. After that, “Force password reset” on their user page makes a new one.",
         "field_label": "Set-password link",
         "display_name_label": "Display name",
         "display_name_help": "Defaults to the email's local part. Edit if you'd prefer something else; the user can change it later.",
@@ -2945,6 +2941,8 @@
     "window_label": "Counting window (seconds)",
     "block_minutes_label": "First block (minutes)",
     "max_block_minutes_label": "Longest block (minutes)",
+    "max_new_blocks_label": "New blocks per minute (at most)",
+    "max_new_blocks_help": "A ceiling across all sources. Once it is reached, no further source is blocked for the rest of that minute - this keeps a flood of forged client addresses from filling the block list.",
     "escalation_label": "Block repeat offenders for longer",
     "escalation_help": "Each further block doubles, up to the maximum. There is no permanent block: every entry expires on its own.",
     "min_distinct_label": "Distinct paths before blocking",

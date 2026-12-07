@@ -18,12 +18,7 @@
       </span>
     </div>
     <div class="file-row-actions">
-      <button
-        v-if="showRetry && item.state === 'error'"
-        type="button"
-        class="fh-btn-text"
-        @click="$emit('retry', item.uid)"
-      >
+      <button v-if="item.state === 'error'" type="button" class="fh-btn-text" @click="$emit('retry', item.uid)">
         {{ t('upload.actions.retry') }}
       </button>
       <button
@@ -56,11 +51,10 @@ import { formatBytes } from '@/utils/bytes';
 const props = withDefaults(
   defineProps<{
     item: UploadItem;
-    showRetry?: boolean;
     showRemove?: boolean;
     disabled?: boolean;
   }>(),
-  { showRetry: true, showRemove: true, disabled: false },
+  { showRemove: true, disabled: false },
 );
 
 defineEmits<{

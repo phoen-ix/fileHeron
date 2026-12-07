@@ -84,9 +84,11 @@ def test_the_scheduled_tasks_page_starts_its_stream():
 def test_the_quarantine_dialog_closes_on_escape():
     """Escape did nothing on the one dialog in the admin shell that irreversibly
     destroys evidence of an infected upload: the backdrop's @keydown.escape was
-    never on the key event's propagation path."""
+    never on the key event's propagation path. It is a ModalShell now, which
+    binds Escape on the document (audit 2026-12, F3-12); the behaviour itself is
+    pinned by frontend/tests/views/AdminQuarantine.test.ts."""
     src = _read("views/AdminQuarantine.vue")
-    assert "useEscapeToClose(" in src
+    assert "<ModalShell" in src
     # A HANDLER binding, not the word in a comment explaining why it is gone.
     assert '@keydown.escape="' not in src
 

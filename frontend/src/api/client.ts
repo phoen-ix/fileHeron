@@ -407,7 +407,7 @@ api.interceptors.response.use(
       url.includes('/auth/reset-password') ||
       url.includes('/auth/verify-email') ||
       // The SECOND-FACTOR exchange after an SSO or passkey first factor
-      // (services/auth.py -> 401 INVALID_TOTP / INVALID_RECOVERY_CODE for a
+      // (services/auth.py -> 401 INVALID_TOTP / INVALID_RECOVERY for a
       // mistyped code). `/auth/login` does not substring-match this, so it was
       // missed - the second time this list was found short. Worse here than
       // elsewhere: the replay double-spends the twofa_complete per-IP budget AND
@@ -418,7 +418,7 @@ api.interceptors.response.use(
       // THE RULE, so the next addition is not guessed at: everything below
       // answers 401 for a WRONG SUBMITTED SECRET from an already-signed-in
       // caller - not for an expired session. Any route that does that belongs
-      // here: the INVALID_CREDENTIALS / INVALID_TOTP / INVALID_RECOVERY_CODE
+      // here: the INVALID_CREDENTIALS / INVALID_TOTP / INVALID_RECOVERY
       // raise sites in services/{auth,totp}.py and routers/account.py that are
       // reachable through this axios instance. The anonymous ones
       // (INVALID_PUBLIC_PASSWORD, UNLOCK_REQUIRED, INVALID_MANAGE_TOKEN) are

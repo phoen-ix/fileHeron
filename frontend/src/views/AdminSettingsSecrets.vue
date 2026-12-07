@@ -3,23 +3,21 @@
  * policy gates, the wrong-passphrase rule, and - through TunableFields - the
  * ceilings and throttle numbers, which the registry's one writer saves. A tab
  * of AdminTabShell, which renders the page header. */
-import { onMounted, ref } from 'vue';
+import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { listGroups } from '@/api/groups';
 import { getSecretPolicy, updateSecretPolicy } from '@/api/secrets';
 import SecretPolicySide from '@/components/admin/SecretPolicySide.vue';
 import TunableFields from '@/components/admin/TunableFields.vue';
-import { useApiError } from '@/composables/useApiError';
+import { useSettingsSection } from '@/composables/useSettingsSection';
 import { useAuthStore } from '@/stores/auth';
-import { useUiStore } from '@/stores/ui';
 import type {
   GroupResponse,
   PassphraseFailureMode,
   SecretAllowedGroup,
   SecretAllowedUser,
   SecretPolicyMode,
-  SecretPolicyResponse,
   SecretPolicySide as SideResponse,
 } from '@/types/api';
 
@@ -30,14 +28,8 @@ interface SideModel {
 }
 
 const { t } = useI18n();
-const { describe } = useApiError();
-const ui = useUiStore();
 const auth = useAuthStore();
 
-const loading = ref(true);
-const saving = ref(false);
-const errorMsg = ref<string | null>(null);
-const loadError = ref<string | null>(null);
 const enabled = ref(false);
 const send = ref<SideModel>({ mode: 'everyone', users: [], groups: [] });
 const external = ref<SideModel>({ mode: 'employees_admins', users: [], groups: [] });
@@ -58,28 +50,6 @@ function side(s: SideResponse, external = false): SideModel {
   };
 }
 
-function apply(data: SecretPolicyResponse) {
-  enabled.value = data.enabled;
-  send.value = side(data.send);
-  external.value = side(data.external, true);
-  failureMode.value = data.passphrase_failure_mode;
-}
-
-async function load() {
-  loading.value = true;
-  errorMsg.value = null;
-  loadError.value = null;
-  try {
-    const [{ data }, { data: g }] = await Promise.all([getSecretPolicy(), listGroups()]);
-    apply(data);
-    groups.value = g.items;
-  } catch (err) {
-    loadError.value = describe(err);
-  } finally {
-    loading.value = false;
-  }
-}
-
 function payload(s: SideModel) {
   return {
     mode: s.mode,
@@ -88,27 +58,28 @@ function payload(s: SideModel) {
   };
 }
 
-async function onSave() {
-  saving.value = true;
-  errorMsg.value = null;
-  try {
-    const { data } = await updateSecretPolicy({
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
+  load: async () => {
+    const [policy, { data: g }] = await Promise.all([getSecretPolicy(), listGroups()]);
+    groups.value = g.items;
+    return policy;
+  },
+  save: () =>
+    updateSecretPolicy({
       enabled: enabled.value,
       send: payload(send.value),
       external: payload(external.value),
       passphrase_failure_mode: failureMode.value,
-    });
-    apply(data);
-    await auth.refreshMe();
-    ui.pushToast(t('admin_settings_secrets.saved_toast'), 'success');
-  } catch (err) {
-    errorMsg.value = describe(err);
-  } finally {
-    saving.value = false;
-  }
-}
-
-onMounted(load);
+    }),
+  apply: (data) => {
+    enabled.value = data.enabled;
+    send.value = side(data.send);
+    external.value = side(data.external, true);
+    failureMode.value = data.passphrase_failure_mode;
+  },
+  afterSave: () => auth.refreshMe(),
+  savedToastKey: 'admin_settings_secrets.saved_toast',
+});
 </script>
 
 <template>

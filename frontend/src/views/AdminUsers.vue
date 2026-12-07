@@ -20,7 +20,7 @@ import type { AdminInviteItem, AdminUserItem, UserRole } from '@/types/api';
 
 const router = useRouter();
 const { t } = useI18n();
-const { formatDateOnly: formatDate } = useSiteDateFormat();
+const { formatDateOnly: formatDate, formatDate: formatDateTime } = useSiteDateFormat();
 const { describe } = useApiError();
 const ui = useUiStore();
 
@@ -111,7 +111,7 @@ const freshInviteLink = ref<{ email: string; url: string } | null>(null);
 // An account activated directly has no usable password: the server answers
 // with a one-time link to set one. Shown on the page, not in the invites
 // section - that is gone once the last pending invitation was activated.
-const activatedLink = ref<{ email: string; url: string } | null>(null);
+const activatedLink = ref<{ email: string; url: string; expires: string } | null>(null);
 
 async function onCopyLink(inv: AdminInviteItem) {
   const ok = await ui.confirm({
@@ -209,7 +209,11 @@ async function onConfirmActivate() {
     const { data } = await activateInvite(activateInviteRow.value.id, {
       display_name: activateDisplayName.value || undefined,
     });
-    activatedLink.value = { email: activateInviteRow.value.email, url: data.set_password_url };
+    activatedLink.value = {
+      email: activateInviteRow.value.email,
+      url: data.set_password_url,
+      expires: data.set_password_expires_at,
+    };
     ui.pushToast(t('admin_users.invites.toast.activated'), 'success');
     closeActivate();
     // Refresh both lists - invite row vanishes, new user appears.
@@ -331,7 +335,14 @@ onMounted(() => {
         role="status"
         data-testid="activated-link"
       >
-        <p>{{ t('admin_users.invites.activate.ready', { email: activatedLink.email }) }}</p>
+        <p>
+          {{
+            t('admin_users.invites.activate.ready', {
+              email: activatedLink.email,
+              expires: formatDateTime(activatedLink.expires),
+            })
+          }}
+        </p>
         <input
           class="fh-field-input fh-mono"
           readonly

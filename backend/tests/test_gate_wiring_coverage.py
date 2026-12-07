@@ -427,7 +427,7 @@ async def test_a_csp_report_lands_in_the_error_log(client, db, monkeypatch):
     settings_svc.set_value(db, key=settings_svc.Keys.ERROR_LOG_CAPTURE_4XX, value="true", actor=None)
     settings_svc.set_value(db, key=settings_svc.Keys.ERROR_LOG_4XX_CODES, value="404", actor=None)
     db.commit()
-    monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
+    monkeypatch.setattr(error_log, "capture_4xx_cached", lambda _status: True)
 
     enqueued = []
     from app.services import job_queue
@@ -483,7 +483,7 @@ async def test_a_malformed_report_never_errors_the_browser(client, monkeypatch):
     5xx, and must not raise inside the request."""
     from app.services import error_log
 
-    monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
+    monkeypatch.setattr(error_log, "capture_4xx_cached", lambda _status: True)
     for body in (b"", b"not json", b'{"csp-report":"a string"}', b"x" * 20000):
         resp = await client.post(
             "/api/telemetry/csp-report",
@@ -546,6 +546,26 @@ def test_the_two_locales_carry_the_same_headline_keys():
     en = json.loads((root / "en.json").read_text(encoding="utf-8"))
     de = json.loads((root / "de.json").read_text(encoding="utf-8"))
     assert set(en["notif_bell"]["headline"]) == set(de["notif_bell"]["headline"])
+
+
+def test_the_bell_carries_no_strings_for_a_category_that_does_not_exist():
+    """The bell reads `notif_bell.cat.<category>` and `.headline.<category>`
+    only through the category, so `test_frontend_i18n_keys` exempts both
+    prefixes - and `twofa_required` / `password_reset` outlived the categories
+    they named (dropped, renamed `reset_password`) as six strings translators
+    kept for nothing (audit 2026-12, B4-15). `generic` is the bell's fallback
+    headline; `ops_alert`'s reasons sit under its own category key."""
+    import json
+    import pathlib
+
+    from app.models.notification import NotificationCategory
+
+    categories = {c.value for c in NotificationCategory}
+    root = pathlib.Path(__file__).resolve().parents[2] / "frontend/src/i18n/locales"
+    for locale in ("en", "de"):
+        bell = json.loads((root / f"{locale}.json").read_text(encoding="utf-8"))["notif_bell"]
+        assert set(bell["cat"]) == categories, locale
+        assert set(bell["headline"]) == categories | {"generic"}, locale
 
 
 # --- tests-17: the harness enforces what production enforces -----------------
@@ -766,7 +786,7 @@ def test_the_csp_sink_gate_matches_the_worker_gate():
     )
     body = ast.get_source_segment(src, fn) or ""
     assert "error_log.log_enabled_cached()" in body, "the CSP sink is not gated on the error-log switch"
-    assert "capture_4xx_enabled_cached" not in body, (
+    assert "capture_4xx_cached" not in body, (
         "the CSP sink is gated on the 4xx capture switch again; that switch is "
         "off by default, so a default instance discards every report"
     )

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { adminListFiles, adminQuarantineDownload, adminQuarantinePurge, adminQuarantineRelease } from '@/api/admin';
+import ModalShell from '@/components/ModalShell.vue';
 import Pager from '@/components/Pager.vue';
 import { useApiError } from '@/composables/useApiError';
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch';
-import { useEscapeToClose } from '@/composables/useEscapeToClose';
 import { usePaginatedList } from '@/composables/usePaginatedList';
 import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
 import { useUiStore } from '@/stores/ui';
@@ -75,17 +75,13 @@ function openConfirm(kind: ConfirmKind, file: AdminFileItem) {
   confirm.value = { kind, file, reason: '', busy: false };
 }
 
+// Escape, a backdrop click or Cancel while the request runs would close the
+// dialog over a Release or Purge still in flight, and its outcome toast would
+// arrive for a dialog that is gone (audit 2026-12, F3-12).
 function closeConfirm() {
+  if (confirm.value?.busy) return;
   confirm.value = null;
 }
-
-// Escape must close the one dialog in the admin shell that irreversibly
-// destroys evidence of an infected upload. The backdrop's @keydown.escape never
-// fired - the backdrop is not on the key event's propagation path (audit #2).
-useEscapeToClose(
-  computed(() => confirm.value !== null),
-  closeConfirm,
-);
 
 async function submitConfirm() {
   const c = confirm.value;
@@ -191,17 +187,18 @@ onMounted(load);
 
     <Pager v-model:page="page" :total="total" :page-size="pageSize" />
 
-    <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions, vuejs-accessibility/click-events-have-key-events -- modal backdrop: click-outside is a convenience; Escape is handled by useEscapeToClose (a document listener), not by this element - the backdrop is not on the key event's propagation path, which is why the @keydown.escape that used to sit here never fired (audit #2) -->
-    <div v-if="confirm" class="confirm-backdrop" @click.self="closeConfirm">
-      <div
-        class="confirm-card"
-        role="dialog"
-        :aria-label="
-          confirm.kind === 'release'
-            ? t('admin_quarantine.confirm.release_title')
-            : t('admin_quarantine.confirm.purge_title')
-        "
-      >
+    <ModalShell
+      v-if="confirm"
+      :open="true"
+      :label="
+        confirm.kind === 'release'
+          ? t('admin_quarantine.confirm.release_title')
+          : t('admin_quarantine.confirm.purge_title')
+      "
+      :width="540"
+      @close="closeConfirm"
+    >
+      <div class="confirm-card">
         <h2 class="confirm-h2">
           {{
             confirm.kind === 'release'
@@ -231,7 +228,7 @@ onMounted(load);
           ></textarea>
         </template>
         <div class="confirm-actions">
-          <button type="button" class="fh-btn-text" @click="closeConfirm">
+          <button type="button" class="fh-btn-text" :disabled="confirm.busy" @click="closeConfirm">
             {{ t('admin_quarantine.confirm.cancel') }}
           </button>
           <button
@@ -249,7 +246,7 @@ onMounted(load);
           </button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   </div>
 </template>
 
@@ -329,24 +326,7 @@ onMounted(load);
   color: var(--fh-danger, #b91c1c);
 }
 
-.confirm-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(20, 16, 8, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 60;
-  padding: var(--fh-space-3);
-}
-
 .confirm-card {
-  background: var(--fh-paper);
-  padding: var(--fh-space-5);
-  border-radius: var(--fh-radius-md);
-  max-width: 540px;
-  width: 100%;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
   display: flex;
   flex-direction: column;
   gap: var(--fh-space-3);

@@ -3,7 +3,9 @@ import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { getAvStatus, getQuarantineSettings, reloadAvSignatures, updateQuarantineSettings } from '@/api/admin';
+import SettingsSectionForm from '@/components/admin/SettingsSectionForm.vue';
 import { useApiError } from '@/composables/useApiError';
+import { useSettingsSection } from '@/composables/useSettingsSection';
 import { useUiStore } from '@/stores/ui';
 import type { AvStatusResponse } from '@/types/api';
 import { formatInSiteTime } from '@/utils/datetime';
@@ -12,30 +14,21 @@ const { t, locale } = useI18n();
 const { describe } = useApiError();
 const ui = useUiStore();
 
-const loading = ref(true);
-const saving = ref(false);
-const errorMsg = ref<string | null>(null);
-const loadError = ref<string | null>(null);
 const notifyAdmins = ref(false);
+
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
+  load: getQuarantineSettings,
+  save: () => updateQuarantineSettings({ notify_admins: notifyAdmins.value }),
+  apply: (data) => {
+    notifyAdmins.value = data.notify_admins;
+  },
+  savedToastKey: 'admin_settings_quarantine.saved_toast',
+});
 
 // v1.1.6 - AV engine status
 const avStatus = ref<AvStatusResponse | null>(null);
 const avLoading = ref(true);
 const avReloading = ref(false);
-
-async function load() {
-  loading.value = true;
-  errorMsg.value = null;
-  loadError.value = null;
-  try {
-    const { data } = await getQuarantineSettings();
-    notifyAdmins.value = data.notify_admins;
-  } catch (err) {
-    loadError.value = describe(err);
-  } finally {
-    loading.value = false;
-  }
-}
 
 async function loadAvStatus() {
   avLoading.value = true;
@@ -60,22 +53,6 @@ async function loadAvStatus() {
   }
 }
 
-async function onSave() {
-  saving.value = true;
-  errorMsg.value = null;
-  try {
-    const { data } = await updateQuarantineSettings({
-      notify_admins: notifyAdmins.value,
-    });
-    notifyAdmins.value = data.notify_admins;
-    ui.pushToast(t('admin_settings_quarantine.saved_toast'), 'success');
-  } catch (err) {
-    errorMsg.value = describe(err);
-  } finally {
-    saving.value = false;
-  }
-}
-
 async function onReloadAv() {
   avReloading.value = true;
   try {
@@ -94,36 +71,27 @@ function fmtLastReload(iso: string | null): string {
   return formatInSiteTime(iso, locale.value, { second: '2-digit' });
 }
 
-onMounted(() => {
-  void load();
-  void loadAvStatus();
-});
+onMounted(() => void loadAvStatus());
 </script>
 
 <template>
   <div class="policy-page" data-density="operator">
-    <p class="fh-field-help intro">{{ t('admin_settings_quarantine.intro') }}</p>
-
-    <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
-    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
-
-    <form v-else class="policy-form" @submit.prevent="onSave">
-      <fieldset class="toggle-fieldset">
-        <label class="toggle">
-          <input v-model="notifyAdmins" type="checkbox" />
-          <span>{{ t('admin_settings_quarantine.toggle_label') }}</span>
-        </label>
-        <p class="fh-field-help">{{ t('admin_settings_quarantine.toggle_help') }}</p>
-      </fieldset>
-
-      <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="error">{{ errorMsg }}</div>
-
-      <div class="actions">
-        <button type="submit" class="fh-btn" :disabled="saving">
-          {{ saving ? t('common.loading') : t('common.save') }}
-        </button>
-      </div>
-    </form>
+    <SettingsSectionForm
+      :intro="t('admin_settings_quarantine.intro')"
+      :loading="loading"
+      :saving="saving"
+      :error-msg="errorMsg"
+      :load-error="loadError"
+      @save="onSave"
+    >
+      <label class="toggle-row">
+        <input v-model="notifyAdmins" type="checkbox" />
+        <span>
+          <span class="toggle-name">{{ t('admin_settings_quarantine.toggle_label') }}</span>
+          <span class="toggle-help">{{ t('admin_settings_quarantine.toggle_help') }}</span>
+        </span>
+      </label>
+    </SettingsSectionForm>
 
     <hr class="fh-rule av-divider" />
 
@@ -179,29 +147,6 @@ onMounted(() => {
 .loading {
   color: var(--fh-subtle);
   padding: var(--fh-space-4) 0;
-}
-
-.policy-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--fh-space-4);
-  margin-top: var(--fh-space-3);
-}
-
-.toggle-fieldset {
-  border: 1px solid var(--fh-rule);
-  border-radius: var(--fh-radius-sm);
-  padding: var(--fh-space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--fh-space-2);
-}
-
-.toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--fh-space-2);
-  cursor: pointer;
 }
 
 .actions {

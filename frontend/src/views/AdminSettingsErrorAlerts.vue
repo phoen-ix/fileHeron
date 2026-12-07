@@ -1,21 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { getErrorAlertSettings, updateErrorAlertSettings } from '@/api/admin';
 import TunableFields from '@/components/admin/TunableFields.vue';
-import { useApiError } from '@/composables/useApiError';
-import { useUiStore } from '@/stores/ui';
+import { useSettingsSection } from '@/composables/useSettingsSection';
 import { EMAIL_RE } from '@/utils/email';
 
 const { t } = useI18n();
-const { describe } = useApiError();
-const ui = useUiStore();
-
-const loading = ref(true);
-const saving = ref(false);
-const errorMsg = ref<string | null>(null);
-const loadError = ref<string | null>(null);
 
 // Alerting (the throttled email subset).
 const enabled = ref(false);
@@ -91,8 +83,6 @@ const validationError = computed<string | null>(() => {
   return null;
 });
 
-const canSave = computed(() => !saving.value && validationError.value === null);
-
 function apply(data: Awaited<ReturnType<typeof getErrorAlertSettings>>['data']) {
   enabled.value = data.enabled;
   sourceHttp5xx.value = data.source_http_5xx;
@@ -108,26 +98,10 @@ function apply(data: Awaited<ReturnType<typeof getErrorAlertSettings>>['data']) 
   retentionDays.value = data.retention_days;
 }
 
-async function load() {
-  loading.value = true;
-  errorMsg.value = null;
-  loadError.value = null;
-  try {
-    const { data } = await getErrorAlertSettings();
-    apply(data);
-  } catch (err) {
-    loadError.value = describe(err);
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function onSave() {
-  if (!canSave.value) return;
-  saving.value = true;
-  errorMsg.value = null;
-  try {
-    const { data } = await updateErrorAlertSettings({
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
+  load: getErrorAlertSettings,
+  save: () =>
+    updateErrorAlertSettings({
       enabled: enabled.value,
       source_http_5xx: sourceHttp5xx.value,
       source_http_4xx: sourceHttp4xx.value,
@@ -140,19 +114,16 @@ async function onSave() {
       capture_4xx: capture4xx.value,
       http_4xx_codes: parsed4xxCodes.value,
       retention_days: retentionDays.value,
-    });
-    apply(data);
-    ui.pushToast(t('admin_error_alerts.saved_toast'), 'success');
-  } catch (err) {
-    errorMsg.value = describe(err);
-  } finally {
-    saving.value = false;
-  }
-}
-
-onMounted(() => {
-  void load();
+    }),
+  apply,
+  savedToastKey: 'admin_error_alerts.saved_toast',
 });
+
+const canSave = computed(() => !saving.value && validationError.value === null);
+
+function submit() {
+  if (canSave.value) void onSave();
+}
 </script>
 
 <template>
@@ -162,7 +133,7 @@ onMounted(() => {
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
     <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
-    <form v-else class="policy-form" @submit.prevent="onSave">
+    <form v-else class="policy-form" @submit.prevent="submit">
       <!-- Logging: the complete browsable record (decoupled from emails). -->
       <fieldset class="toggle-fieldset">
         <legend class="legend">{{ t('admin_error_alerts.log_section') }}</legend>

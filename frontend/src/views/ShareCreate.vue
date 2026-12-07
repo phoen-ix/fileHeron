@@ -548,7 +548,6 @@ function onCreateAnother() {
       :public-link="plResult"
       :log="upload.log.value"
       :is-active="upload.isActive.value"
-      :all-done="allUploadsDone"
       :error-count="errorCount"
       :pending-approval="createdPending"
       :nothing-arrived="nothingArrived"

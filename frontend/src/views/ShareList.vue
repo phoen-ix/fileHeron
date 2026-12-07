@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useRoute, useRouter } from 'vue-router';
@@ -25,7 +25,10 @@ const router = useRouter();
 const ui = useUiStore();
 const { describe } = useApiError();
 
-const box = computed<'outbox' | 'inbox'>(() => (route.name === 'inbox' ? 'inbox' : 'outbox'));
+// Read once: this instance is Sent or Received for its whole life (App.vue
+// keys the view on the path). A computed followed the GLOBAL route, so during
+// the out-in fade the departing list flipped box and reloaded for the other one.
+const box: 'outbox' | 'inbox' = route.name === 'inbox' ? 'inbox' : 'outbox';
 
 // All the filter + pagination + group-rendering state lives in
 // `composables/useShareListState.ts` so this view stays focused on

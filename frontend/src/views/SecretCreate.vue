@@ -19,18 +19,20 @@ import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
 import { useAuthStore } from '@/stores/auth';
 import { useUiStore } from '@/stores/ui';
 import type { SecretRecipientsRequest, SecretResponse, SecretViewScope } from '@/types/api';
-import { siteLocalIsoToEpochMs, siteLocalIsoToUtcIso } from '@/utils/datetime';
-import { DEFAULT_SECRET_LIMITS } from '@/utils/secretLimits';
+import { siteLocalIsoToUtcIso } from '@/utils/datetime';
+import {
+  contentBlocker,
+  DEFAULT_SECRET_LIMITS,
+  expiryBlocker,
+  MAX_CONTENT_CHARS,
+  passphraseBlocker,
+} from '@/utils/secretLimits';
 
 const router = useRouter();
 const auth = useAuthStore();
 const ui = useUiStore();
 const { t } = useI18n();
 const { describe } = useApiError();
-
-const MAX_CONTENT = 10_000;
-const MIN_PASSPHRASE = 8;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const isClient = computed(() => auth.user?.role === 'client');
 const isAdmin = computed(() => auth.user?.role === 'admin');
@@ -86,8 +88,8 @@ const noExpiry = computed(() => expiresAtLocal.value === null);
 
 const blockers = computed<string[]>(() => {
   const out: string[] = [];
-  if (!content.value) out.push(t('secrets.create.blockers.no_content'));
-  else if (content.value.length > MAX_CONTENT) out.push(t('secrets.create.blockers.too_long'));
+  const contentProblem = contentBlocker(t, content.value);
+  if (contentProblem) out.push(contentProblem);
   const r = recipients.value;
   const pending = recipientPending.value;
   if (pending.text) {
@@ -116,17 +118,10 @@ const blockers = computed<string[]>(() => {
     else if (v > limits.value.max_views)
       out.push(t('secrets.create.blockers.views_too_many', { max: limits.value.max_views }));
   }
-  if (typeof expiresAtLocal.value === 'string') {
-    const at = siteLocalIsoToEpochMs(expiresAtLocal.value);
-    if (at <= Date.now()) out.push(t('secrets.create.blockers.expiry_past'));
-    else if (at > Date.now() + limits.value.max_expiry_days * DAY_MS + 60_000)
-      out.push(t('secrets.create.blockers.expiry_too_far', { days: limits.value.max_expiry_days }));
-  }
-  if (passphrase.value) {
-    if (passphrase.value.length < MIN_PASSPHRASE)
-      out.push(t('secrets.create.blockers.passphrase_short', { n: MIN_PASSPHRASE }));
-    else if (passphrase.value !== passphraseRepeat.value) out.push(t('secrets.create.blockers.passphrase_mismatch'));
-  }
+  const expiryProblem = expiryBlocker(t, expiresAtLocal.value, limits.value.max_expiry_days);
+  if (expiryProblem) out.push(expiryProblem);
+  const passphraseProblem = passphraseBlocker(t, passphrase.value, passphraseRepeat.value);
+  if (passphraseProblem) out.push(passphraseProblem);
   return out;
 });
 
@@ -208,7 +203,7 @@ function copyLink() {
               rows="6"
               spellcheck="false"
               autocomplete="off"
-              :maxlength="MAX_CONTENT"
+              :maxlength="MAX_CONTENT_CHARS"
               :disabled="submitting"
               data-testid="secret-content-input"
             />

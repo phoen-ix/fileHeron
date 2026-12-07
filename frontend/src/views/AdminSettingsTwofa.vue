@@ -1,26 +1,19 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import { getTwofaPolicy, updateTwofaPolicy } from '@/api/admin';
 import { listGroups } from '@/api/groups';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import { useApiError } from '@/composables/useApiError';
+import { useSettingsSection } from '@/composables/useSettingsSection';
 import { useAuthStore } from '@/stores/auth';
-import { useUiStore } from '@/stores/ui';
-import type { GroupResponse, RequiredGroupRef, TwofaPolicyResponse } from '@/types/api';
+import type { GroupResponse, RequiredGroupRef } from '@/types/api';
 
 const { t } = useI18n();
-const { describe } = useApiError();
-const ui = useUiStore();
 const auth = useAuthStore();
 const router = useRouter();
 
-const loading = ref(true);
-const saving = ref(false);
-const errorMsg = ref<string | null>(null);
-const loadError = ref<string | null>(null);
 const isKvOverridden = ref(false);
 
 // Passkey sign-in (v2.27.0): a passkey alone signs in, and counts as 2FA.
@@ -51,43 +44,29 @@ function toggleGroup(g: GroupResponse) {
   }
 }
 
-function applyResponse(data: TwofaPolicyResponse) {
-  requiredRoles.value = new Set(data.required_roles);
-  requiredGroups.value = data.required_groups;
-  isKvOverridden.value = data.is_kv_overridden;
-  passkeySignin.value = data.passkey_signin;
-}
-
-async function load() {
-  loading.value = true;
-  errorMsg.value = null;
-  loadError.value = null;
-  try {
-    const [{ data: policy }, { data: groups }] = await Promise.all([getTwofaPolicy(), listGroups()]);
-    applyResponse(policy);
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
+  load: async () => {
+    const [policy, { data: groups }] = await Promise.all([getTwofaPolicy(), listGroups()]);
     availableGroups.value = groups.items;
-  } catch (err) {
-    loadError.value = describe(err);
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function onSave() {
-  saving.value = true;
-  errorMsg.value = null;
-  try {
-    const { data } = await updateTwofaPolicy({
+    return policy;
+  },
+  save: () =>
+    updateTwofaPolicy({
       required_roles: [...requiredRoles.value],
       required_group_ids: requiredGroups.value.map((g) => g.id),
       passkey_signin: passkeySignin.value,
-    });
-    applyResponse(data);
+    }),
+  apply: (data) => {
+    requiredRoles.value = new Set(data.required_roles);
+    requiredGroups.value = data.required_groups;
+    isKvOverridden.value = data.is_kv_overridden;
+    passkeySignin.value = data.passkey_signin;
+  },
+  afterSave: async () => {
     // Refresh /me so the running session sees the new requires_2fa
     // value (relevant if the admin just tightened the policy on
     // themselves or relaxed it).
     await auth.refreshMe();
-    ui.pushToast(t('admin_twofa_policy.saved_toast'), 'success');
     // Saving admin just made themselves required + isn't enrolled -
     // jump straight into the QR enrolment wizard so they don't need
     // to navigate manually (the route guard would catch them on the
@@ -96,14 +75,9 @@ async function onSave() {
     if (auth.user?.requires_2fa === true) {
       await router.push({ name: 'account-2fa' });
     }
-  } catch (err) {
-    errorMsg.value = describe(err);
-  } finally {
-    saving.value = false;
-  }
-}
-
-onMounted(load);
+  },
+  savedToastKey: 'admin_twofa_policy.saved_toast',
+});
 </script>
 
 <template>

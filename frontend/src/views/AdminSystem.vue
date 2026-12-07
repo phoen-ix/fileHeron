@@ -38,7 +38,6 @@ const status = ref<SystemStatusResponse | null>(null);
 const loading = ref(true);
 const errorMsg = ref<string | null>(null);
 const refreshedAt = ref<Date | null>(null);
-const liveConnected = ref(false);
 
 // --- Self-update state ---
 const updaterStatus = ref<UpdaterStatus | null>(null);
@@ -192,12 +191,6 @@ const sse = useSSE({
     // simpler to re-fetch the whole status and let the existing
     // render path do its thing.
     scheduleReload();
-  },
-  onOpen() {
-    liveConnected.value = true;
-  },
-  onError() {
-    liveConnected.value = false;
   },
 });
 
@@ -894,11 +887,6 @@ const headlineFailures = computed(() => {
 .changelog-link:hover {
   text-decoration: underline;
 }
-.run-btn {
-  padding: 2px 10px;
-  font-size: var(--fh-text-body-sm);
-  white-space: nowrap;
-}
 .live-checked {
   margin: 0 0 var(--fh-space-2);
 }
@@ -1122,7 +1110,6 @@ const headlineFailures = computed(() => {
   color: var(--fh-subtle);
   font-weight: normal;
 }
-.result code,
 td code {
   font-family: var(--fh-font-mono);
   font-size: var(--fh-text-mono-sm);

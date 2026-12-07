@@ -1,63 +1,36 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { getTokenPolicy, updateTokenPolicy } from '@/api/admin';
 import { listGroups } from '@/api/groups';
 import PolicyGate from '@/components/admin/PolicyGate.vue';
-import { useApiError } from '@/composables/useApiError';
 import type { PolicyGateValue } from '@/composables/usePolicyAllowlist';
-import { useUiStore } from '@/stores/ui';
-import type { GroupResponse, TokenPolicyMode, TokenPolicyResponse } from '@/types/api';
+import { useSettingsSection } from '@/composables/useSettingsSection';
+import type { GroupResponse, TokenPolicyMode } from '@/types/api';
 
 const { t } = useI18n();
-const { describe } = useApiError();
-const ui = useUiStore();
-
-const loading = ref(true);
-const saving = ref(false);
-const errorMsg = ref<string | null>(null);
-const loadError = ref<string | null>(null);
 
 const gate = ref<PolicyGateValue<TokenPolicyMode>>({ mode: 'everyone', users: [], groups: [] });
 const availableGroups = ref<GroupResponse[]>([]);
 
-function applyResponse(data: TokenPolicyResponse) {
-  gate.value = { mode: data.mode, users: data.allowed_users, groups: data.allowed_groups };
-}
-
-async function load() {
-  loading.value = true;
-  errorMsg.value = null;
-  loadError.value = null;
-  try {
-    const [{ data: policy }, { data: groups }] = await Promise.all([getTokenPolicy(), listGroups()]);
-    applyResponse(policy);
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
+  load: async () => {
+    const [policy, { data: groups }] = await Promise.all([getTokenPolicy(), listGroups()]);
     availableGroups.value = groups.items;
-  } catch (err) {
-    loadError.value = describe(err);
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function onSave() {
-  saving.value = true;
-  errorMsg.value = null;
-  try {
-    const { data } = await updateTokenPolicy({
+    return policy;
+  },
+  save: () =>
+    updateTokenPolicy({
       mode: gate.value.mode,
       allowed_user_ids: gate.value.users.map((u) => u.id),
       allowed_group_ids: gate.value.groups.map((g) => g.id),
-    });
-    applyResponse(data);
-    ui.pushToast(t('admin_token_policy.saved_toast'), 'success');
-  } catch (err) {
-    errorMsg.value = describe(err);
-  } finally {
-    saving.value = false;
-  }
-}
+    }),
+  apply: (data) => {
+    gate.value = { mode: data.mode, users: data.allowed_users, groups: data.allowed_groups };
+  },
+  savedToastKey: 'admin_token_policy.saved_toast',
+});
 
 const modes = computed(() => [
   {
@@ -86,8 +59,6 @@ const labels = computed(() => ({
   groups: t('admin_token_policy.groups_label'),
   inbox: t('admin_token_policy.groups_inbox'),
 }));
-
-onMounted(load);
 </script>
 
 <template>

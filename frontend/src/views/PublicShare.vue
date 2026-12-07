@@ -105,13 +105,15 @@ function fileEnabled(state: string): boolean {
 }
 
 // In-browser preview (gated on the global admin switch + a supported type +
-// clean state). The cookie-scoped URL is built synchronously - no token mint.
+// clean state that clamd actually read: an av_unscanned file is refused 409
+// FILE_NOT_SCANNED, and the modal would show that JSON envelope). The
+// cookie-scoped URL is built synchronously - no token mint.
 const previewOpen = ref(false);
 const previewFile = ref<PublicShareFile | null>(null);
 const previewUrl = ref<string | null>(null);
 
 function canPreview(f: PublicShareFile): boolean {
-  return !!share.value?.preview_enabled && f.state === 'clean' && previewKind(f.mime_type) !== null;
+  return !!share.value?.preview_enabled && f.state === 'clean' && !f.av_unscanned && previewKind(f.mime_type) !== null;
 }
 
 function openPreview(f: PublicShareFile) {

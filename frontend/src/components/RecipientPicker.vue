@@ -176,8 +176,6 @@ import { EMAIL_RE } from '@/utils/email';
 
 const props = defineProps<{
   modelValue: ShareRecipientsRequest;
-  selectedUsers?: UserSearchItem[];
-  selectedGroups?: GroupResponse[];
   disabled?: boolean;
   /** Offer "send a download link to <address>" for an address that matches
    *  no one (`/me.can_share_external`). */
@@ -200,8 +198,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: ShareRecipientsRequest];
-  'update:selectedUsers': [users: UserSearchItem[]];
-  'update:selectedGroups': [groups: GroupResponse[]];
   /** The search text that has NOT become a recipient ('' when none), and
    *  whether it is an address that cannot be added at all - the form words
    *  its blocker differently, since "pick it from the list" is impossible. */
@@ -224,10 +220,10 @@ const { open: showResults, show, close, closeSoon } = usePopupList();
 const errorMsg = ref<string | null>(null);
 const cursorIdx = ref(0);
 
-// Local mirrors of the selected entities - needed so we can show their
-// display_name / email / etc on the chips without re-fetching.
-const selectedUsersLocal = ref<UserSearchItem[]>([...(props.selectedUsers ?? [])]);
-const selectedGroupsLocal = ref<GroupResponse[]>([...(props.selectedGroups ?? [])]);
+// The picked users and groups as objects: the model carries only their ids,
+// and the chips show their names. Only the emails can be seeded from it.
+const selectedUsersLocal = ref<UserSearchItem[]>([]);
+const selectedGroupsLocal = ref<GroupResponse[]>([]);
 const selectedEmailsLocal = ref<string[]>([...(props.modelValue.emails ?? [])]);
 
 // Search results.
@@ -235,19 +231,6 @@ const userSearch = useSuggestions((q: string) => searchUsers(q).then((r) => r.da
 const allUserResults = userSearch.results;
 const loading = userSearch.loading;
 const allGroupResults = ref<GroupResponse[]>([]);
-
-watch(
-  () => props.selectedUsers,
-  (v) => {
-    if (v) selectedUsersLocal.value = [...v];
-  },
-);
-watch(
-  () => props.selectedGroups,
-  (v) => {
-    if (v) selectedGroupsLocal.value = [...v];
-  },
-);
 
 const hasSelection = computed(
   () =>
@@ -430,8 +413,6 @@ function emitModel() {
     emails: [...selectedEmailsLocal.value],
   };
   emit('update:modelValue', value);
-  emit('update:selectedUsers', [...selectedUsersLocal.value]);
-  emit('update:selectedGroups', [...selectedGroupsLocal.value]);
 }
 
 function addUser(u: UserSearchItem) {

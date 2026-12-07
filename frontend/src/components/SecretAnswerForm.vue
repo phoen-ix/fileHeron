@@ -19,7 +19,7 @@
         rows="5"
         spellcheck="false"
         autocomplete="off"
-        :maxlength="MAX_CONTENT"
+        :maxlength="MAX_CONTENT_CHARS"
         :disabled="busy"
         data-testid="answer-content"
       />
@@ -73,6 +73,7 @@ import { useI18n } from 'vue-i18n';
 
 import PasswordGenerator from '@/components/PasswordGenerator.vue';
 import { useApiError } from '@/composables/useApiError';
+import { contentBlocker, MAX_CONTENT_CHARS, passphraseBlocker } from '@/utils/secretLimits';
 
 const props = defineProps<{
   requesterName: string | null;
@@ -84,9 +85,6 @@ const emit = defineEmits<{ sent: [] }>();
 const { t } = useI18n();
 const { describe } = useApiError();
 
-const MAX_CONTENT = 10_000;
-const MIN_PASSPHRASE = 8;
-
 const content = ref('');
 const passphrase = ref('');
 const passphraseRepeat = ref('');
@@ -97,13 +95,10 @@ const requesterLabel = computed(() => props.requesterName || t('secret_requests.
 
 const blockers = computed<string[]>(() => {
   const out: string[] = [];
-  if (!content.value) out.push(t('secrets.create.blockers.no_content'));
-  else if (content.value.length > MAX_CONTENT) out.push(t('secrets.create.blockers.too_long'));
-  if (passphrase.value) {
-    if (passphrase.value.length < MIN_PASSPHRASE)
-      out.push(t('secrets.create.blockers.passphrase_short', { n: MIN_PASSPHRASE }));
-    else if (passphrase.value !== passphraseRepeat.value) out.push(t('secrets.create.blockers.passphrase_mismatch'));
-  }
+  const contentProblem = contentBlocker(t, content.value);
+  if (contentProblem) out.push(contentProblem);
+  const passphraseProblem = passphraseBlocker(t, passphrase.value, passphraseRepeat.value);
+  if (passphraseProblem) out.push(passphraseProblem);
   return out;
 });
 const canSubmit = computed(() => blockers.value.length === 0 && !busy.value);

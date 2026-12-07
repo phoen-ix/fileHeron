@@ -13,7 +13,6 @@ interface UseTableSortReturn {
   toggle: (column: string) => void;
   indicator: (column: string) => '↑' | '↓' | '';
   ariaSort: (column: string) => 'ascending' | 'descending' | 'none';
-  reset: () => void;
 }
 
 /**
@@ -57,17 +56,11 @@ export function useTableSort(opts: UseTableSortOptions): UseTableSortReturn {
     return sortDir.value === 'asc' ? 'ascending' : 'descending';
   }
 
-  function reset() {
-    sortBy.value = opts.defaultBy;
-    sortDir.value = defaultDir;
-  }
-
   return {
     sortBy,
     sortDir,
     toggle,
     indicator,
     ariaSort,
-    reset,
   };
 }

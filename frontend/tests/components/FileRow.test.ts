@@ -23,11 +23,11 @@ const FILE = {
   sha256_hex: null,
 };
 
-function buttons(noFetch?: boolean) {
+function buttons(noFetch?: boolean, file: typeof FILE & { av_unscanned?: boolean } = FILE) {
   setActivePinia(createPinia());
   useAuthStore().user = { id: 1, role: 'employee', file_preview_enabled: true } as MeResponse;
   const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } });
-  const w = mount(FileRow, { props: { file: FILE, noFetch }, global: { plugins: [i18n] } });
+  const w = mount(FileRow, { props: { file, noFetch }, global: { plugins: [i18n] } });
   return w.findAll('button').map((b) => b.text());
 }
 
@@ -38,5 +38,11 @@ describe('FileRow', () => {
 
   it("offers neither when the bytes are not the viewer's to fetch", () => {
     expect(buttons(true)).toEqual([]);
+  });
+
+  // The server refuses every preview of an av_unscanned file (409
+  // FILE_NOT_SCANNED): the button could only ever answer with a toast.
+  it('offers no Preview for a file clamd never read, only Download', () => {
+    expect(buttons(false, { ...FILE, av_unscanned: true })).toEqual([en.files.actions.download]);
   });
 });

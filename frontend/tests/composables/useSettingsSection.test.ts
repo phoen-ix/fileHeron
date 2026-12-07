@@ -97,3 +97,40 @@ describe('useSettingsSection', () => {
     expect(pushToast).not.toHaveBeenCalled();
   });
 });
+
+/* Eleven admin pages still hand-rolled this lifecycle after the composable
+ * existed, and the copies had drifted (where the error rendered, whether Save
+ * waited for a load) - audit 2026-12, F3-11. A page keeps its own `saving`
+ * only when its save does not fit the load → save → apply → toast shape; a
+ * page that moves onto the composable leaves this list. */
+const OWN_LIFECYCLE: Record<string, string> = {
+  '/src/views/AdminSettingsEmail.vue':
+    'the save re-reads the settings and focuses the password field on MAIL_PASSWORD_REQUIRED',
+  '/src/views/AdminSettingsImap.vue': 'a save the server refuses can be re-sent through the step-up dialog',
+  '/src/views/AdminSettingsSSOEdit.vue': 'one form creates or updates a provider, from presets, and deletes it',
+  '/src/views/AdminSettingsEncryption.vue': 'the switch is saved through the step-up dialog',
+  '/src/views/AdminSettingsLegal.vue': 'a failed save is a toast over the editors, not a notice in a form',
+  '/src/views/AdminSettingsEmailTemplates.vue': 'one editor saves and resets many templates',
+  '/src/views/AdminUserDetail.vue': 'an account page with several edits, not a settings form',
+  '/src/components/admin/AutoUpdateSection.vue':
+    'the save may need the step-up password, whose error shows in the dialog',
+  '/src/components/admin/SiteUrlSection.vue':
+    'a refused address says why (a 422 has no code), and Revert is a second write',
+  '/src/components/admin/TunableFields.vue': 'it sends only the changed keys, and nothing when none changed',
+};
+
+describe('the admin pages that keep their own load/save lifecycle', () => {
+  const sources = import.meta.glob<string>(['/src/views/Admin*.vue', '/src/components/admin/*.vue'], {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  });
+
+  it('are only the ones the composable does not fit', () => {
+    const own = Object.entries(sources)
+      .filter(([, text]) => /\bconst saving = ref\(/.test(text))
+      .map(([path]) => path)
+      .sort();
+    expect(own).toEqual(Object.keys(OWN_LIFECYCLE).sort());
+  });
+});

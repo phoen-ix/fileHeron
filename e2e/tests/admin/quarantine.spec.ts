@@ -42,7 +42,7 @@ async function infectedUpload(label: string): Promise<{ name: string; fileId: st
 async function decide(page: Page, name: string, action: 'Release' | 'Purge', reason: string) {
   const row = page.locator('tbody tr', { hasText: name });
   await row.getByRole('button', { name: action, exact: true }).click();
-  const box = page.locator('.confirm-backdrop');
+  const box = page.getByRole('dialog');
   const go = box.getByRole('button', { name: action, exact: true });
   if (action === 'Release') {
     // A release needs a reason for the audit log; a purge does not.
@@ -66,7 +66,7 @@ test('an infected file is listed, downloaded for review and released', async ({ 
 
   // Cancel leaves it alone.
   await row.getByRole('button', { name: 'Release', exact: true }).click();
-  await page.locator('.confirm-backdrop').getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   await expect(row).toHaveCount(1);
 
   await decide(page, f.name, 'Release', 'False positive confirmed by the e2e suite.');

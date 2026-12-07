@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { getPublicLinkPolicy, updatePublicLinkPolicy } from '@/api/admin';
@@ -7,21 +7,13 @@ import { listGroups } from '@/api/groups';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import PolicyGate from '@/components/admin/PolicyGate.vue';
 import TunableFields from '@/components/admin/TunableFields.vue';
-import { useApiError } from '@/composables/useApiError';
 import type { PolicyGateValue } from '@/composables/usePolicyAllowlist';
+import { useSettingsSection } from '@/composables/useSettingsSection';
 import { useAuthStore } from '@/stores/auth';
-import { useUiStore } from '@/stores/ui';
-import type { GroupResponse, PublicLinkPolicyMode, PublicLinkPolicyResponse } from '@/types/api';
+import type { GroupResponse, PublicLinkPolicyMode } from '@/types/api';
 
 const { t } = useI18n();
-const { describe } = useApiError();
-const ui = useUiStore();
 const auth = useAuthStore();
-
-const loading = ref(true);
-const saving = ref(false);
-const errorMsg = ref<string | null>(null);
-const loadError = ref<string | null>(null);
 
 const gate = ref<PolicyGateValue<PublicLinkPolicyMode>>({
   mode: 'everyone',
@@ -33,32 +25,14 @@ const availableGroups = ref<GroupResponse[]>([]);
 const externalEnabled = ref(false);
 const externalOfferInvite = ref(false);
 
-function applyResponse(data: PublicLinkPolicyResponse) {
-  gate.value = { mode: data.mode, users: data.allowed_users, groups: data.allowed_groups };
-  externalEnabled.value = data.external_recipients_enabled;
-  externalOfferInvite.value = data.external_recipients_offer_invite;
-}
-
-async function load() {
-  loading.value = true;
-  errorMsg.value = null;
-  loadError.value = null;
-  try {
-    const [{ data: policy }, { data: groups }] = await Promise.all([getPublicLinkPolicy(), listGroups()]);
-    applyResponse(policy);
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
+  load: async () => {
+    const [policy, { data: groups }] = await Promise.all([getPublicLinkPolicy(), listGroups()]);
     availableGroups.value = groups.items;
-  } catch (err) {
-    loadError.value = describe(err);
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function onSave() {
-  saving.value = true;
-  errorMsg.value = null;
-  try {
-    const { data } = await updatePublicLinkPolicy({
+    return policy;
+  },
+  save: () =>
+    updatePublicLinkPolicy({
       mode: gate.value.mode,
       allowed_user_ids: gate.value.users.map((u) => u.id),
       allowed_group_ids: gate.value.groups.map((g) => g.id),
@@ -66,19 +40,18 @@ async function onSave() {
       // Stored as set, but only meaningful while the first switch is on -
       // turning that off also turns this off, so re-enabling starts quiet.
       external_recipients_offer_invite: externalEnabled.value && externalOfferInvite.value,
-    });
-    applyResponse(data);
-    // Refresh /me so the local can_create_public_link flag reflects the
-    // change immediately (matters when the admin just gated themselves
-    // out of self-creation, though admin always passes anyway).
-    await auth.refreshMe();
-    ui.pushToast(t('admin_public_link_policy.saved_toast'), 'success');
-  } catch (err) {
-    errorMsg.value = describe(err);
-  } finally {
-    saving.value = false;
-  }
-}
+    }),
+  apply: (data) => {
+    gate.value = { mode: data.mode, users: data.allowed_users, groups: data.allowed_groups };
+    externalEnabled.value = data.external_recipients_enabled;
+    externalOfferInvite.value = data.external_recipients_offer_invite;
+  },
+  // Refresh /me so the local can_create_public_link flag reflects the
+  // change immediately (matters when the admin just gated themselves
+  // out of self-creation, though admin always passes anyway).
+  afterSave: () => auth.refreshMe(),
+  savedToastKey: 'admin_public_link_policy.saved_toast',
+});
 
 const modes = computed(() => [
   {
@@ -107,8 +80,6 @@ const labels = computed(() => ({
   groups: t('admin_public_link_policy.groups_label'),
   inbox: t('admin_public_link_policy.groups_inbox'),
 }));
-
-onMounted(load);
 </script>
 
 <template>

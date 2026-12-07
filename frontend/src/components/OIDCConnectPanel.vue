@@ -37,11 +37,26 @@ async function load() {
   }
 }
 
+// The address is the IdP discovery document's authorization_endpoint: a
+// `javascript:` one assigned to location.href would run in this origin.
+function isHttpUrl(raw: string): boolean {
+  try {
+    return ['https:', 'http:'].includes(new URL(raw).protocol);
+  } catch {
+    return false;
+  }
+}
+
 async function onConnect(p: PublicProvider) {
   connectingId.value = p.id;
   errorMsg.value = null;
   try {
     const { data } = await startConnect(p.id);
+    if (!isHttpUrl(data.redirect_url)) {
+      errorMsg.value = t('errors.OIDC_BAD_DISCOVERY');
+      connectingId.value = null;
+      return;
+    }
     window.location.href = data.redirect_url;
   } catch (err) {
     errorMsg.value = describe(err);

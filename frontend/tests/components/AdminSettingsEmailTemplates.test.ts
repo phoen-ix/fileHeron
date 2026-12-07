@@ -4,6 +4,7 @@ import { createI18n } from 'vue-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 
+import de from '@/i18n/locales/de.json';
 import en from '@/i18n/locales/en.json';
 
 const SUMMARY = {
@@ -88,7 +89,7 @@ import AdminSettingsEmailTemplates from '@/views/AdminSettingsEmailTemplates.vue
 
 function makeWrapper(locale = 'en') {
   setActivePinia(createPinia());
-  const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages: { en } });
+  const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages: { en, de } });
   return mount(AdminSettingsEmailTemplates, {
     global: {
       plugins: [i18n],
@@ -162,6 +163,32 @@ describe('AdminSettingsEmailTemplates', () => {
     await flushPromises();
     expect(updateEmailTemplate).toHaveBeenCalledWith('share_created', 'en');
     expect(pushToast).toHaveBeenCalled();
+  });
+
+  // Subjects are logged and audited unmasked, so a one-time link placeholder in
+  // one is refused (400 LINK_PLACEHOLDER_IN_SUBJECT, B4-06) - in the admin's
+  // language, not the server's English.
+  it('says in the admin language why a link cannot go in the subject', async () => {
+    updateEmailTemplate.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 400,
+        data: {
+          code: 'LINK_PLACEHOLDER_IN_SUBJECT',
+          error: 'A one-time link cannot go in the subject; put it in the body.',
+          details: { placeholders: ['[RESET_LINK]'] },
+          request_id: 'r',
+        },
+      },
+    });
+    const w = makeWrapper('de');
+    await flushPromises();
+    await w.find('input[type="text"]').setValue('Ihr Link: [RESET_LINK]');
+    await btnByText(w, de.common.save).trigger('click');
+    await flushPromises();
+
+    expect(updateEmailTemplate).toHaveBeenCalled();
+    expect(w.get('[role="alert"]').text()).toBe(de.errors.LINK_PLACEHOLDER_IN_SUBJECT);
   });
 
   it('Preview renders the returned HTML in a sandboxed iframe', async () => {

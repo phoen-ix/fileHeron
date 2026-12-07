@@ -302,6 +302,26 @@ async function onImport(password: string) {
           <li v-if="preview.webhook_urls?.length" class="danger">
             {{ t('admin_backup.sum_webhook_urls') }}: {{ preview.webhook_urls.join(', ') }}
           </li>
+          <li v-if="preview.smtp_relay" class="danger">
+            {{
+              preview.smtp_user
+                ? t('admin_backup.sum_smtp_relay_user', { relay: preview.smtp_relay, user: preview.smtp_user })
+                : t('admin_backup.sum_smtp_relay', { relay: preview.smtp_relay })
+            }}
+          </li>
+          <li v-if="preview.error_alert_recipients?.length" class="danger">
+            {{ t('admin_backup.sum_error_alert_recipients') }}: {{ preview.error_alert_recipients.join(', ') }}
+          </li>
+          <li v-if="preview.updates_api_url" class="danger">
+            {{ t('admin_backup.sum_updates_api_url') }}: {{ preview.updates_api_url }}
+          </li>
+          <li v-if="preview.encryption_at_rest_turned" class="danger">
+            {{
+              preview.encryption_at_rest_turned === 'off'
+                ? t('admin_backup.sum_encryption_off')
+                : t('admin_backup.sum_encryption_on')
+            }}
+          </li>
           <li v-if="preview.purged_users.length" class="danger">
             {{ t('admin_backup.sum_purge_users', { n: preview.purged_users.length }) }}:
             {{ preview.purged_users.join(', ') }}

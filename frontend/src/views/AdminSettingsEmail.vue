@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { getEmailSettings, testEmailSend, updateEmailSettings } from '@/api/admin';
+import { asEnvelope } from '@/api/client';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import StepUpDialog from '@/components/StepUpDialog.vue';
 import { useApiError } from '@/composables/useApiError';
@@ -21,6 +22,7 @@ const errorMsg = ref<string | null>(null);
 const current = ref<EmailSettingsResponse | null>(null);
 const testResult = ref<TestEmailResponse | null>(null);
 const testTo = ref('');
+const passwordField = ref<HTMLInputElement | null>(null);
 // The step-up dialog for a test against a server other than the saved one
 // (see useTestStepUp). `onTest` is a hoisted function declaration below.
 const { stepUpOpen, stepUpError, onStepUpConfirm, confirmField, onTestAnswered, handledTestError } =
@@ -136,6 +138,9 @@ async function onSave() {
     await load();
   } catch (err) {
     errorMsg.value = describe(err);
+    // The save would send the stored password to another server: typing it
+    // again is what clears that (B4-01).
+    if (asEnvelope(err)?.code === 'MAIL_PASSWORD_REQUIRED') void nextTick(() => passwordField.value?.focus());
   } finally {
     saving.value = false;
   }
@@ -255,6 +260,7 @@ onMounted(load);
         <label class="fh-field">
           <span class="fh-field-label">{{ t('admin_email.password_label') }}</span>
           <input
+            ref="passwordField"
             v-model="form.password"
             class="fh-field-input fh-field-mono"
             type="password"

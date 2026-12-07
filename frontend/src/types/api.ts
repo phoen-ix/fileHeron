@@ -1370,6 +1370,11 @@ export interface UpdateImapSettingsRequest {
   notify_mode: 'off' | 'human' | 'all';
   require_known_sender: boolean;
   tls_insecure: boolean;
+  /** The CALLER's own password (step-up), not the mailbox's: asked for only
+   *  when the save would take the stored SMTP password ("use my outgoing email
+   *  login") to another server or over a weaker connection - the server answers
+   *  403 STEP_UP_REQUIRED until it is sent. */
+  confirm_password?: string;
 }
 
 // Scheduled tasks / crons (v1.28.0)

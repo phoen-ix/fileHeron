@@ -1,4 +1,6 @@
-/* The step-up half of the SMTP and IMAP "Test" buttons.
+/* The step-up half of the SMTP and IMAP "Test" buttons - and of the IMAP Save,
+ * which asks the same question when "use my outgoing email login" would take
+ * the stored SMTP password to another server (it passes `true` once saved).
  *
  * Testing a server other than the saved one, while relying on the stored mail
  * password, is the one case that could send that password somewhere new, so

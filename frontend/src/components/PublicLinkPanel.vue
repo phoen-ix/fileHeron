@@ -136,8 +136,12 @@
       <label class="checkbox">
         <input v-model="newNotify" type="checkbox" />
         <span>
-          <span class="cb-label">{{ t('public_link.notify_label') }}</span>
-          <span class="cb-help">{{ t('public_link.notify_help') }}</span>
+          <span class="cb-label">{{
+            notOwner ? t('public_link.notify_label_owner') : t('public_link.notify_label')
+          }}</span>
+          <span class="cb-help">{{
+            notOwner ? t('public_link.notify_help_owner') : t('public_link.notify_help')
+          }}</span>
         </span>
       </label>
 
@@ -155,6 +159,7 @@
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { asEnvelope } from '@/api/client';
 import { createPublicLink, getPublicLink, revokePublicLink, updatePublicLink } from '@/api/publicLinks';
 import { useApiError } from '@/composables/useApiError';
 import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
@@ -162,7 +167,11 @@ import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
 import { useUiStore } from '@/stores/ui';
 import type { PublicLinkResponse } from '@/types/api';
 
-const props = defineProps<{ shareId: string }>();
+const props = defineProps<{
+  shareId: string;
+  /** An admin managing someone else's share: its download notices go to the owner. */
+  notOwner?: boolean;
+}>();
 
 const { t } = useI18n();
 const { describe } = useApiError();
@@ -251,7 +260,9 @@ async function saveLimit() {
     editingLimit.value = false;
     ui.pushToast(t('public_link.limit_saved_toast'), 'success');
   } catch (err) {
-    ui.pushToast(describe(err), 'error');
+    // errors.APPROVAL_REQUIRED says to ask for a link - this one exists.
+    const refused = asEnvelope(err)?.code === 'APPROVAL_REQUIRED';
+    ui.pushToast(refused ? t('public_link.limit_needs_admin') : describe(err), 'error');
   } finally {
     savingLimit.value = false;
   }

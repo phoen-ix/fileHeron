@@ -407,7 +407,10 @@ test.describe.serial('share approval', () => {
     );
     await scanned(token, share.id, [nope]);
     await boss.goto(`/share/${share.id}`);
+    // Discarding deletes the files for good, so it takes a second, explicit click.
     await boss.getByRole('button', { name: 'Discard added files' }).click();
+    await boss.getByLabel('Reason').fill('Not meant for this client.');
+    await boss.getByRole('button', { name: 'Delete added files' }).click();
     await expect(boss.getByText('Added files discarded.')).toBeVisible();
     await recipient.goto(`/share/${share.id}`);
     await expect(recipient.getByText('late.txt')).toBeVisible();

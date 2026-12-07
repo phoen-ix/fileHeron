@@ -9,7 +9,7 @@ import { useApiError } from '@/composables/useApiError';
 import { useSSE } from '@/composables/useSSE';
 import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
 import { useUiStore } from '@/stores/ui';
-import type { CronScheduleItem } from '@/types/api';
+import type { CronScheduleItem, UpdateCronScheduleRequest } from '@/types/api';
 
 const { t } = useI18n();
 const { describe } = useApiError();
@@ -39,12 +39,34 @@ const groups = computed(() => {
   return order.map((g) => ({ key: g, items: byGroup[g] }));
 });
 
+// What Save sends, as the server last answered it per task: a row that differs
+// holds unsaved edits.
+function scheduleOf(it: CronScheduleItem): UpdateCronScheduleRequest {
+  const { enabled, kind, interval_minutes, daily_time, alert_on_failure } = it;
+  return { enabled, kind, interval_minutes, daily_time, alert_on_failure };
+}
+const serverSchedules = new Map<string, UpdateCronScheduleRequest>();
+function remember(rows: CronScheduleItem[]) {
+  for (const r of rows) serverSchedules.set(r.name, scheduleOf(r));
+}
+const edited = (row: CronScheduleItem) =>
+  JSON.stringify(scheduleOf(row)) !== JSON.stringify(serverSchedules.get(row.name));
+
+// A refresh takes a number when it is sent, a Save when it is answered, and a
+// refresh answer numbered below what the table already shows is dropped: a GET
+// that read the rows before a Save committed found the saved row unedited and
+// wrote the old cadence back, and of two overlapping refreshes the older one
+// can arrive last.
+let seq = 0;
+let shown = 0;
+
 async function load() {
   loading.value = true;
   errorMsg.value = null;
   try {
     const { data } = await getCrons();
     items.value = data.items;
+    remember(data.items);
     siteTz.value = data.site_timezone;
     errorAlertsEnabled.value = data.error_alerts_enabled;
   } catch (err) {
@@ -54,25 +76,45 @@ async function load() {
   }
 }
 
+// After a run (the stream, or Run now) the rows are refreshed in place: the
+// table stays, and a row with unsaved edits keeps them - announce_ready_shares
+// and drain_pending_update finish every minute.
+async function refresh() {
+  const mine = ++seq;
+  try {
+    const { data } = await getCrons();
+    if (mine < shown) return;
+    shown = mine;
+    items.value = data.items.map((fresh) => {
+      const row = items.value.find((i) => i.name === fresh.name);
+      if (!row) return fresh;
+      return Object.assign(row, fresh, edited(row) ? scheduleOf(row) : null);
+    });
+    remember(data.items);
+    siteTz.value = data.site_timezone;
+    errorAlertsEnabled.value = data.error_alerts_enabled;
+    errorMsg.value = null;
+  } catch (err) {
+    if (mine < shown) return;
+    errorMsg.value = describe(err);
+  }
+}
+
 async function onSave(it: CronScheduleItem) {
   savingName.value = it.name;
-  // Snapshot to roll back on failure. The row is bound with v-model, so a
-  // refused PUT (below `min_interval_min`, or a cleared field that 422s to the
-  // generic message) left the table showing a cadence that is not in effect,
-  // with the recomputed Next-run beside it - and anyone who opened the page
-  // later on that tab read the same wrong number (audit #2).
-  const before = { ...it };
   try {
-    const { data } = await updateCronSchedule(it.name, {
-      enabled: it.enabled,
-      kind: it.kind,
-      interval_minutes: it.interval_minutes,
-      daily_time: it.daily_time,
-      alert_on_failure: it.alert_on_failure,
-    });
+    const { data } = await updateCronSchedule(it.name, scheduleOf(it));
+    shown = ++seq;
     Object.assign(it, data);
+    remember([data]);
     ui.pushToast(t('admin_scheduled_tasks.saved'), 'success');
   } catch (err) {
+    // Roll back to what the server holds. The row is bound with v-model, so a
+    // refused PUT (below `min_interval_min`, or a cleared field that 422s to
+    // the generic message) left the table showing a cadence that is not in
+    // effect, with the recomputed Next-run beside it (audit #2) - and a copy of
+    // the row taken at the click already held the refused edit.
+    const before = serverSchedules.get(it.name);
     Object.assign(it, before);
     ui.pushToast(describe(err), 'error');
   } finally {
@@ -90,7 +132,7 @@ async function onRun(it: CronScheduleItem) {
     if (reloadTimer) clearTimeout(reloadTimer);
     // The same timer the stream uses, so unmount clears it (it outlived the
     // page before, audit 2026-11-08).
-    reloadTimer = setTimeout(() => void load(), 1500);
+    reloadTimer = setTimeout(() => void refresh(), 1500);
   } catch (err) {
     ui.pushToast(describe(err), 'warn');
   } finally {
@@ -110,9 +152,10 @@ const sse = useSSE({
     const { data } = await getStreamToken();
     return `/api/admin/system/stream?token=${encodeURIComponent(data.token)}`;
   },
+  events: ['cron_run'],
   onMessage() {
     if (reloadTimer) clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(() => void load(), 500);
+    reloadTimer = setTimeout(() => void refresh(), 500);
   },
 });
 

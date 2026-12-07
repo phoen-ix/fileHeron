@@ -1091,6 +1091,13 @@ export interface BackupImportSummary {
   admins_installed?: string[];
   oidc_issuers?: string[];
   webhook_urls?: string[];
+  /** Where the import sends all mail, error alerts and update checks, and an
+   *  encryption-at-rest switch it flips (audit B6-08). */
+  smtp_relay?: string | null;
+  smtp_user?: string | null;
+  error_alert_recipients?: string[];
+  updates_api_url?: string | null;
+  encryption_at_rest_turned?: 'on' | 'off' | null;
 }
 
 // Export goes through axios (responseType blob) so the in-memory bearer is

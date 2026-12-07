@@ -527,6 +527,7 @@ function onCreateAnother() {
       :is-active="upload.isActive.value"
       :all-done="allUploadsDone"
       :error-count="errorCount"
+      :pending-approval="createdPending"
       @retry="onRetry"
       @view-share="onViewShare"
       @create-another="onCreateAnother"

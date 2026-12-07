@@ -24,6 +24,7 @@ import Tus from '@uppy/tus';
 import { computed, onBeforeUnmount, ref, type Ref } from 'vue';
 
 import { asEnvelope } from '@/api/client';
+import { deleteFile } from '@/api/files';
 import { directUpload, initUpload } from '@/api/uploads';
 import { useSiteStore } from '@/stores/site';
 import { folderOf } from '@/utils/folders';
@@ -55,8 +56,10 @@ export interface UploadItem {
    *  'Photos/2026'; null for a file picked or dropped on its own. */
   relativeDir: string | null;
   /** The resumable upload this item was given by /api/uploads/init, kept so a
-   *  Retry carries on with the same file instead of registering another. */
-  resumable?: { metadataHeader: string; endpoint: string | null };
+   *  Retry carries on with the same row instead of registering another - and
+   *  with the same upload (`uploadUrl`), recorded at its first progress event
+   *  (as its first chunk starts, right after tusd created it). */
+  resumable?: { metadataHeader: string; endpoint: string | null; uploadUrl?: string };
 }
 
 // One timestamped line in the per-file activity log surfaced on the
@@ -85,6 +88,19 @@ interface FileMeta {
 
 let uidCounter = 0;
 const nextUid = () => `u${++uidCounter}_${Date.now().toString(36)}`;
+
+// tus-js-client keeps an upload's URL in localStorage under a fingerprint of the
+// FILE (name, type, size, mtime), not of its server row. The same file dropped
+// again - after Remove, a reload, on another share - got a new row from init and
+// then resumed the old upload: the bytes completed the earlier row, possibly in
+// another share, and the new row never received one. Nothing is stored; a Retry
+// carries on through the URL its own item kept (`resumable.uploadUrl`).
+const NO_STORED_UPLOADS = {
+  findAllUploads: () => Promise.resolve([]),
+  findUploadsByFingerprint: () => Promise.resolve([]),
+  removeUpload: () => Promise.resolve(),
+  addUpload: () => Promise.resolve(''),
+};
 
 /** The ids of the items whose bytes have landed, for the batch-complete call.
  *
@@ -123,7 +139,7 @@ export function useUpload(shareId: Ref<string | null>) {
     endpoint: '/uploads/', // Vite/Traefik proxies to tusd
     chunkSize: TUS_CHUNK_BYTES,
     retryDelays: TUS_RETRY_DELAYS,
-    removeFingerprintOnSuccess: true,
+    urlStorage: NO_STORED_UPLOADS,
     // Per-file Upload-Metadata: the HMAC envelope tusd's pre-create hook
     // verifies.
     headers: (file: UppyFile<Meta, Body>): Record<string, string> => {
@@ -142,6 +158,9 @@ export function useUpload(shareId: Ref<string | null>) {
     if (!uppyFile) return;
     const item = findItemByUppyId(uppyFile.id);
     if (!item) return;
+    // @uppy/tus records the upload's URL on the file as its bytes go out.
+    const uploadUrl = uppyFile.tus?.uploadUrl;
+    if (item.resumable && uploadUrl) item.resumable.uploadUrl = uploadUrl;
     item.bytesUploaded = progress.bytesUploaded ?? 0;
     if (progress.bytesTotal) {
       item.progress = Math.min(99, Math.round((progress.bytesUploaded / progress.bytesTotal) * 100));
@@ -243,11 +262,12 @@ export function useUpload(shareId: Ref<string | null>) {
         return;
       }
 
-      // Resumable path. A Retry reuses the file this item was already given:
-      // tus resumes the earlier upload of the same bytes (its fingerprint is
-      // kept until success), so a second init only left a second row that
-      // never received a byte - shown as still uploading, and holding back
-      // the share's announcement - while the bytes completed the first one.
+      // Resumable path. A Retry reuses the row this item was given and carries
+      // on with its upload: a second init would start again from byte 0 and
+      // leave the first row 'uploading' - holding back the share's
+      // announcement until the stale sweep. The upload's URL is recorded at its
+      // first progress event, so a failure before that (tusd refused to create
+      // it) starts a new upload for the same row.
       if (!item.fileId || !item.resumable) {
         const { data } = await initUpload({
           share_id: shareId.value,
@@ -277,9 +297,13 @@ export function useUpload(shareId: Ref<string | null>) {
       // The server says where tusd lives (TUS_PUBLIC_BASE); the plugin's
       // '/uploads/' is only the default. @uppy/tus merges a file's own `tus`
       // options over the plugin's, so a deployment that moved tusd is honoured
-      // instead of every resumable upload going to the wrong path.
-      if (item.resumable.endpoint) {
-        uppy.setFileState(uppyId, { tus: { endpoint: item.resumable.endpoint } });
+      // instead of every resumable upload going to the wrong path. A Retry
+      // names the upload this row already started, to carry on with it.
+      const { endpoint, uploadUrl } = item.resumable;
+      if (endpoint || uploadUrl) {
+        uppy.setFileState(uppyId, {
+          tus: { ...(endpoint ? { endpoint } : {}), ...(uploadUrl ? { uploadUrl } : {}) },
+        });
       }
 
       item.state = 'uploading';
@@ -316,6 +340,22 @@ export function useUpload(shareId: Ref<string | null>) {
     }
   }
 
+  // A failed resumable item still owns its row, which stays 'uploading' - and
+  // holds back the share's announcement - until the stale sweep: @uppy/tus let
+  // go of the upload when it failed, so dropping the item sent nothing. End it:
+  // tusd's post-terminate hook deletes the row and releases its quota, and a
+  // row whose upload was never created is deleted through the API. Best effort
+  // (the sweep is still there), and only for an item in error, never a file
+  // that went through.
+  function abandon(item: UploadItem) {
+    if (item.state !== 'error' || !item.fileId || !item.resumable) return;
+    const url = item.resumable.uploadUrl;
+    const ended: Promise<unknown> = url
+      ? fetch(url, { method: 'DELETE', headers: { 'Tus-Resumable': '1.0.0' } })
+      : deleteFile(item.fileId);
+    ended.catch(() => undefined);
+  }
+
   function remove(uid: string) {
     const idx = items.value.findIndex((i) => i.uid === uid);
     if (idx === -1) return;
@@ -331,6 +371,7 @@ export function useUpload(shareId: Ref<string | null>) {
         /* ignore */
       }
     }
+    abandon(items.value[idx]);
     items.value.splice(idx, 1);
   }
 
@@ -354,6 +395,7 @@ export function useUpload(shareId: Ref<string | null>) {
     } catch {
       /* ignore */
     }
+    items.value.forEach(abandon);
     items.value = [];
     log.value = [];
   }

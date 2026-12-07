@@ -302,3 +302,26 @@ describe('ShareCreate', () => {
     expect(typeof payload.expires_at).toBe('string');
   });
 });
+
+// The progress screen said a held share's link could be copied again "any
+// time" from its page, which shows no link panel until the share is approved.
+describe('ShareCreate - the progress screen of a held share', () => {
+  it.each([
+    ['pending_approval', true],
+    ['active', false],
+  ])('a share created %s is shown as held: %s', async (state, held) => {
+    const link = { id: 'pl1', url: 'https://example.com/d/tok', created_at: '2026-06-01T00:00:00Z' };
+    api.createShare.mockResolvedValue({ data: { id: 's1', state, public_link: link } });
+    const w = mountView();
+    await flushPromises();
+    queueOneFile();
+    picker(w).vm.$emit('update:modelValue', { user_ids: [5], group_ids: [], emails: [] });
+    await flushPromises();
+    await w.find('form').trigger('submit');
+    await flushPromises();
+
+    const progress = w.findComponent({ name: 'ShareUploadProgress' });
+    expect(progress.props('publicLink')).toEqual(link);
+    expect(progress.props('pendingApproval')).toBe(held);
+  });
+});

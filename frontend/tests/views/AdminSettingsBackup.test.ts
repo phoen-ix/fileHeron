@@ -133,3 +133,50 @@ describe('AdminSettingsBackup asks for the password in a dialog', () => {
     expect(dialog(w).find('[role="alert"]').exists()).toBe(true);
   });
 });
+
+// B6-08: the preview named the admins, SSO providers and webhooks an import
+// installs, but not where it sends all mail, error alerts and update checks,
+// nor that it switches encryption at rest.
+describe('AdminSettingsBackup names where the import sends things', () => {
+  beforeEach(() => {
+    previewBackupImport.mockReset();
+  });
+
+  async function dangers(over: Record<string, unknown>) {
+    previewBackupImport.mockResolvedValue({ data: summary(over) });
+    const w = mountIt();
+    await previewAFile(w);
+    return w.findAll('.sum-list li.danger').map((li) => li.text().replace(/\s+/g, ' ').trim());
+  }
+
+  it('the mail relay, and the login it signs in with', async () => {
+    expect(await dangers({ smtp_relay: 'smtp.elsewhere.example:587', smtp_user: 'relay@elsewhere.example' })).toContain(
+      'Sends all mail through smtp.elsewhere.example:587, signed in as relay@elsewhere.example',
+    );
+    expect(await dangers({ smtp_relay: 'smtp.elsewhere.example', smtp_user: null })).toContain(
+      'Sends all mail through smtp.elsewhere.example',
+    );
+  });
+
+  it('who gets the error alerts, and where updates are looked for', async () => {
+    const shown = await dangers({
+      error_alert_recipients: ['ops@elsewhere.example', 'cto@elsewhere.example'],
+      updates_api_url: 'https://updates.elsewhere.example/releases',
+    });
+    expect(shown).toContain('Sends error alerts to: ops@elsewhere.example, cto@elsewhere.example');
+    expect(shown).toContain('Checks for updates at: https://updates.elsewhere.example/releases');
+  });
+
+  it.each([
+    ['off', 'Turns encryption at rest off: new uploads are stored unencrypted'],
+    ['on', "Turns encryption at rest on: files can then be restored only together with this instance's .env"],
+  ])('encryption at rest turned %s', async (turned, text) => {
+    expect(await dangers({ encryption_at_rest_turned: turned })).toContain(text);
+  });
+
+  it('none of these when the import changes none of them', async () => {
+    expect(await dangers({ error_alert_recipients: [] })).toEqual([
+      'Active shares to be invalidated (files deleted): 7',
+    ]);
+  });
+});

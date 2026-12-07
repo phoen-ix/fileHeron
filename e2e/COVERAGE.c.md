@@ -33,7 +33,7 @@ and now hands over a set-password link (U3); the share form sent during maintena
 empty share (U20); the uploader was never told how a quarantine ended (U15).
 
 - **Run:** `npx playwright test tests/usecases` against a stack from `scripts/e2e.sh`.
-- **Items:** 28 hand-overs - ✅ 27 · ❌ 1 (c) - and 7 visibility chains (✅ 7), in 40 tests, plus 5 left out below.
+- **Items:** 31 hand-overs - ✅ 30 · ❌ 1 (c) - and 7 visibility chains (✅ 7), in 43 tests, plus 5 left out below.
 
 ## Accounts - `accounts.spec.ts`
 
@@ -100,6 +100,17 @@ The login banner (the other half of U22) is read on a visitor's screen by
 
 U26 runs last in its file: an import with accounts ends EVERY session on the stack, the helpers'
 cached admin token included (`everySessionEnded`).
+
+## Share approval, after the first decision - `approval.spec.ts`
+
+Share approval is switched on for each test (admins approve, outbound shares) and put back. What was
+already decided before the hand-over - the share approved, the file added - comes from `given`.
+
+| # | Hand-over | Followed to | Test |
+|---|---|---|---|
+| U29 | A share approved without a public link: its sender is refused one and told to ask an admin; the admin opens the page the sender points them to and attaches the link there, its downloads to be mailed to the sender | the sender finds the link on their page and hands it on; a visitor without an account downloads; the SENDER is mailed and told in the bell (not the admin who made the link), and revokes it; the visitor's link is dead | `U29 a public link only an admin may attach: the admin attaches it on the sender's page, the sender hands it on, is told of its downloads, and revokes it` |
+| U30 | A held share whose expiry passed while it waited: Approve is refused, the approver told the sender must extend it | the sender extends it on their page while it is held; the approver approves; the recipient downloads | `U30 a held share whose expiry passed: the approver is told to ask its sender, who extends it, and then it is approved` |
+| U31 | Files added to an approved share, discarded by the approver with a reason (a second, explicit click) | the sender reads the reason in their mail; their share holds only the approved file | `U31 files added to an approved share and discarded with a reason: their sender reads the reason, and they are gone` |
 
 ## Who sees what - `visibility.spec.ts`
 

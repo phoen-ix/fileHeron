@@ -17,11 +17,13 @@ import {
   ok,
   pickRecipient,
   restoreSettings,
+  scanned,
   setSettings,
   signIn,
   test,
   tokenOf,
   uid,
+  upload,
   watch,
   type Persona,
   type ShareOpts,
@@ -120,6 +122,59 @@ export const given = {
       detail.files[0]!.id,
     );
     return share;
+  },
+  /** With share approval on: a share `owner` sent, held, and approved by the
+   * admin with the digest the review page signs. */
+  approvedShare: async (owner: Persona, opts: ShareOpts = {}) => {
+    const share = await createShare(await tokenOf(owner), opts);
+    const token = await admin();
+    const { content_fingerprint } = await ok<{ content_fingerprint: string }>(
+      apiFetch(token, `/api/shares/${share.id}`),
+      'read the held share',
+    );
+    await ok(
+      apiFetch(token, `/api/shares/${share.id}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({ content_fingerprint }),
+      }),
+      'approve the share',
+    );
+    return share;
+  },
+  /** With share approval on: a share `owner` sent that is still held, and whose
+   * expiry passed while it waited. A share cannot be sent already expired, so
+   * the expiry is moved into the past in the database. */
+  heldPastExpiry: async (owner: Persona, opts: ShareOpts = {}) => {
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+    const share = await createShare(await tokenOf(owner), { ...opts, expiresAt: tomorrow });
+    py(
+      [
+        'import sys',
+        'from datetime import timedelta',
+        'from app.database import SessionLocal',
+        'from app.models.share import Share',
+        'from app.utils.timeutil import utc_now',
+        'db = SessionLocal()',
+        'db.get(Share, sys.argv[1]).expires_at = utc_now() - timedelta(hours=1)',
+        'db.commit()',
+      ].join('\n'),
+      share.id,
+    );
+    return share;
+  },
+  /** Files `owner` added to a share they already sent, scanned. */
+  addedFiles: async (owner: Persona, shareId: string, files: Record<string, string>) => {
+    const token = await tokenOf(owner);
+    const ids: string[] = [];
+    for (const [name, text] of Object.entries(files)) ids.push(await upload(token, shareId, name, text));
+    await ok(
+      apiFetch(token, `/api/shares/${shareId}/files-added`, {
+        method: 'POST',
+        body: JSON.stringify({ notify: false, file_ids: ids }),
+      }),
+      'announce the added files',
+    );
+    await scanned(token, shareId, ids);
   },
 };
 

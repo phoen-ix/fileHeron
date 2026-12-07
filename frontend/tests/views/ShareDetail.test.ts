@@ -9,11 +9,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '@/i18n/locales/en.json';
 
-const api = vi.hoisted(() => ({ getShare: vi.fn() }));
+const api = vi.hoisted(() => ({ getShare: vi.fn(), decideAddedFiles: vi.fn(), approveShare: vi.fn() }));
 vi.mock('@/api/shares', () => ({
   getShare: (id: string) => api.getShare(id),
-  approveShare: vi.fn(),
-  decideAddedFiles: vi.fn(),
+  approveShare: api.approveShare,
+  decideAddedFiles: api.decideAddedFiles,
   deleteShare: vi.fn(),
   expireShareNow: vi.fn(),
   registerFilesAdded: vi.fn(),
@@ -42,6 +42,7 @@ vi.mock('@/composables/useUpload', async () => {
 
 import { useAuthStore } from '@/stores/auth';
 import { useSiteStore } from '@/stores/site';
+import { useUiStore } from '@/stores/ui';
 import type { MeResponse, ShareResponse } from '@/types/api';
 import ShareDetail from '@/views/ShareDetail.vue';
 
@@ -206,5 +207,202 @@ describe('ShareDetail - adding files during maintenance mode', () => {
     const w = await openPanel();
     expect(w.find('[data-testid="add-files-blocked"]').exists()).toBe(false);
     expect(w.get('[data-testid="add-files-submit"]').attributes('disabled')).toBeUndefined();
+  });
+});
+
+type Page = Awaited<ReturnType<typeof mountPage>>;
+function button(w: Page, text: string) {
+  const found = w.findAll('button').find((b) => b.text() === text);
+  if (!found) throw new Error(`no "${text}" button`);
+  return found;
+}
+const OWNER = { id: 1, role: 'employee' };
+const ADMIN = { id: 5, role: 'admin' };
+const APPROVER = { id: 2, role: 'employee' };
+const RECIPIENT = { id: 7, role: 'client' };
+
+// "Discard added files" hard-deleted every file awaiting review on one click,
+// right beside "Release added files", and could not carry a reason: the only
+// reason field rendered for a held share. It now asks, like rejecting a share.
+describe('ShareDetail - discarding files added after approval', () => {
+  const withAdded = () => share({ files_awaiting_review: ['f9'], content_fingerprint: 'abc123' });
+
+  beforeEach(() => {
+    useAuthStore().user = APPROVER as MeResponse;
+    api.decideAddedFiles.mockReset().mockResolvedValue({ data: share() });
+  });
+
+  it('takes a reason and a second, explicit click before it deletes anything', async () => {
+    const w = await mountPage(withAdded());
+    await button(w, en.approvals.added_files_reject_cta).trigger('click');
+    expect(api.decideAddedFiles).not.toHaveBeenCalled();
+
+    const form = w.get('[data-testid="discard-added-form"]');
+    expect(form.get('button[type="submit"]').classes()).toContain('fh-btn-danger');
+    expect(form.get('button[type="submit"]').text()).toBe(en.approvals.added_files_confirm_reject_cta);
+    await form.get('textarea').setValue('  Wrong version of the contract.  ');
+    await form.trigger('submit');
+    await flushPromises();
+
+    expect(api.decideAddedFiles).toHaveBeenCalledTimes(1);
+    expect(api.decideAddedFiles).toHaveBeenCalledWith('s1', false, 'abc123', 'Wrong version of the contract.');
+    expect(w.find('[data-testid="discard-added-form"]').exists()).toBe(false);
+  });
+
+  it('Cancel leaves the files alone', async () => {
+    const w = await mountPage(withAdded());
+    await button(w, en.approvals.added_files_reject_cta).trigger('click');
+    await w.get('[data-testid="discard-added-form"] button[type="button"]').trigger('click');
+
+    expect(w.find('[data-testid="discard-added-form"]').exists()).toBe(false);
+    expect(button(w, en.approvals.added_files_approve_cta).exists()).toBe(true);
+    expect(api.decideAddedFiles).not.toHaveBeenCalled();
+  });
+
+  it('releasing them stays one click', async () => {
+    const w = await mountPage(withAdded());
+    await button(w, en.approvals.added_files_approve_cta).trigger('click');
+    await flushPromises();
+    expect(api.decideAddedFiles).toHaveBeenCalledWith('s1', true, 'abc123', null);
+  });
+
+  // The sender added more while the approver had the form open: the server
+  // refuses the decision and the page reloads the new set. The form stayed
+  // armed, so one more click deleted files nobody had looked at.
+  it('closes the form when the files changed meanwhile, and keeps the reason', async () => {
+    api.decideAddedFiles.mockReset().mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 409, data: { error: 'x', code: 'CONTENT_CHANGED', details: null, request_id: 'r' } },
+    });
+    const w = await mountPage(withAdded());
+    await button(w, en.approvals.added_files_reject_cta).trigger('click');
+    await w.get('[data-testid="discard-added-form"] textarea').setValue('Wrong version of the contract.');
+    await w.get('[data-testid="discard-added-form"]').trigger('submit');
+    await flushPromises();
+
+    expect(api.decideAddedFiles).toHaveBeenCalledTimes(1);
+    expect(api.getShare).toHaveBeenCalledTimes(2);
+    expect(w.find('[data-testid="discard-added-form"]').exists()).toBe(false);
+    await button(w, en.approvals.added_files_reject_cta).trigger('click');
+    expect(w.get<HTMLTextAreaElement>('[data-testid="discard-added-form"] textarea').element.value).toBe(
+      'Wrong version of the contract.',
+    );
+    expect(api.decideAddedFiles).toHaveBeenCalledTimes(1);
+  });
+
+  // Releasing them puts them behind the share's live public link at once; the
+  // warning the held-share approve box carries was missing here (B3-11). The
+  // server now hands the deciding approver the link's summary for exactly this.
+  // The link is already live, so the words are this decision's own.
+  const LINK = { download_limit: null, downloads_remaining: null, created_at: '2026-09-28T08:00:00' };
+  const withLink = (hasPassword: boolean) =>
+    share({ ...withAdded(), public_link_summary: { ...LINK, has_password: hasPassword } });
+  const warnings = [
+    en.approvals.added_files_public_link_warning,
+    en.approvals.added_files_public_link_warning_password,
+    en.approvals.public_link_warning,
+    en.approvals.public_link_warning_password,
+  ];
+  it.each([
+    ['an open link', false, en.approvals.added_files_public_link_warning],
+    ['a password-protected link', true, en.approvals.added_files_public_link_warning_password],
+  ] as const)('warns that releasing them publishes them on %s', async (_link, hasPassword, warning) => {
+    const w = await mountPage(withLink(hasPassword));
+
+    const box = w.findAll('.approval-box').find((b) => b.text().includes(en.approvals.added_files_approve_cta));
+    if (!box) throw new Error('no decision box for the added files');
+    const notices = box.findAll('.fh-notice').map((n) => n.text());
+    expect(notices).toContain(warning);
+    expect(notices).not.toContain(en.approvals.public_link_warning);
+    expect(notices).not.toContain(en.approvals.public_link_warning_password);
+  });
+
+  // The sender is told the files await review, and decides nothing.
+  it('does not warn the sender, who cannot release them', async () => {
+    useAuthStore().user = OWNER as MeResponse;
+    const w = await mountPage(withLink(false));
+    expect(w.find('.approval-box').exists()).toBe(true);
+    for (const warning of warnings) expect(w.text()).not.toContain(warning);
+  });
+
+  it('warns of no link where the share has none', async () => {
+    const w = await mountPage(withAdded());
+    for (const warning of warnings) expect(w.text()).not.toContain(warning);
+  });
+});
+
+// approve_share refuses a held share whose expiry has passed and tells the
+// approver the sender must extend it; the server lets the sender (or an admin)
+// change the expiry of a held share. The page offered Edit only on an active
+// one, so the sender could only discard the share and send it again.
+describe('ShareDetail - the expiry of a held share', () => {
+  const expiryEdit = (w: Page) => {
+    const expiry = w.findAll('.meta-row .fh-kv').find((kv) => kv.text().startsWith(en.share_detail.expires));
+    if (!expiry) throw new Error('no expiry on the page');
+    return expiry.find('button');
+  };
+
+  // A preset ("7 days after it is ready") cannot pass before the share is
+  // ready, and the picker here sets a date counted from NOW, which replaces
+  // the preset: a slow approval then ran it out. Only a typed date is offered.
+  const WEEK = 7 * 24 * 3600;
+  it.each([
+    ['its sender', OWNER, 'pending_approval', null, true],
+    ['an admin', ADMIN, 'pending_approval', null, true],
+    ['the approver', APPROVER, 'pending_approval', null, false],
+    ['its sender, once rejected', OWNER, 'rejected', null, false],
+    ['its sender, while active', OWNER, 'active', null, true],
+    ['its sender, with a preset', OWNER, 'pending_approval', WEEK, false],
+    ['an admin, with a preset', ADMIN, 'pending_approval', WEEK, false],
+  ] as const)('%s may change it: %s, %s, preset %s', async (_who, user, state, preset, allowed) => {
+    useAuthStore().user = user as MeResponse;
+    const w = await mountPage(
+      share({ state, expires_at: preset ? null : '2026-01-02T10:00:00', expires_in_sec: preset }),
+    );
+
+    const edit = expiryEdit(w);
+    expect(edit.exists()).toBe(allowed);
+    if (allowed) {
+      await edit.trigger('click');
+      expect(w.findComponent({ name: 'ExpiryPicker' }).exists()).toBe(true);
+    }
+  });
+
+  it('tells the approver the sender must extend it', async () => {
+    useAuthStore().user = APPROVER as MeResponse;
+    api.approveShare.mockReset().mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 409, data: { error: 'x', code: 'SHARE_EXPIRY_PASSED', details: null, request_id: 'r' } },
+    });
+    const w = await mountPage(
+      share({ state: 'pending_approval', viewer_can_approve: true, content_fingerprint: 'abc123' }),
+    );
+    const toast = vi.spyOn(useUiStore(), 'pushToast');
+    await button(w, en.approvals.approve_cta).trigger('click');
+    await flushPromises();
+
+    expect(api.approveShare).toHaveBeenCalledWith('s1', 'abc123');
+    expect(toast).toHaveBeenCalledWith(en.errors.SHARE_EXPIRY_PASSED, 'error');
+    expect(en.errors.SHARE_EXPIRY_PASSED).toMatch(/expiry .*passed.*sender must extend/i);
+  });
+});
+
+// The server lets an admin attach, re-view, limit and revoke a share's public
+// link - an approved share's owner is told to ask an admin for one - but the
+// panel rendered for the owner alone.
+describe('ShareDetail - the public link panel', () => {
+  it.each([
+    ['the owner', OWNER, 'active', true],
+    ['an admin', ADMIN, 'active', true],
+    ['an employee approver', APPROVER, 'active', false],
+    ['a recipient', RECIPIENT, 'active', false],
+    ['the owner of a held share', OWNER, 'pending_approval', false],
+    ['an admin on an ended share', ADMIN, 'expired', false],
+  ] as const)('%s', async (_who, user, state, shown) => {
+    useAuthStore().user = user as MeResponse;
+    const w = await mountPage(share({ state }));
+    const panel = w.findComponent({ name: 'PublicLinkPanel' });
+    expect(panel.exists()).toBe(shown);
+    if (shown) expect(panel.props('notOwner')).toBe(user.id !== OWNER.id);
   });
 });

@@ -21,6 +21,8 @@ const props = defineProps<{
   isActive: boolean;
   allDone: boolean;
   errorCount: number;
+  /** Held for approval: its link opens nothing, and its page shows none, until then. */
+  pendingApproval?: boolean;
 }>();
 
 defineEmits<{
@@ -60,7 +62,13 @@ function formatLogTime(ts: number): string {
 
     <div v-if="publicLink" class="fh-rise plaintext-box">
       <div class="plaintext-eyebrow">{{ t('share_create.public_link.result_eyebrow') }}</div>
-      <div class="plaintext-warning">{{ t('share_create.public_link.result_warning') }}</div>
+      <div class="plaintext-warning">
+        {{
+          pendingApproval
+            ? t('share_create.public_link.result_warning_pending')
+            : t('share_create.public_link.result_warning')
+        }}
+      </div>
       <pre class="plaintext-token fh-mono">{{ publicLink.url }}</pre>
       <div class="plaintext-actions">
         <button type="button" class="fh-btn-text" @click="copyPublicLink">

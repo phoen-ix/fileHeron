@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { nextTick, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { fetchInboxNow, getImapSettings, testImap, updateImapSettings } from '@/api/admin';
+import { asEnvelope } from '@/api/client';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import StepUpDialog from '@/components/StepUpDialog.vue';
 import { useApiError } from '@/composables/useApiError';
@@ -24,9 +25,21 @@ const testResult = ref<ImapTestResponse | null>(null);
 // (see useTestStepUp). `onTest` is a hoisted function declaration below.
 const { stepUpOpen, stepUpError, onStepUpConfirm, confirmField, onTestAnswered, handledTestError } =
   useTestStepUp(onTest);
+// And for a SAVE that would take the stored SMTP password ("use my outgoing
+// email login") to another server or over a weaker connection: the same
+// question, asked of the admin's own password, then the save is sent again.
+const {
+  stepUpOpen: saveStepUpOpen,
+  stepUpError: saveStepUpError,
+  onStepUpConfirm: onSaveStepUpConfirm,
+  confirmField: saveConfirmField,
+  onTestAnswered: onSaveAnswered,
+  handledTestError: handledSaveError,
+} = useTestStepUp(onSave);
 const isPasswordSet = ref(false);
 const lastPollAt = ref<string | null>(null);
 const passwordTouched = ref(false);
+const passwordField = ref<HTMLInputElement | null>(null);
 
 const form = ref({
   enabled: false,
@@ -84,11 +97,18 @@ async function onSave() {
     const { data } = await updateImapSettings({
       ...form.value,
       password: passwordTouched.value ? form.value.password : null,
+      ...saveConfirmField(),
     });
+    onSaveAnswered(true);
     hydrate(data);
     ui.pushToast(t('admin_imap.saved_toast'), 'success');
   } catch (err) {
+    if (handledSaveError(err)) return;
     errorMsg.value = describe(err);
+    // 422 MAIL_PASSWORD_REQUIRED: the inbox's own stored password would go to
+    // another server, or over a weaker connection, without being typed again
+    // (B4-01) - take the admin to the field.
+    if (asEnvelope(err)?.code === 'MAIL_PASSWORD_REQUIRED') void nextTick(() => passwordField.value?.focus());
   } finally {
     saving.value = false;
   }
@@ -205,6 +225,7 @@ onMounted(load);
         <label class="fh-field">
           <span class="fh-field-label">{{ t('admin_imap.password') }}</span>
           <input
+            ref="passwordField"
             v-model="form.password"
             type="password"
             class="fh-field-input"
@@ -273,20 +294,6 @@ onMounted(load);
         </button>
       </div>
 
-      <!-- Opened once the server has refused: testing a server other than the
-           saved one, using the saved password, is the one case that can send that
-           password somewhere it has never been sent. -->
-      <StepUpDialog
-        :open="stepUpOpen"
-        :title="t('admin_imap.step_up_title')"
-        :message="t('admin_imap.step_up_help')"
-        :confirm-label="t('admin_imap.test')"
-        :busy="testing"
-        :error="stepUpError"
-        @confirm="onStepUpConfirm"
-        @cancel="stepUpOpen = false"
-      />
-
       <div v-if="testResult" class="fh-notice" :data-tone="testResult.ok ? 'success' : 'danger'">
         <strong>{{ testResult.ok ? t('admin_imap.test_ok') : t('admin_imap.test_fail') }}</strong>
         <template v-if="testResult.ok">
@@ -298,6 +305,32 @@ onMounted(load);
         </template>
       </div>
     </form>
+
+    <!-- Outside the settings form: each dialog is a form of its own, and its
+         submit bubbled into the settings form, which saved the page. -->
+    <!-- Opened once the server has refused: testing a server other than the
+         saved one, using the saved password, is the one case that can send that
+         password somewhere it has never been sent. -->
+    <StepUpDialog
+      :open="stepUpOpen"
+      :title="t('admin_imap.step_up_title')"
+      :message="t('admin_imap.step_up_help')"
+      :confirm-label="t('admin_imap.test')"
+      :busy="testing"
+      :error="stepUpError"
+      @confirm="onStepUpConfirm"
+      @cancel="stepUpOpen = false"
+    />
+    <StepUpDialog
+      :open="saveStepUpOpen"
+      :title="t('admin_imap.step_up_title')"
+      :message="t('errors.STEP_UP_REQUIRED')"
+      :confirm-label="t('common.save')"
+      :busy="saving"
+      :error="saveStepUpError"
+      @confirm="onSaveStepUpConfirm"
+      @cancel="saveStepUpOpen = false"
+    />
   </div>
 </template>
 

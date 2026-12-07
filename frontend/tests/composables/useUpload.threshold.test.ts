@@ -123,8 +123,9 @@ describe('useUpload direct-vs-TUS threshold', () => {
   });
 
   it('a Retry carries on with the same file - no second init', async () => {
-    // tus resumes the failed upload by its fingerprint, so its bytes complete
-    // the FIRST file; a second init left a row that never got any.
+    // A Retry carries on with the upload its row started, so its bytes complete
+    // the FIRST file; a second init left a row that never got any
+    // (useUploadResume.test.ts runs the real tus client).
     const wrapper = mount(makeHost(ref('share-1')));
     const u = wrapper.vm.u;
     u.add([fileOfSize('big.bin', 100 * MB + 1)]);

@@ -44,9 +44,9 @@ function stored(over: Record<string, unknown> = {}) {
   };
 }
 
-async function mountPanel() {
+async function mountPanel(props: { notOwner?: boolean } = {}) {
   const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } });
-  const w = mount(PublicLinkPanel, { props: { shareId: 's1' }, global: { plugins: [i18n] } });
+  const w = mount(PublicLinkPanel, { props: { shareId: 's1', ...props }, global: { plugins: [i18n] } });
   await flushPromises();
   return w;
 }
@@ -131,5 +131,40 @@ describe('PublicLinkPanel', () => {
 
     expect(api.updatePublicLink).toHaveBeenCalledWith('s1', { limit: 2, clear: true });
     expect(w.text()).toContain(en.public_link.limit_none);
+  });
+
+  /* Raising the limit of an approved share's link widens what the approver saw,
+   * so only an admin may (409 APPROVAL_REQUIRED). The owner read the message
+   * for a link that does not exist yet: "Ask an admin to attach one." */
+  it('says that only an admin can raise the limit when the raise is refused', async () => {
+    api.getPublicLink.mockResolvedValue({ data: stored({ download_limit: 2, downloads_remaining: 0 }) });
+    api.updatePublicLink.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 409, data: { error: 'x', code: 'APPROVAL_REQUIRED', details: null, request_id: 'r' } },
+    });
+    const w = await mountPanel();
+    const toast = vi.spyOn(useUiStore(), 'pushToast');
+
+    await w.find('[data-testid="public-link-edit-limit"]').trigger('click');
+    await w.find('.limit-editor input[type="number"]').setValue(5);
+    await w.find('.limit-editor .fh-btn').trigger('click');
+    await flushPromises();
+
+    expect(api.updatePublicLink).toHaveBeenCalledWith('s1', { limit: 5, clear: false });
+    expect(toast).toHaveBeenCalledWith(en.public_link.limit_needs_admin, 'error');
+    expect(toast).not.toHaveBeenCalledWith(en.errors.APPROVAL_REQUIRED, 'error');
+  });
+
+  /* An admin manages the link of someone else's share; its download notices go
+   * to the share's owner, not to whoever pressed Create. */
+  it.each([
+    [false, en.public_link.notify_label, en.public_link.notify_help],
+    [true, en.public_link.notify_label_owner, en.public_link.notify_help_owner],
+  ])('names who is emailed on a download (not the owner: %s)', async (notOwner, label, help) => {
+    api.getPublicLink.mockRejectedValue(new Error('404'));
+    const w = await mountPanel({ notOwner });
+
+    expect(w.find('form.create-form .cb-label').text()).toBe(label);
+    expect(w.find('form.create-form .cb-help').text()).toBe(help);
   });
 });

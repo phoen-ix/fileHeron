@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '@/i18n/locales/en.json';
 
@@ -43,7 +43,9 @@ const LIST = {
   ],
 };
 
-const getCrons = vi.fn(async () => ({ data: LIST }));
+// A copy per answer, as from a server: the page edits its rows in place.
+const fromServer = async () => ({ data: structuredClone(LIST) });
+const getCrons = vi.fn(fromServer);
 const updateCronSchedule = vi.fn(async (name: string, p: unknown) => ({
   data: { ...LIST.items[0], name, ...(p as object) },
 }));
@@ -55,11 +57,19 @@ vi.mock('@/api/admin', () => ({
   runCron: (n: string) => runCron(n),
 }));
 vi.mock('@/api/notifications', () => ({ getStreamToken: vi.fn(async () => ({ data: { token: 'x' } })) }));
-// The page now STARTS the stream (it never did, so a hand-triggered cron showed
-// `running` forever - audit #2), so the stub needs the control surface.
-vi.mock('@/composables/useSSE', () => ({
-  useSSE: () => ({ start: vi.fn(), stop: vi.fn(), connected: { value: false }, givenUp: { value: false } }),
-}));
+
+// The page starts the admin stream (it never did, so a hand-triggered cron
+// showed `running` forever - audit #2), through the real useSSE.
+let streams: EventTarget[] = [];
+class FakeEventSource extends EventTarget {
+  constructor() {
+    super();
+    streams.push(this);
+  }
+  close() {
+    /* nothing to release */
+  }
+}
 
 const pushToast = vi.fn();
 vi.mock('@/stores/ui', () => ({ useUiStore: () => ({ pushToast }) }));
@@ -79,6 +89,16 @@ function makeWrapper() {
     },
   });
 }
+
+beforeEach(() => {
+  streams = [];
+  vi.stubGlobal('EventSource', FakeEventSource);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('AdminScheduledTasks', () => {
   beforeEach(() => {
@@ -136,5 +156,147 @@ describe('AdminScheduledTasks', () => {
       .trigger('click');
     await flushPromises();
     expect(runCron).toHaveBeenCalledWith('expire_files');
+  });
+});
+
+// The admin stream names its frames `cron_run`, and the page never heard one:
+// the composable handed only unnamed frames on. Heard, a reload then blanked the
+// table and threw away a row being edited - announce_ready_shares and
+// drain_pending_update finish every minute.
+describe('AdminScheduledTasks - live status', () => {
+  function server(change: (l: typeof LIST) => void) {
+    const next = structuredClone(LIST);
+    change(next);
+    return { data: next };
+  }
+  const value = (w: ReturnType<typeof makeWrapper>, sel: string) => (w.get(sel).element as HTMLInputElement).value;
+  const pills = (w: ReturnType<typeof makeWrapper>) => w.findAll('.status-cell .fh-pill').map((p) => p.text());
+  const button = (w: ReturnType<typeof makeWrapper>, text: string) => {
+    const found = w.findAll('button').find((b) => b.text() === text);
+    if (!found) throw new Error(`no "${text}" button`);
+    return found;
+  };
+
+  beforeEach(() => {
+    getCrons.mockReset().mockImplementation(fromServer);
+    updateCronSchedule.mockClear();
+    vi.useFakeTimers();
+  });
+
+  it('a finished run refreshes the rows in place and keeps a row being edited', async () => {
+    const w = makeWrapper();
+    await flushPromises();
+    expect(streams).toHaveLength(1);
+    await w.get('input[type="number"]').setValue(30); // expire_files, not saved
+
+    let answer!: (v: Awaited<ReturnType<typeof fromServer>>) => void;
+    getCrons.mockImplementationOnce(() => new Promise((res) => (answer = res)));
+    streams[0].dispatchEvent(new MessageEvent('cron_run', { data: '{"job_name":"prune_history"}' }));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(getCrons).toHaveBeenCalledTimes(2);
+    expect(w.find('.loading').exists()).toBe(false);
+    expect(w.findAll('.cron-table')).toHaveLength(2);
+
+    answer(
+      server((l) => {
+        l.items[0].last_status = 'running';
+        l.items[1].last_status = 'success';
+        l.items[1].daily_time = '03:10';
+      }),
+    );
+    await flushPromises();
+
+    expect(value(w, 'input[type="number"]')).toBe('30');
+    expect(value(w, 'input[type="time"]')).toBe('03:10');
+    expect(pills(w)).toEqual(['running', 'success']);
+  });
+
+  it("Run now's refresh keeps another row's unsaved edit", async () => {
+    const w = makeWrapper();
+    await flushPromises();
+    await w.get('input[type="time"]').setValue('04:15'); // prune_history, not saved
+    await button(w, 'Run now').trigger('click'); // expire_files
+    await flushPromises();
+
+    getCrons.mockResolvedValueOnce(server((l) => (l.items[0].last_status = 'running')));
+    await vi.advanceTimersByTimeAsync(1500);
+    await flushPromises();
+
+    expect(getCrons).toHaveBeenCalledTimes(2);
+    expect(value(w, 'input[type="time"]')).toBe('04:15');
+    expect(pills(w)).toEqual(['running']);
+  });
+
+  it('a saved row follows the server again', async () => {
+    const w = makeWrapper();
+    await flushPromises();
+    await w.get('input[type="number"]').setValue(30);
+    await button(w, 'Save').trigger('click');
+    await flushPromises();
+    expect(updateCronSchedule).toHaveBeenCalledTimes(1);
+
+    getCrons.mockResolvedValueOnce(server((l) => (l.items[0].interval_minutes = 45)));
+    streams[0].dispatchEvent(new MessageEvent('cron_run', { data: '{}' }));
+    await vi.advanceTimersByTimeAsync(500);
+    await flushPromises();
+
+    expect(value(w, 'input[type="number"]')).toBe('45');
+  });
+
+  // An answer that may predate what the table already shows is dropped: a
+  // refresh read before a Save committed found the saved row unedited and
+  // wrote the old cadence back under the "Saved" toast.
+  it('a refresh read before a Save but answered after it does not undo the Save', async () => {
+    const w = makeWrapper();
+    await flushPromises();
+    await w.get('input[type="number"]').setValue(30);
+
+    let answer!: (v: Awaited<ReturnType<typeof fromServer>>) => void;
+    getCrons.mockImplementationOnce(() => new Promise((res) => (answer = res)));
+    streams[0].dispatchEvent(new MessageEvent('cron_run', { data: '{}' }));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(getCrons).toHaveBeenCalledTimes(2);
+    await button(w, 'Save').trigger('click');
+    await flushPromises();
+    expect(updateCronSchedule).toHaveBeenCalledTimes(1);
+
+    answer(server(() => undefined)); // the table as it was before the Save
+    await flushPromises();
+    expect(value(w, 'input[type="number"]')).toBe('30');
+  });
+
+  it('of two overlapping refreshes, the older answer arriving last is dropped', async () => {
+    const w = makeWrapper();
+    await flushPromises();
+    const answers: ((v: Awaited<ReturnType<typeof fromServer>>) => void)[] = [];
+    getCrons.mockImplementation(() => new Promise((res) => answers.push(res)));
+    for (let i = 0; i < 2; i++) {
+      streams[0].dispatchEvent(new MessageEvent('cron_run', { data: '{}' }));
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    expect(answers).toHaveLength(2);
+
+    answers[1](server((l) => (l.items[0].last_status = 'failure')));
+    await flushPromises();
+    answers[0](server((l) => (l.items[0].last_status = 'running')));
+    await flushPromises();
+    expect(pills(w)).toEqual(['failure']);
+  });
+
+  // The snapshot was taken after v-model had already written the edit into the
+  // row, so the "rollback" put the refused cadence back.
+  it('a refused Save puts back what the server holds, not the edit', async () => {
+    const w = makeWrapper();
+    await flushPromises();
+    await w.get('input[type="number"]').setValue(5);
+    updateCronSchedule.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 422, data: { error: 'Too often.', code: 'VALIDATION_ERROR', details: null } },
+    });
+    await button(w, 'Save').trigger('click');
+    await flushPromises();
+
+    expect(updateCronSchedule).toHaveBeenCalledWith('expire_files', expect.objectContaining({ interval_minutes: 5 }));
+    expect(value(w, 'input[type="number"]')).toBe('60');
   });
 });

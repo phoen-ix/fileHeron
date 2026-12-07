@@ -184,6 +184,7 @@ const sse = useSSE({
     const { data } = await getStreamToken();
     return `/api/admin/system/stream?token=${encodeURIComponent(data.token)}`;
   },
+  events: ['cron_run'],
   onMessage() {
     // We don't try to reconstruct the table from the event payload -
     // simpler to re-fetch the whole status and let the existing
@@ -211,6 +212,22 @@ async function loadUpdaterStatus() {
     // gracefully rather than spamming errors.
     updaterUnreachable.value = true;
   }
+}
+
+// Saving another update-check URL switches automatic updates off on the server
+// (B7-03): say so - the box was unticked without a word - remount their section
+// so it reads them again, and refresh the line on the update card. Any other
+// save changed nothing there, and a remount would drop an unsaved edit.
+const autoUpdateKey = ref(0);
+function onUpdatesSaved(urlChanged: boolean) {
+  if (!urlChanged) return;
+  // The server drops the cached release with the old source, so the version
+  // card and the Update banner must not keep offering it.
+  void load();
+  if (!updaterStatus.value?.auto_update?.enabled) return;
+  autoUpdateKey.value += 1;
+  void loadUpdaterStatus();
+  ui.pushToast(t('admin_updates.auto_off_after_url'), 'warn', 0);
 }
 
 async function pollJob(jobId: string) {
@@ -792,9 +809,9 @@ const headlineFailures = computed(() => {
          Advanced page (the drain wait) so the whole update story is one page. -->
     <section id="updates" class="card">
       <h2>{{ t('admin_updates.title') }}</h2>
-      <UpdatesSection />
+      <UpdatesSection @saved="onUpdatesSaved" />
       <TunableFields route="admin-system" :headings="false" />
-      <AutoUpdateSection @saved="loadUpdaterStatus" />
+      <AutoUpdateSection :key="autoUpdateKey" @saved="loadUpdaterStatus" />
     </section>
   </section>
 </template>

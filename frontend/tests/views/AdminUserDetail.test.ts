@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   getUser: vi.fn(),
   unlockUser: vi.fn(),
   forcePasswordReset: vi.fn(),
+  updateUser: vi.fn(),
 }));
 const empty = { data: { items: [], total: 0, page: 1, page_size: 50 } };
 vi.mock('@/api/admin', () => ({
@@ -31,7 +32,7 @@ vi.mock('@/api/admin', () => ({
   eraseUser: vi.fn(),
   erasureReceiptPdf: vi.fn(),
   forcePasswordReset: (id: number) => api.forcePasswordReset(id),
-  updateUser: vi.fn(),
+  updateUser: api.updateUser,
 }));
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: '7' } }),
@@ -152,5 +153,27 @@ describe('AdminUserDetail forced password reset', () => {
     const box = w.find('.reset-box');
     expect(box.text()).toContain(en.admin_user_detail.reset_eyebrow);
     expect(box.find('.token').text()).toBe('https://files.example.test/reset-password/tok-abc');
+  });
+});
+
+// "Leave blank for unlimited": the field sent '' (a 422) and then a value the
+// route took as "unchanged", so blanking a quota silently kept it. The route
+// now clears it on an explicit null - which is what this page must send.
+describe('AdminUserDetail quota', () => {
+  it('a blanked quota is sent as null, and nothing else with it', async () => {
+    api.getUser.mockResolvedValue({ data: { ...user(null), quota_bytes: 5_000_000 } });
+    api.updateUser.mockReset().mockResolvedValue({ data: {} });
+    const w = mountPage();
+    await flushPromises();
+    const quota = w.findAll('label.fh-field').find((l) => l.text().startsWith(en.admin_user_detail.quota));
+    if (!quota) throw new Error('no quota field');
+    expect(quota.get<HTMLInputElement>('input').element.value).toBe('5000000');
+
+    await quota.get('input').setValue('');
+    await w.get('form.edit-form').trigger('submit');
+    await flushPromises();
+
+    expect(api.updateUser).toHaveBeenCalledTimes(1);
+    expect(api.updateUser).toHaveBeenCalledWith(7, { quota_bytes: null });
   });
 });

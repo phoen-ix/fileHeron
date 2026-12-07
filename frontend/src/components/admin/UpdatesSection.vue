@@ -6,14 +6,28 @@ import { getUpdatesSettings, updateUpdatesSettings } from '@/api/admin';
 import { useSettingsSection } from '@/composables/useSettingsSection';
 import SettingsSectionForm from '@/components/admin/SettingsSectionForm.vue';
 
+// The server switches automatic updates off when this URL changes (B7-03):
+// `saved` says whether it changed, so the page re-reads them only then.
+const emit = defineEmits<{ saved: [urlChanged: boolean] }>();
+
 const { t } = useI18n();
 
 const apiUrl = ref('');
+let savedUrl = '';
+let urlChanged = false;
 const { loading, saving, errorMsg, onSave } = useSettingsSection({
   load: getUpdatesSettings,
-  save: () => updateUpdatesSettings({ api_url: apiUrl.value.trim() }),
+  save: () => {
+    const next = apiUrl.value.trim();
+    urlChanged = next !== savedUrl;
+    return updateUpdatesSettings({ api_url: next });
+  },
   apply: (data) => {
     apiUrl.value = data.api_url;
+    savedUrl = data.api_url;
+  },
+  afterSave: () => {
+    emit('saved', urlChanged);
   },
   savedToastKey: 'admin_updates.saved_toast',
 });

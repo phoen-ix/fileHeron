@@ -78,6 +78,7 @@ const sse = useSSE({
     const { data } = await getStreamToken();
     return `/api/notifications/stream?token=${encodeURIComponent(data.token)}`;
   },
+  events: ['notification'],
   onMessage(e) {
     try {
       const data = JSON.parse(e.data) as NItem;

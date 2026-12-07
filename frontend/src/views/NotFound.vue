@@ -14,10 +14,13 @@ const { t } = useI18n();
 
 // Report the unmatched path so it lands in the admin error log (the backend never
 // sees it - nginx serves the SPA shell for unknown page paths). Best-effort: a
-// failed beacon must never break the 404 page.
+// failed beacon must never break the 404 page. The path only: fullPath carries
+// the fragment, where secret and request links keep their bearer token - and
+// the path stays percent-encoded, so a link whose `#` a rewriter encoded
+// (`/s%23<token>`) carries the token in it: cut there as well.
 onMounted(() => {
   // Best-effort, fully swallowed (including async rejection).
-  reportPage404(route.fullPath).catch(() => {});
+  reportPage404(route.path.split(/%23/i)[0]).catch(() => {});
 });
 </script>
 

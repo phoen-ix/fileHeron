@@ -164,11 +164,13 @@
     "INVITE_USED": "This invite link has already been used.",
     "JOB_NOT_FOUND": "That job is no longer available.",
     "LAST_ADMIN": "This is the last administrator - promote another one first.",
+    "LINK_PLACEHOLDER_IN_SUBJECT": "A one-time link cannot go in the subject - put it in the message body.",
     "LOCKED_CATEGORY": "This notification category cannot be changed.",
     "NO_ONE_CLICK_UNSUBSCRIBE": "This alert reports that the instance itself is broken, so it can't be switched off from an email. You can still change it in your notification preferences below.",
     "LOGO_NOT_FOUND": "No logo has been uploaded.",
     "LOGO_TOO_LARGE": "That logo file is too large.",
     "MAIL_LOG_NOT_FOUND": "Mail log entry not found.",
+    "MAIL_PASSWORD_REQUIRED": "Enter the password again to send it to another server or over a less secure connection.",
     "MAIL_RESEND_MASKED": "This message contained a one-time link, which was masked - it cannot be resent.",
     "MAINTENANCE_MODE": "The system is in maintenance mode. New transfers are paused; try again shortly.",
     "MANAGE_TOKEN_EXPIRED": "This link has expired.",
@@ -212,6 +214,7 @@
     "OIDC_TOKEN_EXPIRED": "The sign-in took too long. Please try again.",
     "OIDC_UNAVAILABLE": "The identity provider is unreachable. Try again shortly.",
     "PASSWORD_BREACHED": "This password has appeared in a known breach. Please choose another.",
+    "PAYLOAD_TOO_LARGE": "The request is too large.",
     "PREVIEW_DISABLED": "In-browser preview is disabled.",
     "PREVIEW_UNSUPPORTED": "This file type cannot be previewed.",
     "PUBLIC_LINK_EXHAUSTED": "This link has reached its download limit.",
@@ -243,7 +246,7 @@
     "SETUP_ALREADY_COMPLETE": "Setup has already been completed.",
     "SHARE_DOWNLOAD_LIMIT_REACHED": "This share has reached its download limit.",
     "SHARE_EXPIRED": "That share has expired.",
-    "SHARE_EXPIRY_PASSED": "The expiry date must be in the future.",
+    "SHARE_EXPIRY_PASSED": "This share's expiry has passed. Its sender must extend it before it can be approved.",
     "SHARE_NOT_ACTIVE": "This share is no longer active.",
     "SHARE_NOT_FOUND": "That share no longer exists.",
     "SHARE_NOT_PENDING": "That share is no longer awaiting approval.",
@@ -299,7 +302,7 @@
     "WEBAUTHN_VERIFY_FAILED": "The passkey could not be verified.",
     "WEBHOOK_NOT_FOUND": "Webhook not found.",
     "generic": "Something didn't work. Please try again.",
-    "STEP_UP_REQUIRED": "Confirm your password to continue.",
+    "STEP_UP_REQUIRED": "Confirm with your password to use the saved mail password with another server or a less secure connection.",
     "PENDING_2FA_EXPIRED": "That sign-in timed out. Please start again.",
     "INVALID_RECOVERY_CODE": "That recovery code is not valid. Each code can only be used once.",
     "SUBJECT_INVALID": "Enter a single IP address or a CIDR network.",
@@ -590,6 +593,12 @@
     "sum_admins_installed": "Installs {n} administrator account | Installs {n} administrator accounts",
     "sum_oidc_issuers": "Installs SSO providers",
     "sum_webhook_urls": "Installs webhooks pointing at",
+    "sum_smtp_relay": "Sends all mail through {relay}",
+    "sum_smtp_relay_user": "Sends all mail through {relay}, signed in as {user}",
+    "sum_error_alert_recipients": "Sends error alerts to",
+    "sum_updates_api_url": "Checks for updates at",
+    "sum_encryption_off": "Turns encryption at rest off: new uploads are stored unencrypted",
+    "sum_encryption_on": "Turns encryption at rest on: files can then be restored only together with this instance's .env",
     "sum_secrets": "{n} active secret will be burned. | {n} active secrets will be burned.",
     "sum_secret_requests": "{n} open secret request will be cancelled. | {n} open secret requests will be cancelled."
   },
@@ -1060,7 +1069,8 @@
     "url_label": "Release API URL",
     "url_placeholder": "https://api.github.com/repos/phoen-ix/fileHeron/releases?per_page=30",
     "url_help": "Pre-filled with the upstream repo. Forks can point this at their own releases endpoint - must return a GitHub-compatible JSON shape (tag_name, html_url, body, published_at).",
-    "saved_toast": "Update settings saved."
+    "saved_toast": "Update settings saved.",
+    "auto_off_after_url": "Automatic updates were turned off because the update source changed. Turn them on again to confirm the new source."
   },
   "admin_email": {
     "intro": "Outgoing notifications, invites, password resets and shares all flow through this SMTP server. Saving here takes effect immediately - no restart. The password is encrypted at rest.",
@@ -2284,7 +2294,11 @@
     "added_files_approved_toast": "Added files released to recipients.",
     "added_files_banner": "{count} file was added after this share was approved and is waiting for review. Recipients cannot download it yet. | {count} files were added after this share was approved and are waiting for review. Recipients cannot download them yet.",
     "added_files_reject_cta": "Discard added files",
+    "added_files_reject_help": "Discarding deletes the added files for good. The sender is told, with your reason if you give one.",
+    "added_files_confirm_reject_cta": "Delete added files",
     "added_files_rejected_toast": "Added files discarded.",
+    "added_files_public_link_warning": "Releasing them makes them downloadable through this share's public link at once: anyone with the URL can download them, no sign-in and no password.",
+    "added_files_public_link_warning_password": "Releasing them makes them downloadable through this share's password-protected public link at once: anyone with the URL and the password can download them without signing in.",
     "approve_cta": "Approve",
     "approved_toast": "Share approved.",
     "confirm_reject_cta": "Reject share",
@@ -2381,7 +2395,8 @@
       "download_limit_help": "Maximum number of successful downloads. Leave blank for unlimited.",
       "notify_label": "Notify me on every download",
       "result_eyebrow": "Public link",
-      "result_warning": "Send it to the recipient via your usual channel. You can copy it again any time from the share's page."
+      "result_warning": "Send it to the recipient via your usual channel. You can copy it again any time from the share's page.",
+      "result_warning_pending": "It works once the share is approved. Send it to the recipient via your usual channel; from then on you can copy it again from the share's page."
     },
     "progress": {
       "uploading_title": "Uploading…",
@@ -2466,6 +2481,8 @@
     "limit_help": "After this many downloads the link stops working. You can change the limit later; the address stays the same.",
     "notify_label": "Email me on each download",
     "notify_help": "Get notified when someone downloads via this link.",
+    "notify_label_owner": "Email the share's sender on each download",
+    "notify_help_owner": "The sender is told when someone downloads via this link.",
     "locked": "Locked",
     "locked_until": "Locked after too many failed password attempts - unlocks {when}. Recipients cannot open it until then.",
     "created_toast": "Public link created.",
@@ -2473,7 +2490,8 @@
     "limit_clear": "Remove limit (unlimited)",
     "limit_new_label": "Downloads allowed in total",
     "limit_edit_help": "Downloads already made still count. Raising the limit opens a used-up link again under the same address.",
-    "limit_saved_toast": "Download limit saved. The link's address is unchanged."
+    "limit_saved_toast": "Download limit saved. The link's address is unchanged.",
+    "limit_needs_admin": "Only an admin can raise or remove the download limit of this share's link."
   },
   "public_share": {
     "eyebrow": "file:Heron",

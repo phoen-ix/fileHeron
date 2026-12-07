@@ -37,6 +37,9 @@ type SSEUrlFactory = (lastEventId: string | null) => string | Promise<string>;
 interface UseSSEOptions {
   url: string | SSEUrlFactory;
   onMessage: (event: MessageEvent) => void;
+  /** Frame names (`event: <name>`) to hand to onMessage too: an EventSource
+   *  delivers a named frame only to listeners of that name, never to onmessage. */
+  events?: string[];
   onOpen?: () => void;
   onError?: (e: Event) => void;
 }
@@ -118,16 +121,12 @@ export function useSSE(opts: UseSSEOptions) {
       consecutiveErrors = 0;
       opts.onOpen?.();
     };
-    es.onmessage = (e) => {
+    const forward = (e: MessageEvent) => {
       if (e.lastEventId) lastEventId.value = e.lastEventId;
       opts.onMessage(e);
     };
-    // Custom event types: forward as MessageEvent.
-    es.addEventListener('notification', (e) => {
-      const me = e;
-      if (me.lastEventId) lastEventId.value = me.lastEventId;
-      opts.onMessage(me);
-    });
+    es.onmessage = forward;
+    for (const name of opts.events ?? []) es.addEventListener(name, forward);
     es.onerror = (e) => {
       connected.value = false;
       opts.onError?.(e);

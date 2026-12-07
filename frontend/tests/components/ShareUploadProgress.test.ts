@@ -77,6 +77,15 @@ describe('ShareUploadProgress', () => {
     expect(box).not.toMatch(/shown once|won't be shown again/i);
   });
 
+  // A held share's page shows no link panel until it is approved, and the link
+  // opens nothing before then: "copy it again any time" was not true.
+  it("says a held share's link works, and can be copied again, once approved", () => {
+    const box = makeWrapper({ publicLink: PUBLIC_LINK, pendingApproval: true }).find('.plaintext-box').text();
+    expect(box).toContain(en.share_create.public_link.result_warning_pending);
+    expect(box).toMatch(/once the share is approved/);
+    expect(box).not.toContain('any time');
+  });
+
   it('hides action buttons while active, shows them when settled', () => {
     expect(makeWrapper({ isActive: true }).find('.actions').exists()).toBe(false);
     expect(makeWrapper({ isActive: false }).find('.actions').exists()).toBe(true);

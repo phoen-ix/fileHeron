@@ -42,4 +42,46 @@ describe('useSSE', () => {
     await flushPromises(); // let the connect continuation run to the end
     expect(opened).not.toHaveBeenCalled();
   });
+
+  // An EventSource hands a frame with an `event:` line only to listeners of
+  // that name, never to onmessage. The admin stream names every frame
+  // `cron_run`, so the System and Scheduled tasks pages never heard one.
+  it('hands the named frames it was asked for to onMessage', async () => {
+    const streams: EventTarget[] = [];
+    vi.stubGlobal(
+      'EventSource',
+      class extends EventTarget {
+        constructor() {
+          super();
+          streams.push(this);
+        }
+        close() {
+          /* nothing to release */
+        }
+      },
+    );
+    const got: [string, string][] = [];
+    let sse!: ReturnType<typeof useSSE>;
+    mount(
+      defineComponent({
+        setup() {
+          sse = useSSE({
+            url: '/api/admin/system/stream?token=t',
+            events: ['cron_run'],
+            onMessage: (e) => got.push([e.type, String(e.data)]),
+          });
+          return () => h('div');
+        },
+      }),
+    );
+    sse.start();
+    await flushPromises();
+
+    const [stream] = streams;
+    stream.dispatchEvent(new MessageEvent('cron_run', { data: '{"job_name":"expire_files"}', lastEventId: '7' }));
+    stream.dispatchEvent(new MessageEvent('something_else', { data: 'x' }));
+
+    expect(got).toEqual([['cron_run', '{"job_name":"expire_files"}']]);
+    expect(sse.lastEventId.value).toBe('7');
+  });
 });

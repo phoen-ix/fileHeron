@@ -64,6 +64,15 @@ const savingLimit = ref(false);
 
 const isOwner = computed(() => share.value?.created_by_id === auth.user?.id);
 const canManage = computed(() => isOwner.value || auth.user?.role === 'admin');
+// A held share too: approval refuses one whose expiry has passed until its
+// sender extends it. Not a preset ("7 days after it is ready"): that cannot
+// pass before the share is ready, and a date picked here, counted from now,
+// would replace it - a slow approval then ran it out.
+const canEditExpiry = computed(
+  () =>
+    canManage.value &&
+    (share.value?.state === 'active' || (share.value?.state === 'pending_approval' && !share.value.expires_in_sec)),
+);
 
 // Share-approval workflow (v1.24.0).
 const approving = ref(false);
@@ -74,7 +83,9 @@ const rejectReason = ref('');
 
 // Files appended to an already-approved share carry their own decision. The
 // share stays `active` throughout, so this is separate from approve/reject.
+// Discarding deletes them for good, so it asks for a reason and a second click.
 const decidingAdded = ref(false);
+const showDiscardAddedForm = ref(false);
 const addedAwaitingReview = computed(() => (share.value?.files_awaiting_review ?? []).length);
 const canDecideAdded = computed(
   () =>
@@ -93,16 +104,20 @@ async function onDecideAdded(approve: boolean) {
       share.value.id,
       approve,
       share.value.content_fingerprint,
-      approve ? null : rejectReason.value,
+      approve ? null : rejectReason.value.trim() || null,
     );
     share.value = data;
     rejectReason.value = '';
+    showDiscardAddedForm.value = false;
     ui.pushToast(
       approve ? t('approvals.added_files_approved_toast') : t('approvals.added_files_rejected_toast'),
       'success',
     );
   } catch (err) {
     if (asEnvelope(err)?.code === 'CONTENT_CHANGED') {
+      // The set now holds files nobody reviewed: disarm the discard (its
+      // reason is kept for the next attempt).
+      showDiscardAddedForm.value = false;
       await load();
       ui.pushToast(t('approvals.content_changed'), 'warn');
       return;
@@ -455,7 +470,7 @@ onMounted(load);
             share.expires_in_sec ? afterReadyLabel(share.expires_in_sec, t) : formatExpiry(share.expires_at)
           }}</span>
           <button
-            v-if="canManage && share.state === 'active' && !editingExpiry"
+            v-if="canEditExpiry && !editingExpiry"
             type="button"
             class="fh-btn-text edit-link"
             @click="startEditExpiry"
@@ -620,14 +635,60 @@ onMounted(load);
         <p class="fh-notice" data-tone="warn">
           {{ t('approvals.added_files_banner', { count: addedAwaitingReview }, addedAwaitingReview) }}
         </p>
-        <div v-if="canDecideAdded" class="approver-buttons">
+        <!-- The share's public link is live: releasing these puts them behind
+             it at once, so whoever decides is warned, as when approving a held
+             share (B3-11). The sender, who decides nothing, is not. -->
+        <p v-if="canDecideAdded && share.public_link_summary" class="fh-notice" data-tone="warn">
+          {{
+            share.public_link_summary.has_password
+              ? t('approvals.added_files_public_link_warning_password')
+              : t('approvals.added_files_public_link_warning')
+          }}
+        </p>
+        <div v-if="canDecideAdded && !showDiscardAddedForm" class="approver-buttons">
           <button type="button" class="fh-btn" :disabled="decidingAdded" @click="onDecideAdded(true)">
             {{ decidingAdded ? t('common.loading') : t('approvals.added_files_approve_cta') }}
           </button>
-          <button type="button" class="fh-btn-danger fh-btn" :disabled="decidingAdded" @click="onDecideAdded(false)">
+          <button
+            type="button"
+            class="fh-btn-ghost fh-btn"
+            :disabled="decidingAdded"
+            @click="showDiscardAddedForm = true"
+          >
             {{ t('approvals.added_files_reject_cta') }}
           </button>
         </div>
+        <form
+          v-else-if="canDecideAdded"
+          class="reject-form"
+          data-testid="discard-added-form"
+          @submit.prevent="onDecideAdded(false)"
+        >
+          <p class="fh-field-help">{{ t('approvals.added_files_reject_help') }}</p>
+          <label class="fh-field">
+            <span class="fh-field-label">{{ t('approvals.reason_label') }}</span>
+            <textarea
+              v-model="rejectReason"
+              class="fh-field-input"
+              rows="3"
+              maxlength="1000"
+              :placeholder="t('approvals.reason_placeholder')"
+            />
+          </label>
+          <div class="approver-buttons">
+            <button type="submit" class="fh-btn-danger fh-btn" :disabled="decidingAdded">
+              {{ decidingAdded ? t('common.loading') : t('approvals.added_files_confirm_reject_cta') }}
+            </button>
+            <button
+              type="button"
+              class="fh-btn-ghost fh-btn"
+              :disabled="decidingAdded"
+              @click="showDiscardAddedForm = false"
+            >
+              {{ t('common.cancel') }}
+            </button>
+          </div>
+        </form>
       </div>
 
       <div v-if="share.viewer_can_approve && share.state === 'pending_approval'" class="approval-box approver-actions">
@@ -756,7 +817,8 @@ onMounted(load);
       </ul>
       <p v-else class="fh-field-help">{{ t('share_detail.empty') }}</p>
 
-      <PublicLinkPanel v-if="isOwner && share.state === 'active'" :share-id="share.id" />
+      <!-- Admins too: an approved share's owner is told to ask one for a link. -->
+      <PublicLinkPanel v-if="canManage && share.state === 'active'" :share-id="share.id" :not-owner="!isOwner" />
 
       <div v-if="canManage && share.state === 'active'" class="owner-actions">
         <button type="button" class="fh-btn-danger fh-btn" :disabled="expiringNow" @click="onEndShare">

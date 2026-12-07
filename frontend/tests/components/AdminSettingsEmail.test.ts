@@ -8,6 +8,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import de from '@/i18n/locales/de.json';
 import en from '@/i18n/locales/en.json';
 
 const SETTINGS = {
@@ -150,5 +151,42 @@ describe('AdminSettingsEmail', () => {
     const dialog = w.find('[data-testid="step-up-dialog"]');
     expect(dialog.exists()).toBe(true);
     expect(dialog.find('[role="alert"]').exists()).toBe(true);
+  });
+
+  // A stored password is kept only for the server it was saved for: a save that
+  // points it at another one without the password is refused (422
+  // MAIL_PASSWORD_REQUIRED), and the page says so in the admin's language and
+  // takes them to the field it needs.
+  it('asks again for the password when the server is changed', async () => {
+    updateEmailSettings.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 422,
+        data: {
+          code: 'MAIL_PASSWORD_REQUIRED',
+          error: 'Enter the password again to send it to another server or over a less secure connection.',
+        },
+      },
+    });
+    setActivePinia(createPinia());
+    const i18n = createI18n({ legacy: false, locale: 'de', fallbackLocale: 'en', messages: { en, de } });
+    const w = mount(AdminSettingsEmail, {
+      attachTo: document.body,
+      global: {
+        plugins: [i18n],
+        stubs: { AdminPageHeader: { template: '<header><slot /></header>' } },
+      },
+    });
+    await flushPromises();
+    await w.find('input[placeholder="smtp.example.com"]').setValue('smtp.elsewhere.example');
+    await w.find('form.email-form').trigger('submit');
+    await flushPromises();
+
+    expect(updateEmailSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ host: 'smtp.elsewhere.example', password: null }),
+    );
+    expect(w.find('form.email-form [role="alert"]').text()).toBe(de.errors.MAIL_PASSWORD_REQUIRED);
+    expect(document.activeElement).toBe(w.get('input[type="password"]').element);
+    w.unmount();
   });
 });

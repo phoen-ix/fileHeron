@@ -46,6 +46,7 @@ RENAMED = {
     "PublicLinkAllowedUserItem": "AllowedUserItem",
     "PublicLinkAllowedGroupItem": "AllowedGroupItem",
     "ScanGuardSettings": "ScanGuardSettingsResponse",
+    "BackupImportSummary": "BackupImportSummaryResponse",
 }
 
 # TS types with no backend model, each with the reason it cannot have one.

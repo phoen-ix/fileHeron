@@ -387,7 +387,7 @@ def test_every_service_the_dev_stack_builds_has_its_own_image_name() -> None:
     assert {"backend", "worker", "frontend", "updater-shim"} <= set(built)
     images = {name: svc.get("image") for name, svc in built.items()}
     assert all(images.values()), f"built without an image name of its own: {images}"
-    assert not [i for i in images.values() if i.startswith("ghcr.io/")], images
+    assert not [i for i in images.values() if i.split("/", 1)[0] == "ghcr.io"], images
     assert len(set(images.values())) == len(images), f"two services share an image name: {images}"
 
 

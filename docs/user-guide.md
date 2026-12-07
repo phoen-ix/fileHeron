@@ -31,7 +31,7 @@ deduplicated to once per 6 h). After login you land on your **default landing pa
 <img src="screenshots/share-new.png" alt="The new-share form: three files queued, a subject and message, a person and a group as recipients, and a seven-day expiry" width="640">
 
 1. **Pick recipients** - search shows who you may send to: an employee finds every colleague and the clients connected to them, plus their own groups and every company-inbox group. (A client picks no recipients - what a client sends goes to the organisation; for a secret, a client finds the employees connected to them.) Pick a **group** to address every current member (membership changes retroactively change who can read it).
-2. **Drop files** - under 100 MB go via one multipart POST; larger use resumable TUS (close the tab and resume later from the same browser). Total is capped by your quota. **Folders** keep their structure: drop a folder, or use **Choose a folder**, and the share page lists the files under their folders, the public link page too, and **Download all (ZIP)** recreates the tree.
+2. **Drop files** - under 100 MB go via one multipart POST; larger use resumable TUS: a dropped connection carries on by itself, and **Retry** on a failed file continues where it stopped (a file added again - after a reload or on another share - starts over). A failed file you remove - on its own, with **Create another** after sending, or with **Cancel** when adding files to a share - is ended on the server too, so it no longer holds back the recipients' email. Total is capped by your quota. **Folders** keep their structure: drop a folder, or use **Choose a folder**, and the share page lists the files under their folders, the public link page too, and **Download all (ZIP)** recreates the tree.
 3. **Subject** (optional) - defaults to the first file's name.
 4. **Expiry** (required) - a preset ("1 hour", "7 days", ...) counts from when the files are **ready to download**, so a long upload never eats into it; a date and time you type stays exact. A share is never expired while an upload into it is still running. After the expiry passes, the hourly cleanup deletes the bytes.
 5. **Public link** (optional, if allowed) - set password, download-count limit, and "notify me on download". The URL is shown when the share is created and stays available on the share's page (owner and admins), with a QR code.
@@ -74,9 +74,11 @@ the share's download budget.
 
 Click column headers to **sort**; **filter** by recipient/sender/state (default =
 active only)/free text; **group** by recipient or group. On a share's detail page:
-**Edit expiry**, **Expire now** (deletes bytes immediately), **Revoke**, **Add files**
-(creator-only, while active), and the **Public link panel** (create / view / copy /
-revoke). The page names who the share went to - **People**, **Groups** and addresses
+**Edit expiry** (also while the share awaits approval, if its expiry is a date you
+typed - a preset only starts counting once the files are ready), **End share**
+(deletes bytes immediately), **Add files** (creator-only, while active), and the
+**Public link panel** (sender and admins, while active: create / view / copy / change
+the limit / revoke). The page names who the share went to - **People**, **Groups** and addresses
 without an account - to its sender, to admins and to approvers; a recipient sees only
 the groups they are in, never the other recipients.
 
@@ -85,8 +87,8 @@ the groups they are in, never the other recipients.
 <img src="screenshots/public-link.png" alt="What an anonymous recipient sees after unlocking a password-protected public link: the message, the files and the downloads left" width="800">
 
 The recipient opens `/d/{token}` - subject + file list, no login. A password prompts
-to unlock first (10 wrong tries in 15 min *from at least 3 different addresses*
-locks the **link** for everyone; a single address just gets rate-limited, so one
+to unlock first (10 wrong tries in 15 min *from at least 3 different addresses*,
+an IPv6 /64 network counting as one, locks the **link** for everyone; a single address just gets rate-limited, so one
 attacker cannot lock your recipients out). Each
 download decrements the counter atomically; at zero the link refuses further
 downloads. An interrupted download - a single file or the whole-share ZIP - can
@@ -136,7 +138,9 @@ a share that was *already* approved is held for its own decision instead of
 riding on the earlier one. The share itself stays live throughout: everything
 already approved keeps downloading, and any public link keeps working. Approvers
 see "N file(s) added after approval" on the share and can **release** them to
-recipients or **discard** them. For the same reason, a public link can no longer
+recipients or **discard** them - discarding deletes the files for good, so it asks
+for a reason (optional; the sender is told, with it) and a second click, and if the
+files changed meanwhile the form closes and the approver must look again. For the same reason, a public link can no longer
 be attached to a share after it has been approved (ask an admin), a share
 cannot be approved while a file is still uploading, and an approval is refused if
 the contents changed since the approver opened the page.

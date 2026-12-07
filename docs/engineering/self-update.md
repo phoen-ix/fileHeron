@@ -42,6 +42,8 @@ drain. Gate `services/maintenance.py`, counters `services/transfer_activity.py`.
 - **`track_cron` decides failure by "did it raise?"**, and `run_check` catches its own errors - which is how a permanently broken update check was recorded as a SUCCESSFUL cron run, indefinitely. Any cron that swallows its own errors needs the same `CRON_FAILED_KEY` treatment.
 - **Automatic updates (`services/auto_update.py`, off by default) never apply anything themselves.** The daily task `auto_update` (its own `REGISTRY` row, `KIND_DAILY` 03:30) calls `maintenance.schedule_pending_update(..., origin="auto")` and the drain path does the rest - same backup, alerts and outcome report as Postpone. It declines a dev build, anything not `is_newer`, outside `updates.auto_scope` (patch = same major.minor, minor = same major, any), published less than `updates.auto_min_age_hours` ago, a cache older than 48 h, the skipped tag, a job in flight, an existing pending record, and maintenance an operator turned on (the new container would lift it on boot).
 - **Turning automatic updates on is step-up gated, and that is why its keys are NOT registry tunables.** An automatic update skips the password every manual one asks for, so `PUT /api/admin/settings/auto-update` runs `verify_password_or_403` whenever the result is ON and anything changed (widening scope or shortening the wait while on counts); turning it off never asks. `/settings/advanced` has no step-up, so a registry key would reopen exactly that hole - `test_the_keys_are_not_registry_tunables` pins it. Config-backup import still writes them, but import is itself password-gated.
+- **A new `updates.api_url` turns automatic updates off and drops the release cache.** That URL decides what they install - the version, its publication time (the wait), whether it is a pre-release (the channel) - and `PUT /api/admin/settings/updates` saves it without the password, so a changed URL runs `auto_update.switch_off_for_new_source` (an `updates_settings_changed` row, `reason: updates_api_url_changed`) and `release_check.forget_source` (`latest_*`, `last_success_at`, `source_url`); on again is the gated PUT above. **They install only what the URL configured NOW announced:** every successful check records the URL it read (`release.source_url`), and `auto_update.eligible_target` answers `release_check_stale` unless it equals the configured one - a check still waiting on a forged source when the URL is put back writes after the change cleared the cache.
+- **The release page link (`html_url`) is cached, shown and mailed only when it is `https://`** (`release_check._release_page`), and for an `api.github.com` source only under `https://github.com/<owner>/<repo>/releases/` of the repository the URL names; otherwise there is no link. The source is saved without the password, so its answer must not choose where the product's own mail sends every admin.
 - **A release whose automatic install did not end `healthy` goes into `updates.auto_skip_tag` and is never retried automatically** (a newer release, or a manual Update, still is). Without it a release that fails its health check would be re-installed and auto-rolled-back every night. The skip tag and `maintenance.handoff_job` are `_TRANSIENT_SETTING_KEYS`: they describe THIS instance's history.
 
 ## Ops: deploy, rollback, backups, drills
@@ -78,6 +80,15 @@ mounted. Two inputs reach that privileged side, and both are treated as hostile:
   write into the operator's checkout (the uid-1000 operator runs `scripts/*.sh`
   from it, and is in the `docker` group). Pinned by `test_no_executor_write_
   goes_through_a_path_the_backend_can_plant` and the symlink tests beside it.
+  **The shim writes `/state` the same way** (`write_state`): a random 96-bit
+  temp name, opened ONCE by a `set -C` (noclobber) redirect that jq writes
+  through, then `mv`. `mktemp` and then a `>` by name reopened it after a fork,
+  long enough for the backend to swap in a symlink. noclobber refuses only a
+  regular file or a dangling link at the name (bash adds `O_EXCL` only when
+  `stat()` fails, so a link to a FIFO or a device is followed); what keeps a
+  link away is that the backend cannot know the name, so it must stay random.
+  `umask 022` makes it 0644 for the backend - a `chmod` by name would follow a
+  swapped-in link.
 - **The registry.** Images are pulled from `ghcr.io/<GHCR_OWNER>/` by tag, and
   until v2.29.0 nothing checked who built them: a registry account, a leaked
   `write:packages` token or a compromised Actions run could ship an image that
@@ -108,10 +119,16 @@ the job with the hand fix in the message:
 4. **rollback:** when `/private/rollback_target.json` exists, the target must
    equal its `tag` → else `rollback refused`, naming both and the hand fix
    (remove the file as root). No record → WARN, the job's target stands;
-5. `cosign verify --certificate-oidc-issuer … --certificate-identity-regexp
-   "$SIGNER_IDENTITY_RE" <executor image by tag>` → the manifest digest from
-   the JSON; `docker pull` AND `docker run` by `<repo>@sha256:<digest>`, so what
-   runs is what was verified even if the tag moves in between. **Unsigned is
+5. `cosign verify --certificate-oidc-issuer … --certificate-identity
+   https://github.com/<GHCR_OWNER>/fileHeron/.github/workflows/server-release.yml@refs/tags/<tag>
+   <executor image by tag>` → the manifest digest from the JSON; `docker pull`
+   AND `docker run` by `<repo>@sha256:<digest>`, so what runs is what was
+   verified even if the tag moves in between. The identity is the EXACT one of
+   the tag the image is pulled as (`verify_image <image> <tag>`): GHCR tags are
+   mutable, and while any release tag passed, an older signed image re-tagged
+   as a newer release verified. A fork's `SHIM_SIGNER_IDENTITY_RE` goes in as
+   `--certificate-identity-regexp`, and a verified signature's subject must
+   then still end in `@refs/tags/<tag>`. **Unsigned is
    allowed in exactly one case:** a rollback whose target is the recorded one
    (releases before v2.29.0 are unsigned). `SHIM_REQUIRE_SIGNATURE=false` skips
    the check with a WARN on startup and on every job.
@@ -166,9 +183,14 @@ could not fast-forward) has no `/private`: it logs that once and binds nothing.
 `IMAGES_TO_PULL` ref, `verify_image_signature` → `docker pull <repo>@<digest>`
 → `docker tag <repo>@<digest> <ref>`, so the `compose up` (pull policy
 `missing`) runs exactly the verified image. Any failure fails the job before
-anything on the host changes. The identity and the opt-out arrive from the
-shim as `EXECUTOR_SIGNER_IDENTITY_RE` / `EXECUTOR_REQUIRE_SIGNATURE`; the
-default identity follows `GHCR_OWNER`. Infra images (mariadb, redis, clamav,
+anything on the host changes. Each image must carry the identity of its OWN
+tag: cosign checks the exact `server-release.yml@refs/tags/<tag>` identity
+(`_release_identity`, following `GHCR_OWNER`), or with a fork's regexp the
+regexp and then the verified subject (`_signed_for`); a ref that is not a
+release tag cannot be bound and fails. The regexp and the opt-out arrive from
+the shim as `EXECUTOR_SIGNER_IDENTITY_RE` / `EXECUTOR_REQUIRE_SIGNATURE`; an
+older shim always passes its any-tag default, which `_custom_identity_re`
+treats as no override. Infra images (mariadb, redis, clamav,
 tusd) are not ours to sign: `docker-compose.yml` pins them `tag@sha256:` so a
 Docker Hub rebuild lands only as a commit, and `_running_matches_pinned_digest`
 keeps `plan_infra` from recreating a container whose image already IS the

@@ -53,8 +53,8 @@ via `/admin/settings/advanced`.
 | `IMAP_TLS_MODE`/`IMAP_MAILBOX` | `implicit`/`INBOX` | Inbound fetch tuning; both are overridden by the admin settings page. Poll cadence lives on [Scheduled tasks](admin-guide.md#scheduled-tasks-adminscheduled-tasks), not an env var. |
 | `imap.require_known_sender` (admin setting) | `true` | Refuse mail whose sender address matches no enabled account, before anything is stored. **Turn it off if your instance accepts mail from people without accounts.** |
 | `imap.tls_insecure` (admin setting) | `false` | Do not verify the mail server's certificate. Only for an internal server with a private CA - the connection stays encrypted, but an on-path attacker can impersonate the server and read the login. |
-| `RATE_LIMIT_LOGIN` | `10` | Login attempts / IP / window. ↻ |
-| `RATE_LIMIT_REGISTER` | `3` | Register/forgot/verify / IP / window. ↻ |
+| `RATE_LIMIT_LOGIN` | `10` | Login attempts / IP / window (an IPv6 caller counts by its /64). ↻ |
+| `RATE_LIMIT_REGISTER` | `3` | Register/forgot/verify / IP / window (an IPv6 caller counts by its /64). Forgot-password also sends one account at most 3 links an hour, whatever the source (not tunable). ↻ |
 | `LOGIN_RATE_WINDOW_SEC` | `900` | Per-IP login window. ↻ |
 | `LOCKOUT_THRESHOLD` / `LOCKOUT_DURATION_MIN` | `5`/`15` | Consecutive-failure lock + duration. ↻ |
 
@@ -67,7 +67,7 @@ via `/admin/settings/advanced`.
 |---|---|---|
 | `TUS_HOOK_SECRET` | - (**required**, ≥32) | HMAC for the tusd↔backend hook envelope. |
 | `TUS_HOOK_ALLOWED_IPS` | empty | Optional source-IP allowlist for `/api/internal/tus-hooks`. |
-| `MAX_DIRECT_UPLOAD_BYTES` | `104857600` (100 MB) | Direct-multipart cap; larger → TUS. The edge is no longer the binding constraint: `client_max_body_size` in `docker/frontend/nginx.conf` is `1024m`. If you also front the stack with Traefik, check its `maxRequestBodyBytes` - that one still caps the same request. ↻ |
+| `MAX_DIRECT_UPLOAD_BYTES` | `104857600` (100 MB) | Direct-multipart cap; larger → TUS. The edge is no longer the binding constraint: `client_max_body_size` in `docker/frontend/nginx.conf` is `1024m`. If you also front the stack with Traefik, check its `maxRequestBodyBytes` - that one still caps the same request. The backend itself refuses a `/api/uploads/direct` body over this setting's ceiling (`104857600`) plus 1 MiB with 413 `PAYLOAD_TOO_LARGE` (`middleware/body_limit.py`). ↻ |
 | `UPLOAD_STALE_AFTER_HOURS` | `3` | When an `uploading` row is treated as abandoned. ↻ |
 | `STORAGE_ROOT` / `TUS_UPLOAD_DIR` / `QUARANTINE_DIR` | `/data/files` / `/data/uploads` / `/data/quarantine` | **Must share one filesystem.** |
 | `STORAGE_BACKEND` | `local` | `local` or `s3` (+ the `S3_*` variables below). |
@@ -110,7 +110,7 @@ via `/admin/settings/advanced`.
 | `HIBP_ENABLED` | `true` | HaveIBeenPwned k-anonymity check. ↻ |
 | `WEBAUTHN_RP_ID` / `WEBAUTHN_RP_NAME` / `WEBAUTHN_ORIGINS` | `localhost` / `fileHeron` / empty | Passkey RP id (= public hostname), name, allowed origins (empty → `APP_URL`). |
 | `ANOMALY_ENABLED` | `true` | Hourly heuristic anomaly scan (alert-only). ↻ |
-| `ANOMALY_MASS_DOWNLOAD_THRESHOLD` / `ANOMALY_MULTI_NETWORK_THRESHOLD` / `ANOMALY_LOGIN_FAILURE_THRESHOLD` | `100`/`4`/`50` | Anomaly thresholds: downloads per user per 15 min, distinct networks per user per 30 min, failed logins per address per 15 min. ↻ |
+| `ANOMALY_MASS_DOWNLOAD_THRESHOLD` / `ANOMALY_MULTI_NETWORK_THRESHOLD` / `ANOMALY_LOGIN_FAILURE_THRESHOLD` | `100`/`4`/`50` | Anomaly thresholds: downloads per user per 15 min, distinct networks per user per 30 min, failed logins per address (IPv6: per /64) per 15 min. ↻ |
 | `SCAN_GUARD_THRESHOLD` / `SCAN_GUARD_WINDOW_SEC` | `3` / `3600` | Scanner offences (probe-path or API 404 hits, see [scan guard](admin-guide.md#scan-guard)) from one address before it is blocked, and the window they are counted in. |
 | `SCAN_GUARD_MIN_DISTINCT_PATHS` | `15` | An address must have hit this many distinct paths before it can be blocked; a monitor or broken bookmark repeating one path never qualifies. |
 | `SCAN_GUARD_AUTH_THRESHOLD` | `15` | Wrong-secret auth failures from one address before a block (the auth signal is off by default). |
@@ -140,7 +140,7 @@ via `/admin/settings/advanced`.
 | `UPDATES_CHANNEL` | `stable` | Release channel: `stable` offers only full releases, `testing` also the pre-releases each tag is published as first. Changed on Status & updates, which asks for the admin password while automatic updates are on. |
 | `BACKUP_RESTIC_REPO` / `BACKUP_RESTIC_PASSWORD` | empty | Optional offsite restic push - read by the host `scripts/backup.sh`, not by the app. |
 | `METRICS_BEARER_TOKEN` / `METRICS_ALLOWED_IPS` / `METRICS_CACHE_TTL_SEC` | empty/empty/`60` | `/api/metrics` auth + cache. |
-| `OIDC_ALLOW_INSECURE_HTTP` | `false` | Disables HTTPS enforcement for OIDC discovery, JWKS **and the client-secret-bearing token exchange**. Only for a self-hosted IdP on a trusted private network with no TLS. |
+| `OIDC_ALLOW_INSECURE_HTTP` | `false` | Disables HTTPS enforcement for OIDC discovery, JWKS, the authorization endpoint the browser is sent to **and the client-secret-bearing token exchange**. Only for a self-hosted IdP on a trusted private network with no TLS. |
 
 SSO/OIDC providers are configured in the DB via `/admin/settings/sso`;
 `OIDC_ALLOW_INSECURE_HTTP` above is the only OIDC env var, and it is env-only on

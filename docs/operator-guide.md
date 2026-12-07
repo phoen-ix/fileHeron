@@ -463,21 +463,27 @@ backup has succeeded:
 
 **What the updater trusts.** Every server image published from v2.29.0 on is
 signed when it is built (Sigstore cosign, keyless, under the identity of this
-repository's release workflow on a release tag). The updater-shim verifies that
+repository's release workflow on the release tag it was built for). The updater-shim verifies that
 signature on the updater image for the requested version before running it, and
 runs it by the verified digest; the executor verifies the backend, worker,
 frontend and updater images the same way before swapping anything. An image
-without that signature is refused and nothing changes. The shim also refuses an
+must be signed for the very tag it is pulled as: one without that signature - an
+older signed image re-tagged as a newer release included - is refused and nothing
+changes. The shim also refuses an
 Update to a version older than the one running (it asks Docker, not the
 request), and lets a Rollback return only to the version that was running before
 the last update - it records that itself in `data/updater-private/`, a
 root-owned directory the app containers never see (the first Rollback after
 v2.29.0 has no record yet and is allowed with a warning). **If you publish your
-own images** (a fork), set `GHCR_OWNER` in `.env` to your registry owner and either `SHIM_REQUIRE_SIGNATURE=false` - you are
+own images** (a fork), set `GHCR_OWNER` in `.env` to your registry owner (the
+app images in `docker-compose.yml`, the updater, and `scripts/deploy.sh` and
+`scripts/rollback.sh`, which both read `.env` first, all follow it) and either `SHIM_REQUIRE_SIGNATURE=false` - you are
 then trusting your registry account alone - or sign them the same way (the default
 identity already follows `GHCR_OWNER`) and set
 `SHIM_SIGNER_IDENTITY_RE` to your workflow's identity if you renamed the
-repository. The database, Redis, ClamAV and tusd images are pinned by digest in
+repository. The signature must still be made on the image's own release tag: one
+whose identity does not end in `@refs/tags/<that tag>` is refused even when your
+expression matches it. The database, Redis, ClamAV and tusd images are pinned by digest in
 `docker-compose.yml`, so a rebuild on Docker Hub arrives only with a release
 that moves the pin, applied by the next update like any other infra change.
 

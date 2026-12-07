@@ -881,3 +881,29 @@ def test_config_backup_keeps_the_setting_but_not_the_runtime_state():
     assert (
         not {K.UPDATES_AUTO_ENABLED, K.UPDATES_AUTO_SCOPE, K.UPDATES_AUTO_MIN_AGE_HOURS, K.UPDATES_CHANNEL} & transient
     )
+
+
+@pytest.mark.asyncio
+async def test_a_channel_save_writes_off_the_event_loop(client, db, make_user, login_as, monkeypatch):
+    """B7-12: an `async def` route ran its settings writes, audit insert and
+    commit on the backend's one event loop; only the re-check belongs there."""
+    import asyncio
+
+    _releases(monkeypatch, _FULL_AND_PRE)
+    h = await _headers(make_user, login_as)
+    real = settings_svc.set_value
+    on_loop: dict[str, bool] = {}
+
+    def _spy(db, *, key, **kw):
+        try:
+            asyncio.get_running_loop()
+            on_loop[key] = True
+        except RuntimeError:
+            on_loop[key] = False
+        return real(db, key=key, **kw)
+
+    monkeypatch.setattr(settings_svc, "set_value", _spy)
+    r = await client.put("/api/admin/settings/auto-update", json={"channel": "testing"}, headers=h)
+    assert r.status_code == 200, r.text
+    assert on_loop[K.UPDATES_CHANNEL] is False
+    assert on_loop[CacheKeys.LATEST_VERSION] is True, "control: the re-check still ran, on the loop"

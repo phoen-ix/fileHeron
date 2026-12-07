@@ -262,7 +262,7 @@ class ShareResponse(APIBaseModel):
     download_limit: int | None = None
     downloads_remaining: int | None = None
     # Populated only on creation when `public_link` was set in the
-    # request body. Plaintext URL is returned ONCE here and never again.
+    # request body; the URL stays readable via GET /api/shares/{id}/public-link.
     public_link: InlinePublicLinkResult | None = None
     # Share-approval workflow (v1.24.0). `rejection_reason` is the approver's
     # note (set when state==rejected). `viewer_can_approve` is True when the

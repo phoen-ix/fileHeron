@@ -338,7 +338,7 @@ def test_the_member_order_is_total(db, make_user, tmp_path):
 
     from app.services import file as file_svc
 
-    src = inspect.getsource(file_svc.downloadable_files)
+    src = inspect.getsource(file_svc._downloadable_rows)
     assert "File.id.asc()" in src
 
     owner = make_user(email="o@test.local", role=UserRole.employee)

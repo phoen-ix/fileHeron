@@ -8,7 +8,7 @@
 #   1. `FH_TAG` from the ENVIRONMENT, which beats .env (matching docker
 #      compose's own precedence). `FH_TAG=v1.2.3 scripts/deploy.sh` works.
 #   2. `FH_TAG` from `.env`.
-#   3. Otherwise pulls `:latest` (alias maintained by the release workflow).
+#   3. Otherwise pulls `:latest` (the newest PROMOTED release - promote-release.yml moves it).
 #
 # A release (`vX.Y.Z`, or `latest`, which names one) is deployed only once
 # every image carries the release workflow's signature for that one release -

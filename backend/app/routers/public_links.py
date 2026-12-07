@@ -1,7 +1,10 @@
 """Authed sub-resource on /api/shares/{id}/public-link.
 
-Three endpoints: POST creates the (single) link and shows the token
-once; GET returns metadata-only for the owner UI; DELETE revokes.
+Four endpoints, each for the share's owner or an admin: POST creates the
+(single) link; GET returns it for the owner UI, including the URL and its QR -
+the token is stored encrypted, so a link's URL can be viewed again, never
+"shown once"; PATCH changes its download limit and keeps the URL; DELETE
+revokes.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from ..schemas.public_link import (
 )
 from ..services import public_link as public_link_svc
 from ..services import share as share_svc
+from ..utils.timeutil import in_force
 
 router = APIRouter(prefix="/api/shares", tags=["public_links"])
 
@@ -46,7 +50,7 @@ def _to_metadata(link, db: Session) -> PublicLinkResponse:
         downloads_remaining=link.downloads_remaining,
         notify_on_download=link.notify_on_download,
         has_password=link.password_hash is not None,
-        locked_until=link.locked_until,
+        locked_until=in_force(link.locked_until),
         revoked_at=link.revoked_at,
         created_at=link.created_at,
     )

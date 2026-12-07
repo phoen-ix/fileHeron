@@ -148,7 +148,7 @@ running_backend_version() {
     case "$v" in
         *[!0-9.v]*) v="" ;;
     esac
-    if [[ $v =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    if [[ $v =~ ^v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$ ]]; then
         printf '%s' "$v"
     fi
 }
@@ -284,7 +284,7 @@ while true; do
             case "$target_tag" in
                 *[!0-9.v]*) target_tag="" ;;
             esac
-            if ! [[ $target_tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            if ! [[ $target_tag =~ ^v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$ ]]; then
                 fail_job "invalid target_tag"
                 continue
             fi

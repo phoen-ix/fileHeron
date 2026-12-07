@@ -34,14 +34,14 @@ def upgrade() -> None:
         op.create_table(
             "inbound_messages",
             sa.Column("id", _big_int(), primary_key=True, autoincrement=True),
-            sa.Column("created_at", sa.DateTime(), nullable=False, index=True),
+            sa.Column("created_at", sa.DateTime(), nullable=False),
             sa.Column("received_at", sa.DateTime(), nullable=True),
-            sa.Column("sender_email", sa.String(length=320), nullable=False, index=True),
+            sa.Column("sender_email", sa.String(length=320), nullable=False),
             sa.Column("sender_name", sa.String(length=255), nullable=True),
-            sa.Column("sender_user_id", sa.Integer(), nullable=True, index=True),
+            sa.Column("sender_user_id", sa.Integer(), nullable=True),
             sa.Column("to_addr", sa.String(length=320), nullable=True),
             sa.Column("subject", sa.String(length=512), nullable=False),
-            sa.Column("message_id", sa.String(length=320), nullable=True, index=True),
+            sa.Column("message_id", sa.String(length=320), nullable=True),
             sa.Column("in_reply_to", sa.String(length=320), nullable=True),
             sa.Column("imap_uid", sa.BigInteger(), nullable=False),
             sa.Column("uidvalidity", sa.BigInteger(), nullable=False),
@@ -62,8 +62,14 @@ def upgrade() -> None:
     # Indexes are created OUTSIDE the table guard, each guarded on its own name.
     # Nested inside it, a crash between create_table and create_index left the
     # index missing forever: the rerun saw the table and skipped the whole block
-    # (audit 2026-07-30).
+    # (audit 2026-07-30). That includes a column's `index=True`: create_table
+    # runs it as a CREATE INDEX statement of its own, so the four single-column
+    # ones are spelled out here under the names `index=True` gave them.
     for name, cols in (
+        ("ix_inbound_messages_created_at", ["created_at"]),
+        ("ix_inbound_messages_sender_email", ["sender_email"]),
+        ("ix_inbound_messages_sender_user_id", ["sender_user_id"]),
+        ("ix_inbound_messages_message_id", ["message_id"]),
         ("ix_inbound_class_created", ["classification", "created_at"]),
         ("ix_inbound_status_created", ["status", "created_at"]),
     ):
@@ -74,7 +80,7 @@ def upgrade() -> None:
         op.create_table(
             "inbound_attachments",
             sa.Column("id", _big_int(), primary_key=True, autoincrement=True),
-            sa.Column("message_id", _big_int(), nullable=False, index=True),
+            sa.Column("message_id", _big_int(), nullable=False),
             sa.Column("filename", sa.String(length=255), nullable=False),
             sa.Column("content_type", sa.String(length=127), nullable=True),
             sa.Column("size_bytes", sa.BigInteger(), nullable=False, server_default="0"),
@@ -87,6 +93,8 @@ def upgrade() -> None:
                 name="fk_inbound_att_message",
             ),
         )
+    if not _has_index(bind, "inbound_attachments", "ix_inbound_attachments_message_id"):
+        op.create_index("ix_inbound_attachments_message_id", "inbound_attachments", ["message_id"])
 
 
 def downgrade() -> None:

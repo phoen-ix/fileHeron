@@ -186,12 +186,12 @@ def test_a_failed_purge_leaves_a_durable_record(db, owner, monkeypatch, tmp_path
 
 
 def test_rejected_is_a_terminal_state_for_reclaim():
-    assert ShareState.rejected in reclaim._TERMINAL, "a rejected share's bytes are reclaimed by nothing"
+    assert ShareState.rejected in reclaim.ORPHAN_SHARE_STATES, "a rejected share's bytes are reclaimed by nothing"
 
 
 def test_active_is_not_reclaimable():
     """Control: reclaim must never touch a live share."""
-    assert ShareState.active not in reclaim._TERMINAL
+    assert ShareState.active not in reclaim.ORPHAN_SHARE_STATES
 
 
 def test_reject_stamps_a_terminal_time():

@@ -41,19 +41,15 @@ _MIME_MAX = declared_width(File.__table__.c.mime_type)
 _RELATIVE_DIR_MAX = declared_width(File.__table__.c.relative_dir)
 
 
-def downloadable_files(db: Session, share_id: str) -> list[File]:
-    """The `clean` files of a share whose bytes are actually present on disk -
-    the set a bulk-ZIP download includes. Scanning / infected / deleted files
-    are skipped (not an error); a missing-on-disk row is skipped + logged.
+def _downloadable_rows(db: Session, share_id: str) -> list[File]:
+    """The share's `clean`, approved rows, in the bulk ZIP's member order.
 
     The order is TOTAL, not just `created_at`: files uploaded in the same second
     tie, and MariaDB is free to break a tie differently between two queries. The
     bulk ZIP is resumable, which means the same share must lay its members out
     identically on every request - a reordering mid-resume would splice two
     archives into a corrupt one (audit 2026-07-30)."""
-    out: list[File] = []
-    backend = get_storage_backend()
-    rows = (
+    return (
         db.query(File)
         .filter(
             File.share_id == share_id,
@@ -68,12 +64,36 @@ def downloadable_files(db: Session, share_id: str) -> list[File]:
         .order_by(File.created_at.asc(), File.id.asc())
         .all()
     )
+
+
+def downloadable_files(db: Session, share_id: str) -> list[File]:
+    """The `clean` files of a share whose bytes are actually present in storage -
+    the set a bulk-ZIP download includes. Scanning / infected / deleted files
+    are skipped (not an error); a row whose bytes are missing is skipped +
+    logged, because a member that fails to open mid-stream corrupts the archive.
+
+    Presence is asked for the whole share at once (`StorageBackend.existing`):
+    on S3 one listing page answers for up to 1,000 members, where a HEAD per
+    file cost a 5,000-file share minutes before the ZIP URL was minted, again
+    before its first byte and again on every resume (audit B2-11)."""
+    rows = _downloadable_rows(db, share_id)
+    present = get_storage_backend().existing(f.storage_path for f in rows if f.storage_path)
+    out: list[File] = []
     for f in rows:
-        if f.storage_path and backend.exists(f.storage_path):
+        if f.storage_path in present:
             out.append(f)
         else:
             logger.error("downloadable_files: %s missing in storage: %r", f.id, f.storage_path)
     return out
+
+
+def has_downloadable_files(db: Session, share_id: str) -> bool:
+    """Whether `downloadable_files` would return anything - the pre-flight of
+    the ZIP mint and the public download ticket. It stops at the first file
+    whose bytes are present, so a share costs one storage request, not one per
+    member."""
+    backend = get_storage_backend()
+    return any(f.storage_path and backend.exists(f.storage_path) for f in _downloadable_rows(db, share_id))
 
 
 def display_order(files: list[File]) -> list[File]:

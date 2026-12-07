@@ -14,7 +14,7 @@ from __future__ import annotations
 import sqlalchemy as sa
 
 from alembic import op
-from app.db_guards import _has_column
+from app.db_guards import _has_column, _has_foreign_key
 
 revision = "202606090001"
 down_revision = "202606080001"
@@ -41,8 +41,10 @@ def upgrade() -> None:
         )
     # FK in its OWN step, not nested under the column guard: a partial-failure
     # rerun that already added the column above would otherwise skip the FK
-    # forever (audit L26). No _has_fk helper exists, so tolerate "already exists".
-    try:
+    # forever (audit L26). Guarded on its name, never a bare try/except, which
+    # also swallowed a real failure (a lock-wait timeout, errno 150) and carried
+    # on without the constraint. SQLite cannot add one after the fact.
+    if bind.dialect.name != "sqlite" and not _has_foreign_key(bind, "shares", "fk_shares_approval_decided_by"):
         op.create_foreign_key(
             "fk_shares_approval_decided_by",
             "shares",
@@ -51,8 +53,6 @@ def upgrade() -> None:
             ["id"],
             ondelete="SET NULL",
         )
-    except Exception:
-        pass  # FK already present from a prior (possibly partial) run
     if not _has_column(bind, "shares", "approval_decided_at"):
         op.add_column("shares", sa.Column("approval_decided_at", sa.DateTime(), nullable=True))
     if not _has_column(bind, "shares", "rejection_reason"):
@@ -63,8 +63,9 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
-    if _has_column(bind, "shares", "approval_decided_by_id"):
+    if bind.dialect.name != "sqlite" and _has_foreign_key(bind, "shares", "fk_shares_approval_decided_by"):
         op.drop_constraint("fk_shares_approval_decided_by", "shares", type_="foreignkey")
+    if _has_column(bind, "shares", "approval_decided_by_id"):
         op.drop_column("shares", "approval_decided_by_id")
     for col in ("approval_decided_at", "rejection_reason", "notify_on_activation"):
         if _has_column(bind, "shares", col):

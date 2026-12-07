@@ -19,7 +19,7 @@ import logging
 import re
 import shutil
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO, cast
@@ -79,6 +79,11 @@ class StorageBackend(ABC):
 
     @abstractmethod
     def exists(self, locator: str) -> bool: ...
+
+    def existing(self, locators: Iterable[str]) -> set[str]:
+        """The subset of `locators` that exist - `exists` for many at once. A
+        stat each on local disk; an object store overrides it to ask in bulk."""
+        return {loc for loc in locators if self.exists(loc)}
 
     @abstractmethod
     def size(self, locator: str) -> int: ...
@@ -227,6 +232,11 @@ class S3Backend(StorageBackend):
 
     name = "s3"
     supports_disk_stats = False
+    # ListObjectsV2's own ceiling, as the page size `existing` asks for.
+    _LIST_PAGE_KEYS = 1000
+    # Set once the store refuses a listing (no s3:ListBucket) or ignores
+    # StartAfter: `existing` then HEADs each key without asking again.
+    _no_listing = False
 
     def __init__(self) -> None:
         import boto3
@@ -296,6 +306,59 @@ class S3Backend(StorageBackend):
             return True
         except ClientError:
             return False
+
+    def existing(self, locators: Iterable[str]) -> set[str]:
+        """One ListObjectsV2 page answers for every wanted key in the stretch of
+        the bucket it lists. Each page starts just before the lowest key still
+        unanswered (locators end in `.bin`, so nothing sorts in between), so it
+        answers at least that one: never more requests than a HEAD per key, and
+        one per 1,000 keys for objects that sit together (a share's files,
+        uploaded the same month). No `Prefix`, so a locator written under an
+        earlier S3_KEY_PREFIX is still found.
+
+        A policy without s3:ListBucket refuses the listing, and a store that
+        ignores StartAfter would list the same page forever; either way it is a
+        HEAD per key, as before - and for the rest of the process, said once in
+        the log rather than on every archive."""
+        from botocore.exceptions import ClientError
+
+        wanted = sorted({loc for loc in locators if loc})
+        if self._no_listing:
+            return {loc for loc in wanted if self.exists(loc)}
+        found: set[str] = set()
+        i = 0
+        after = ""
+        try:
+            while i < len(wanted):
+                # StartAfter is exclusive; a key's own prefix sorts just below it.
+                start = max(after, wanted[i][:-1])
+                kwargs: dict = {"Bucket": self._bucket, "MaxKeys": self._LIST_PAGE_KEYS}
+                if start:
+                    kwargs["StartAfter"] = start
+                page = self._s3.list_objects_v2(**kwargs)
+                keys = [obj["Key"] for obj in page.get("Contents", [])]
+                if not keys:
+                    break  # nothing at or past wanted[i]: the rest are missing
+                if start and keys[0] <= start:
+                    self._no_listing = True
+                    logger.warning("s3 listing ignores StartAfter; file checks use one HEAD each from now on")
+                    return {loc for loc in wanted if self.exists(loc)}
+                listed = set(keys)
+                while i < len(wanted) and wanted[i] <= keys[-1]:
+                    if wanted[i] in listed:
+                        found.add(wanted[i])
+                    i += 1
+                if not page.get("IsTruncated"):
+                    break  # the listing ended at keys[-1]: the rest are missing
+                after = keys[-1]
+        except ClientError:
+            self._no_listing = True
+            logger.warning(
+                "s3 listing refused (does the bucket policy allow s3:ListBucket?); "
+                "file checks use one HEAD each from now on"
+            )
+            return {loc for loc in wanted if self.exists(loc)}
+        return found
 
     def size(self, locator: str) -> int:
         return int(self._s3.head_object(Bucket=self._bucket, Key=locator)["ContentLength"])

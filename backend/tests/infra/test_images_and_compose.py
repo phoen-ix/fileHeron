@@ -533,3 +533,73 @@ def test_the_app_images_follow_ghcr_owner_as_the_updater_and_the_scripts_do(comp
             timeout=30,
         )
         assert script.stdout == f"ghcr.io/{want}/fileheron-{svc}", script.stderr
+
+
+# --- I1-15: images named outside their pins -----------------------------------
+#
+# restore.sh and the drill ran Valkey by a tag written beside compose's digest
+# pin, and the Makefile's typecheck/lint-docker floated `python:3.15-*` after CI
+# had moved to 3.15.2: a pin bump edited one place and left the copies behind.
+# Every valkey, mariadb and python image the scripts, the Makefile and the
+# workflows name must be a pin: compose's for valkey and mariadb, a Dockerfile's
+# FROM for python. A digest, where one is written, must be the pin's too.
+
+_IMAGE_REF = re.compile(r"(?<![\w./-])((?:valkey/valkey|mariadb|python):[A-Za-z0-9][\w.-]*(?:@sha256:[0-9a-f]{64})?)")
+
+
+def _image_pins(compose_text: str) -> dict[str, set[str]]:
+    services = yaml.safe_load(compose_text)["services"]
+    froms = {
+        m.group(1)
+        for dockerfile in (ROOT / "docker").glob("*/Dockerfile")
+        for m in re.finditer(r"^FROM (python:\S+)", dockerfile.read_text(encoding="utf-8"), re.M)
+    }
+    return {
+        "valkey/valkey": {services["redis"]["image"]},
+        "mariadb": {services["db"]["image"]},
+        "python": froms,
+    }
+
+
+def _named_images() -> list[tuple[str, str]]:
+    sources = [
+        *(ROOT / "scripts").glob("*.sh"),
+        *(ROOT / "scripts" / "lib").glob("*.sh"),
+        ROOT / "Makefile",
+        *(ROOT / ".github" / "workflows").glob("*.yml"),
+    ]
+    return [
+        (f"{path.relative_to(ROOT)}:{n}", m.group(1))
+        for path in sources
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if not line.lstrip().startswith("#")
+        for m in _IMAGE_REF.finditer(line)
+    ]
+
+
+def _off_pin(ref: str, pins: dict[str, set[str]]) -> bool:
+    repo = ref.split(":", 1)[0]
+    if "@" in ref:
+        return ref not in pins[repo]
+    return ref not in {pin.split("@", 1)[0] for pin in pins[repo]}
+
+
+def test_every_valkey_mariadb_and_python_image_named_is_a_pin(compose):
+    pins = _image_pins(compose)
+    assert all(pins.values()), f"vacuity guard: a pin went missing: {pins}"
+    named = _named_images()
+    assert {ref.split(":", 1)[0] for _where, ref in named} >= {"mariadb", "python"}, named
+    stray = [f"{where}: {ref}" for where, ref in named if _off_pin(ref, pins)]
+    assert not stray, f"an image outside its pin: {stray}; pins: {pins}"
+
+
+def test_the_pin_scan_sees_a_floating_tag_and_a_foreign_digest(compose):
+    pins = _image_pins(compose)
+    redis = next(iter(pins["valkey/valkey"]))
+    assert not _off_pin(redis, pins) and not _off_pin(redis.split("@")[0], pins)
+    assert _off_pin("python:3.15-slim", pins)
+    assert _off_pin(redis.split("@")[0] + "@sha256:" + "0" * 64, pins)
+    assert [m.group(1) for m in _IMAGE_REF.finditer("x python:3.15-trixie sh -c 'mariadb:11'")] == [
+        "python:3.15-trixie",
+        "mariadb:11",
+    ]

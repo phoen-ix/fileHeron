@@ -615,6 +615,7 @@ echo "docker $*" >> "$DOCKER_LOG"
 case "$*" in
   *"healthcheck.sh"*) [ -z "${STUB_DB_NEVER_READY:-}" ] || exit 1 ;;
   "compose ps -q redis") echo cid ;;
+  "inspect --format {{.Image}} cid") echo sha256:the-service-image ;;
   *"redis-cli DBSIZE"*) echo "${STUB_DBSIZE:-3}" ;;
   *"valkey-check-rdb"*) [ -n "${STUB_RDB_CHECK:-}" ] && cat "$STUB_RDB_CHECK" ;;
   *"CONFIG SET appendonly yes"*) echo OK ;;
@@ -716,6 +717,66 @@ def test_a_full_backup_still_replaces_the_files(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stdout + r.stderr
     assert not (root / "data" / "files" / "sentinel.bin").exists()
     assert (root / "data" / "files" / "2026" / "09" / "a.bin").read_text() == "restored\n"
+
+
+# --- the redis loader runs the service's image (audit I1-15) ---------------------
+#
+# Both scripts ran `valkey/valkey:9.2.1-alpine3.24` by tag beside the digest pin
+# in docker-compose.yml, and the next pin bump would have edited compose only:
+# the loader would then read RDBs from a newer Valkey with the old one, under
+# relaxed mode. They now take the image the redis service container was created
+# from.
+
+_LOADER_RUN = re.compile(r'docker run -d --rm --name "\$REDIS_LOADER" .*?/data (\S+)[\s\\]*valkey-server', re.S)
+
+
+def test_the_restore_loader_runs_the_services_own_image(tmp_path: Path) -> None:
+    root, backup, env = _restore_fixture(
+        tmp_path, {"db.sql": b"-- dump\n", "redis.rdb": b"REDIS0012", "KIND": b"kind=pre-update\n"}
+    )
+    r = _run_restore(root, backup, env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    log = Path(env["DOCKER_LOG"]).read_text()
+    assert "docker run -d --rm --name fileheron-redis-restore -v " in log, "vacuity guard: no loader ran"
+    assert "/data sha256:the-service-image valkey-server " in log, log
+
+
+def test_the_drill_loader_runs_the_services_own_image(tmp_path: Path) -> None:
+    """The drill's text from the service container's id up to the loader's
+    `docker run`, under bash with `dc` and `docker` logging what they are asked."""
+    import shutil
+    import subprocess
+
+    src = (_SCRIPTS / "restore_drill_e2e.sh").read_text(encoding="utf-8")
+    start = src.index('REDIS_CID="$(dc ps -q redis)"')
+    end = src.index("valkey-server --appendonly no", start)
+    end = src.index("\n", end) + 1
+    log = tmp_path / "docker.log"
+    script = (
+        "set -euo pipefail\n"
+        'fail() { echo "[drill] FAIL: $*" >&2; exit 1; }\n'
+        'dc() { [ "$*" = "ps -q redis" ] && echo cid; return 0; }\n'
+        f'docker() {{ echo "docker $*" >> "{log}"; '
+        '[ "$*" = "inspect --format {{.Image}} cid" ] && echo sha256:the-service-image; return 0; }\n'
+        "PROJECT=p WORKSPACE=/w BACKUP=/b\n" + src[start:end]
+    )
+    bash = shutil.which("bash")
+    assert bash
+    r = subprocess.run(  # noqa: S603 - this repo's own script text
+        [bash, "-c", script], capture_output=True, text=True, timeout=30
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    loader = "docker run -d --rm --name p-redis-restore -v /w/data/valkey:/data sha256:the-service-image valkey-server "
+    assert loader in log.read_text(), log.read_text()
+
+
+@pytest.mark.parametrize("script", ["restore.sh", "restore_drill_e2e.sh"])
+def test_no_loader_names_an_image_of_its_own(script: str) -> None:
+    src = (_SCRIPTS / script).read_text(encoding="utf-8")
+    runs = _LOADER_RUN.findall(src)
+    assert runs == ['"$REDIS_IMAGE"'], runs
+    code = [ln for ln in src.splitlines() if not ln.lstrip().startswith("#")]
+    assert not [ln for ln in code if "valkey/valkey" in ln], f"{script} names a valkey image again"
 
 
 def test_a_backup_of_neither_shape_changes_nothing(tmp_path: Path) -> None:

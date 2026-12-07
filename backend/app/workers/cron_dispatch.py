@@ -47,8 +47,8 @@ async def cron_dispatch(_ctx) -> dict:
     try:
         tz = site_svc.get_site_timezone(db)
         now = utc_now()
-        # One snapshot per tick (two SELECTs), not `effective` + `get_last_run`
-        # per registry entry (three each, ~70 a minute for 23 jobs) - the same
+        # One snapshot per tick (two SELECTs), not a schedule + clock read per
+        # registry entry (three each, ~70 a minute for 23 jobs) - the same
         # two-query read the admin Scheduled-tasks page uses (audit 2026-11-08).
         snap = cs.snapshot(db)
         for name in cs.REGISTRY:

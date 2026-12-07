@@ -267,6 +267,9 @@ log "restoring redis snapshot ..."
 # container is named per-project so it cannot collide with a real restore
 # running at the same time.
 REDIS_CID="$(dc ps -q redis)"
+# The loader runs the service's own image, as in restore.sh.
+REDIS_IMAGE="$(docker inspect --format '{{.Image}}' "$REDIS_CID")"
+[ -n "$REDIS_IMAGE" ] || fail "could not read the image of the redis service container"
 REDIS_LOADER="${PROJECT}-redis-restore"
 dc stop redis >/dev/null
 docker run --rm -v "$WORKSPACE/data/valkey":/d alpine:3.25.0 \
@@ -277,7 +280,7 @@ docker run --rm -v "$WORKSPACE/data/valkey":/d alpine:3.25.0 chown 999:1000 /d/d
 docker rm -f "$REDIS_LOADER" >/dev/null 2>&1 || true
 # relaxed: a backup from before the move to Valkey holds a Redis 8 RDB (restore.sh).
 docker run -d --rm --name "$REDIS_LOADER" \
-    -v "$WORKSPACE/data/valkey":/data valkey/valkey:9.2.1-alpine3.24 \
+    -v "$WORKSPACE/data/valkey":/data "$REDIS_IMAGE" \
     valkey-server --appendonly no --rdb-version-check relaxed >/dev/null
 # Wait for DBSIZE to return an INTEGER, not for the socket to answer.
 #

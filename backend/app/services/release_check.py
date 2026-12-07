@@ -47,6 +47,7 @@ Cache lives in `app_settings` under `release.*`:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from urllib.parse import urlsplit
@@ -220,8 +221,11 @@ async def _fetch_releases(url: str):
         "X-GitHub-Api-Version": "2022-11-28",
     }
     # SSRF guard for the admin-configurable updates URL - block loopback /
-    # metadata while still allowing a self-hosted/internal release mirror.
-    assert_public_http_url(url, allow_private=True, require_https=False)
+    # metadata while still allowing a self-hosted/internal release mirror. Its
+    # getaddrinfo blocks, for the resolver's whole timeout when DNS is down, so
+    # it runs in a thread: "Check now" and a channel save await this on the
+    # backend's one event loop (httpx resolves off the loop on its own).
+    await asyncio.to_thread(assert_public_http_url, url, allow_private=True, require_https=False)
     return await fetch_json_capped(
         "GET", url, max_bytes=_RESPONSE_MAX_BYTES, http_timeout_sec=_HTTP_TIMEOUT_SEC, headers=headers
     )

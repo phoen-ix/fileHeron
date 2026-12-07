@@ -135,6 +135,25 @@ def test_an_invalid_pending_tag_still_opens_the_gate(db, monkeypatch):
     assert maintenance_svc.get_pending_update(db) is None
 
 
+@pytest.mark.parametrize("tag", ["v1.2.\u0663", "v1234567890.0.0"])
+def test_the_drain_refuses_a_tag_the_update_route_refuses(db, monkeypatch, tag):
+    """The drain path re-typed the tag pattern as `v\\d+...` beside the
+    route's RELEASE_TAG_RE, so it handed the executor tags the API refuses: any
+    script's digits, any length."""
+    from app.routers.admin.system import UpdateApplyRequest
+
+    with pytest.raises(ValueError):
+        UpdateApplyRequest(password="x", target_tag=tag)
+    handed: list[str] = []
+    monkeypatch.setattr("app.services.release_apply.apply", lambda **kw: handed.append(kw["target_tag"]))
+    maintenance_svc.set_enabled(db, True, actor=None)
+    maintenance_svc.set_pending_update(db, {"target_tag": tag}, actor=None)
+    db.commit()
+
+    assert maintenance_svc.apply_pending_update(db, reason="drain") is None
+    assert handed == []
+
+
 # --- flow-upload-5 -----------------------------------------------------------
 
 

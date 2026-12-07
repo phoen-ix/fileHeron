@@ -46,6 +46,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Literal
@@ -1211,9 +1212,17 @@ def _scrub_restored_logs_of_erased(
         warnings.append(note)
 
 
+def _drop_blob(backend, locator: str) -> None:
+    try:
+        backend.delete(locator)
+    except Exception:
+        logger.warning("config import: could not delete the logo blob %s", locator)
+
+
 def _import_logo(db, logo, *, actor, warnings):
     if not logo or not logo.get("present"):
         return
+    from ..database import run_after_rollback
     from .storage_backend import get_storage_backend
 
     backend = get_storage_backend()
@@ -1231,6 +1240,10 @@ def _import_logo(db, logo, *, actor, warnings):
             if os.path.exists(tmp):
                 os.unlink(tmp)
             raise
+        # The bytes land before the rows that point at them, and the import can
+        # still fail after this: nothing sweeps app_settings locators, so a
+        # rollback must take the blob with it (as upload_branding_logo does).
+        run_after_rollback(db, partial(_drop_blob, backend, loc))
         return loc
 
     try:
@@ -1251,6 +1264,23 @@ def _import_logo(db, logo, *, actor, warnings):
     except Exception:
         logger.exception("config import: branding logo restore failed")
         warnings.append("failed to restore branding logo bytes")
+
+
+def _drop_replaced_logo(db: Session, before: set[str]) -> None:
+    """After the import's final commit: delete the logo blobs the settings wipe
+    stopped referencing. The unfiltered wipe drops the old locator rows, and the
+    backup's own are never restored (`_LOGO_LOCATOR_KEYS`), so every import -
+    with a logo or without - left the previous original + PNG on the storage
+    backend for good. After the commit, so a failed delete leaks bytes rather
+    than losing a logo the import kept."""
+    stale = before - {settings_svc.get(db, key) for key in _LOGO_LOCATOR_KEYS}
+    if not stale:
+        return
+    from .storage_backend import get_storage_backend
+
+    backend = get_storage_backend()
+    for locator in sorted(stale):
+        _drop_blob(backend, locator)
 
 
 def _purge_user(db, user, *, actor) -> str:
@@ -1622,6 +1652,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
     db.commit()
 
     prefix_before_import: int | None = None
+    logo_before_import: set[str] = set()
     user_id_map: dict[int, int] = {}
     group_id_map: dict[int, int] = {}
 
@@ -2030,6 +2061,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         # gone.
         prefix_before_import = int(settings_registry.effective(db, settings_svc.Keys.SCAN_GUARD_NETWORK_PREFIX_V6))
         encrypting_before = file_encryption.is_enabled(db)
+        logo_before_import = {loc for key in _LOGO_LOCATOR_KEYS if (loc := settings_svc.get(db, key))}
         db.query(AppSetting).delete(synchronize_session=False)
         db.flush()
         # `_TRANSIENT_SETTING_KEYS` was applied on EXPORT only, so a backup
@@ -2226,6 +2258,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
         request=request,
     )
     db.commit()
+    _drop_replaced_logo(db, logo_before_import)
 
     # Side effects the direct `db.add(AppSetting(...))` writes above skipped.
     #

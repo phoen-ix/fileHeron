@@ -277,10 +277,60 @@ def test_the_status_endpoint_says_whether_a_rollback_is_safe():
         "latest",
         "",
         "../../etc/passwd",
+        "v1.2.\u0663",  # an Arabic-Indic digit, which `\d` matched
+        "v1234567890.0.0",  # past the backend's nine digits a part
     ],
 )
 def test_the_executor_refuses_a_target_tag_that_is_not_a_release_tag(executor, value):
     assert executor._is_valid_tag(value) is False
+
+
+def test_the_executor_and_the_backend_share_one_tag_shape(executor):
+    """Two copies of the release-tag pattern, in two images: the executor's
+    still took any script's digits and unbounded parts after the backend
+    had moved to ASCII digits, at most nine a part. The backend offers and hands
+    over only what its own pattern accepts, so the executor must accept exactly
+    that too."""
+    from app.services.release_check import RELEASE_TAG_RE
+
+    assert executor._TAG_RE.pattern == RELEASE_TAG_RE.pattern
+    assert executor._TAG_RE.flags == RELEASE_TAG_RE.flags
+
+
+def test_the_shim_and_the_backend_share_one_tag_shape():
+    """The third copy: the root shim's own tag checks (the version it runs and
+    the job's target) took unbounded parts after the backend and the executor
+    capped them at nine digits."""
+    from app.services.release_check import RELEASE_TAG_RE
+
+    checks = [c for c in re.findall(r"=~ \^(\S+)\$ \]\]", SHIM.read_text(encoding="utf-8")) if c.startswith("v")]
+    assert len(checks) == 2, checks
+    assert set(checks) == {RELEASE_TAG_RE.pattern}
+
+
+def _shim_in_flight_arms() -> tuple[set[str], set[str]]:
+    """(the startup sweep's statuses, the poll loop's stuck-detector arm)."""
+    src = SHIM.read_text(encoding="utf-8")
+    sweep_line = next(line for line in src.splitlines() if '[ "$status" = "claiming" ]' in line)
+    sweep = set(re.findall(r'\[ "\$status" = "([a-z_]+)" \]', sweep_line))
+    arms = re.findall(r"^ +([a-z_]+(?:\|[a-z_]+)+)\)$", src, re.M)
+    case = [set(arm.split("|")) for arm in arms if "rolling_back" in arm.split("|")]
+    assert len(case) == 1, arms
+    return sweep, case[0]
+
+
+def test_the_backend_and_the_shim_agree_on_what_is_in_flight():
+    """`release_apply` refuses a new job over one still in flight and reports it
+    as the job in progress; the shim fails an in-flight job on restart and
+    watches it for a stall. Each kept its own list - the backend's twice over,
+    once per function - so a new status added on one side would let the backend
+    overwrite a job the shim is still running. `pending` is the backend's own
+    (written by `apply`, claimed by the shim's `pending)` arm)."""
+    from app.services.release_apply import IN_FLIGHT_STATES
+
+    sweep, case = _shim_in_flight_arms()
+    assert sweep == case
+    assert case | {"pending"} == IN_FLIGHT_STATES
 
 
 @pytest.mark.parametrize("value", ["v1.2.3", "v10.20.30", "v0.0.0"])

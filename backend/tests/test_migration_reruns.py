@@ -62,7 +62,20 @@ def _create_guards(test) -> set[str]:
 
 
 _PROTECTING = {"_has_index", "_column_nullable"}
-_NESTABLE = {"create_index", "create_unique_constraint", "alter_column"}
+# `execute`: a backfill under the add_column guard is skipped on the retry once
+# the column landed (202606051200 had one).
+_NESTABLE = {"create_index", "create_unique_constraint", "alter_column", "execute"}
+
+
+def _is_indexed_column(node: ast.Call) -> bool:
+    """`sa.Column(..., index=True)`: create_table runs its CREATE INDEX as a
+    statement of its own, so inside a create guard it is a nested index
+    (202606110001 had five)."""
+    return (
+        isinstance(node.func, ast.Attribute)
+        and node.func.attr == "Column"
+        and any(k.arg == "index" and isinstance(k.value, ast.Constant) and k.value.value is True for k in node.keywords)
+    )
 
 
 def _find_nested_ops(node, *, creating: bool, protected: bool, out: list, where: str) -> None:
@@ -82,7 +95,7 @@ def _find_nested_ops(node, *, creating: bool, protected: bool, out: list, where:
     if (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
-        and node.func.attr in _NESTABLE
+        and (node.func.attr in _NESTABLE or _is_indexed_column(node))
         and creating
         and not protected
     ):
@@ -111,6 +124,79 @@ def test_no_revision_nests_an_index_or_not_null_inside_a_create_guard():
     assert not offenders, (
         f"an op is nested inside a create guard, so a crash between the two skips it forever on the retry: {offenders}"
     )
+
+
+def test_the_nesting_scan_sees_an_index_column_and_a_backfill():
+    """Control for the two shapes the scan learned in B8-07 (no revision has
+    them any more, so the scan over the real tree cannot show it sees them)."""
+    planted = ast.parse(
+        "def upgrade():\n"
+        "    if not _has_table(bind, 't'):\n"
+        "        op.create_table('t', sa.Column('a', sa.Integer(), index=True), sa.Column('b', sa.Integer()))\n"
+        "    if not _has_column(bind, 't', 'c'):\n"
+        "        op.add_column('t', sa.Column('c', sa.Integer(), index=False))\n"
+        "        op.execute('UPDATE t SET c = a WHERE c IS NULL')\n"
+        "    op.execute('UPDATE t SET b = a WHERE b IS NULL')\n"
+    )
+    found: list[str] = []
+    _find_nested_ops(planted, creating=False, protected=False, out=found, where="planted")
+    assert found == ["planted:3::Column", "planted:6::execute"]
+
+
+def _foreign_keys_unguarded(tree: ast.AST, where: str) -> list[str]:
+    """Every `create_foreign_key` must sit under an `if` that asks
+    `_has_foreign_key`, and never inside a `try`: a bare try/except also
+    swallows a real failure (a lock-wait timeout, errno 150) and the revision
+    carries on without the constraint."""
+    found: list[str] = []
+
+    def walk(node, guarded: bool, in_try: bool) -> None:
+        if isinstance(node, ast.If):
+            asks = "_has_foreign_key" in _calls_in(node.test)
+            for sub in node.body:
+                walk(sub, guarded or asks, in_try)
+            for sub in node.orelse:
+                walk(sub, guarded, in_try)
+            return
+        if isinstance(node, ast.Try):
+            for sub in node.body:
+                walk(sub, guarded, True)
+            for sub in (*node.handlers, *node.orelse, *node.finalbody):
+                walk(sub, guarded, in_try)
+            return
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "create_foreign_key"
+            and (in_try or not guarded)
+        ):
+            found.append(f"{where}:{node.lineno}")
+        for child in ast.iter_child_nodes(node):
+            walk(child, guarded, in_try)
+
+    walk(tree, False, False)
+    return found
+
+
+def test_every_foreign_key_is_guarded_on_its_name():
+    offenders: list[str] = []
+    for f in sorted(VERSIONS.glob("*.py")):
+        offenders += _foreign_keys_unguarded(ast.parse(f.read_text(encoding="utf-8")), f.name)
+    assert not offenders, f"create_foreign_key without a _has_foreign_key guard, or inside a try: {offenders}"
+
+
+def test_the_foreign_key_scan_sees_a_try_and_a_missing_guard():
+    planted = ast.parse(
+        "def upgrade():\n"
+        "    try:\n"
+        "        op.create_foreign_key('fk_a', 't', 'u', ['a'], ['id'])\n"
+        "    except Exception:\n"
+        "        pass\n"
+        "    op.create_foreign_key('fk_b', 't', 'u', ['b'], ['id'])\n"
+        "    if bind.dialect.name != 'sqlite' and not _has_foreign_key(bind, 't', 'fk_c'):\n"
+        "        op.create_foreign_key('fk_c', 't', 'u', ['c'], ['id'])\n"
+    )
+    assert _foreign_keys_unguarded(planted, "planted") == ["planted:3", "planted:6"]
 
 
 # --- schema-11: one definition, not seven -----------------------------------
@@ -420,3 +506,83 @@ def test_markdown_still_converts_on_the_first_pass():
     body = conn.execute(sa.text("SELECT body_html FROM email_template_override WHERE id = 1")).scalar()
     assert "[RESET_URL]" in body, "the placeholder token was mangled"
     conn.close()
+
+
+# --- B8-07 / B8-08: the inbound mailbox's indexes ------------------------------
+
+_INBOUND_TABLES_ONLY = [
+    "CREATE TABLE inbound_messages (id INTEGER PRIMARY KEY, created_at TIMESTAMP NOT NULL, "
+    "sender_email VARCHAR(320) NOT NULL, sender_user_id INTEGER, message_id VARCHAR(320), "
+    "classification VARCHAR(12) NOT NULL, status VARCHAR(12) NOT NULL)",
+    "CREATE TABLE inbound_attachments (id INTEGER PRIMARY KEY, message_id INTEGER NOT NULL)",
+]
+
+
+def test_a_resumed_inbound_migration_creates_its_column_indexes():
+    """`index=True` columns inside the guarded create_table: each was its own
+    CREATE INDEX, so a crash after CREATE TABLE left them missing for good."""
+    engine, conn = _apply("202606110001_inbound_mail", _INBOUND_TABLES_ONLY, times=1)
+    from app.db_guards import has_index
+
+    for table, ix in (
+        ("inbound_messages", "ix_inbound_messages_created_at"),
+        ("inbound_messages", "ix_inbound_messages_sender_email"),
+        ("inbound_messages", "ix_inbound_messages_sender_user_id"),
+        ("inbound_messages", "ix_inbound_messages_message_id"),
+        ("inbound_attachments", "ix_inbound_attachments_message_id"),
+    ):
+        assert has_index(conn, table, ix), f"{ix} was skipped because {table} already existed"
+    conn.close()
+
+
+def test_the_inbound_migration_creates_exactly_the_indexes_the_models_declare():
+    """The model declared ix_inbound_messages_classification and _status, which
+    no revision ever created: the create_all test schema had two indexes
+    production lacks, and autogenerate proposed them. Compared by name and
+    columns, both tables, against what the revision actually builds."""
+    from app.models.inbound_attachment import InboundAttachment
+    from app.models.inbound_message import InboundMessage
+
+    engine, conn = _run_twice("202606110001_inbound_mail", [])
+    inspector = sa.inspect(conn)
+    for model in (InboundMessage, InboundAttachment):
+        table = model.__table__
+        declared = {ix.name: [c.name for c in ix.columns] for ix in table.indexes}
+        migrated = {ix["name"]: ix["column_names"] for ix in inspector.get_indexes(table.name)}
+        assert migrated == declared, table.name
+    conn.close()
+
+
+def test_a_resumed_refresh_token_migration_still_backfills():
+    """The backfill sat inside the add_column guard: a crash between the two
+    left every session reading "never used" for good."""
+    engine, conn = _apply(
+        "202606051200_refresh_token_last_used_at",
+        [
+            "CREATE TABLE refresh_tokens (id INTEGER PRIMARY KEY, created_at TIMESTAMP NOT NULL, last_used_at TIMESTAMP)",
+            "INSERT INTO refresh_tokens (id, created_at) VALUES (1, '2026-06-01 10:00:00')",
+        ],
+        times=1,
+    )
+    assert conn.execute(sa.text("SELECT last_used_at FROM refresh_tokens WHERE id = 1")).scalar() is not None
+    conn.close()
+
+
+def test_the_models_package_registers_every_model_module():
+    """`alembic/env.py` builds autogenerate's target_metadata from
+    `from app.models import *` alone, and the package never imported cron_run:
+    an autogenerate proposed `op.drop_table("cron_runs")`. The suite could not
+    notice, because conftest imports app.main, which reaches every model. A
+    fresh interpreter importing only the package can."""
+    import subprocess
+    import sys
+
+    code = (
+        "import pkgutil, sys\n"
+        "import app.models as m\n"
+        "print(','.join(i.name for i in pkgutil.iter_modules(m.__path__) if f'app.models.{i.name}' not in sys.modules))\n"
+    )
+    r = subprocess.run(  # noqa: S603 - this interpreter, a fixed snippet
+        [sys.executable, "-c", code], cwd=VERSIONS.parents[1], capture_output=True, text=True, check=True, timeout=60
+    )
+    assert r.stdout.strip() == "", f"model modules app.models does not import: {r.stdout.strip()}"

@@ -1,14 +1,14 @@
 """SQLAlchemy 2.0 engine + session factory + Base.
 
-Pattern:
-    from app.database import get_db
+A route takes its Session from `app.dependencies.get_db`, which also opts it
+into the one-read settings cache and is what the tests override:
+    from app.dependencies import get_db
     @router.get(...)
     def handler(db: Session = Depends(get_db)):
         ...
 """
 
 import logging
-from collections.abc import Generator
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -114,17 +114,6 @@ def _fh_fire_after_commit(session: Session) -> None:
 @event.listens_for(Session, "after_rollback")
 def _fh_drop_after_commit(session: Session) -> None:
     session.info.pop(_AFTER_COMMIT_KEY, None)
-
-
-def get_db() -> Generator[Session]:
-    db = SessionLocal()
-    try:
-        yield db
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
 
 
 def pool_stats() -> dict | None:

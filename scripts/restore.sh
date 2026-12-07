@@ -153,6 +153,11 @@ echo "[restore] restoring redis snapshot …"
 docker compose up -d redis
 sleep 2
 REDIS_CID="$(docker compose ps -q redis)"
+# The loader below runs the service's own image - the one this container was
+# created from, digest pin and overrides included - not a tag written here that
+# a pin bump in docker-compose.yml would leave behind.
+REDIS_IMAGE="$(docker inspect --format '{{.Image}}' "$REDIS_CID")"
+: "${REDIS_IMAGE:?could not read the image of the redis service container}"
 docker compose stop redis
 docker run --rm -v "$ROOT/data/valkey":/d alpine:3.25.0 sh -c 'rm -rf /d/appendonlydir /d/dump.rdb'
 docker cp "$BACKUP/redis.rdb" "$REDIS_CID:/data/dump.rdb"
@@ -179,11 +184,11 @@ trap loader_down EXIT
 
 echo "[restore] loading redis snapshot with AOF disabled …"
 docker rm -f -v "$REDIS_LOADER" >/dev/null 2>&1 || true
-# The service's image. `rdb-version-check relaxed`: a backup taken before the
+# The service's image (REDIS_IMAGE). `rdb-version-check relaxed`: a backup taken before the
 # move to Valkey holds a Redis 8 RDB, whose version Valkey otherwise refuses;
 # relaxed loads it unless it holds a type Valkey lacks (then the WARNING below).
 docker run -d --rm --name "$REDIS_LOADER" \
-    -v "$ROOT/data/valkey":/data valkey/valkey:9.2.1-alpine3.24 \
+    -v "$ROOT/data/valkey":/data "$REDIS_IMAGE" \
     valkey-server --appendonly no --rdb-version-check relaxed > /dev/null
 
 # Wait for DBSIZE to return an INTEGER, not for the socket to answer. redis-cli

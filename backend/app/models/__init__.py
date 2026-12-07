@@ -10,6 +10,7 @@ from .api_token import ApiToken
 from .app_setting import AppSetting
 from .audit_log import AuditEventType, AuditLog
 from .client_employee_connection import ClientEmployeeConnection, ConnectionSource
+from .cron_run import CronRun, CronRunStatus
 from .download_log import DownloadLog, DownloadVia
 from .email_change_token import EmailChangeToken
 from .email_log import EmailLog, EmailStatus, EmailVia
@@ -71,6 +72,8 @@ __all__ = [
     "AuditLog",
     "ClientEmployeeConnection",
     "ConnectionSource",
+    "CronRun",
+    "CronRunStatus",
     "DownloadLog",
     "DownloadVia",
     "EmailChangeToken",

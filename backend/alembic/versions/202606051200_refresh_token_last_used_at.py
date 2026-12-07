@@ -28,7 +28,9 @@ def upgrade() -> None:
     bind = op.get_bind()
     if not _has_column(bind, "refresh_tokens", "last_used_at"):
         op.add_column("refresh_tokens", sa.Column("last_used_at", sa.DateTime(), nullable=True))
-        op.execute("UPDATE refresh_tokens SET last_used_at = created_at WHERE last_used_at IS NULL")
+    # Outside the column guard: a crash between the two left the column in place
+    # and the backfill skipped on the retry. `WHERE ... IS NULL` makes it rerunnable.
+    op.execute("UPDATE refresh_tokens SET last_used_at = created_at WHERE last_used_at IS NULL")
 
 
 def downgrade() -> None:

@@ -273,7 +273,7 @@ def download_ticket(
         raise AppError(401, "UNLOCK_REQUIRED", "Submit the password first.")
     base = f"{COOKIE_PATH_PREFIX}/{quote(token, safe='')}"
     if payload.file_id is None:
-        if not file_svc.downloadable_files(db, link.share_id):
+        if not file_svc.has_downloadable_files(db, link.share_id):
             raise AppError(400, "NO_DOWNLOADABLE_FILES", "This share has no downloadable files.")
         target, path = public_link_svc.ZIP_TARGET, f"{base}/download-zip"
     else:

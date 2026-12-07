@@ -97,7 +97,7 @@ def admin_reclaim_orphan(
         raise AppError(
             409,
             "NOT_ORPHANED",
-            "Only files whose share is revoked/deleted (and still on disk) can be reclaimed.",
+            "Only files whose share is revoked, rejected or deleted (and still on disk) can be reclaimed.",
         )
 
     from ...services import file as file_svc

@@ -60,6 +60,9 @@ class InboundMessage(Base):
     __tablename__ = "inbound_messages"
     __table_args__ = (
         UniqueConstraint("uidvalidity", "imap_uid", name="uq_inbound_uid"),
+        # These two also serve a filter on `classification` or `status` alone;
+        # no revision ever created single-column indexes for those, so the
+        # model declares none (tests/test_migration_reruns.py compares the two).
         Index("ix_inbound_class_created", "classification", "created_at"),
         Index("ix_inbound_status_created", "status", "created_at"),
     )
@@ -86,13 +89,11 @@ class InboundMessage(Base):
         SAEnum(MessageClass, native_enum=False, length=12),
         nullable=False,
         default=MessageClass.normal,
-        index=True,
     )
     status: Mapped[MessageStatus] = mapped_column(
         SAEnum(MessageStatus, native_enum=False, length=12),
         nullable=False,
         default=MessageStatus.new,
-        index=True,
     )
 
     body_text: Mapped[str | None] = mapped_column(_Body, nullable=True, deferred=True)

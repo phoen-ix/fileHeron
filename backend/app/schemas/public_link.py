@@ -26,8 +26,9 @@ class UpdatePublicLinkRequest(APIBaseModel):
 
 
 class CreatePublicLinkResponse(APIBaseModel):
-    """Returned exactly once on creation. The plaintext token + the full
-    URL are not retrievable later - owner must keep them."""
+    """Returned on creation. Not a one-time secret: the token is stored
+    encrypted, and the owner and admins can read the URL (and its QR) again via
+    `GET /api/shares/{id}/public-link` (`public_links:read` scope)."""
 
     id: str
     url: str  # absolute or path-relative; depends on APP_URL config

@@ -448,12 +448,10 @@ def apply_pending_update(
     pending = get_pending_update(db)
     if not pending:
         return None
-    # Local import so this fix stays independent of the module import block,
-    # which the hand-off fix also edits.
-    import re
+    from .release_check import RELEASE_TAG_RE
 
     tag = pending.get("target_tag")
-    if not isinstance(tag, str) or not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+    if not isinstance(tag, str) or not RELEASE_TAG_RE.fullmatch(tag):
         # The release-tag shape is enforced by a Pydantic validator on the admin
         # route, and this entry point never goes through it: the tag comes back
         # out of a kv row and straight into `docker pull ...:<tag>` on the host.

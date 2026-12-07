@@ -8,8 +8,10 @@ only inside its own section.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import cast
 
+import anyio.from_thread
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
@@ -153,7 +155,7 @@ def get_auto_update_settings(
 
 
 @router.put("/settings/auto-update", response_model=AutoUpdateSettingsResponse)
-async def update_auto_update_settings(
+def update_auto_update_settings(
     payload: UpdateAutoUpdateSettingsRequest,
     request: Request,
     db: Session = Depends(get_db),
@@ -164,7 +166,11 @@ async def update_auto_update_settings(
     itself step-up gated, like the Update button. Turning them off is not. These
     keys are deliberately not registry tunables: /settings/advanced has no
     step-up. A channel change re-runs the release check at once, so the offered
-    release follows the new channel."""
+    release follows the new channel.
+
+    A plain `def`, so the step-up, the writes and the commit run in the
+    threadpool rather than on the event loop; only the (async) re-check is
+    handed back to the loop."""
     current = auto_update_svc.get_settings(db)
     enabled = current.enabled if payload.enabled is None else payload.enabled
     scope = current.scope if payload.scope is None else payload.scope
@@ -177,11 +183,9 @@ async def update_auto_update_settings(
         current.channel,
     )
     if enabled and changed:
-        from starlette.concurrency import run_in_threadpool
-
         from ....services.step_up import verify_password_or_403
 
-        await run_in_threadpool(verify_password_or_403, db, admin, payload.password or "", request=request)
+        verify_password_or_403(db, admin, payload.password or "", request=request)
     if changed:
         keys = settings_svc.Keys
         for key, value in (
@@ -204,7 +208,7 @@ async def update_auto_update_settings(
         )
         db.commit()
     if channel != current.channel:
-        await release_check_svc.run_check(db, manual=True)
+        anyio.from_thread.run(partial(release_check_svc.run_check, db, manual=True))
     return _auto_update_response(db)
 
 

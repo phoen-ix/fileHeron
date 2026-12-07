@@ -255,10 +255,6 @@ def _parse_last_run(raw: str | None) -> datetime | None:
         return None
 
 
-def get_last_run(db: Session, name: str) -> datetime | None:
-    return _parse_last_run(settings_svc.get(db, _key(name, "last_run_at")))
-
-
 @dataclass(frozen=True)
 class ScheduleSnapshot:
     """Every task's schedule and last-run stamp from ONE settings read - for

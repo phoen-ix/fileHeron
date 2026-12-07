@@ -33,13 +33,21 @@ VALID_SORT_COLUMNS = {
 }
 
 # An orphan = bytes still on disk + counting quota, but the parent share is
-# terminal. Excludes quarantine (infected, bytes in QUARANTINE_DIR).
-_ORPHAN_FILE_STATES = (FileState.clean, FileState.ready_unscanned)
-_ORPHAN_SHARE_STATES = (ShareState.revoked, ShareState.deleted)
+# terminal. Excludes quarantine (infected, bytes in QUARANTINE_DIR). The ONE
+# definition: File History's badge, its filter and the admin's Reclaim read it,
+# and so does the nightly `reclaim_orphaned_files` cron - which once swept
+# rejected shares while this list left them out, so Reclaim answered 409 for
+# files the cron was about to free.
+#
+# `rejected` belongs here: rejection keeps the bytes on purpose so the owner can
+# resubmit, but nothing reclaimed them if they never did. The cron's grace
+# window is exactly the "did they come back?" period (audit 2026-07-30).
+ORPHAN_FILE_STATES = (FileState.clean, FileState.ready_unscanned)
+ORPHAN_SHARE_STATES = (ShareState.revoked, ShareState.deleted, ShareState.rejected)
 
 
 def is_orphan(file: File, share: Share) -> bool:
-    return file.state in _ORPHAN_FILE_STATES and share.state in _ORPHAN_SHARE_STATES
+    return file.state in ORPHAN_FILE_STATES and share.state in ORPHAN_SHARE_STATES
 
 
 def _format_recipients(
@@ -114,8 +122,8 @@ def list_all_files(
             filters.append(Share.state == share_state)
 
     if orphaned:
-        filters.append(File.state.in_(_ORPHAN_FILE_STATES))
-        filters.append(Share.state.in_(_ORPHAN_SHARE_STATES))
+        filters.append(File.state.in_(ORPHAN_FILE_STATES))
+        filters.append(Share.state.in_(ORPHAN_SHARE_STATES))
 
     # Default view hides dead rows: deleted files + abandoned (failed-share)
     # uploads. Explicit state / share_state filters take precedence, so the

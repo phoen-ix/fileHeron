@@ -147,3 +147,39 @@ async def test_a_failed_save_does_not_leave_the_new_logo_blobs_behind(make_user,
     assert written, "the upload never reached the storage backend"
     for loc in written:
         assert not backend.exists(loc), f"{loc} survived the rollback"
+
+
+@pytest.mark.asyncio
+async def test_the_logo_is_stored_and_transcoded_off_the_event_loop(make_user, client, login_as, monkeypatch):
+    """B6-16: the async route stored the original (an S3 PUT there), decoded and
+    resized the client PNG, and committed, all on the backend's one event loop."""
+    import asyncio
+
+    from app.services import image as image_svc
+    from app.services.storage_backend import get_storage_backend
+
+    token = await _admin_token(make_user, login_as)
+    backend = get_storage_backend()
+    on_loop: list[tuple[str, bool]] = []
+
+    def _spy(name, real):
+        def wrapper(*a, **kw):
+            try:
+                asyncio.get_running_loop()
+                on_loop.append((name, True))
+            except RuntimeError:
+                on_loop.append((name, False))
+            return real(*a, **kw)
+
+        return wrapper
+
+    monkeypatch.setattr(backend, "finalize", _spy("finalize", backend.finalize))
+    monkeypatch.setattr(image_svc, "to_client_png", _spy("to_client_png", image_svc.to_client_png))
+    resp = await client.post(
+        "/api/admin/settings/branding/logo",
+        files={"file": ("logo.png", _PNG, "image/png")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 201, resp.text
+    assert ("finalize", False) in on_loop and ("to_client_png", False) in on_loop, on_loop
+    assert not [name for name, looped in on_loop if looped], on_loop

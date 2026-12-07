@@ -134,8 +134,9 @@ async def test_the_crons_page_shows_stored_settings_and_runs(db, make_user, logi
 
 
 def test_the_bulk_snapshot_agrees_with_the_per_task_read(db):
-    """cron_dispatch still resolves one task at a time; the pages use the
-    snapshot. The two must never disagree, junk values included."""
+    """A single task's page (auto-update, the encryption backfill) resolves it
+    with `effective`; the lists use the snapshot. The two must never disagree,
+    junk values included."""
     for key, value in {
         "cron.imap_poll.enabled": "off",
         "cron.imap_poll.interval_minutes": "not-a-number",
@@ -149,4 +150,3 @@ def test_the_bulk_snapshot_agrees_with_the_per_task_read(db):
     snap = cs.snapshot(db)
     for name in cs.REGISTRY:
         assert snap.schedules[name] == cs.effective(db, name), name
-        assert snap.last_runs[name] == cs.get_last_run(db, name), name

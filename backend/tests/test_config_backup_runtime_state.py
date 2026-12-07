@@ -118,7 +118,7 @@ def test_an_instance_with_no_clock_gets_none_from_the_backup():
     tgt.commit()
 
     assert _state(tgt, keys) == {}
-    assert cs.get_last_run(tgt, _TASK) is None
+    assert cs.snapshot(tgt).last_runs[_TASK] is None
 
 
 def test_every_clock_and_every_release_cache_key_is_state():

@@ -161,13 +161,6 @@ async def upload_branding_logo(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> BrandingSettingsResponse:
-    import os
-    import tempfile
-    import uuid
-
-    from ....config import settings as _cfg
-    from ....services.storage_backend import get_storage_backend
-
     chunks: list[bytes] = []
     received = 0
     while True:
@@ -182,11 +175,30 @@ async def upload_branding_logo(
     content_type = _sniff_image_type(content[:16])
     if content_type is None:
         raise AppError(415, "INVALID_LOGO_TYPE", "Logo must be a PNG, JPEG, or WebP image.")
+    # Storing (an S3 PUT on that backend), the transcode (a decode of up to
+    # 25 MP, then a resize) and the DB writes all block. The backend is ONE
+    # uvicorn process, so they run in the threadpool: on the loop they stalled
+    # every download, SSE stream and /api/health for about a second.
+    from starlette.concurrency import run_in_threadpool
+
+    return await run_in_threadpool(
+        _store_logo, db, admin, request, filename=file.filename, content=content, content_type=content_type
+    )
+
+
+def _store_logo(
+    db: Session, admin: User, request: Request, *, filename: str | None, content: bytes, content_type: str
+) -> BrandingSettingsResponse:
+    import os
+    import tempfile
+    import uuid
+    from pathlib import Path
+
+    from ....config import settings as _cfg
+    from ....services.storage_backend import get_storage_backend
 
     backend = get_storage_backend()
     locator = backend.generate_locator(f"branding-logo-{uuid.uuid4().hex}")
-    from pathlib import Path
-
     Path(_cfg.TUS_UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(dir=_cfg.TUS_UPLOAD_DIR, suffix=".logo")
     try:
@@ -225,7 +237,7 @@ async def upload_branding_logo(
     settings_svc.set_value(
         db,
         key=settings_svc.Keys.BRANDING_LOGO_FILENAME,
-        value=(file.filename or "logo")[:_LOGO_FILENAME_MAX],
+        value=(filename or "logo")[:_LOGO_FILENAME_MAX],
         actor=admin,
     )
     settings_svc.set_value(
@@ -246,7 +258,7 @@ async def upload_branding_logo(
         actor_user_id=admin.id,
         target_type="settings",
         target_id="branding_logo",
-        metadata={"action": "upload", "content_type": content_type, "size_bytes": received},
+        metadata={"action": "upload", "content_type": content_type, "size_bytes": len(content)},
         request=request,
     )
     db.commit()

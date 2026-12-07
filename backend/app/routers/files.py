@@ -481,7 +481,7 @@ def get_share_zip_url(
 
     maintenance_svc.refuse_if_maintenance(db, kind="download")
 
-    if not file_svc.downloadable_files(db, share.id):
+    if not file_svc.has_downloadable_files(db, share.id):
         raise AppError(400, "NO_DOWNLOADABLE_FILES", "This share has no downloadable files.")
 
     # Refuse to mint when the budget is already spent (NULL = unlimited). The

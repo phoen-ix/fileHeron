@@ -925,3 +925,33 @@ async def test_an_unforeseen_answer_shape_is_a_failed_check_not_a_raise(db, monk
     assert result["ok"] is False
     assert result["error"] == "unreadable upstream answer - TypeError: unforeseen"
     assert rc.read_cached(db)["last_check_error"] == result["error"]
+
+
+# --- B7-12: the release URL's DNS lookup stays off the event loop -----------------
+
+
+@pytest.mark.asyncio
+async def test_the_release_url_resolves_off_the_event_loop(monkeypatch):
+    """The SSRF guard's getaddrinfo blocks for the resolver's whole timeout when
+    DNS is down, and "Check now" and a channel save await `_fetch_releases` on
+    the backend's one event loop: every download and API call stalled with it."""
+    import asyncio
+    import socket
+
+    on_loop: list[bool] = []
+
+    def _resolve(*_a, **_kw):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:
+            on_loop.append(False)
+        return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("93.184.216.34", 443))]
+
+    async def _fetch(*_a, **_kw):
+        return []
+
+    monkeypatch.setattr("app.utils.net.socket.getaddrinfo", _resolve)
+    monkeypatch.setattr(rc, "fetch_json_capped", _fetch)
+    assert await rc._fetch_releases("https://releases.example/api") == []
+    assert on_loop == [False]

@@ -2,7 +2,7 @@
 frees bytes + quota; admins can reclaim immediately + filter orphans.
 
 An orphan = a file still on disk in state clean/ready_unscanned whose parent
-share is revoked/deleted (bytes still counting quota, invisible in the
+share is revoked, rejected or deleted (bytes still counting quota, invisible in the
 active-only Sent/Received view).
 """
 
@@ -274,3 +274,41 @@ async def test_the_cron_does_not_report_bytes_it_could_not_free(make_user, db, m
     assert res2["reclaimed"] == 0 and res2["failed"] == 0, (
         "the file is out of the sweeper's reach; nothing will retry it"
     )
+
+
+# ---- one definition of an orphan (B2-12) -----------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", list(ShareState), ids=lambda s: s.value)
+async def test_file_history_calls_orphaned_exactly_what_the_cron_reclaims(make_user, db, state):
+    """File History kept its own list of terminal share states (revoked,
+    deleted) while the cron swept rejected shares too: the badge, the filter and
+    the admin's Reclaim (409 NOT_ORPHANED) all disowned files the cron freed
+    that night. Every share state, both readers."""
+    from app.services import file_admin
+    from app.workers.reclaim_orphaned_files import reclaim_orphaned_files
+
+    owner = make_user(email="u@test.local", role=UserRole.employee)
+    share = _make_share(db, owner.id, state=state, terminated_ago_days=10)
+    f = _make_file(db, share.id, owner.id, state=FileState.clean)
+    db.commit()
+    badged = file_admin.is_orphan(f, share)
+
+    await reclaim_orphaned_files(None)
+    db.refresh(f)
+    assert (f.state == FileState.deleted) is badged
+
+
+@pytest.mark.asyncio
+async def test_an_admin_reclaims_a_rejected_shares_file_from_file_history(client, db, make_user, login_as):
+    headers = await _admin_headers(make_user, login_as)
+    owner = make_user(email="u@test.local", role=UserRole.employee)
+    share = _make_share(db, owner.id, state=ShareState.rejected, terminated_ago_days=0)
+    f = _make_file(db, share.id, owner.id, state=FileState.clean)
+    db.commit()
+
+    listed = (await client.get("/api/admin/files?orphaned=true", headers=headers)).json()["items"]
+    assert [(i["file_id"], i["is_orphaned"]) for i in listed] == [(f.id, True)]
+    r = await client.post(f"/api/admin/files/{f.id}/reclaim", headers=headers)
+    assert r.status_code == 204, r.text

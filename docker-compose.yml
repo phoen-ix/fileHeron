@@ -199,7 +199,8 @@ services:
     # Production deploys pull a SemVer-tagged image from GHCR (published by
     # the `server-release.yml` workflow on every `v*` tag). `FH_TAG` lives
     # in `.env` and has no default: a release tag pins, `latest` (set
-    # explicitly) tracks the most recent release. The owner is GHCR_OWNER's,
+    # explicitly) tracks the newest PROMOTED release - `promote-release.yml`
+    # moves it; a fresh tag is a pre-release until then. The owner is GHCR_OWNER's,
     # like everything the updater verifies and tags, so a fork's update runs the
     # fork's verified images and never pulls upstream's unverified.
     # The dev override (`docker-compose.dev.yml`) reinstates `build:` so

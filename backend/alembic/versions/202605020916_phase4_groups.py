@@ -10,6 +10,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 
 from alembic import op
+from app.db_guards import _has_foreign_key
 
 revision: str = "202605020916"
 down_revision: str | None = "202605020915"
@@ -75,14 +76,16 @@ def upgrade() -> None:
     # Drop the old non-FK column type (BigInteger) and recreate it as a real
     # FK with the same name. MariaDB needs the column kept; we add a
     # ForeignKeyConstraint instead of recreating the column.
-    op.create_foreign_key(
-        "fk_share_recipients_group",
-        "share_recipients",
-        "groups",
-        ["recipient_group_id"],
-        ["id"],
-        ondelete="CASCADE",
-    )
+    bind = op.get_bind()
+    if bind.dialect.name != "sqlite" and not _has_foreign_key(bind, "share_recipients", "fk_share_recipients_group"):
+        op.create_foreign_key(
+            "fk_share_recipients_group",
+            "share_recipients",
+            "groups",
+            ["recipient_group_id"],
+            ["id"],
+            ondelete="CASCADE",
+        )
 
 
 def downgrade() -> None:

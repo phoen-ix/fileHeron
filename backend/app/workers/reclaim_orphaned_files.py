@@ -12,10 +12,11 @@ can still reclaim manually from /admin/file-history). It reuses the canonical
 ``services/file.py::hard_delete`` helper (unlink + state=deleted + release
 quota + audit) and notifies admins of what it freed.
 
-Orphan filter (deliberately excludes quarantine, which is ``infected`` with
-bytes in QUARANTINE_DIR):
+Orphan filter - `services/file_admin.ORPHAN_*_STATES`, the same definition
+File History's badge, filter and Reclaim use (deliberately excludes quarantine,
+which is ``infected`` with bytes in QUARANTINE_DIR):
     File.state IN (clean, ready_unscanned) AND File.storage_path IS NOT NULL
-    AND parent Share.state IN (revoked, deleted)
+    AND parent Share.state IN (revoked, deleted, rejected)
 
 Grace is aged off ``shares.terminated_at``. Terminal shares missing that stamp
 (e.g. siblings of a quarantine-revoked file, or legacy rows) are stamped on
@@ -31,20 +32,14 @@ from datetime import timedelta
 from sqlalchemy import update
 
 from ..database import SessionLocal
-from ..models.file import File, FileState
-from ..models.share import Share, ShareState
+from ..models.file import File
+from ..models.share import Share
 from ..services import admin_alerts
 from ..services.cron_tracker import exc_summary, mark_failed, track_cron
+from ..services.file_admin import ORPHAN_FILE_STATES, ORPHAN_SHARE_STATES
 from ..utils.timeutil import utc_now
 
 logger = logging.getLogger("fileheron.workers.reclaim_orphaned_files")
-
-# `rejected` belongs here: rejection keeps the bytes on purpose so the owner can
-# resubmit, but nothing reclaimed them if they never did. The grace window this
-# worker already applies is exactly the "did they come back?" period
-# (audit 2026-07-30).
-_TERMINAL = [ShareState.revoked, ShareState.deleted, ShareState.rejected]
-_RECLAIMABLE = [FileState.clean, FileState.ready_unscanned]
 
 
 def _notify_admins(db, *, count: int, bytes_freed: int, days: int) -> admin_alerts.FanOut:
@@ -52,7 +47,8 @@ def _notify_admins(db, *, count: int, bytes_freed: int, days: int) -> admin_aler
     payload = {
         "reason": "orphaned_files_reclaimed",
         "detail": (
-            f"Reclaimed {count} orphaned file(s) ({mb:.1f} MB) from shares revoked/deleted at least {days} day(s) ago."
+            f"Reclaimed {count} orphaned file(s) ({mb:.1f} MB) from shares revoked, rejected or deleted "
+            f"at least {days} day(s) ago."
         ),
         "at": utc_now().isoformat(),
     }
@@ -74,7 +70,7 @@ async def reclaim_orphaned_files(_ctx) -> dict:
         # grace window starts now (not "immediately reclaim").
         db.execute(
             update(Share)
-            .where(Share.state.in_(_TERMINAL), Share.terminated_at.is_(None))
+            .where(Share.state.in_(ORPHAN_SHARE_STATES), Share.terminated_at.is_(None))
             .values(terminated_at=utc_now())
         )
         db.commit()
@@ -84,9 +80,9 @@ async def reclaim_orphaned_files(_ctx) -> dict:
             db.query(File)
             .join(Share, File.share_id == Share.id)
             .filter(
-                File.state.in_(_RECLAIMABLE),
+                File.state.in_(ORPHAN_FILE_STATES),
                 File.storage_path.is_not(None),
-                Share.state.in_(_TERMINAL),
+                Share.state.in_(ORPHAN_SHARE_STATES),
                 Share.terminated_at.is_not(None),
                 Share.terminated_at < cutoff,
             )
@@ -108,7 +104,10 @@ async def reclaim_orphaned_files(_ctx) -> dict:
                 # (audit M16, TOCTOU). The lock makes the reactivate-vs-reclaim
                 # race serialize; if the share is no longer terminal, skip.
                 f2 = (
-                    db.query(File).filter(File.id == f.id, File.state.in_(_RECLAIMABLE)).with_for_update().one_or_none()
+                    db.query(File)
+                    .filter(File.id == f.id, File.state.in_(ORPHAN_FILE_STATES))
+                    .with_for_update()
+                    .one_or_none()
                 )
                 if f2 is None:
                     db.rollback()
@@ -116,7 +115,7 @@ async def reclaim_orphaned_files(_ctx) -> dict:
                     continue
                 share = (
                     db.query(Share)
-                    .filter(Share.id == f2.share_id, Share.state.in_(_TERMINAL))
+                    .filter(Share.id == f2.share_id, Share.state.in_(ORPHAN_SHARE_STATES))
                     .with_for_update()
                     .one_or_none()
                 )

@@ -40,7 +40,7 @@ async def test_dispatch_enqueues_due_seeds_unseen_skips_disabled(db, monkeypatch
     # Every other (unseeded) cron was seeded, not enqueued.
     assert result["enqueued"] == enqueued
     # expire_files' clock advanced so it won't double-fire next tick.
-    last = cs.get_last_run(db, "expire_files")
+    last = cs.snapshot(db).last_runs["expire_files"]
     assert last is not None and (now - last) < timedelta(minutes=1)
 
 
@@ -57,12 +57,12 @@ async def test_dispatch_seeds_unseen_without_enqueue(db, monkeypatch):
     # Fresh DB: nothing seeded -> first tick seeds everything, enqueues nothing.
     await cd.cron_dispatch(None)
     assert enqueued == []
-    assert cs.get_last_run(db, "prune_history") is not None
+    assert cs.snapshot(db).last_runs["prune_history"] is not None
 
 
 @pytest.mark.asyncio
 async def test_a_tick_reads_the_schedules_in_a_constant_number_of_queries(db, monkeypatch, counting):
-    """`effective` + `get_last_run` per registry entry was three SELECTs a job,
+    """A per-task read of each registry entry's schedule and clock was three SELECTs a job,
     ~70 a minute for 23 jobs, every minute, forever. One `snapshot` per tick
     answers all of them in two - the same read the Scheduled-tasks page makes
     (audit 2026-11-08). Seed every job first so the second tick has nothing to

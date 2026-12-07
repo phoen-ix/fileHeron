@@ -347,8 +347,10 @@ _REV_RE = re.compile(r"^([0-9a-f]+)")
 #
 # `fullmatch` on a `\A...\Z`-free pattern is the same anchoring the backend's
 # RELEASE_TAG_RE call sites use; `$` alone would accept a trailing newline,
-# which is exactly the shape that matters here.
-_TAG_RE = re.compile(r"v\d+\.\d+\.\d+")
+# which is exactly the shape that matters here. The pattern IS the backend's
+# (ASCII digits, at most nine a part - `\d` also matched other scripts' digits),
+# pinned equal by backend/tests/infra/test_updater.py.
+_TAG_RE = re.compile(r"v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}")
 _ACTIONS = frozenset({"update", "rollback"})
 _HEAD_RE = re.compile(r"[0-9a-f]+")
 
@@ -479,7 +481,7 @@ def resolve_running_version() -> str | None:
     """Ask the running backend which version it actually is.
 
     `.env` ships `FH_TAG=latest` (install.sh writes it, .env.example documents
-    it), and `:latest` is re-pointed at every release - so recording "latest" as
+    it), and `:latest` is re-pointed at every promoted release - so recording "latest" as
     the rollback anchor recorded nothing. Rollback then pulled `:latest`, which
     IS the version being fled, brought it back up, waited for
     `running_version == "latest"` (which never matches a real version string),

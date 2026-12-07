@@ -38,6 +38,13 @@ STATE_DIR = Path(os.environ.get("BACKEND_UPDATER_STATE_DIR", "/state"))
 STATE_FILE = STATE_DIR / "current_job.json"
 ROLLBACK_FILE = STATE_DIR / "rollback_target.json"
 
+# A job in one of these is still running: `apply` refuses a new one over it and
+# `get_version` reports it. `pending` is ours (the shim has not claimed it yet);
+# the rest are the shim's in-flight arms in docker/updater-shim/shim.sh, which
+# also count `running`, a status nothing writes any more - kept so the two
+# agree (pinned by tests/infra/test_updater.py).
+IN_FLIGHT_STATES = frozenset({"pending", "claiming", "pulling", "running", "restarting", "rolling_back"})
+
 
 def _utcnow_iso() -> str:
     return utc_now().isoformat()
@@ -143,7 +150,6 @@ def get_version() -> dict:
     current_tag = os.environ.get("FH_TAG", "latest")
     state = _read_state() or {}
     status = state.get("status")
-    in_flight_states = {"pending", "claiming", "pulling", "restarting", "rolling_back"}
     rollback = _read_rollback_record() or {}
     return {
         "current_tag": current_tag,
@@ -156,7 +162,7 @@ def get_version() -> dict:
         # revision" and the instance is down on a version that cannot boot
         # (audit #2).
         "rollback_alembic_head_known": bool(rollback.get("alembic_head")),
-        "job_in_progress": state.get("id") if status in in_flight_states else None,
+        "job_in_progress": state.get("id") if status in IN_FLIGHT_STATES else None,
     }
 
 
@@ -301,7 +307,7 @@ def apply(*, action: str, target_tag: str | None, options: dict | None = None) -
         existing = _read_state()
         if existing is not None:
             s = existing.get("status")
-            if s in {"pending", "claiming", "pulling", "restarting", "rolling_back"}:
+            if s in IN_FLIGHT_STATES:
                 raise AppError(
                     409,
                     "UPDATE_IN_PROGRESS",

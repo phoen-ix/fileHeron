@@ -47,6 +47,13 @@ if TYPE_CHECKING:
 # binary too. Migration 202609240001 applies it to existing databases.
 EMAIL_COLUMN_TYPE = String(254).with_variant(String(254, collation="utf8mb4_bin"), "mysql")
 
+# Binary for the same reason, on the SSO side: OIDC Core says `sub` is
+# case-sensitive, and under utf8mb4_unicode_ci a sign-in as `Alice` found the
+# account linked as `alice`. Migration 202612060001 applies it to existing
+# databases. utf8mb4_bin still pads trailing spaces, so `oidc.handle_callback`
+# re-checks the subject in Python.
+OIDC_SUBJECT_COLUMN_TYPE = String(255).with_variant(String(255, collation="utf8mb4_bin"), "mysql")
+
 
 class UserRole(str, enum.Enum):
     admin = "admin"
@@ -122,8 +129,9 @@ class User(Base):
 
     # Phase 7: populated when a user logs in via OIDC. Phase 10 makes
     # uniqueness composite with `oidc_provider_id` so two providers can
-    # both have an "alice" subject without colliding.
-    oidc_subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # both have an "alice" subject without colliding. Binary on MariaDB: see
+    # OIDC_SUBJECT_COLUMN_TYPE.
+    oidc_subject: Mapped[str | None] = mapped_column(OIDC_SUBJECT_COLUMN_TYPE, nullable=True)
     # Phase 10: which OIDC provider this user is linked to. NULL = no link.
     # `use_alter`: oidc_providers.created_by_id/updated_by_id point back at
     # users, and without it that cycle makes `sorted_tables` (and alembic's

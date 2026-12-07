@@ -270,7 +270,10 @@ async def test_a_lockout_by_bad_recovery_codes_is_audited_and_mailed(make_user, 
     """The password and TOTP paths write `account_locked` and send the lockout
     warning when a failure locks the account; bad RECOVERY codes locked it with
     neither, so the owner was shut out with no mail and no lock event."""
+    import asyncio
+
     from app.models.audit_log import AuditEventType, AuditLog
+    from app.services import auth as auth_svc
     from app.services import email as email_svc
 
     user = make_user(email="alice@test.local", password="LongCorrectHorse123!")
@@ -288,6 +291,8 @@ async def test_a_lockout_by_bad_recovery_codes_is_audited_and_mailed(make_user, 
             json={"email": "alice@test.local", "password": "LongCorrectHorse123!", "recovery_code": "0000-0000"},
         )
         assert r.status_code == 401
+    # The warning goes from a detached task (tests/test_lockout_mail_off_the_request_path.py).
+    await asyncio.gather(*auth_svc._lockout_mail_tasks)
 
     locked = (
         db.query(AuditLog)

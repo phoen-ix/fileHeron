@@ -41,6 +41,7 @@ import logging
 import secrets
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 import jwt
@@ -199,6 +200,20 @@ async def build_authorize_url(provider: OIDCProvider, *, kind: str = "login") ->
     auth_endpoint = doc.get("authorization_endpoint")
     if not auth_endpoint:
         raise AppError(503, "OIDC_BAD_DISCOVERY", "IdP discovery is missing authorization_endpoint.")
+    # The browser goes here - by the login redirect, and by the account page's
+    # `location.href` for connect - so a `javascript:` endpoint in a hostile
+    # discovery document ran in this origin. The token endpoint's scheme rule;
+    # no address check, because this server never fetches the URL (and the
+    # e2e IdP's sign-in page is on the browser's loopback).
+    schemes = ("https", "http") if settings.OIDC_ALLOW_INSECURE_HTTP else ("https",)
+    try:
+        # urlsplit RAISES on a malformed bracketed host (`https://[idp/`).
+        endpoint = urlsplit(str(auth_endpoint))
+        usable = endpoint.scheme in schemes and bool(endpoint.hostname)
+    except ValueError:
+        usable = False
+    if not usable:
+        raise AppError(503, "OIDC_BAD_DISCOVERY", "IdP discovery's authorization_endpoint is not an https URL.")
 
     params = {
         "response_type": "code",
@@ -470,6 +485,13 @@ async def handle_callback(
         )
         .one_or_none()
     )
+    # Exact, whatever the column collation says: `sub` is case-sensitive (OIDC
+    # Core) and MariaDB pads trailing spaces even under utf8mb4_bin, so the row
+    # found for `Alice` or `alice ` may be the one linked as `alice`. That is a
+    # different identity - and one the unique key folds onto this row.
+    folds_onto_linked = by_sub is not None and by_sub.oidc_subject != sub
+    if folds_onto_linked:
+        by_sub = None
     if by_sub is not None:
         if by_sub.is_disabled:
             raise AppError(403, "ACCOUNT_DISABLED", "Account is disabled.")
@@ -516,6 +538,12 @@ async def handle_callback(
                     403,
                     "OIDC_LINK_FROM_ACCOUNT",
                     "Staff accounts must link single sign-on from account settings.",
+                )
+            if folds_onto_linked:
+                raise AppError(
+                    409,
+                    "OIDC_SUBJECT_TAKEN",
+                    "This identity is already linked to another fileHeron account.",
                 )
             local.oidc_provider_id = provider.id
             local.oidc_subject = sub

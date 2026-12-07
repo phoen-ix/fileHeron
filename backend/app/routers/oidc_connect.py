@@ -8,8 +8,8 @@ authed user's email.
 Endpoints:
 - ``POST /api/account/oidc/connect/start/{provider_id}`` →
   returns ``{redirect_url}`` and sets a state cookie carrying
-  ``{state}::{provider_id}::{actor_user_id}`` so the callback can
-  verify the same browser owns both ends of the round-trip.
+  ``{state}::{provider_id}::{actor_user_id}::{nonce}::{issued_at}`` so the
+  callback can verify the same browser owns both ends of the round-trip.
 - ``GET  /api/account/oidc/connect/callback/{provider_id}`` →
   IdP returns here. Validates state, validates the cookie's actor
   matches the currently-authed user, and hands off to
@@ -30,9 +30,17 @@ not there is worse than having one guard, because the next person to touch this
 reads the docstring and assumes the cookie is belt-and-braces rather than the
 whole belt (audit 2026-07-30).
 
-What actually protects the flow: the cookie is HMAC-signed, single-use, and
-scoped to the callback path, so an attacker cannot forge the actor id, and the
-IdP-asserted email must still match the target user's before a bind is written.
+What actually protects the flow: the cookie is HMAC-signed and scoped to the
+callback path, so an attacker cannot forge the actor id, and the IdP-asserted
+email must still match the target user's before a bind is written. It stands in
+for the session, so it honours the session's revocation mark through its issue
+time and lives `oidc.STATE_TTL_SEC` by that time, not only by the browser's
+max-age. Its state is recorded in Redis at start and claimed (GETDEL) by the
+first callback that names it, whatever that callback's outcome - the cookie was
+only deleted on success, so a failed attempt could be retried and a replay after
+success could re-bind - and every outcome of such a callback deletes the cookie,
+as does a callback with an unusable one. A callback naming another state or
+provider claims nothing and leaves the cookie to the connect it belongs to.
 """
 
 from __future__ import annotations
@@ -48,16 +56,18 @@ from ..dependencies import get_current_user, get_db
 from ..middleware.errors import AppError
 from ..models.oidc_provider import OIDCProvider
 from ..models.user import User
+from ..redis_client import get_redis
 from ..schemas.common import OkResponse
 from ..schemas.oidc_connect import (
     ConnectStartResponse,
     OIDCLinkItem,
     OIDCLinkResponse,
 )
+from ..services import jwt_session
 from ..services import oidc as oidc_svc
 from ..services import oidc_admin as oidc_admin_svc
 from ..utils import signed_token
-from ..utils.crypto import constant_time_equals
+from ..utils.crypto import constant_time_equals, sha256_hex
 
 logger = logging.getLogger("fileheron.routers.oidc_connect")
 
@@ -77,34 +87,53 @@ _COOKIE_PATH = "/api/account/oidc"
 _CONNECT_DOMAIN = b"oidc-connect\x00"
 
 
-def _pack(state: str, provider_id: str, user_id: int, nonce: str) -> str:
+_STATE_KEY = "fh:oidc:connect:"
+
+_UNPACKED_NOTHING: tuple[None, None, None, None, None] = (None, None, None, None, None)
+
+
+def _pack(state: str, provider_id: str, user_id: int, nonce: str, issued_at: int) -> str:
     # The callback trusts cookie_user_id to authenticate the actor (no Bearer), so
     # the packed value MUST be tamper-proof - signed under JWT_SECRET through
     # the one signer every compact token uses (it carried its own HMAC copy,
-    # twice, until 2026-11-08; a cookie minted by the old format before an
-    # update fails closed and the user retries the connect).
-    payload = f"{state}::{provider_id}::{user_id}::{nonce}"
+    # twice, until 2026-11-08). A cookie in an older format fails closed and the
+    # user retries the connect.
+    payload = f"{state}::{provider_id}::{user_id}::{nonce}::{issued_at}"
     return f"{payload}.{signed_token.sign(payload.encode('utf-8'), domain=_CONNECT_DOMAIN)}"
 
 
 def _unpack(
     packed: str | None,
-) -> tuple[str | None, str | None, int | None, str | None]:
+) -> tuple[str | None, str | None, int | None, str | None, int | None]:
     if not packed or "." not in packed:
-        return None, None, None, None
+        return _UNPACKED_NOTHING
     payload, _, sig = packed.rpartition(".")
     expected = signed_token.sign(payload.encode("utf-8"), domain=_CONNECT_DOMAIN)
     if not constant_time_equals(expected, sig):
-        return None, None, None, None
+        return _UNPACKED_NOTHING
     parts = payload.split("::")
-    if len(parts) != 4:
-        return None, None, None, None
-    state, provider_id, uid_str, nonce = parts
+    if len(parts) != 5:
+        return _UNPACKED_NOTHING
+    state, provider_id, uid_str, nonce, iat_str = parts
     try:
-        user_id = int(uid_str)
+        user_id, issued_at = int(uid_str), int(iat_str)
     except ValueError:
-        return None, None, None, None
-    return state, provider_id, user_id, nonce
+        return _UNPACKED_NOTHING
+    return state, provider_id, user_id, nonce, issued_at
+
+
+def _remember_state(state: str) -> None:
+    get_redis().set(f"{_STATE_KEY}{sha256_hex(state)}", "1", ex=oidc_svc.STATE_TTL_SEC)
+
+
+def _claim_state(state: str) -> bool:
+    """True for the first callback that names `state`, and never again. Fails
+    closed: without Redis no state can be claimed, and the user retries."""
+    try:
+        return get_redis().getdel(f"{_STATE_KEY}{sha256_hex(state)}") is not None
+    except Exception:
+        logger.warning("oidc connect: state store unavailable", exc_info=True)
+        return False
 
 
 def _sub_hint(sub: str) -> str:
@@ -149,7 +178,8 @@ async def connect_start(
         )
     provider = oidc_admin_svc.get_enabled_provider(db, provider_id)
     url, state, nonce = await oidc_svc.build_authorize_url(provider, kind="connect")
-    _set_state_cookie(response, _pack(state, provider.id, user.id, nonce))
+    _remember_state(state)
+    _set_state_cookie(response, _pack(state, provider.id, user.id, nonce, signed_token.now_epoch()))
     return ConnectStartResponse(redirect_url=url)
 
 
@@ -176,10 +206,18 @@ async def connect_callback(
         logger.info("oidc connect callback failed provider=%s code=%s", provider_id, e.code)
         from ..services import site as site_svc
 
-        return RedirectResponse(
+        response = RedirectResponse(
             url=f"{site_svc.get_site_url(db)}/account?oidc_error={e.code}",
             status_code=302,
         )
+        # A usable cookie for another state or provider belongs to a connect
+        # still in flight - a forged callback (the Lax cookie rides a top-level
+        # GET) or another tab's stale return - and deleting it failed that
+        # connect's real return.
+        cookie_state, cookie_provider_id, *_ = _unpack(fh_oidc_connect_state)
+        if cookie_state is None or (cookie_state == state and cookie_provider_id == provider_id):
+            response.delete_cookie(_CONNECT_COOKIE, path=_COOKIE_PATH)
+        return response
 
 
 async def _connect_callback_inner(
@@ -192,16 +230,26 @@ async def _connect_callback_inner(
 ) -> RedirectResponse:
     # No Bearer here (IdP browser redirect carries only cookies). The actor is the
     # user_id inside the HMAC-signed state cookie - _unpack rejects a forged one.
-    cookie_state, cookie_provider_id, cookie_user_id, cookie_nonce = _unpack(fh_oidc_connect_state)
-    if cookie_provider_id != provider_id or cookie_user_id is None or not cookie_state or not cookie_nonce:
-        raise AppError(
-            401,
-            "OIDC_STATE_MISMATCH",
-            "OIDC connect state mismatch - please retry.",
-        )
+    mismatch = AppError(401, "OIDC_STATE_MISMATCH", "OIDC connect state mismatch - please retry.")
+    cookie_state, cookie_provider_id, cookie_user_id, cookie_nonce, issued_at = _unpack(fh_oidc_connect_state)
+    if (
+        cookie_provider_id != provider_id
+        or cookie_user_id is None
+        or issued_at is None
+        or not cookie_state
+        or not cookie_nonce
+        or cookie_state != state
+    ):
+        raise mismatch
+    # Spent by this callback whatever happens next; a state the callback does
+    # not name stays live, so a forged callback cannot burn a connect in flight.
+    if not _claim_state(cookie_state):
+        raise mismatch
+    if signed_token.now_epoch() - issued_at > oidc_svc.STATE_TTL_SEC:
+        raise mismatch
     user = db.query(User).filter(User.id == cookie_user_id).one_or_none()
-    if user is None or user.is_disabled:
-        raise AppError(401, "OIDC_STATE_MISMATCH", "OIDC connect state mismatch - please retry.")
+    if user is None or user.is_disabled or jwt_session.was_issued_before_revocation(user, issued_at):
+        raise mismatch
 
     provider = oidc_admin_svc.get_enabled_provider(db, provider_id)
 

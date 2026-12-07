@@ -63,6 +63,31 @@ def normalize_ip(ip: str | None) -> str | None:
     return str(mapped) if mapped is not None else str(addr)
 
 
+# One IPv6 subscriber is (at least) a /64, and a host picks any address inside
+# it at will - a VPS customer holds 2^64 of them.
+_SOURCE_V6_PREFIX = 64
+
+
+def source_of(ip: str) -> str:
+    """The unit a per-source count is kept for: an IPv4 address as it is, an
+    IPv6 address as the /64 it sits in (CIDR text).
+
+    Counted per /128, every fresh address a caller took inside its /64 started a
+    count of its own, so the per-IP limiters and the stuffing detector never
+    engaged against anyone rotating addresses. Text that is not an address
+    passes through untouched, like `normalize_ip`. What the scan guard BLOCKS is
+    deliberately not keyed on this: a block lands on one address, and a /64 is
+    not a tenancy boundary at the hosts it meets (docs/engineering/scan-guard.md)."""
+    ip = normalize_ip(ip) or ip
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if addr.version == 4:
+        return ip
+    return str(ipaddress.ip_network((addr, _SOURCE_V6_PREFIX), strict=False))
+
+
 def get_client_ip(request: Any) -> str | None:
     """The calling address, or None when there isn't one (ASGI scopes without a
     client: lifespan, some test transports)."""

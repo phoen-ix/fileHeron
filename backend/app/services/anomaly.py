@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from ..models.download_log import DownloadLog
 from ..models.login_attempt import LoginAttempt, LoginOutcome
+from ..utils.client_ip import source_of
 from ..utils.geohash import ip_geohash5
 
 # Credential-stuffing is distinguished from single-account brute force (already
@@ -38,7 +39,7 @@ _MIN_DISTINCT_EMAILS = 3
 @dataclass(frozen=True)
 class Finding:
     type: str  # "mass_download" | "multi_network" | "login_stuffing"
-    subject: str  # str(user_id) or ip - the dedup key
+    subject: str  # str(user_id), or an ip / IPv6 /64 - the dedup key
     count: int
     detail: dict = field(default_factory=dict)
 
@@ -98,10 +99,16 @@ def _looks_like_shared_egress(failures: int, successes: int) -> bool:
 
 
 def login_stuffing(db: Session, *, cutoff: datetime, threshold: int) -> list[Finding]:
-    """IPs with more than `threshold` failed logins since `cutoff` spread across
-    >= `_MIN_DISTINCT_EMAILS` distinct accounts (cross-account stuffing that
-    per-account lockout doesn't catch), and with NO successful login in the same
-    window.
+    """Sources with more than `threshold` failed logins since `cutoff` spread
+    across >= `_MIN_DISTINCT_EMAILS` distinct accounts (cross-account stuffing
+    that per-account lockout doesn't catch), and with NO successful login in the
+    same window.
+
+    A source is an IPv4 address or an IPv6 /64 (`utils/client_ip.source_of`).
+    Grouped by the exact address, a stuffer taking a fresh address inside one
+    /64 for every attempt left one row per address and never crossed the
+    threshold. This only alerts, so the /64 carries none of the scan guard's
+    false-block risk.
 
     That last clause is what separates an attack from an office - but it has to
     be a RATIO, not a presence test. The rationale was always volumetric ("their
@@ -119,48 +126,58 @@ def login_stuffing(db: Session, *, cutoff: datetime, threshold: int) -> list[Fin
     one success in it.
     """
     cnt = func.count()
-    distinct_emails = func.count(func.distinct(LoginAttempt.email))
-    rows = (
-        db.query(LoginAttempt.ip, cnt, distinct_emails)
+    # Counted per (address, account) in SQL and folded into sources here, since
+    # SQL has no portable "the /64 of". A row with no email (a 429) adds to the
+    # volume, as COUNT(*) did, and never to the accounts.
+    failures: dict[str, int] = {}
+    accounts: dict[str, set[str]] = {}
+    for ip, email, n in (
+        db.query(LoginAttempt.ip, LoginAttempt.email, cnt)
         .filter(
             LoginAttempt.attempted_at >= cutoff,
             LoginAttempt.outcome != LoginOutcome.success.value,
             LoginAttempt.ip.isnot(None),
         )
-        .group_by(LoginAttempt.ip)
-        .having(cnt > threshold)
-        .all()
-    )
-    if not rows:
+        .group_by(LoginAttempt.ip, LoginAttempt.email)
+    ):
+        if ip is None:
+            continue
+        source = source_of(ip)
+        failures[source] = failures.get(source, 0) + int(n)
+        if email is not None:
+            accounts.setdefault(source, set()).add(email)
+    candidates = {
+        source
+        for source, n in failures.items()
+        if n > threshold and len(accounts.get(source, ())) >= _MIN_DISTINCT_EMAILS
+    }
+    if not candidates:
         return []
-    # One extra query, not one per candidate: the candidate set is tiny.
-    # COUNT, not a set-membership test - the ratio below needs the volume.
-    # Indexed rather than `dict(rows)` or `{ip: n for ip, n in rows}`: mypy
-    # rejects the first (a SQLAlchemy Row is not a tuple[K, V] to it) and ruff's
-    # C416 rejects the second as a redundant comprehension. Subscripting the Row
-    # satisfies both, and the annotation is needed either way. Keyed `str | None`
-    # to match `LoginAttempt.ip`, so `.get(ip, 0)` below lines up with the ip
-    # coming off `rows`.
-    success_rows = (
+    # COUNT, not a set-membership test - the ratio below needs the volume. Every
+    # success in the window rather than the candidates' addresses: an office's
+    # devices sign in from other addresses of the same /64.
+    successes: dict[str, int] = {}
+    for ip, n in (
         db.query(LoginAttempt.ip, cnt)
         .filter(
             LoginAttempt.attempted_at >= cutoff,
             LoginAttempt.outcome == LoginOutcome.success.value,
-            LoginAttempt.ip.in_([r[0] for r in rows]),
+            LoginAttempt.ip.isnot(None),
         )
         .group_by(LoginAttempt.ip)
-        .all()
-    )
-    success_counts: dict[str | None, int] = {r[0]: r[1] for r in success_rows}
+    ):
+        if ip is None:
+            continue
+        source = source_of(ip)
+        if source in candidates:
+            successes[source] = successes.get(source, 0) + int(n)
     return [
         Finding(
             "login_stuffing",
-            ip,
-            int(n),
-            {"ip": ip, "failures": int(n), "distinct_emails": int(emails)},
+            source,
+            n,
+            {"ip": source, "failures": n, "distinct_emails": len(accounts[source])},
         )
-        for ip, n, emails in rows
-        if ip is not None
-        and int(emails) >= _MIN_DISTINCT_EMAILS
-        and not _looks_like_shared_egress(int(n), int(success_counts.get(ip, 0)))
+        for source, n in failures.items()
+        if source in candidates and not _looks_like_shared_egress(n, successes.get(source, 0))
     ]

@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..models.user import User
 from ..redis_client import get_redis
+from ..utils.client_ip import source_of
 from ..utils.crypto import sha256_hex
 from ..utils.timeutil import utc_now
 
@@ -118,13 +119,24 @@ def _incr_window(redis, key: str, window_sec: int) -> int:
     return count
 
 
+# Buckets counted per address; every other bucket counts per source
+# (`source_of`). The scan guard's offence counters decide a BLOCK of one
+# address. `sse_token` (every open tab mints about once a minute) and
+# `passkey_signin` (begun from the sign-in page, no secret at stake) guard no
+# credential, and pooled by /64 they throttled a dual-stack office.
+_PER_ADDRESS_BUCKETS = frozenset({"scanguard", "scanguard_auth", "sse_token", "passkey_signin"})
+
+
 def _bucket_key(bucket: str, ip: str) -> str:
+    if bucket not in _PER_ADDRESS_BUCKETS:
+        ip = source_of(ip)
     return f"fh:rl:{bucket}:ip:{sha256_hex(ip)[:16]}"
 
 
 def check_ip_allowed(bucket: str, ip: str, limit: int, window_sec: int = _LOGIN_RATE_WINDOW_S) -> bool:
     """Return True if `ip` may proceed for this `bucket` under the given limit
-    and window. Also INCRs the counter atomically."""
+    and window. Also INCRs the counter atomically. An IPv6 caller is counted by
+    its /64 (`_bucket_key`)."""
     if not ip or limit <= 0:
         return True
     try:

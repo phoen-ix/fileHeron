@@ -94,6 +94,10 @@ __all__ = [
 
 EMAIL_VERIFY_TTL = timedelta(hours=24)
 PASSWORD_RESET_TTL = timedelta(hours=1)
+# Reset links one account can be sent per fixed one-hour window (a link's
+# lifetime), whatever the source addresses. It bounds the rate, not how many are
+# live: links sent late in one window are still live early in the next.
+_RESET_LINKS_PER_ACCOUNT = 3
 
 # A fixed Argon2 hash used only to equalize wall-clock time on the
 # unknown-email branch of authenticate_first_factor, so a missing account
@@ -382,14 +386,20 @@ def finalize_successful_login(
     return access, expires_in, refresh_plain
 
 
-async def _maybe_send_lockout_email(
-    *,
-    db: Session,
-    user: User,
-    request: Request | None,
-) -> None:
-    """Phase 1b lockout warning email. Imported lazily to avoid a circular
-    import (services.email → models.user → services.auth).
+# Strong references for the detached lockout warnings: asyncio keeps only a weak
+# one to a task, so the GC could collect a send mid-flight.
+_lockout_mail_tasks: set[asyncio.Task] = set()
+
+
+def _send_lockout_email(db: Session, *, user: User, request: Request | None, via: str) -> None:
+    """Mark the lockout warning sent, commit, and send it from a detached task.
+
+    Never awaited here. The attempt that locks the account used to wait for the
+    whole SMTP round trip before its 401, while an unknown address answered after
+    one Argon2 verify, so that one response's latency said whether the account
+    exists - the oracle forgot-password's send left the request path to close.
+    Marked before the send for the same reason: the outcome lands in the mail
+    log, not in this request.
 
     Sent to the STORED address, never to what the caller typed: the typed value
     is attacker-controlled, and it used to be the recipient here.
@@ -397,29 +407,42 @@ async def _maybe_send_lockout_email(
     Commits first. `record_failure` holds the user row FOR UPDATE, and the mail
     log writes its row from its own session with a foreign key to that user:
     on MariaDB the insert waited out innodb_lock_wait_timeout (50 s) on the
-    caller's own lock, froze the event loop meanwhile and then lost the row.
-    Every caller commits these writes right after anyway."""
+    caller's own lock, froze the event loop meanwhile and then lost the row."""
     from . import site as site_svc
+
+    rate_limit_svc.mark_lockout_email_sent(db, user=user)
+    ip = _request_ip(request)
+    mail = {
+        "to": user.email,
+        "locale": user.locale,
+        "display_name": user.display_name,
+        "locked_until_iso": user.locked_until.isoformat() if user.locked_until else "soon",
+        "ip_hint": f"~{ip_geohash5(ip)}" if ip else None,
+        "app_url": site_svc.get_site_url(db),
+        "site_timezone": site_svc.get_site_timezone(db),
+    }
+    db.commit()
+    task = asyncio.get_running_loop().create_task(_send_lockout_email_detached(user.id, via, mail))
+    _lockout_mail_tasks.add(task)
+    task.add_done_callback(_lockout_mail_tasks.discard)
+
+
+async def _send_lockout_email_detached(user_id: int, via: str, mail: dict[str, Any]) -> None:
+    """Runs after the caller has been answered, on a session of its own. A send
+    failure ends here: the mail log records it either way."""
+    from ..database import SessionLocal
     from .email import send_lockout_warning_email
 
-    db.commit()
-
-    locked_until = user.locked_until.isoformat() if user.locked_until else "soon"
-    ip = _request_ip(request)
-    ip_hint = f"~{ip_geohash5(ip)}" if ip else None
-    await send_lockout_warning_email(
-        to=user.email,
-        locale=user.locale,
-        display_name=user.display_name,
-        locked_until_iso=locked_until,
-        ip_hint=ip_hint,
-        app_url=site_svc.get_site_url(db),
-        site_timezone=site_svc.get_site_timezone(db),
-        db=db,
-    )
+    db = SessionLocal()
+    try:
+        await send_lockout_warning_email(**mail, db=db)
+    except Exception:
+        logger.warning("lockout warning email failed for user=%d via %s", user_id, via, exc_info=True)
+    finally:
+        db.close()
 
 
-async def _after_second_factor_failure(
+def _after_second_factor_failure(
     db: Session,
     *,
     user: User,
@@ -445,11 +468,7 @@ async def _after_second_factor_failure(
             request=request,
         )
     if should_email:
-        try:
-            await _maybe_send_lockout_email(db=db, user=user, request=request)
-            rate_limit_svc.mark_lockout_email_sent(db, user=user)
-        except Exception:
-            logger.exception("lockout warning email failed for user=%d via %s", user.id, via)
+        _send_lockout_email(db, user=user, request=request, via=via)
 
 
 # Argon2id is deliberately expensive: at the configured cost (64 MiB, t=3) a
@@ -594,14 +613,7 @@ async def authenticate_first_factor(
                 request=request,
             )
         if should_email:
-            try:
-                await _maybe_send_lockout_email(db=db, user=user, request=request)
-                rate_limit_svc.mark_lockout_email_sent(db, user=user)
-            except Exception:
-                logger.exception(
-                    "lockout warning email failed for user=%d via bad_password",
-                    user.id,
-                )
+            _send_lockout_email(db, user=user, request=request, via="bad_password")
         db.commit()
         raise AppError(401, "INVALID_CREDENTIALS", "Invalid email or password.")
 
@@ -739,14 +751,7 @@ async def login(
                     request=request,
                 )
             if should_email:
-                try:
-                    await _maybe_send_lockout_email(db=db, user=user, request=request)
-                    rate_limit_svc.mark_lockout_email_sent(db, user=user)
-                except Exception:
-                    logger.exception(
-                        "lockout warning email failed for user=%d via bad_totp",
-                        user.id,
-                    )
+                _send_lockout_email(db, user=user, request=request, via="bad_totp")
             db.commit()
             raise AppError(401, "INVALID_TOTP", "Two-factor code is invalid.")
     elif _passkey_is_the_second_factor(db, user):
@@ -809,7 +814,7 @@ async def login_with_recovery(
             metadata={"reason": "bad_recovery", "just_locked": just_locked},
             request=request,
         )
-        await _after_second_factor_failure(
+        _after_second_factor_failure(
             db,
             user=user,
             request=request,
@@ -847,6 +852,14 @@ def begin_password_reset(db: Session, *, email: str, request: Request | None) ->
     user = user_by_email(db, em_email)
     if user is None or user.is_disabled:
         return None
+    # Per ACCOUNT, beside the route's per-source window: a caller rotating
+    # source addresses mailed one victim without limit, a token row each time.
+    # Past the bound nothing is minted or mailed, and the route still answers
+    # the same 200 it gives an unknown address.
+    if not rate_limit_svc.check_user_allowed(
+        "forgot", user.id, _RESET_LINKS_PER_ACCOUNT, int(PASSWORD_RESET_TTL.total_seconds())
+    ):
+        return None
 
     plaintext = random_token(32)
     now = utc_now()
@@ -865,6 +878,24 @@ def begin_password_reset(db: Session, *, email: str, request: Request | None) ->
         request=request,
     )
     return user, plaintext
+
+
+def spend_reset_links(db: Session, user_id: int) -> None:
+    """Mark every live reset link of `user_id` used. Called on each identity
+    change - an applied email change, a completed reset, a password change -
+    in its transaction. Only the link being consumed was ever marked, so one
+    mailed to an address the account no longer trusts, or held by whoever the
+    owner was locking out, kept working for the rest of its hour. Caller commits."""
+    now = utc_now()
+    db.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.user_id == user_id,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.expires_at > now,
+        )
+        .values(used_at=now)
+    )
 
 
 async def consume_password_reset(
@@ -910,6 +941,7 @@ async def consume_password_reset(
     user.locked_until = None
 
     revoke_all_user_refresh_tokens(db, user.id)
+    spend_reset_links(db, user.id)
 
     record_audit_event(
         db,
@@ -995,6 +1027,7 @@ async def change_password(
 
     user.password_hash = await ahash(new_password)
     revoke_all_user_refresh_tokens(db, user.id)
+    spend_reset_links(db, user.id)
     record_audit_event(
         db,
         event_type=AuditEventType.password_changed,
@@ -1068,7 +1101,7 @@ async def complete_pending_second_factor(
             metadata={"reason": reason, "via": via, "just_locked": just_locked},
             request=request,
         )
-        await _after_second_factor_failure(
+        _after_second_factor_failure(
             db,
             user=user,
             request=request,

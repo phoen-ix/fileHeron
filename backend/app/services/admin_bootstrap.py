@@ -12,7 +12,8 @@ If ADMIN_BOOTSTRAP_EMAIL is empty, neither path runs.
 Both paths are bounded to first run. Path 2 used to promote on EVERY boot, which
 made a deliberate demotion or disablement of that one account self-reverting -
 see the comment on the guard for why the sticky `setup.completed_at` flag is the
-right authority for both.
+right authority for both. Both write that flag, and every startup writes it
+wherever an admin exists without it (`_backfill_setup_complete`).
 """
 
 from __future__ import annotations
@@ -26,11 +27,26 @@ from ..models.audit_log import AuditEventType
 from ..models.user import Locale, User, UserRole
 from ..utils.crypto import argon2_hash, normalize_email
 from .audit import record_audit_event
+from .setup import is_setup_complete, mark_setup_complete
 
 logger = logging.getLogger("fileheron.bootstrap")
 
 
+def _backfill_setup_complete(db: Session) -> None:
+    """An admin row of any state means setup happened, so the wizard must stay
+    shut: an instance whose first admin came from this module or from before
+    the flag existed had only `is_setup_complete`'s reversible fallback, which
+    re-opened anonymous POST /api/setup/admin the moment no ENABLED admin was
+    left. A lost admin comes back through promote_user.py on the host."""
+    if db.query(User.id).filter(User.role == UserRole.admin).first() is None:
+        return
+    if mark_setup_complete(db):
+        db.commit()
+        logger.info("admin_bootstrap: recorded setup as complete (an admin already exists)")
+
+
 def bootstrap_admin_if_configured(db: Session) -> None:
+    _backfill_setup_complete(db)
     email = settings.ADMIN_BOOTSTRAP_EMAIL.strip()
     if not email:
         return
@@ -69,6 +85,7 @@ def bootstrap_admin_if_configured(db: Session) -> None:
             target_id=user.id,
             metadata={"reason": "auto_create"},
         )
+        mark_setup_complete(db)
         db.commit()
         logger.warning("admin_bootstrap: created admin user %s", user.email)
         return
@@ -88,8 +105,6 @@ def bootstrap_admin_if_configured(db: Session) -> None:
     # "this instance is past bootstrap" authority. Once setup is done, the
     # documented recovery is `scripts/promote_user.py`, which needs shell access
     # to the host - the right bar for reinstating an admin.
-    from .setup import is_setup_complete
-
     if is_setup_complete(db):
         logger.info(
             "admin_bootstrap: setup already complete; leaving %s as-is "
@@ -124,5 +139,6 @@ def bootstrap_admin_if_configured(db: Session) -> None:
             target_id=user.id,
             metadata=metadata,
         )
+        mark_setup_complete(db)
         db.commit()
         logger.info("admin_bootstrap: promoted/verified existing user %s", user.email)

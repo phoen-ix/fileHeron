@@ -26,6 +26,7 @@ from app.database import SessionLocal  # noqa: E402
 from app.models.audit_log import AuditEventType  # noqa: E402
 from app.models.user import User, UserRole  # noqa: E402
 from app.services.audit import record_audit_event  # noqa: E402
+from app.services.setup import mark_setup_complete  # noqa: E402
 from app.utils.crypto import normalize_email  # noqa: E402
 
 
@@ -73,6 +74,8 @@ def main(argv: list[str]) -> int:
             target_id=user.id,
             metadata=metadata,
         )
+        # A first admin made here closes the setup wizard as the wizard's own does.
+        mark_setup_complete(db)
         db.commit()
         print(f"promoted user id={user.id} email={user.email} (was {was.value})")
     finally:

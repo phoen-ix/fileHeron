@@ -58,6 +58,24 @@ def is_setup_complete(db: Session) -> bool:
     return db.query(User).filter(User.role == UserRole.admin, User.is_disabled.is_(False)).first() is not None
 
 
+def mark_setup_complete(db: Session) -> bool:
+    """Write the sticky flag; True if this call wrote it. Caller commits.
+
+    Every path that makes the first admin writes it - the wizard,
+    ADMIN_BOOTSTRAP_EMAIL (create and promote) and promote_user.py - and the
+    startup bootstrap backfills it wherever an admin exists. Only the wizard
+    used to, so every other instance kept the reversible fallback above."""
+    if settings_svc.get(db, settings_svc.Keys.SETUP_COMPLETED_AT):
+        return False
+    settings_svc.set_value(
+        db,
+        key=settings_svc.Keys.SETUP_COMPLETED_AT,
+        value=utc_now().isoformat(),
+        actor=None,
+    )
+    return True
+
+
 def setup_token_required() -> bool:
     from ..config import settings
 
@@ -138,12 +156,7 @@ async def complete_setup(
 
     # One-way: from here on the wizard stays closed even if every admin is
     # later disabled or deleted.
-    settings_svc.set_value(
-        db,
-        key=settings_svc.Keys.SETUP_COMPLETED_AT,
-        value=utc_now().isoformat(),
-        actor=None,
-    )
+    mark_setup_complete(db)
     record_audit_event(
         db,
         event_type=AuditEventType.admin_bootstrapped,

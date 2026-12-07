@@ -29,6 +29,13 @@ _KINDS = (KIND_INTERVAL, KIND_DAILY)
 _MAX_INTERVAL_MIN = 1440 * 7  # a week
 _DEFAULT_DAILY = "02:00"
 
+# On the testing channel the release check runs at least hourly, whatever its
+# schedule says (a disabled one stays off). A testing host is the soak a
+# promotion waits for, and its daily check left a fresh pre-release unseen there
+# for up to a day (audit B7-16).
+RELEASE_CHECK = "release_check"
+TESTING_RELEASE_CHECK_MAX_MIN = 60
+
 
 @dataclass(frozen=True)
 class CronSpec:
@@ -187,10 +194,19 @@ def _source_worker_default(db: Session) -> bool:
     return settings_svc.get_bool(db, settings_svc.Keys.ERROR_ALERT_SOURCE_WORKER, default=True)
 
 
-def _resolve(name: str, stored: Mapping[str, str], source_worker_default: bool) -> ResolvedSchedule:
+def _on_testing(db: Session) -> bool:
+    from .auto_update import get_channel
+
+    return get_channel(db) == "testing"
+
+
+def _resolve(
+    name: str, stored: Mapping[str, str], source_worker_default: bool, *, testing: bool = False
+) -> ResolvedSchedule:
     """One task's schedule from its stored `cron.<name>.*` keys. Parsed with the
     same helpers `settings.get_bool`/`get_int` use, so a bulk read and a per-key
-    read cannot disagree about what a stored string means."""
+    read cannot disagree about what a stored string means. `testing`: the
+    instance is on the testing channel (`TESTING_RELEASE_CHECK_MAX_MIN`)."""
     spec = REGISTRY[name]
     enabled = settings_svc.parse_bool(stored.get(_key(name, "enabled")), True)
     kind = stored.get(_key(name, "kind")) or spec.default_kind
@@ -202,6 +218,10 @@ def _resolve(name: str, stored: Mapping[str, str], source_worker_default: bool) 
     )
     daily_time = stored.get(_key(name, "daily_time")) or spec.default_daily_time
     alert_on_failure = settings_svc.parse_bool(stored.get(_key(name, "alert_on_failure")), source_worker_default)
+    if testing and name == RELEASE_CHECK:
+        cap = TESTING_RELEASE_CHECK_MAX_MIN
+        interval = min(interval, cap) if kind == KIND_INTERVAL else cap
+        kind = KIND_INTERVAL
     return ResolvedSchedule(
         name=name,
         group=spec.group,
@@ -218,7 +238,12 @@ def effective(db: Session, name: str) -> ResolvedSchedule:
     """One task, two queries: its `cron.<name>.*` keys in one read (the trailing
     dot keeps `cron.foo.` from matching `cron.foo_bar.`) plus the global
     alerting default. It was six reads per task."""
-    return _resolve(name, settings_svc.get_many(db, prefix=f"cron.{name}."), _source_worker_default(db))
+    return _resolve(
+        name,
+        settings_svc.get_many(db, prefix=f"cron.{name}."),
+        _source_worker_default(db),
+        testing=name == RELEASE_CHECK and _on_testing(db),
+    )
 
 
 def _parse_last_run(raw: str | None) -> datetime | None:
@@ -242,14 +267,21 @@ class ScheduleSnapshot:
 
     schedules: dict[str, ResolvedSchedule]
     last_runs: dict[str, datetime | None]
+    # What the admin stored, before the testing channel's hourly cap. The
+    # Scheduled-tasks page edits THIS: showing the capped schedule in the form
+    # meant saving the row (even just to flip its alert) wrote the cap as the
+    # admin's own schedule, and it outlived a switch back to stable.
+    configured: dict[str, ResolvedSchedule]
 
 
 def snapshot(db: Session) -> ScheduleSnapshot:
     stored = settings_svc.get_many(db, prefix="cron.")
     sw_default = _source_worker_default(db)
+    testing = _on_testing(db)
     return ScheduleSnapshot(
-        schedules={name: _resolve(name, stored, sw_default) for name in REGISTRY},
+        schedules={name: _resolve(name, stored, sw_default, testing=testing) for name in REGISTRY},
         last_runs={name: _parse_last_run(stored.get(_key(name, "last_run_at"))) for name in REGISTRY},
+        configured={name: _resolve(name, stored, sw_default) for name in REGISTRY},
     )
 
 

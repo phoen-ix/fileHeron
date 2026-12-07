@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+import pytest
+
 from app.services import cron_schedule as cs
 
 
@@ -213,3 +215,42 @@ def test_next_run_at_on_transition_nights():
     r = _res(kind=cs.KIND_DAILY, daily_time="02:13")
     # 02:30 CET, the repeated hour, after the run at the first 02:13: tomorrow.
     assert cs.next_run_at(r, None, datetime(2026, 10, 25, 1, 30), "Europe/Vienna") == datetime(2026, 10, 26, 1, 13)
+
+
+# --- the testing channel checks hourly (audit B7-16) -------------------------------
+
+
+@pytest.mark.parametrize(
+    ("stored", "kind", "interval", "enabled"),
+    [
+        ({}, "interval", cs.TESTING_RELEASE_CHECK_MAX_MIN, True),
+        ({"interval_minutes": "30"}, "interval", 30, True),
+        ({"interval_minutes": "720"}, "interval", cs.TESTING_RELEASE_CHECK_MAX_MIN, True),
+        ({"kind": "daily", "daily_time": "04:00"}, "interval", cs.TESTING_RELEASE_CHECK_MAX_MIN, True),
+        ({"enabled": "false"}, "interval", cs.TESTING_RELEASE_CHECK_MAX_MIN, False),
+    ],
+)
+def test_on_the_testing_channel_the_release_check_runs_at_least_hourly(db, stored, kind, interval, enabled):
+    """A testing host is the soak before a promotion; its daily check left a
+    fresh pre-release unseen for up to a day. An admin's shorter cadence, and a
+    switched-off check, stay as they are."""
+    from app.services import settings as s
+
+    for field, value in stored.items():
+        s.set_value(db, key=f"cron.release_check.{field}", value=value, actor=None)
+    s.set_value(db, key=s.Keys.UPDATES_CHANNEL, value="testing", actor=None)
+    db.commit()
+    for res in (cs.effective(db, "release_check"), cs.snapshot(db).schedules["release_check"]):
+        assert (res.kind, res.interval_minutes, res.enabled) == (kind, interval, enabled)
+    # Nothing else moves.
+    assert cs.snapshot(db).schedules["expire_files"] == cs.effective(db, "expire_files")
+    assert cs.effective(db, "prune_history").kind == "daily"
+
+
+def test_on_the_stable_channel_the_release_check_keeps_its_schedule(db):
+    from app.services import settings as s
+
+    assert cs.effective(db, "release_check").interval_minutes == 1440
+    s.set_value(db, key=s.Keys.UPDATES_CHANNEL, value="stable", actor=None)
+    db.commit()
+    assert cs.snapshot(db).schedules["release_check"].interval_minutes == 1440

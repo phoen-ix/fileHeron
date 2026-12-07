@@ -57,16 +57,20 @@ class AutoUpdateSettings:
     channel: UpdateChannel
 
 
+def get_channel(db: Session) -> UpdateChannel:
+    channel = settings_svc.get(db, settings_svc.Keys.UPDATES_CHANNEL) or app_settings.UPDATES_CHANNEL
+    return cast(UpdateChannel, channel if channel in get_args(UpdateChannel) else "stable")
+
+
 def get_settings(db: Session) -> AutoUpdateSettings:
     keys = settings_svc.Keys
     scope = settings_svc.get(db, keys.UPDATES_AUTO_SCOPE) or app_settings.UPDATES_AUTO_SCOPE
     age = settings_svc.get_int(db, keys.UPDATES_AUTO_MIN_AGE_HOURS, app_settings.UPDATES_AUTO_MIN_AGE_HOURS)
-    channel = settings_svc.get(db, keys.UPDATES_CHANNEL) or app_settings.UPDATES_CHANNEL
     return AutoUpdateSettings(
         enabled=settings_svc.get_bool(db, keys.UPDATES_AUTO_ENABLED, app_settings.UPDATES_AUTO_ENABLED),
         scope=scope if scope in SCOPES else "patch",
         min_age_hours=max(0, min(MIN_AGE_HOURS_MAX, age)),
-        channel=cast(UpdateChannel, channel if channel in get_args(UpdateChannel) else "stable"),
+        channel=get_channel(db),
     )
 
 

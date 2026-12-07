@@ -252,6 +252,9 @@ onBeforeUnmount(() => {
                       />
                     </span>
                   </div>
+                  <p v-if="it.runs_every_minutes" class="muted cap-note" data-testid="cron-cap-note">
+                    {{ t('admin_scheduled_tasks.testing_cap', { n: it.runs_every_minutes }) }}
+                  </p>
                 </td>
                 <td class="status-cell">
                   <span v-if="it.last_status" class="fh-pill" :data-tone="statusTone(it)">{{ it.last_status }}</span>
@@ -419,5 +422,10 @@ onBeforeUnmount(() => {
 }
 .muted {
   color: var(--fh-ink-soft);
+}
+.cap-note {
+  margin: var(--fh-space-1) 0 0;
+  font-size: var(--fh-text-body-sm);
+  white-space: normal;
 }
 </style>

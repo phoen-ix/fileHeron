@@ -25,6 +25,10 @@ class CronScheduleItem(APIBaseModel):
     # Email admins when this task fails (only acts when the error-alert feature
     # is enabled; the SPA shows the toggle only then).
     alert_on_failure: bool
+    # The schedule fields above are the admin's own; this is set when the task
+    # actually runs more often than they say (the release check on the testing
+    # channel runs at least hourly, audit B7-16), so the page can say so.
+    runs_every_minutes: int | None = None
     # Live status (from cron_runs).
     last_run_at: str | None
     last_status: str | None

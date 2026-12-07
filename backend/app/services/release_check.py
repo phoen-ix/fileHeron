@@ -62,7 +62,7 @@ from ..utils.net import assert_public_http_url
 from ..utils.timeutil import utc_now
 from . import auto_update as auto_update_svc
 from . import settings as settings_svc
-from .cron_tracker import CRON_FAILED_KEY, track_cron
+from .cron_tracker import CRON_FAILED_KEY, exc_summary, track_cron
 
 logger = logging.getLogger("fileheron.release_check")
 
@@ -83,6 +83,11 @@ _HTTP_TIMEOUT_SEC = 10
 # and it was read whole into the worker's memory.
 _RESPONSE_MAX_BYTES = 8 * 1024 * 1024
 _BODY_MAX_BYTES = 8192
+# `published_at`, `html_url` and the newest tag a no-match message names: no
+# real value comes near it, and a longer one is dropped rather than cut.
+_FIELD_MAX = 2048
+# What `release.last_check_error` keeps of a failure message.
+_ERROR_MAX = 1000
 
 # How many CONSECUTIVE SCHEDULED failures make the cron report failure rather
 # than merely cache the error. One tick is not evidence: the upstream is a
@@ -111,7 +116,11 @@ _PERSISTENT_FAILURE_TICKS = 2
 # `html_release_url_for_tag` below. The pattern itself carries no ``^`` - the
 # anchoring is the ``fullmatch``, so a call site that reaches for ``match``
 # silently accepts suffixes again (which is what the third one did).
-RELEASE_TAG_RE = re.compile(r"v\d+\.\d+\.\d+")
+#
+# ASCII digits, at most nine per part: ``\d`` also matched other scripts'
+# digits, and `int()` raises on a part past 4300 digits, so a mirror's tag could
+# make `version_key` raise out of the check.
+RELEASE_TAG_RE = re.compile(r"v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}")
 
 
 def version_key(tag: str | None) -> tuple[int, int, int] | None:
@@ -326,7 +335,7 @@ def _release_page(html_url: object, source: str) -> str:
     to every admin, or "": https only, and from a GitHub API source only a page
     of that repository's releases. The source is saved without the password, so
     its answer must not choose where the product's own mail sends an admin."""
-    if not isinstance(html_url, str) or not html_url.startswith("https://"):
+    if not isinstance(html_url, str) or len(html_url) > _FIELD_MAX or not html_url.startswith("https://"):
         return ""
     parts = urlsplit(source)
     if parts.hostname == "api.github.com":
@@ -428,10 +437,57 @@ def _fail(db: Session, msg: str, *, manual: bool) -> dict:
     the last release it really did see (alongside `last_check_error` and the
     now-lagging `last_success_at`), and `last_success_at` does not advance.
     """
+    msg = msg[:_ERROR_MAX]
     _write_cache(db, version=None, published_at=None, body=None, url=None, prerelease=None, error=msg, source=None)
     if not manual:
         _note_scheduled_outcome(db, ok=False)
     return {"ok": False, "error": msg}
+
+
+def _read_release(payload, channel: str, source: str) -> dict | str:
+    """The cache fields of the release to offer from one upstream answer, or the
+    message saying why there is none.
+
+    Every field is untrusted: `updates.api_url` may name any mirror, and a
+    number for `body` raised a TypeError at the clip, a dict or a 70 KB string
+    for `published_at` failed at the bind. Only strings within bounds are kept.
+    """
+    candidates = _candidates(payload)
+    if not candidates:
+        # The call SUCCEEDED and carried no releases. Nothing about the repo,
+        # the tags or `updates.api_url`'s filter can be inferred from this, so
+        # the message must not claim otherwise: on 2026-08-17 the GitHub list
+        # endpoint answered 200 with `[]` for about an hour, and the old
+        # "no backend release (vX.Y.Z)" text sent the operator auditing their
+        # own repository while the newest release sat there, published.
+        return (
+            "upstream returned 0 releases (HTTP 200, empty body) - transient upstream failure or wrong updates.api_url"
+        )
+
+    match = _select_backend_release(payload, channel)
+    if match is None:
+        # Releases came back and none is a backend release. THIS is the
+        # filter/fork/pagination question: a fresh fork with only client-v*
+        # tags, a per_page window that doesn't reach back far enough, or an
+        # `updates.api_url` pointing at /releases/latest (which answers with
+        # GitHub's newest release whatever its tag). Naming the count and the
+        # newest tag seen is what separates those without a round trip.
+        newest = candidates[0].get("tag_name")
+        newest = newest if isinstance(newest, str) and len(newest) <= _FIELD_MAX else "?"
+        msg = f"no backend release (vX.Y.Z) among the {len(candidates)} release(s) returned (newest: {newest})"
+        if channel != "testing":
+            msg += "; the stable channel skips pre-releases"
+        return msg
+
+    body = match.get("body")
+    published_at = match.get("published_at")
+    return {
+        "version": match["tag_name"],
+        "published_at": published_at if isinstance(published_at, str) and len(published_at) <= _FIELD_MAX else "",
+        "body": body if isinstance(body, str) else "",
+        "url": _release_page(match.get("html_url"), source),
+        "prerelease": bool(match.get("prerelease")),
+    }
 
 
 async def run_check(db: Session, *, manual: bool) -> dict:
@@ -458,51 +514,23 @@ async def run_check(db: Session, *, manual: bool) -> dict:
         logger.warning("release_check: upstream call failed: %s", msg)
         return _fail(db, msg, manual=manual)
 
-    candidates = _candidates(payload)
-    if not candidates:
-        # The call SUCCEEDED and carried no releases. Nothing about the repo,
-        # the tags or `updates.api_url`'s filter can be inferred from this, so
-        # the message must not claim otherwise: on 2026-08-17 the GitHub list
-        # endpoint answered 200 with `[]` for about an hour, and the old
-        # "no backend release (vX.Y.Z)" text sent the operator auditing their
-        # own repository while the newest release sat there, published.
-        msg = (
-            "upstream returned 0 releases (HTTP 200, empty body) - transient upstream failure or wrong updates.api_url"
-        )
-        logger.warning("release_check: %s", msg)
-        return _fail(db, msg, manual=manual)
+    try:
+        release = _read_release(payload, channel, url)
+    except Exception as e:
+        # A shape nothing in the reader foresaw. Still a failed check, never a
+        # raise: `release_check` reports failure, and "Check now" or a channel
+        # save would otherwise answer 500 after the PUT had committed.
+        release = f"unreadable upstream answer - {exc_summary(e)}"
+    if isinstance(release, str):
+        logger.warning("release_check: %s", release)
+        return _fail(db, release, manual=manual)
 
-    match = _select_backend_release(payload, channel)
-    if match is None:
-        # Releases came back and none is a backend release. THIS is the
-        # filter/fork/pagination question: a fresh fork with only client-v*
-        # tags, a per_page window that doesn't reach back far enough, or an
-        # `updates.api_url` pointing at /releases/latest (which answers with
-        # GitHub's newest release whatever its tag). Naming the count and the
-        # newest tag seen is what separates those without a round trip.
-        newest = candidates[0].get("tag_name") or "?"
-        msg = f"no backend release (vX.Y.Z) among the {len(candidates)} release(s) returned (newest: {newest})"
-        if channel != "testing":
-            msg += "; the stable channel skips pre-releases"
-        logger.warning("release_check: %s", msg)
-        return _fail(db, msg, manual=manual)
-
-    version = match["tag_name"]
-    release_url = _release_page(match.get("html_url"), url)
-    _write_cache(
-        db,
-        version=version,
-        published_at=match.get("published_at") or "",
-        body=match.get("body") or "",
-        url=release_url,
-        prerelease=bool(match.get("prerelease")),
-        error=None,
-        source=url,
-    )
+    version = release["version"]
+    _write_cache(db, **release, error=None, source=url)
     if not manual:
         _note_scheduled_outcome(db, ok=True)
 
-    notified = _maybe_notify_admins(db, version, release_url)
+    notified = _maybe_notify_admins(db, version, release["url"])
     return {
         "ok": True,
         "latest_version": version,

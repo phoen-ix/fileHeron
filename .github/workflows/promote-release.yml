@@ -3,9 +3,16 @@ name: Promote a server pre-release to stable
 # A `v*` tag publishes a GitHub PRE-release (server-release.yml): instances on
 # the testing channel are offered it, stable instances and fresh installs
 # (`:latest`) are not. This run makes it stable: it moves `:latest` on all five
-# images and marks the release non-pre-release and latest. A release exists only
-# once the tag's whole build matrix was published, so `:latest` can never point
-# at a mixed-version stack.
+# images and marks the release non-pre-release and latest. Every image of the
+# tag is verified and pinned by digest BEFORE the first `:latest` moves, so a
+# refusal moves nothing; a registry error after that leaves `:latest` partly
+# moved until the run is re-run (it is idempotent), and the release stays a
+# pre-release until then.
+#
+# The soak is 48 h on the TESTING HOST, counted from `installed_at`: time since
+# publication said nothing about how long a testing instance had run it - one
+# checking daily and installing at its nightly slot could have run it for
+# minutes (audit B7-16).
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +20,10 @@ on:
         description: 'Pre-release to promote, e.g. v2.36.0'
         required: true
         type: string
+      installed_at:
+        description: 'When the testing host started running it, UTC, e.g. 2026-12-07T03:41Z (its update_completed audit row); the 48 h soak counts from it'
+        type: string
+        default: ''
       skip_soak:
         description: 'Promote before the 48 h soak is over (needs a reason)'
         type: boolean
@@ -24,6 +35,12 @@ on:
 
 permissions:
   contents: read     # the job widens its own
+
+# One promotion at a time: two overlapping runs could leave `:latest` on the
+# older tag.
+concurrency:
+  group: promote-release
+  cancel-in-progress: false
 
 jobs:
   promote:
@@ -52,6 +69,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SKIP_SOAK: ${{ inputs.skip_soak }}
           REASON: ${{ inputs.reason }}
+          INSTALLED_AT: ${{ inputs.installed_at }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$*"; exit 1; }
@@ -63,12 +81,27 @@ jobs:
             || fail "$TAG has no GitHub release"
           [ "$(jq -r .isDraft <<<"$release")" = false ] || fail "$TAG is a draft"
           [ "$(jq -r .isPrerelease <<<"$release")" = true ] || fail "$TAG is not a pre-release"
-          age=$(( $(date +%s) - $(date -d "$(jq -r .publishedAt <<<"$release")" +%s) ))
+          now=$(date +%s)
+          ran=0
+          if [ -n "$INSTALLED_AT" ]; then
+            [[ $INSTALLED_AT =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?Z$ ]] \
+              || fail "installed_at must be a UTC time like 2026-12-07T03:41Z"
+            installed=$(date -u -d "$INSTALLED_AT" +%s) || fail "installed_at is not a time: $INSTALLED_AT"
+            [ "$installed" -ge "$(date -d "$(jq -r .publishedAt <<<"$release")" +%s)" ] \
+              || fail "installed_at is before $TAG was published"
+            [ "$installed" -le "$now" ] || fail "installed_at is in the future"
+            ran=$((now - installed))
+          fi
           soak_skipped=false
-          if [ "$age" -lt $((48 * 3600)) ]; then
-            [ "$SKIP_SOAK" = true ] \
-              || fail "$TAG was published $((age / 3600)) h ago; the soak is 48 h (skip_soak with a reason overrides it)"
+          if [ "$ran" -lt $((48 * 3600)) ]; then
+            if [ "$SKIP_SOAK" != true ]; then
+              [ -n "$INSTALLED_AT" ] \
+                || fail "installed_at is required: the 48 h soak counts from when the testing host started running $TAG (skip_soak with a reason overrides it)"
+              fail "$TAG has run on the testing host for $((ran / 3600)) h; the soak is 48 h (skip_soak with a reason overrides it)"
+            fi
             soak_skipped=true
+          else
+            echo "Ran on the testing host since ${INSTALLED_AT}." >> "$GITHUB_STEP_SUMMARY"
           fi
           stable="$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' \
             | jq -r '.[] | select((.draft or .prerelease) | not) | .tag_name' \
@@ -85,24 +118,47 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # Every image of the tag is pinned to its digest and verified under the
+      # tag's signing identity before ANY `:latest` moves: verified only
+      # afterwards, one bad image left the others' `:latest` already moved to an
+      # unverified mix (audit B7-10). The identity is the TAG's release run:
+      # this run's own ref is a branch.
+      - name: Verify every image of the tag and pin its digest
+        run: |
+          set -euo pipefail
+          IDENTITY="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/server-release.yml@refs/tags/${TAG}"
+          : > digests
+          for img in $FH_RELEASE_IMAGES; do
+            BASE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${img}"
+            DIGEST="$(docker buildx imagetools inspect "${BASE}:${TAG}" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+            [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for ${BASE}:${TAG}"; exit 1; }
+            cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity "$IDENTITY" "${BASE}@${DIGEST}" >/dev/null
+            echo "${img} ${DIGEST}" >> digests
+            echo "${BASE}@${DIGEST} verifies"
+          done
       # imagetools re-points the tag at the already-pushed manifest - no rebuild,
       # no re-upload. `--prefer-index=false` is what makes it the SAME manifest:
       # with one single-platform source, buildx's default wraps it in a new
       # one-entry index with its own digest, which nothing signed - v2.29.0's
       # `:latest` answered `cosign verify` with "no signatures found" although it
       # served the signed bytes. The verify step below fails the run (and so the
-      # promotion) if `:latest` ever stops verifying again.
-      - name: Point :latest at the tag
+      # promotion) if `:latest` ever stops verifying again. A registry error is
+      # retried, so a single 5xx does not leave a mixed `:latest`.
+      - name: Point :latest at the verified digests
         run: |
           set -euo pipefail
-          for img in $FH_RELEASE_IMAGES; do
+          while read -r img DIGEST; do
             BASE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${img}"
-            echo "retagging ${BASE}:${TAG} -> :latest"
-            docker buildx imagetools create --prefer-index=false \
-              --tag "${BASE}:latest" "${BASE}:${TAG}"
-          done
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      # The identity is the TAG's release run: this run's own ref is a branch.
+            echo "retagging ${BASE}@${DIGEST} (${TAG}) -> :latest"
+            for attempt in 1 2 3; do
+              docker buildx imagetools create --prefer-index=false \
+                --tag "${BASE}:latest" "${BASE}@${DIGEST}" </dev/null && break
+              [ "$attempt" -lt 3 ] || exit 1
+              sleep 15
+            done
+          done < digests
       - name: ":latest verifies under the tag's signing identity"
         run: |
           set -euo pipefail

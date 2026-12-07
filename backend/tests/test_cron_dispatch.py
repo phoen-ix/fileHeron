@@ -86,7 +86,9 @@ async def test_a_tick_reads_the_schedules_in_a_constant_number_of_queries(db, mo
     two = await _tick_selects()
 
     assert full == two, f"the dispatcher's settings reads grow with the registry: {full} vs {two}"
-    assert full <= 3, full  # the snapshot's prefix read + its source-worker default + the site timezone
+    # The snapshot's prefix read + its source-worker default + the update channel
+    # (the testing channel's hourly release check, audit B7-16) + the site timezone.
+    assert full <= 4, full
 
 
 @pytest.mark.asyncio

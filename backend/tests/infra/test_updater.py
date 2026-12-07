@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -406,7 +407,7 @@ def _compose_healthcheck() -> str:
     return test[1].replace("$$", "$")  # compose's escape for a literal $
 
 
-def _run(argv: list[str], env: dict[str, str]):
+def _run(argv: list[str], env: dict[str, str], cwd: Path | None = None):
     import os
     import subprocess
 
@@ -414,6 +415,7 @@ def _run(argv: list[str], env: dict[str, str]):
     return subprocess.run(  # noqa: S603
         argv,
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **env},
+        cwd=cwd,
         capture_output=True,
         text=True,
         timeout=30,
@@ -1300,19 +1302,26 @@ def test_a_promotion_points_latest_at_the_signed_manifest_and_proves_it():
     steps = job["steps"]
     runs = [str(s.get("run", "")) for s in steps]
     checks = next(i for i, s in enumerate(steps) if s.get("id") == "checks")
+    pin = next(i for i, r in enumerate(runs) if "imagetools inspect" in r)
     move = next(i for i, r in enumerate(runs) if "imagetools create" in r)
-    verify = next(i for i, r in enumerate(runs) if "cosign verify" in r)
+    verify = next(i for i, r in enumerate(runs) if '"${BASE}:latest"' in r and "cosign verify" in r)
     edit = next(i for i, r in enumerate(runs) if "gh release edit" in r)
-    assert checks < move < verify < edit
+    # Every image of the tag verified and pinned by digest BEFORE the first
+    # `:latest` moves (audit B7-10), and `:latest` proven again afterwards.
+    assert checks < pin < move < verify < edit
     assert [i for i, r in enumerate(runs) if "imagetools create" in r] == [move]
     assert "--prefer-index=false" in runs[move], "imagetools create would re-wrap a single manifest"
-    assert '--tag "${BASE}:latest" "${BASE}:${TAG}"' in runs[move]
+    assert '--tag "${BASE}:latest" "${BASE}@${DIGEST}"' in runs[move], "retag the verified digest, not the tag"
     identity = "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/server-release.yml@refs/tags/${TAG}"
+    assert f'IDENTITY="{identity}"' in runs[pin]
+    assert '--certificate-identity "$IDENTITY" "${BASE}@${DIGEST}"' in runs[pin]
     assert f'IDENTITY="{identity}"' in runs[verify]
     assert '--certificate-identity "$IDENTITY" "${BASE}:latest"' in runs[verify]
     assert "github.ref" not in str(wf), "the promotion's ref is a branch, never the tag's identity"
-    assert any(str(s.get("uses", "")).startswith("sigstore/cosign-installer@") for s in steps[:verify])
+    assert any(str(s.get("uses", "")).startswith("sigstore/cosign-installer@") for s in steps[:pin])
     assert "--prerelease=false --latest" in runs[edit]
+    # Two overlapping promotions could leave `:latest` on the older tag.
+    assert wf["concurrency"] == {"group": "promote-release", "cancel-in-progress": False}
 
 
 def _promotion_checks(
@@ -1323,6 +1332,8 @@ def _promotion_checks(
     draft: bool = False,
     prerelease: bool = True,
     age_h: float = 49,
+    installed_h: float | None = 48.5,
+    installed: str | None = None,
     skip: bool = False,
     reason: str = "",
     stable: tuple[str, ...] = ("v2.35.1",),
@@ -1353,9 +1364,13 @@ def _promotion_checks(
         {"tag_name": "v9.0.0", "draft": False, "prerelease": True},
         {"tag_name": "v9.1.0", "draft": True, "prerelease": False},
     ]
+    if installed is None and installed_h is not None:
+        installed = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - installed_h * 3600))
     out = tmp_path / "github_output"
     out.touch()
+    summary = tmp_path / "step_summary"
     step = next(s for s in _workflow("promote-release.yml")["jobs"]["promote"]["steps"] if s.get("id") == "checks")
+    assert step["env"]["INSTALLED_AT"] == "${{ inputs.installed_at }}"
     result = _run(
         [bash, "-c", step["run"]],
         {
@@ -1363,7 +1378,9 @@ def _promotion_checks(
             "TAG": tag,
             "SKIP_SOAK": "true" if skip else "false",
             "REASON": reason,
+            "INSTALLED_AT": installed or "",
             "GITHUB_OUTPUT": str(out),
+            "GITHUB_STEP_SUMMARY": str(summary),
             "FAKE_RELEASE": json.dumps({"isDraft": draft, "isPrerelease": prerelease, "publishedAt": published})
             if exists
             else "",
@@ -1382,7 +1399,14 @@ def _promotion_checks(
         pytest.param({"exists": False}, "has no GitHub release", id="no-release"),
         pytest.param({"draft": True}, "is a draft", id="draft"),
         pytest.param({"prerelease": False}, "is not a pre-release", id="already-stable"),
-        pytest.param({"age_h": 47}, "the soak is 48 h", id="soak-not-over"),
+        pytest.param({"installed_h": 47}, "the soak is 48 h", id="soak-not-over"),
+        # B7-16: published days ago, but the testing host has run it one hour.
+        pytest.param({"age_h": 100, "installed_h": 1}, "run on the testing host for 1 h", id="installed-late"),
+        pytest.param({"installed_h": None}, "installed_at is required", id="no-install-time"),
+        pytest.param({"installed_h": 50}, "before v2.36.0 was published", id="installed-before-publication"),
+        pytest.param({"installed_h": -2}, "in the future", id="installed-in-the-future"),
+        pytest.param({"installed": "yesterday"}, "must be a UTC time", id="not-a-time"),
+        pytest.param({"installed": "2026-12-07T03:41"}, "must be a UTC time", id="no-zone"),
         pytest.param({"age_h": 1, "skip": True}, "needs a reason", id="skip-without-reason"),
         pytest.param({"age_h": 1, "skip": True, "reason": "  "}, "needs a reason", id="blank-reason"),
         pytest.param({"skip": True}, "needs a reason", id="skip-without-reason-after-soak"),
@@ -1401,7 +1425,21 @@ def test_a_promotion_is_refused_before_anything_moves(tmp_path, kwargs, refusal)
     ("kwargs", "skipped"),
     [
         pytest.param({}, "false", id="soaked"),
-        pytest.param({"age_h": 1, "skip": True, "reason": "fixes a data-loss bug"}, "true", id="skip-with-reason"),
+        pytest.param(
+            {"age_h": 1, "installed_h": None, "skip": True, "reason": "fixes a data-loss bug"},
+            "true",
+            id="skip-with-reason",
+        ),
+        pytest.param(
+            {"age_h": 100, "installed_h": 1, "skip": True, "reason": "fixes a data-loss bug"},
+            "true",
+            id="skip-a-short-soak-with-reason",
+        ),
+        pytest.param(
+            {"installed": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(time.time() - 48.5 * 3600))},
+            "false",
+            id="minutes-only",
+        ),
         pytest.param({"tag": "v2.10.0", "stable": ("v2.9.0",)}, "false", id="numeric"),
         pytest.param({"stable": ()}, "false", id="no-stable-yet"),
     ],
@@ -1422,3 +1460,115 @@ def test_a_skipped_soak_is_recorded_on_the_release_and_the_run():
     assert step["env"]["REASON"] == "${{ inputs.reason }}"
     run = step["run"]
     assert "${REASON}" in run and "--notes-file body.md" in run and '>> "$GITHUB_STEP_SUMMARY"' in run
+
+
+def _fake_bin(tmp_path, name: str, script: str) -> Path:
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    (fake / name).write_text("#!/bin/sh\n" + script)
+    (fake / name).chmod(0o755)
+    return fake
+
+
+def _gate_step():
+    steps = _workflow("server-release.yml")["jobs"]["gate"]["steps"]
+    return next(s for s in steps if "gh release view" in str(s.get("run", "")))
+
+
+@pytest.mark.parametrize(
+    ("event", "gh", "refusal"),
+    [
+        pytest.param("workflow_dispatch", "exit 9\n", "would re-publish it", id="dispatch-on-the-tag"),
+        pytest.param("push", "echo '{}'\n", "already published", id="re-run-after-release"),
+        pytest.param("push", "echo 'HTTP 502' >&2; exit 1\n", "could not ask GitHub", id="gh-error-fails-closed"),
+        pytest.param("push", "echo 'release not found' >&2; exit 1\n", None, id="first-push"),
+    ],
+)
+def test_a_published_release_tag_is_never_rebuilt(tmp_path, event, gh, refusal):
+    """A dispatch on a tag ref or a re-run signed under refs/tags/vX.Y.Z, which
+    the verifiers accept, re-pushed all five images under new digests and turned
+    a promoted release back into a pre-release (audit B7-09, I1-11)."""
+    import os
+    import shutil
+
+    bash = shutil.which("bash")
+    assert bash
+    step = _gate_step()
+    assert step["if"] == "startsWith(github.ref, 'refs/tags/v')"
+    fake = _fake_bin(tmp_path, "gh", gh)
+    result = _run(
+        [bash, "-c", step["run"]],
+        {
+            "PATH": f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+            "GITHUB_EVENT_NAME": event,
+            "GITHUB_REF_NAME": "v2.36.0",
+        },
+        cwd=tmp_path,
+    )
+    if refusal is None:
+        assert result.returncode == 0, result.stdout + result.stderr
+    else:
+        assert result.returncode != 0
+        assert "::error::" in result.stdout and refusal in result.stdout, result.stdout + result.stderr
+
+
+def test_every_release_job_waits_for_the_gate():
+    jobs = _workflow("server-release.yml")["jobs"]
+
+    def needs(name: str) -> set[str]:
+        direct = jobs[name].get("needs", [])
+        direct = [direct] if isinstance(direct, str) else direct
+        return set(direct).union(*(needs(n) for n in direct)) if direct else set()
+
+    assert all("gate" in needs(name) for name in jobs if name != "gate")
+
+
+@pytest.mark.parametrize("workflow", ["server-release.yml", "promote-release.yml"])
+def test_no_run_script_interpolates_an_expression(workflow):
+    """`${{ }}` inside `run:` is pasted into the script before bash parses it;
+    tag-derived values reach scripts through `env:` instead (audit B7-09)."""
+    for job in _workflow(workflow)["jobs"].values():
+        for step in job.get("steps", []):
+            assert "${{" not in str(step.get("run", "")), step.get("name")
+
+
+def test_latest_moves_every_verified_digest_and_retries_a_registry_error(tmp_path):
+    """A 5xx on the third image left backend and worker `:latest` on the new tag
+    and the rest on the old one (audit B7-10). Each create is retried, and a
+    `docker` that reads stdin cannot swallow the rest of the digest list."""
+    import os
+    import shutil
+
+    bash = shutil.which("bash")
+    assert bash
+    step = next(
+        s
+        for s in _workflow("promote-release.yml")["jobs"]["promote"]["steps"]
+        if "imagetools create" in str(s.get("run", ""))
+    )
+    calls = tmp_path / "calls"
+    fake = _fake_bin(
+        tmp_path,
+        "docker",
+        f'cat >/dev/null\necho "$*" >> {calls}\n'
+        f'n=$(grep -c "fileheron-frontend@" {calls}); case "$*" in *fileheron-frontend@*) [ "$n" -ge 2 ] || exit 1;; esac\n',
+    )
+    _fake_bin(tmp_path, "sleep", "exit 0\n")
+    images = ["fileheron-backend", "fileheron-worker", "fileheron-frontend"]
+    (tmp_path / "digests").write_text("".join(f"{img} sha256:{str(i) * 64}\n" for i, img in enumerate(images)))
+    result = _run(
+        [bash, "-c", step["run"]],
+        {
+            "PATH": f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+            "GITHUB_REPOSITORY_OWNER": "Owner",
+            "TAG": "v2.36.0",
+        },
+        cwd=tmp_path,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = calls.read_text().splitlines()
+    assert len(lines) == 4  # the frontend's first attempt failed
+    for i, img in enumerate(images):
+        assert (
+            f"--tag ghcr.io/owner/{img}:latest ghcr.io/owner/{img}@sha256:{str(i) * 64}" in lines[-1 if i == 2 else i]
+        )

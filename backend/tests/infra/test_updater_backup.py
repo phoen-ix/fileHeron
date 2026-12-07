@@ -151,8 +151,42 @@ def test_a_failing_dump_fails(executor, docker):
 
 
 def test_a_redis_save_that_does_not_answer_ok_fails(executor, docker):
-    docker.save_reply = "ERR Background save already in progress\n"
+    docker.save_reply = "LOADING Valkey is loading the dataset in memory\n"
     assert _backup(executor) is None
+    assert list(executor.BACKUP_ROOT.iterdir()) == []
+    assert len([c for c, _ in docker.calls if "SAVE" in c]) == 1
+
+
+def _busy(docker, times: int) -> None:
+    replies = ["ERR Background save already in progress\n"] * times
+    real = docker.run
+
+    def run(cmd, **kw):
+        if "SAVE" in cmd and replies:
+            docker.calls.append((cmd, kw))
+            return subprocess.CompletedProcess(cmd, 0, replies.pop(), "")
+        return real(cmd, **kw)
+
+    docker.run = run
+
+
+def test_a_save_refused_by_a_running_bgsave_is_retried(executor, docker, monkeypatch):
+    """Valkey's own automatic BGSAVE makes SAVE answer "in progress" for a
+    while; failing the whole update on that transient is what backup.sh, too,
+    now waits out (I1-13)."""
+    monkeypatch.setattr(executor, "SAVE_BUSY_WAIT_SEC", 0)
+    _busy(docker, 2)
+    assert _backup(executor) is not None
+    assert len([c for c, _ in docker.calls if "SAVE" in c]) == 3
+
+
+def test_a_save_that_stays_busy_fails_and_names_the_reply(executor, docker, monkeypatch):
+    monkeypatch.setattr(executor, "SAVE_BUSY_WAIT_SEC", 0)
+    _busy(docker, executor.SAVE_BUSY_ATTEMPTS)
+    assert _backup(executor) is None
+    assert len([c for c, _ in docker.calls if "SAVE" in c]) == executor.SAVE_BUSY_ATTEMPTS
+    log = json.loads(executor.STATE_FILE.read_text())["log_tail"]
+    assert any("Background save already in progress" in line for line in log), log
     assert list(executor.BACKUP_ROOT.iterdir()) == []
 
 
@@ -256,3 +290,23 @@ def test_abandoned_partials_are_swept_after_three_hours(executor):
     young.mkdir()
     executor.prune_pre_update_backups(3, 30)
     assert _left(executor) == [".partial-young"]
+
+
+def test_the_executor_and_backup_sh_wait_the_same_for_a_busy_save(executor):
+    """Two copies of one rule (60 tries, 5 s apart, on the same reply): pinned
+    together so neither drifts alone."""
+    import re
+
+    from tests.infra.conftest import ROOT
+
+    sh = (ROOT / "scripts" / "backup.sh").read_text()
+    loop = re.search(r"for _ in \$\(seq 1 (\d+)\); do\n.*?redis-cli SAVE.*?\n(.*?)\ndone", sh, re.S)
+    assert loop, "backup.sh's SAVE retry loop moved; update this pin"
+    tries, body = int(loop.group(1)), loop.group(2)
+    wait = re.search(r"\) sleep (\d+) ;;", body)
+    assert (tries, int(wait.group(1)) if wait else None) == (
+        executor.SAVE_BUSY_ATTEMPTS,
+        executor.SAVE_BUSY_WAIT_SEC,
+    )
+    pattern = re.search(r"\*(\S.*?)\*\) sleep", body).group(1).replace("\\ ", " ")
+    assert re.fullmatch(pattern, executor.SAVE_BUSY_REPLY.capitalize())

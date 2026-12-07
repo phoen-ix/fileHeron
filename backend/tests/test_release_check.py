@@ -860,3 +860,68 @@ async def test_only_an_https_release_page_of_the_source_is_linked_and_mailed(
     assert rc.read_cached(db)["latest_url"] == (html_url if kept else None)
     (sent,) = db.query(Notification).filter(Notification.category == NotificationCategory.release_available).all()
     assert sent.payload_json["release_url"] == (html_url if kept else "")
+
+
+# --- an upstream answer is untrusted (audit B7-07) -----------------------------
+
+
+@pytest.mark.asyncio
+async def test_malformed_fields_are_dropped_and_the_check_does_not_raise(db, monkeypatch):
+    """A mirror answered `body: 7` (TypeError at the clip), a dict or a 70 KB
+    string for `published_at` (refused at the bind); `run_check` raised, so
+    "Check now" and a channel save answered 500."""
+    huge = "x" * 70_000
+    payload = [
+        {
+            "tag_name": "v2.99.0",
+            "body": 7,
+            "published_at": {"a": 1},
+            "html_url": "https://github.com/phoen-ix/fileHeron/releases/" + huge,
+        },
+        {"tag_name": "v2.98.0", "body": ["x"], "published_at": huge, "html_url": 5},
+    ]
+    monkeypatch.setattr(rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse(payload)))
+    result = await rc.run_check(db, manual=True)
+    assert result["ok"] is True
+    assert result["latest_version"] == "v2.99.0"
+    cached = rc.read_cached(db)
+    assert cached["latest_body"] is None
+    assert cached["latest_published_at"] is None
+    assert cached["latest_url"] is None
+    assert cached["last_check_error"] is None
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "v1.2." + "9" * 5000,  # int() raises past 4300 digits
+        "v1.2.٣",  # an Arabic-Indic digit that \d matched
+        "v1234567890.0.0",
+    ],
+)
+def test_a_tag_outside_the_ascii_bounded_shape_is_not_a_release(tag):
+    assert rc.version_key(tag) is None
+    assert rc.RELEASE_TAG_RE.fullmatch("v123456789.0.0")
+
+
+@pytest.mark.asyncio
+async def test_a_no_match_message_does_not_echo_an_unbounded_tag(db, monkeypatch):
+    payload = [{"tag_name": "client-" + "x" * 70_000}, {"tag_name": {"not": "a string"}}]
+    monkeypatch.setattr(rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse(payload)))
+    result = await rc.run_check(db, manual=True)
+    assert result["ok"] is False
+    assert "(newest: ?)" in result["error"]
+    assert len(rc.read_cached(db)["last_check_error"]) < 2000
+
+
+@pytest.mark.asyncio
+async def test_an_unforeseen_answer_shape_is_a_failed_check_not_a_raise(db, monkeypatch):
+    def _boom(*_a, **_kw):
+        raise TypeError("unforeseen")
+
+    monkeypatch.setattr(rc, "_select_backend_release", _boom)
+    monkeypatch.setattr(rc.httpx, "AsyncClient", lambda **_kw: _StubClient(_StubResponse([{"tag_name": "v1.0.0"}])))
+    result = await rc.release_check.__wrapped__(None)
+    assert result["ok"] is False
+    assert result["error"] == "unreadable upstream answer - TypeError: unforeseen"
+    assert rc.read_cached(db)["last_check_error"] == result["error"]

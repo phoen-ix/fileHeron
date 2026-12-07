@@ -114,3 +114,32 @@ async def test_a_result_that_merely_says_not_ok_is_still_a_success(db):
     rows = db.query(CronRun).filter(CronRun.job_name == "test_job_not_ok_but_no_signal").all()
     assert len(rows) == 1
     assert rows[0].status == CronRunStatus.success
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_run_is_recorded_as_a_failure_not_left_running(db):
+    """arq's job_timeout and a worker shutdown cancel the task. CancelledError is
+    a BaseException, so the run stayed `running` forever with no audit row."""
+    import asyncio
+
+    from app.services.cron_tracker import CANCELLED_MSG
+
+    @track_cron("test_job_cancelled")
+    async def _job(_ctx):
+        await asyncio.sleep(30)
+
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(_job({}), timeout=0.05)
+
+    db.expire_all()
+    rows = db.query(CronRun).filter(CronRun.job_name == "test_job_cancelled").all()
+    assert [r.status for r in rows] == [CronRunStatus.failure]
+    assert rows[0].completed_at is not None
+    assert rows[0].error_msg == CANCELLED_MSG
+    audit = (
+        db.query(AuditLog)
+        .filter(AuditLog.event_type == AuditEventType.cron_failed.value, AuditLog.target_id == "test_job_cancelled")
+        .all()
+    )
+    assert len(audit) == 1
+    assert audit[0].extra["error"] == CANCELLED_MSG

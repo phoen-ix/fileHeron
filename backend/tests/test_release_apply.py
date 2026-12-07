@@ -278,3 +278,31 @@ async def test_update_endpoint_refuses_a_downgrade(client, db, make_user, login_
         headers=headers,
     )
     assert r.status_code == 200, r.text
+
+
+@pytest.mark.asyncio
+async def test_a_rollback_record_naming_the_running_version_is_not_offered(
+    client, db, make_user, login_as, monkeypatch
+):
+    """After an update rolled itself back, older executors left the public record
+    naming the RUNNING version: the page offered "Roll back to <running>", the
+    shim refused it, and its advice removed the binding (audit B7-04)."""
+    from app import version as version_mod
+
+    make_user(email="adm-rb@test.local", role=UserRole.admin)
+    token, _cookies = await login_as("adm-rb@test.local", "TestPassword123!")
+    headers = {"Authorization": f"Bearer {token}"}
+    monkeypatch.setattr(version_mod, "VERSION", "v2.35.0")
+    release_apply.ROLLBACK_FILE.write_text(json.dumps({"tag": "v2.35.0", "alembic_head": "x"}))
+
+    r = await client.get("/api/admin/system/update-status", headers=headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["rollback_target"] is None
+    r = await client.post("/api/admin/system/rollback", json={"password": "TestPassword123!"}, headers=headers)
+    assert r.status_code == 409, r.text
+    assert r.json()["code"] == "NO_ROLLBACK_TARGET"
+    assert not release_apply.STATE_FILE.exists()
+
+    release_apply.ROLLBACK_FILE.write_text(json.dumps({"tag": "v2.34.0", "alembic_head": "x"}))
+    r = await client.get("/api/admin/system/update-status", headers=headers)
+    assert r.json()["rollback_target"] == "v2.34.0"

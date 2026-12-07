@@ -15,7 +15,7 @@ const { t } = useI18n();
 const apiUrl = ref('');
 let savedUrl = '';
 let urlChanged = false;
-const { loading, saving, errorMsg, onSave } = useSettingsSection({
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
   load: getUpdatesSettings,
   save: () => {
     const next = apiUrl.value.trim();
@@ -39,6 +39,7 @@ const { loading, saving, errorMsg, onSave } = useSettingsSection({
     :loading="loading"
     :saving="saving"
     :error-msg="errorMsg"
+    :load-error="loadError"
     :can-save="!!apiUrl"
     @save="onSave"
   >

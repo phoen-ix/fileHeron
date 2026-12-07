@@ -1113,3 +1113,19 @@ def test_only_a_release_tag_can_be_verified(executor, monkeypatch, ref):
     calls = _canned_cosign(monkeypatch, executor, stdout=_verified("sha256:" + "ab" * 32))
     assert executor.verify_image_signature(ref) is None
     assert calls == []
+
+
+@pytest.mark.parametrize("healthy", [True, False])
+def test_the_rollback_target_moves_only_with_a_healthy_update(executor, flow, healthy):
+    """The shim promotes its private record only on `healthy`. Written before the
+    restart, an update that rolled itself back left the public record naming the
+    running version and the private one the older: a Rollback the shim refuses
+    (audit B7-04)."""
+    _events, state = flow
+    state["health"] = healthy
+    executor.ROLLBACK_FILE.write_text(json.dumps({"tag": "v0.9.0", "alembic_head": None}))
+    executor.main()
+    recorded = json.loads(executor.ROLLBACK_FILE.read_text())
+    assert recorded == (
+        {"tag": "v1.0.0", "alembic_head": "abc123"} if healthy else {"tag": "v0.9.0", "alembic_head": None}
+    )

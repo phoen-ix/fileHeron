@@ -7,7 +7,8 @@ on:
       # convention but for the server stack. Tag like `v0.2.0`.
       - 'v[0-9]+.[0-9]+.[0-9]+'
   # Manual runs are allowed for testing the build path; they push to
-  # ghcr.io with a `dev-<sha>` tag instead of stamping a real release.
+  # ghcr.io with a `dev-<sha>` tag instead of stamping a real release. Only
+  # from a branch: `gate` refuses one on a tag ref.
   workflow_dispatch: {}
 
 permissions:
@@ -52,6 +53,31 @@ jobs:
             exit 1
           fi
           echo "RELEASE_NOTES.md names ${GITHUB_REF_NAME}"
+      # A release tag is built ONCE, by its own push. A dispatch on the tag's
+      # ref, or a re-run after its release exists, signed under
+      # refs/tags/vX.Y.Z - which the updater's verifiers accept - re-pushed all
+      # five images under new digests while `:latest` kept the old ones, and
+      # turned a promoted release back into a pre-release (audit B7-09).
+      - name: A published release tag is never rebuilt
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            echo "::error::a ${GITHUB_EVENT_NAME} run on ${GITHUB_REF_NAME} would re-publish it; run it from a branch to build dev-<sha> images."
+            exit 1
+          fi
+          if gh release view "$GITHUB_REF_NAME" --json tagName >/dev/null 2>gh.err; then
+            echo "::error::${GITHUB_REF_NAME} is already published; a re-run would rebuild its images under new digests. Tag a new patch version instead."
+            exit 1
+          fi
+          if ! grep -q 'release not found' gh.err; then
+            cat gh.err
+            echo "::error::could not ask GitHub whether ${GITHUB_REF_NAME} is published"
+            exit 1
+          fi
 
   # Run the full CI suite against the tagged commit BEFORE building or
   # publishing anything. Reuses ci.yml directly, so the release gate and the
@@ -135,17 +161,20 @@ jobs:
       # A leaked registry token can push an image; it cannot produce that
       # certificate. Signatures attach to the DIGEST, so promote-release.yml's
       # re-tag as `:latest` needs no second signature. A workflow_dispatch run
-      # signs under `refs/heads/<branch>`, which the verifiers reject by design.
+      # signs under `refs/heads/<branch>`, which the verifiers reject by design;
+      # `gate` refuses one on a tag ref, which would sign under the tag.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # Only the immutable version tag is published here. `:latest` moves only
       # when promote-release.yml makes the release stable.
       - name: Compute image tags
         id: tags
+        env:
+          IMAGE: ${{ matrix.image }}
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          REPO_LOWER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
-          BASE="ghcr.io/${REPO_LOWER}/${{ matrix.image }}"
-          echo "tags=${BASE}:${{ steps.meta.outputs.version }}" >> "$GITHUB_OUTPUT"
+          BASE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE}"
+          echo "tags=${BASE}:${VERSION}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: build
@@ -196,9 +225,11 @@ jobs:
       # in v1.25.0/.1 and took prod down.
       - name: Boot-smoke the backend image
         if: ${{ matrix.boot_smoke == true }}
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
         run: |
           set -euo pipefail
-          IMG="$(echo '${{ steps.tags.outputs.tags }}' | cut -d, -f1)"
+          IMG="${TAGS%%,*}"
           echo "::group::boot-smoke $IMG"
           docker network create fhsmoke
           docker run -d --name fhsmoke-db --network fhsmoke \
@@ -269,10 +300,12 @@ jobs:
       # it is pushed).
       - name: Push backend image (post-smoke)
         if: ${{ matrix.boot_smoke == true }}
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
         run: |
           set -euo pipefail
-          IFS=',' read -ra TAGS <<< "${{ steps.tags.outputs.tags }}"
-          for t in "${TAGS[@]}"; do
+          IFS=',' read -ra TAG_LIST <<< "$TAGS"
+          for t in "${TAG_LIST[@]}"; do
             echo "pushing $t"; docker push "$t"
             DIGEST="$(docker buildx imagetools inspect "$t" --format '{{json .Manifest.Digest}}' | tr -d '"')"
             [ -n "$DIGEST" ] || { echo "::error::no digest for $t after push"; exit 1; }

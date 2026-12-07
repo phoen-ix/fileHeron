@@ -147,6 +147,23 @@ describe('AdminScheduledTasks', () => {
     expect(pushToast).toHaveBeenCalled();
   });
 
+  // On the testing channel the release check runs at least hourly (B7-16). The
+  // form keeps the admin's own schedule - saving the capped one made the cap
+  // permanent - and a note says what actually runs.
+  it('says when a task runs more often than its own schedule', async () => {
+    getCrons.mockImplementationOnce(() => {
+      const data = structuredClone(LIST);
+      Object.assign(data.items[1] ?? {}, { runs_every_minutes: 60 });
+      return Promise.resolve({ data });
+    });
+    const w = makeWrapper();
+    await flushPromises();
+    const notes = w.findAll('[data-testid="cron-cap-note"]');
+    expect(notes).toHaveLength(1);
+    expect(notes.at(0)?.text()).toContain('at least every 60 minutes');
+    expect(w.find('input[type="time"]').element).toHaveProperty('value', '02:43');
+  });
+
   it('Run now triggers the cron', async () => {
     const w = makeWrapper();
     await flushPromises();

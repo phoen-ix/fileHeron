@@ -25,6 +25,7 @@ const SCOPES: AutoUpdateScope[] = ['patch', 'minor', 'any'];
 const loading = ref(true);
 const saving = ref(false);
 const errorMsg = ref<string | null>(null);
+const loadError = ref<string | null>(null);
 const saved = ref<AutoUpdateSettingsResponse | null>(null);
 const enabled = ref(false);
 const scope = ref<AutoUpdateScope>('patch');
@@ -57,11 +58,12 @@ function apply(data: AutoUpdateSettingsResponse) {
 async function load() {
   loading.value = true;
   errorMsg.value = null;
+  loadError.value = null;
   try {
     const { data } = await getAutoUpdateSettings();
     apply(data);
   } catch (err) {
-    errorMsg.value = describe(err);
+    loadError.value = describe(err);
   } finally {
     loading.value = false;
   }
@@ -112,6 +114,7 @@ onMounted(load);
     <p class="fh-field-help intro">{{ t('admin_auto_update.intro') }}</p>
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
+    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
     <form v-else class="form" @submit.prevent="onSave">
       <label class="fh-field">

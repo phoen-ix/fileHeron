@@ -125,7 +125,9 @@ async function onCheckNow() {
       );
       return;
     }
-    if (data.latest_version && data.latest_version !== status.value?.version.running) {
+    // The card's own upgrade test, not "differs from running": a testing host
+    // that went back to Stable caches an OLDER release and was told "found".
+    if (data.latest_version && status.value?.version.update_available) {
       ui.pushToast(t('admin_system.update.check_now_toast.found', { v: data.latest_version }), 'success');
     } else {
       ui.pushToast(t('admin_system.update.check_now_toast.none'), 'success');
@@ -228,6 +230,14 @@ function onUpdatesSaved(urlChanged: boolean) {
   autoUpdateKey.value += 1;
   void loadUpdaterStatus();
   ui.pushToast(t('admin_updates.auto_off_after_url'), 'warn', 0);
+}
+
+// A channel change re-ran the release check on the server (stable drops a
+// cached pre-release), so the version card and its Update offer reload too:
+// left stale, Update installed the pre-release the admin had just left.
+function onAutoUpdateSaved() {
+  void loadUpdaterStatus();
+  void load();
 }
 
 async function pollJob(jobId: string) {
@@ -811,7 +821,7 @@ const headlineFailures = computed(() => {
       <h2>{{ t('admin_updates.title') }}</h2>
       <UpdatesSection @saved="onUpdatesSaved" />
       <TunableFields route="admin-system" :headings="false" />
-      <AutoUpdateSection :key="autoUpdateKey" @saved="loadUpdaterStatus" />
+      <AutoUpdateSection :key="autoUpdateKey" @saved="onAutoUpdateSaved" />
     </section>
   </section>
 </template>

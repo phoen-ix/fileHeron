@@ -254,6 +254,19 @@ def _claim_lock():
             handle.close()
 
 
+def fail_if_unclaimed(job_id: str, error: str) -> bool:
+    """Mark job `job_id` failed if it is still `pending` - never claimed by a
+    shim. Returns whether it did. Under the claim lock, so it cannot interleave
+    with a new job being written; the shim treats `failed` as terminal."""
+    with _claim_lock():
+        state = _read_state()
+        if not state or state.get("id") != job_id or state.get("status") != "pending":
+            return False
+        state.update(status="failed", finished_at=_utcnow_iso(), error=error)
+        _write_state_text(json.dumps(state, indent=2))
+    return True
+
+
 def job_options(db, *, backup: bool) -> dict:
     """The `options` block of an update job: whether to back up first, plus the
     registry values the executor applies itself - it alone can see ./backups and

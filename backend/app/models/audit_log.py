@@ -239,6 +239,10 @@ class AuditEventType(str, enum.Enum):
     # addresses that asked for it (no live public link, or its URL could not
     # be rebuilt): they were never told (audit 2026-12, B3-10).
     share_external_link_not_sent = "share_external_link_not_sent"
+    # An operator cleared a user's TOTP and recovery codes (and, if asked, their
+    # passkeys) from the host: `scripts/reset_2fa.py`, for someone who lost
+    # both the authenticator and the codes. Counts only.
+    two_factor_reset = "two_factor_reset"
 
 
 # In SQLite, BigInteger PRIMARY KEY does NOT autoincrement - only INTEGER PK

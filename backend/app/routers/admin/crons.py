@@ -45,6 +45,7 @@ def _items(db: Session, names, tz: str, now) -> list[CronScheduleItem]:
     for name in names:
         spec = cs.REGISTRY[name]
         res = snap.schedules[name]
+        own = snap.configured[name]
         last = latest.get(name)
         c = counts.get(name, {})
         last_status = None
@@ -56,12 +57,19 @@ def _items(db: Session, names, tz: str, now) -> list[CronScheduleItem]:
                 name=name,
                 group=spec.group,
                 description=spec.description,
-                enabled=res.enabled,
-                kind=res.kind,
-                interval_minutes=res.interval_minutes,
-                daily_time=res.daily_time,
+                enabled=own.enabled,
+                kind=own.kind,
+                interval_minutes=own.interval_minutes,
+                daily_time=own.daily_time,
                 min_interval_minutes=spec.min_interval_min,
-                alert_on_failure=res.alert_on_failure,
+                alert_on_failure=own.alert_on_failure,
+                # Set when the task runs more often than its own schedule says
+                # (the release check on the testing channel); Next run follows it.
+                runs_every_minutes=(
+                    res.interval_minutes
+                    if res.enabled and (res.kind, res.interval_minutes) != (own.kind, own.interval_minutes)
+                    else None
+                ),
                 last_run_at=(last.started_at.isoformat() if last and last.started_at else None),
                 last_status=last_status,
                 last_duration_ms=(last.duration_ms if last else None),

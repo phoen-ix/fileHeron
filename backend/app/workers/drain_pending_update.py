@@ -42,6 +42,7 @@ async def drain_pending_update(_ctx) -> dict:
         # How a handed-off update ended: one kv read when nothing was handed
         # off, and never allowed to stop the drain below.
         try:
+            maintenance_svc.fail_unclaimed_handoff(db)
             reported = maintenance_svc.report_handoff_outcome(db)
         except Exception:
             db.rollback()
@@ -52,8 +53,12 @@ async def drain_pending_update(_ctx) -> dict:
             # hand-off that never produced a new container (the executor died,
             # the pull failed). The new backend clears the gate on boot; this
             # is the other end of that, so a failed update cannot leave the
-            # instance refusing transfers forever (flow-maintenance-5).
-            out: dict = {"pending": False, "lifted": _lift_if_stale(db)}
+            # instance refusing transfers forever (flow-maintenance-5). A job
+            # that has just ended lifts it at once: one that failed without
+            # touching the app (a failed pull or pre-update backup) restarts
+            # nothing, and transfers were refused 30 more minutes for it.
+            lifted = maintenance_svc.clear_maintenance_after_update(db) if reported else _lift_if_stale(db)
+            out: dict = {"pending": False, "lifted": lifted}
             if reported:
                 out["reported"] = reported
             return out
@@ -69,8 +74,9 @@ def _lift_if_stale(db) -> bool:
     # An update that is still RUNNING is not a hand-off that produced nothing:
     # a pre-update backup plus a MariaDB major upgrade can outlast the stale
     # window, and lifting the gate then lets new transfers start against a
-    # stack about to restart. The 6 h cap in clear_maintenance_after_update
-    # still bounds a job file stuck in-flight.
+    # stack about to restart. A job no shim ever claimed is failed after the
+    # stale window (`fail_unclaimed_handoff`); a claimed one is bounded by the
+    # shim's own stuck detector.
     from ..services import release_apply
 
     if release_apply.get_version().get("job_in_progress"):

@@ -388,6 +388,19 @@ def _refuse_downgrade(target_tag: str) -> None:
         )
 
 
+def _rollback_target(status: dict) -> str | None:
+    """The recorded rollback target, or None when it names the running version.
+
+    An update that rolled itself back left the public record naming the version
+    it restored (older executors wrote it before the health check); the shim
+    refuses that rollback, and its advice - delete the private record - loses
+    the binding until the next healthy update."""
+    from ...version import VERSION
+
+    target = status.get("rollback_target")
+    return None if target == VERSION else target
+
+
 @router.get("/system/update-status", response_model=UpdaterStatus)
 def update_status(db: Session = Depends(get_db), _admin: User = Depends(get_current_admin)) -> dict:
     """Read-only: what's the updater's current state? Returns
@@ -397,6 +410,7 @@ def update_status(db: Session = Depends(get_db), _admin: User = Depends(get_curr
     from ...services import release_apply, settings_registry
 
     status = release_apply.get_version()
+    status["rollback_target"] = _rollback_target(status)
     status["backup_default"] = bool(settings_registry.effective(db, settings_registry.K.UPDATES_BACKUP_DEFAULT))
     status["backup_on_db_change"] = bool(
         settings_registry.effective(db, settings_registry.K.UPDATES_BACKUP_ON_DB_CHANGE)
@@ -536,6 +550,8 @@ def apply_rollback(
     from ...services.audit import record_audit_event
 
     _verify_password_or_403(db, admin, payload.password, request=request)
+    if _rollback_target(release_apply.get_version()) is None:
+        raise AppError(409, "NO_ROLLBACK_TARGET", "No previous version to roll back to.")
     release_apply.assert_rollback_can_read_files(db)
     result = release_apply.apply(action="rollback", target_tag=None)
 

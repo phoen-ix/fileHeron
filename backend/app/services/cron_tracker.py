@@ -23,6 +23,7 @@ record; cron_runs is a sliding operator window.
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import logging
 import time
@@ -64,6 +65,8 @@ _DEDUP_TTL_SEC = 3600
 # audit rows and five `notify_admin_error` enqueues. A job that never sets this
 # key is unaffected.
 CRON_FAILED_KEY = "cron_failed"
+
+CANCELLED_MSG = "cancelled (job_timeout or worker shutdown)"
 
 
 def exc_summary(exc: BaseException) -> str:
@@ -324,6 +327,20 @@ def track_cron(job_name: str) -> Callable[[Callable[..., Awaitable[Any]]], Calla
                     error_msg=str(exc),
                     exception_type=type(exc).__name__,
                     traceback_text=tb,
+                )
+                raise
+            except asyncio.CancelledError:
+                # arq's job_timeout and a worker shutdown CANCEL the task, and
+                # CancelledError is a BaseException: without this arm the row
+                # stayed `running` until the 30-day prune, with no audit row and
+                # no alert. Whether it was the timeout or a stop is not knowable
+                # here; the message says both.
+                _record_failure(
+                    job_name,
+                    row,
+                    int((time.monotonic() - t0) * 1000),
+                    error_msg=CANCELLED_MSG,
+                    exception_type="CancelledError",
                 )
                 raise
 

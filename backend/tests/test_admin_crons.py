@@ -84,3 +84,43 @@ async def test_non_admin_forbidden(make_user, client, login_as):
     make_user(email="emp@test.local", role=UserRole.employee, password=PW)
     t = (await login_as("emp@test.local", PW))[0]
     assert (await client.get("/api/admin/crons", headers=_h(t))).status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+async def test_on_testing_the_page_edits_the_admins_own_release_check_schedule(make_user, db, client, login_as):
+    """On the testing channel the release check runs at least hourly (audit
+    B7-16). The page listed that CAPPED schedule in its form, so saving the row
+    as shown - say, to turn its failure alert on - stored the cap as the admin's
+    own schedule, and it outlived a switch back to stable. The form now carries
+    what the admin stored; the hourly cadence is a note beside it."""
+    from datetime import datetime, timedelta
+
+    t = await _admin_token(make_user, login_as)
+    s.set_value(db, key="cron.release_check.kind", value="daily", actor=None)
+    s.set_value(db, key="cron.release_check.daily_time", value="04:00", actor=None)
+    s.set_value(db, key=s.Keys.UPDATES_CHANNEL, value="testing", actor=None)
+    db.commit()
+
+    r = await client.get("/api/admin/crons", headers=_h(t))
+    row = next(i for i in r.json()["items"] if i["name"] == "release_check")
+    assert (row["kind"], row["daily_time"], row["runs_every_minutes"]) == ("daily", "04:00", 60)
+    nxt = datetime.fromisoformat(row["next_run_at"])
+    assert nxt - datetime.now(nxt.tzinfo) <= timedelta(minutes=60), "Next run follows what actually runs"
+    others = [i["runs_every_minutes"] for i in r.json()["items"] if i["name"] != "release_check"]
+    assert others == [None] * len(others)
+
+    row["alert_on_failure"] = True
+    put = await client.put(
+        "/api/admin/crons/release_check",
+        json={k: row[k] for k in ("enabled", "kind", "interval_minutes", "daily_time", "alert_on_failure")},
+        headers=_h(t),
+    )
+    assert put.status_code == 200, put.text
+    db.expire_all()
+    assert (s.get(db, "cron.release_check.kind"), s.get(db, "cron.release_check.daily_time")) == ("daily", "04:00")
+
+    s.set_value(db, key=s.Keys.UPDATES_CHANNEL, value="stable", actor=None)
+    db.commit()
+    r = await client.get("/api/admin/crons", headers=_h(t))
+    row = next(i for i in r.json()["items"] if i["name"] == "release_check")
+    assert (row["kind"], row["runs_every_minutes"]) == ("daily", None)

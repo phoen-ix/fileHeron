@@ -45,7 +45,15 @@ def set_enabled(
     request=None,
     audit: bool = True,
 ) -> None:
-    """Flip the flag (and optional banner message). Caller commits."""
+    """Flip the flag (and optional banner message). Caller commits.
+
+    A flip either way also drops the update hand-off stamp: it explains only the
+    maintenance a hand-off turned on. Kept after an admin had switched that off
+    by hand, it later let the drain lift maintenance the admin turned on for a
+    restore or a storage move, unaudited. Editing the banner while an update
+    runs flips nothing and keeps it."""
+    if enabled != is_enabled(db):
+        set_handoff_at(db, None, actor=actor)
     settings_svc.set_value(
         db,
         key=settings_svc.Keys.MAINTENANCE_ENABLED,
@@ -340,6 +348,32 @@ def handoff_age_sec(stamp: str | None) -> float | None:
 def _handoff_is_stale(stamp: str) -> bool:
     age = handoff_age_sec(stamp)
     return age is None or age > _HANDOFF_MAX_AGE_SEC
+
+
+def fail_unclaimed_handoff(db: Session) -> bool:
+    """Fail a handed-off job the updater has not even claimed HANDOFF_STALE_MIN
+    after the hand-off. Returns whether it did.
+
+    The shim claims a job within seconds, so one still `pending` then means no
+    shim is running, and `pending` counts as in flight: nothing lifted the gate,
+    nothing reported, and past the 6 h stamp bound not even a restart lifted it.
+    Failed in the job file, it is reported like any failed update and the gate
+    lifts, a shim started later does not run it unannounced, and Update is no
+    longer refused as in progress."""
+    record = get_handoff_job(db)
+    age = handoff_age_sec(get_handoff_at(db))
+    if record is None or age is None or age < HANDOFF_STALE_MIN * 60:
+        return False
+    from .release_apply import fail_if_unclaimed
+
+    error = (
+        f"the updater did not pick this job up within {HANDOFF_STALE_MIN} min - is the "
+        "updater-shim container running? Nothing was changed."
+    )
+    if not fail_if_unclaimed(str(record.get("job_id") or ""), error):
+        return False
+    logger.warning("handed-off update job %s was never claimed; marked failed", record.get("job_id"))
+    return True
 
 
 def clear_maintenance_after_update(db: Session) -> bool:

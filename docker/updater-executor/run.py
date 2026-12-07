@@ -1687,18 +1687,30 @@ def _dump_database(dest: Path, db_name: str, password: str) -> bool:
     return True
 
 
+# Valkey refuses SAVE while its own automatic BGSAVE runs (the default `save`
+# points): a transient, not a reason to fail the update. backup.sh waits the
+# same 60 x 5 s for it.
+SAVE_BUSY_REPLY = "background save already in progress"
+SAVE_BUSY_ATTEMPTS = 60
+SAVE_BUSY_WAIT_SEC = 5
+
+
 def _snapshot_redis(dest: Path) -> bool:
-    try:
-        save = subprocess.run(
-            ["docker", "compose", "-f", str(COMPOSE_FILE), "exec", "-T", "redis", "redis-cli", "SAVE"],
-            capture_output=True,
-            text=True,
-            cwd=str(WORKSPACE),
-            timeout=600,
-        )
-    except (OSError, subprocess.TimeoutExpired) as e:
-        log_line(f"ERROR redis SAVE failed: {type(e).__name__}")
-        return False
+    for _attempt in range(SAVE_BUSY_ATTEMPTS):
+        try:
+            save = subprocess.run(
+                ["docker", "compose", "-f", str(COMPOSE_FILE), "exec", "-T", "redis", "redis-cli", "SAVE"],
+                capture_output=True,
+                text=True,
+                cwd=str(WORKSPACE),
+                timeout=600,
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            log_line(f"ERROR redis SAVE failed: {type(e).__name__}")
+            return False
+        if SAVE_BUSY_REPLY not in save.stdout.lower():
+            break
+        time.sleep(SAVE_BUSY_WAIT_SEC)
     if save.returncode != 0 or save.stdout.strip() != "OK":
         log_line(f"ERROR redis SAVE answered {save.stdout.strip()[:100]!r}")
         return False
@@ -2077,22 +2089,6 @@ def main() -> int:
     # Persist FH_TAG before up -d so a mid-recreate crash leaves the
     # next `docker compose up` consistent with the requested tag.
     write_current_tag(target_tag)
-    # Record where a later rollback should go, including the pre-update alembic
-    # head so it can stamp the DB pointer back across any migration this update
-    # applied.
-    #
-    # A ROLLBACK also has to update it, and used to not: after rolling B -> A
-    # the file still said "roll back to A", so the SPA offered a Rollback button
-    # that would have redeployed the version the operator was already on, while
-    # the version they had just fled (B) was no longer recorded anywhere (audit
-    # 2026-07-30, flow-selfupdate-10). The rollback target after rolling back is
-    # the tag we just left.
-    if previous_tag != target_tag:
-        try:
-            _write_rollback_file(rollback_anchor, previous_head)
-            log_line(f"rollback target recorded: {rollback_anchor} (head={previous_head})")
-        except Exception as e:
-            log_line(f"WARN rollback-target write failed: {e}")
 
     write_job_field(status="restarting")
     set_phase("restarting_app")
@@ -2140,6 +2136,29 @@ def main() -> int:
     if set(plan.services) - DATA_SERVICES:
         set_phase("syncing_services")
         sync_remaining_infra(plan, target_tag)
+
+    # Record where a later rollback should go, including the pre-update alembic
+    # head so it can stamp the DB pointer back across any migration this update
+    # applied.
+    #
+    # Only now, as the job turns healthy: the shim promotes its private record
+    # only on `healthy`. Written before the restart, an update that then rolled
+    # itself back left this naming the version running again while the private
+    # record kept the older one, so the page offered a Rollback the shim
+    # refuses (audit B7-04).
+    #
+    # A ROLLBACK also has to update it, and used to not: after rolling B -> A
+    # the file still said "roll back to A", so the SPA offered a Rollback button
+    # that would have redeployed the version the operator was already on, while
+    # the version they had just fled (B) was no longer recorded anywhere (audit
+    # 2026-07-30, flow-selfupdate-10). The rollback target after rolling back is
+    # the tag we just left.
+    if previous_tag != target_tag:
+        try:
+            _write_rollback_file(rollback_anchor, previous_head)
+            log_line(f"rollback target recorded: {rollback_anchor} (head={previous_head})")
+        except Exception as e:
+            log_line(f"WARN rollback-target write failed: {e}")
 
     write_job_field(status="healthy", finished_at=utcnow_iso())
 

@@ -377,6 +377,99 @@ async def test_a_reporting_failure_never_stops_the_drain(db, monkeypatch):
     assert out["pending"] is False and "reported" not in out
 
 
+def _age_hand_off(db, minutes: int) -> None:
+    maintenance_svc.set_handoff_at(db, (utc_now() - timedelta(minutes=minutes)).isoformat())
+    db.commit()
+
+
+@pytest.mark.asyncio
+async def test_a_handed_off_update_that_failed_lifts_maintenance_at_once(db, monkeypatch):
+    """A job that failed without touching the app (a failed pull or pre-update
+    backup) restarts nothing; uploads and downloads were refused 30 more minutes."""
+    from app.workers import drain_pending_update as drain
+
+    job_id = _hand_off(db, monkeypatch, origin="admin")
+    assert maintenance_svc.is_enabled(db) is True
+    _finish(job_id, "failed", error="executor pull failed")
+    monkeypatch.setattr(drain, "SessionLocal", lambda: db)
+    out = await drain.drain_pending_update(None)
+    assert out == {"pending": False, "lifted": True, "reported": "failed"}
+    assert maintenance_svc.is_enabled(db) is False
+    assert maintenance_svc.get_handoff_at(db) is None
+
+
+@pytest.mark.asyncio
+async def test_a_job_no_shim_claims_is_failed_reported_and_lifted_after_the_stale_window(db, make_user, monkeypatch):
+    """`pending` counts as in flight, so with the shim stopped nothing ever
+    lifted maintenance or reported the update; past 6 h not even a restart did."""
+    from app.workers import drain_pending_update as drain
+
+    admin = _admin(make_user)
+    job_id = _hand_off(db, monkeypatch)
+    monkeypatch.setattr(drain, "SessionLocal", lambda: db)
+    _age_hand_off(db, maintenance_svc.HANDOFF_STALE_MIN - 1)
+    assert (await drain.drain_pending_update(None))["lifted"] is False
+    assert json.loads(release_apply.STATE_FILE.read_text())["status"] == "pending"
+
+    _age_hand_off(db, maintenance_svc.HANDOFF_STALE_MIN + 1)
+    out = await drain.drain_pending_update(None)
+    assert out == {"pending": False, "lifted": True, "reported": "failed"}
+    job = json.loads(release_apply.STATE_FILE.read_text())
+    assert job["id"] == job_id and job["status"] == "failed"
+    assert "did not pick this job up" in job["error"]
+    assert _audit(db, AuditEventType.update_failed)[0].extra["error"] == job["error"]
+    assert maintenance_svc.is_enabled(db) is False
+    assert release_apply.get_version()["job_in_progress"] is None
+    reasons = [n.payload_json["reason"] for n in db.query(Notification).filter(Notification.user_id == admin.id)]
+    assert "update_failed" in reasons
+
+
+@pytest.mark.asyncio
+async def test_a_claimed_job_is_left_to_the_shim(db, monkeypatch):
+    """Once claimed, the shim's stuck detector owns the job; a long backup or a
+    MariaDB upgrade must not be failed from here."""
+    from app.workers import drain_pending_update as drain
+
+    job_id = _hand_off(db, monkeypatch)
+    _finish(job_id, "restarting")
+    _age_hand_off(db, maintenance_svc.HANDOFF_STALE_MIN + 5)
+    monkeypatch.setattr(drain, "SessionLocal", lambda: db)
+    assert (await drain.drain_pending_update(None))["lifted"] is False
+    assert json.loads(release_apply.STATE_FILE.read_text())["status"] == "restarting"
+    assert maintenance_svc.is_enabled(db) is True
+
+
+@pytest.mark.asyncio
+async def test_maintenance_an_admin_turns_on_after_a_failed_hand_off_is_not_lifted(
+    client, db, make_user, login_as, monkeypatch
+):
+    """Switched off by hand, the hand-off stamp stayed; the admin's own
+    maintenance later (a restore, a storage move) was lifted by the drain within
+    a minute, unaudited."""
+    from app.workers import drain_pending_update as drain
+
+    headers = await _headers(make_user, login_as)
+    job_id = _hand_off(db, monkeypatch, origin="admin")
+    _finish(job_id, "failed")
+    maintenance_svc.report_handoff_outcome(db)  # reported, maintenance still on
+    _age_hand_off(db, maintenance_svc.HANDOFF_STALE_MIN + 5)
+
+    # Editing the banner while maintenance is on flips nothing and keeps the stamp.
+    r = await client.put("/api/admin/settings/maintenance", json={"enabled": True, "message": "x"}, headers=headers)
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    assert maintenance_svc.get_handoff_at(db) is not None
+    for enabled in (False, True):
+        r = await client.put("/api/admin/settings/maintenance", json={"enabled": enabled}, headers=headers)
+        assert r.status_code == 200, r.text
+    db.expire_all()
+    assert maintenance_svc.get_handoff_at(db) is None
+
+    monkeypatch.setattr(drain, "SessionLocal", lambda: db)
+    assert (await drain.drain_pending_update(None))["lifted"] is False
+    assert maintenance_svc.is_enabled(db) is True
+
+
 # --- the routes -------------------------------------------------------------------------
 
 

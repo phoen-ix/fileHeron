@@ -33,6 +33,10 @@ services:
       TEST_ACCOUNT_DISPLAY_NAME: E2E User
       # The stand-in IdP below speaks plain http inside the compose network.
       OIDC_ALLOW_INSECURE_HTTP: "true"
+      # The webhook specs' receivers are compose services; a set value REPLACES
+      # the derived own-network list (utils/net.own_networks), so name an
+      # address nothing uses (TEST-NET-1) and the in-network sinks stay allowed.
+      WEBHOOK_OWN_NETWORK_CIDRS: "192.0.2.0/24"
 
   worker:
     build:
@@ -45,6 +49,10 @@ services:
     environment:
       ENVIRONMENT: development
       AV_SKIP: "true"
+      # The webhook specs' receivers are compose services; a set value REPLACES
+      # the derived own-network list (utils/net.own_networks), so name an
+      # address nothing uses (TEST-NET-1) and the in-network sinks stay allowed.
+      WEBHOOK_OWN_NETWORK_CIDRS: "192.0.2.0/24"
 
   frontend:
     build:

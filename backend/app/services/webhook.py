@@ -22,6 +22,8 @@ from sqlalchemy.orm import Session
 from ..models.audit_log import AuditEventType
 from ..models.webhook import Webhook
 from ..utils.crypto import random_token
+from ..utils.net import assert_public_http_url
+from ..utils.timeutil import utc_now_aware
 from . import job_queue
 
 logger = logging.getLogger("fileheron.webhook")
@@ -58,6 +60,21 @@ def is_webhook_event(event_type: str) -> bool:
     return event_type in _WEBHOOK_EVENTS_SET
 
 
+def assert_target_allowed(url: str) -> None:
+    """The ONE address policy for a webhook URL - at create, at update and on
+    every delivery attempt (a config-backup import writes rows past the first
+    two). Raises AppError(400, URL_BLOCKED / URL_NOT_ALLOWED).
+
+    A self-hosted receiver on the LAN is legitimate, so private ranges pass -
+    except this instance's own compose network and its gateway (the docker
+    host). Admitted, a compromised admin session could point a webhook at
+    `http://tusd:8080/` or the bridge gateway, press Test, and read the delivery
+    log (status, refused, timeout) as a port scan of the host and the compose
+    services, or POST blind to anything there that trusts the network.
+    """
+    assert_public_http_url(url, allow_private=True, require_https=False, refuse_own_networks=True)
+
+
 def generate_secret() -> str:
     """A fresh HMAC signing secret (shown once to the admin)."""
     return random_token(32)
@@ -84,8 +101,16 @@ def emit_after_commit(db: Session, event_type: str, payload: dict) -> None:
     with no `webhook_deliveries` row to show for it, because the worker owns
     that row (audit #2). A fresh session has its own transaction and is under no
     such restriction; it only reads subscriptions.
+
+    `occurred_at` is stamped HERE, while the event happens, and rides in the
+    job's payload, so every attempt signs the same event time. The worker used
+    to stamp its own send time per attempt (a retried event arrived up to ~2
+    minutes "late", with a different time per attempt) and without an offset,
+    which a receiver parsing local time filed hours off.
     """
     from ..database import SessionLocal, run_after_commit
+
+    payload = {**payload, "occurred_at": utc_now_aware().isoformat()}
 
     def _fan_out() -> None:
         s = SessionLocal()

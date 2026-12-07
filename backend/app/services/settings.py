@@ -476,6 +476,30 @@ def get(db: Session, key: str) -> str | None:
     return _decode(row.value, row.is_encrypted, where="get")
 
 
+def get_for_update(db: Session, key: str) -> str | None:
+    """Lock `key`'s row (SELECT ... FOR UPDATE) and return its value AS OF THE
+    LOCK, for a read-modify-write. Build the write from this value, never from a
+    `get` in the same transaction.
+
+    `get` answers from the request cache, loaded when this Session first read
+    the table, and a re-selected row already in the identity map keeps its old
+    attributes - so after waiting on another writer's lock, `get` still returned
+    the value from before that writer committed, and the write erased its change
+    (the scan-guard allowlist, audit 2026-12). `populate_existing` takes the
+    locked read instead. Under REPEATABLE READ only a locking read sees what
+    committed after the transaction's first read, so a later plain SELECT here
+    may still answer from before the lock.
+
+    None when no row exists: there is nothing to lock, and the unique key on
+    `app_settings.key` (or, on MariaDB, a deadlock on the gap lock) decides a
+    concurrent first insert.
+    """
+    row = db.query(AppSetting).filter(AppSetting.key == key).with_for_update().populate_existing().one_or_none()
+    if row is None:
+        return None
+    return _decode(row.value, row.is_encrypted, where="get_for_update")
+
+
 def set_value(
     db: Session,
     *,

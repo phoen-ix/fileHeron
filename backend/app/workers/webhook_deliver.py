@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC
 
 import httpx
 
@@ -21,7 +22,6 @@ from ..services import job_queue
 from ..services import webhook as webhook_svc
 from ..utils.columns import declared_width
 from ..utils.crypto import SecretUndecryptableError, decrypt_setting
-from ..utils.net import assert_public_http_url
 from ..utils.timeutil import utc_now
 
 logger = logging.getLogger("fileheron.workers.webhook_deliver")
@@ -33,11 +33,16 @@ _TIMEOUT_SEC = 5.0
 _BACKOFF = {1: 5, 2: 15, 3: 30, 4: 60}
 
 
-def _body_bytes(event_type: str, delivery_id: int, payload: dict) -> bytes:
+def _body_bytes(event_type: str, delivery: WebhookDelivery, payload: dict) -> bytes:
+    # The event time `webhook.emit_after_commit` stamped, constant across
+    # retries. A payload without one (the Test ping, a job queued before the
+    # field existed) takes the delivery row's creation - still one time per
+    # delivery, never this attempt's. Always with an explicit offset.
+    occurred_at = payload.get("occurred_at") or delivery.created_at.replace(tzinfo=UTC).isoformat()
     body = {
         "event": event_type,
-        "occurred_at": utc_now().isoformat(),
-        "delivery_id": delivery_id,
+        "occurred_at": occurred_at,
+        "delivery_id": delivery.id,
         "actor_user_id": payload.get("actor_user_id"),
         "target_type": payload.get("target_type"),
         "target_id": payload.get("target_id"),
@@ -92,7 +97,7 @@ async def webhook_deliver(
         # must NOT terminally kill a legitimate webhook - fall through to the
         # normal POST path so it fails + retries.
         try:
-            assert_public_http_url(wh.url, allow_private=True, require_https=False)
+            webhook_svc.assert_target_allowed(wh.url)
         except AppError as e:
             if (e.details or {}).get("reason") != "unresolved":
                 delivery.attempts = attempt
@@ -119,7 +124,7 @@ async def webhook_deliver(
             db.commit()
             return {"delivery_id": delivery.id, "status": "failed"}
 
-        body = _body_bytes(event_type, delivery.id, payload)
+        body = _body_bytes(event_type, delivery, payload)
         headers = {
             "Content-Type": "application/json",
             "User-Agent": "fileHeron-webhook/1",

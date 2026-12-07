@@ -84,6 +84,27 @@ def multi_network(db: Session, *, cutoff: datetime, threshold: int) -> list[Find
     ]
 
 
+# The LoginAttempt outcomes that mean "a submitted secret was wrong" - what the
+# shared-egress RATIO weighs successes against, in `login_stuffing` and in the
+# scan guard's `_shared_egress_suppresses` alike: one tuple, so the two
+# detectors cannot tell different stories about one address. Counting
+# `outcome != success` instead is wrong in the dangerous direction: it sweeps in
+# `rate_limited`, `locked`, `account_disabled` and `email_not_verified`, which a
+# locked-out office generates in volume, raising the bar its successes must
+# clear and withholding the exemption from exactly that office. (The guard's
+# offence counter picks the same class of failure out of envelope codes, in
+# `scan_guard._COUNTABLE_AUTH_CODES`.)
+COUNTABLE_LOGIN_OUTCOMES = (
+    LoginOutcome.bad_password.value,
+    LoginOutcome.bad_totp.value,
+    LoginOutcome.bad_recovery.value,
+    LoginOutcome.unknown_email.value,
+    # A refused passkey (unknown, bad signature, wrong handle, no UV) is a
+    # submitted secret that was wrong, like a bad password (audit B1-13 made
+    # /webauthn/complete and the passkey sign-in write it).
+    LoginOutcome.bad_passkey.value,
+)
+
 # A source is treated as ordinary shared egress when its successes are a
 # meaningful share of its traffic. One success against fifty failures is a
 # stuffer who got in once; fifty successes against fifty failures is an office.
@@ -124,26 +145,37 @@ def login_stuffing(db: Session, *, cutoff: datetime, threshold: int) -> list[Fin
     many people signing in successfully alongside a few fat-fingered failures.
     What is no longer excluded is a source that is overwhelmingly failures with
     one success in it.
+
+    Two different counts, on purpose. The THRESHOLD counts every non-success row
+    (a 429 included), because the per-IP login limiter caps the wrong-secret
+    rows near 50 per window, so counting only those would stop this firing at
+    the default threshold. The RATIO weighs successes against
+    `COUNTABLE_LOGIN_OUTCOMES` only, like the scan guard: an office whose stuck
+    client logged sixty `rate_limited` rows beside three typos and ten sign-ins
+    is shared egress, not a stuffer.
     """
     cnt = func.count()
     # Counted per (address, account) in SQL and folded into sources here, since
     # SQL has no portable "the /64 of". A row with no email (a 429) adds to the
     # volume, as COUNT(*) did, and never to the accounts.
     failures: dict[str, int] = {}
+    wrong_secrets: dict[str, int] = {}
     accounts: dict[str, set[str]] = {}
-    for ip, email, n in (
-        db.query(LoginAttempt.ip, LoginAttempt.email, cnt)
+    for ip, email, outcome, n in (
+        db.query(LoginAttempt.ip, LoginAttempt.email, LoginAttempt.outcome, cnt)
         .filter(
             LoginAttempt.attempted_at >= cutoff,
             LoginAttempt.outcome != LoginOutcome.success.value,
             LoginAttempt.ip.isnot(None),
         )
-        .group_by(LoginAttempt.ip, LoginAttempt.email)
+        .group_by(LoginAttempt.ip, LoginAttempt.email, LoginAttempt.outcome)
     ):
         if ip is None:
             continue
         source = source_of(ip)
         failures[source] = failures.get(source, 0) + int(n)
+        if outcome in COUNTABLE_LOGIN_OUTCOMES:
+            wrong_secrets[source] = wrong_secrets.get(source, 0) + int(n)
         if email is not None:
             accounts.setdefault(source, set()).add(email)
     candidates = {
@@ -179,5 +211,6 @@ def login_stuffing(db: Session, *, cutoff: datetime, threshold: int) -> list[Fin
             {"ip": source, "failures": n, "distinct_emails": len(accounts[source])},
         )
         for source, n in failures.items()
-        if source in candidates and not _looks_like_shared_egress(n, successes.get(source, 0))
+        if source in candidates
+        and not _looks_like_shared_egress(wrong_secrets.get(source, 0), successes.get(source, 0))
     ]

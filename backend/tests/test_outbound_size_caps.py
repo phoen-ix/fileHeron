@@ -181,7 +181,7 @@ async def test_webhook_delivery_never_reads_the_response_body(db, monkeypatch):
     )
     db.add(wh)
     db.commit()
-    monkeypatch.setattr(wd, "assert_public_http_url", lambda *a, **k: None)
+    monkeypatch.setattr(wd.webhook_svc, "assert_target_allowed", lambda *a, **k: None)
     serve(monkeypatch, lambda _r: httpx.Response(200, stream=_Exploding()))
     res = await wd.webhook_deliver(None, wh.id, "share_created", {"target_id": "x"})
     assert res["status"] == "sent"

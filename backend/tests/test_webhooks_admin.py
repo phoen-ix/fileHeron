@@ -12,9 +12,9 @@ def _bypass_webhook_url_check(monkeypatch):
     """These CRUD tests use example hostnames that don't resolve; bypass the
     SSRF/DNS check so they exercise CRUD, not network resolution. The real guard
     is covered by test_webhook_ssrf.py and test_ssrf_guard.py."""
-    from app.routers.admin import webhooks as wh_router
+    from app.services import webhook as webhook_svc
 
-    monkeypatch.setattr(wh_router, "assert_public_http_url", lambda *a, **k: None)
+    monkeypatch.setattr(webhook_svc, "assert_target_allowed", lambda *a, **k: None)
 
 
 @pytest.fixture

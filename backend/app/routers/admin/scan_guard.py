@@ -7,9 +7,11 @@ which is already ~1500 lines. Same shape as `admin/imap.py` and `admin/backup.py
 from __future__ import annotations
 
 import ipaddress
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from fastapi import APIRouter, Depends, Query, Request, status
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from ...dependencies import get_current_admin, get_db
@@ -33,6 +35,30 @@ from ...utils.client_ip import get_client_ip, is_blockable, normalize_ip
 from ...utils.timeutil import utc_now
 
 router = APIRouter()
+
+# MariaDB's ER_LOCK_DEADLOCK.
+_DEADLOCK = 1213
+
+
+@contextmanager
+def _allowlist_race_is_a_conflict(db: Session) -> Iterator[None]:
+    """Two admins wrote the first allowlist row at the same moment; one retry
+    succeeds against the row the winner created.
+
+    With no row yet there is nothing to lock. On MariaDB (REPEATABLE READ) both
+    `FOR UPDATE`s take the same gap lock, both INSERTs then wait on the other's,
+    and InnoDB aborts one with 1213 - an OperationalError, which answered 500.
+    Under READ COMMITTED or SQLite the unique key on `app_settings.key` raises
+    IntegrityError instead. Either way InnoDB or the rollback here has undone
+    the whole transaction, a released block included.
+    """
+    try:
+        yield
+    except (IntegrityError, OperationalError) as exc:
+        if isinstance(exc, OperationalError) and (getattr(exc.orig, "args", None) or (None,))[0] != _DEADLOCK:
+            raise
+        db.rollback()
+        raise AppError(409, "CONFLICT_RETRY", "The allowlist changed at the same time. Retry.") from None
 
 
 def _to_row(row: IpBlock) -> IpBlockRow:
@@ -81,6 +107,9 @@ def update_scan_guard(
 ) -> ScanGuardSettingsResponse:
     guard_svc.update_settings(db, values=payload.model_dump(), actor=admin, request=request)
     db.commit()
+    # After the commit, like every other writer here: the process must see its
+    # own change at once, and a refresh before the commit reads the old rows.
+    guard_svc.reset_cache()
     return _settings_response(db)
 
 
@@ -244,8 +273,9 @@ def allow_block(
     that the guard will simply block again, and the admin would have to notice
     the second half failed.
     """
-    row, entries = guard_svc.release_and_allow(db, block_id=block_id, actor=admin, request=request)
-    db.commit()
+    with _allowlist_race_is_a_conflict(db):
+        row, entries = guard_svc.release_and_allow(db, block_id=block_id, actor=admin, request=request)
+        db.commit()
     guard_svc.reset_cache()
     return AllowBlockResponse(block=_to_row(row), allowlist=entries["entries"])
 
@@ -265,16 +295,9 @@ def add_allowlist_entry(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> AllowlistResponse:
-    try:
+    with _allowlist_race_is_a_conflict(db):
         guard_svc.allowlist_add(db, entry=payload.entry, actor=admin, request=request)
         db.commit()
-    except IntegrityError:
-        # Two admins added the first-ever entry at the same moment; there was no
-        # row yet, so there was nothing to lock and the unique key on
-        # `app_settings.key` decided it. One retry succeeds against the row the
-        # winner created.
-        db.rollback()
-        raise AppError(409, "CONFLICT_RETRY", "The allowlist changed at the same time. Retry.") from None
     guard_svc.reset_cache()
     return AllowlistResponse(**guard_svc.allowlist_entries(db))
 

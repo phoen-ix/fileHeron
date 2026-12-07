@@ -5,7 +5,9 @@ import { api, confirm, expect, test, toast, uid } from './_admin';
 /* Email › Webhooks: create (the signing secret is shown once), test, see the
  * deliveries, a real event, retry a failed delivery, disable/enable, delete,
  * and the address policy. The receivers live inside the compose network:
- * private addresses are allowed for webhooks (never loopback), and the
+ * private addresses are allowed for webhooks (never loopback), the
+ * instance's own network - refused in production - is allowed here because
+ * docker-compose.e2e.yml sets WEBHOOK_OWN_NETWORK_CIDRS, and the
  * backend's own telemetry beacon answers any POST with 204, while nginx
  * answers a POST to the SPA with an error status. */
 

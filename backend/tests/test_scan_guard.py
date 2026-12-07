@@ -14,6 +14,10 @@ import pytest
 from app.middleware.errors import AppError
 from app.models.ip_block import IpBlock
 from app.services import scan_guard as sg
+
+# Bound at collection, before conftest's autouse stub replaces the module
+# attribute: the real limiter, for the tests that need a threshold to cross.
+from app.services.rate_limit import check_ip_allowed as _real_check_ip_allowed
 from app.utils.client_ip import is_blockable
 from app.utils.timeutil import utc_now
 
@@ -241,6 +245,37 @@ def test_an_unknown_or_missing_error_code_does_not_count():
             )
             is None
         ), code
+
+
+@pytest.mark.parametrize(
+    ("path", "code"),
+    [
+        ("/api/auth/passkey/complete", "PASSKEY_SIGNIN_FAILED"),
+        ("/api/auth/2fa/passkey/complete", "WEBAUTHN_VERIFY_FAILED"),
+    ],
+)
+def test_a_refused_passkey_sign_in_is_an_auth_failure(path, code):
+    """The passkey sign-ins accept a credential like the password routes, but
+    neither path nor the passwordless refusal code was listed: a passkey
+    guesser was invisible to the guard while its rows (bad_passkey) counted
+    nowhere either."""
+    on = _snap(signal_auth_failure=True)
+    assert sg.classify(status=401, path=path, authenticated=False, snap=on, error_code=code) == sg.SIGNAL_AUTH_FAILURE
+
+
+def test_a_refused_passkey_row_counts_as_a_wrong_secret(db, make_user):
+    """What record_refused_sign_in actually writes for a passkey must be one of
+    the outcomes both detectors weigh (anomaly.COUNTABLE_LOGIN_OUTCOMES)."""
+    from app.models.login_attempt import LoginAttempt
+    from app.services import anomaly
+    from app.services import auth as auth_svc
+
+    user = make_user(email="pk@test.local")
+    auth_svc.record_refused_sign_in(db, user=user, request=None, reason="passkey_verify_failed", via="passkey")
+    db.commit()
+
+    outcome = db.query(LoginAttempt.outcome).filter(LoginAttempt.email == "pk@test.local").scalar()
+    assert getattr(outcome, "value", outcome) in anomaly.COUNTABLE_LOGIN_OUTCOMES
 
 
 def test_every_credential_prefix_is_a_route_this_app_serves():
@@ -662,6 +697,43 @@ def test_changing_the_v6_prefix_releases_live_network_blocks(db, make_user):
         .count()
     )
     assert live == 0, "a prefix change must not leave orphaned network blocks"
+
+
+def test_a_v6_prefix_change_releases_only_the_automatic_ipv6_network_blocks(db, make_user):
+    """Only an AUTOMATIC IPv6 network row derives from the prefix. An IPv4
+    escalation is always a /24 and a manual block's network is the CIDR the
+    admin typed, so neither goes stale - releasing every live network block
+    lifted an admin's 30-day block on a hostile range because they changed the
+    IPv6 grouping. `release_v6_network_blocks` is also what the config import
+    calls, so this pins both writers."""
+    from app.models.audit_log import AuditEventType, AuditLog
+    from app.models.user import UserRole
+
+    admin = make_user(email="a@test.local", role=UserRole.admin)
+    snap = _snap()
+
+    def _net(subject, source):
+        return sg.apply_block(
+            db, subject=subject, reason="network", source=source, is_network=True, snap=snap, minutes=60 * 24 * 30
+        )
+
+    auto_v6 = _net("2a0a:4cc0:80:5a3e::/64", "auto")
+    auto_v4 = _net("45.148.10.0/24", "auto")
+    manual_v4 = _net("45.148.0.0/16", "manual")
+    manual_v6 = _net("2a0a:4cc0::/32", "manual")
+    db.commit()
+
+    sg.update_settings(db, values={"network_prefix_v6": 56}, actor=admin)
+    db.commit()
+
+    for row in (auto_v6, auto_v4, manual_v4, manual_v6):
+        db.refresh(row)
+    assert auto_v6.released_at is not None, "the stale automatic /64 must go"
+    assert [r.subject for r in (auto_v4, manual_v4, manual_v6) if r.released_at is not None] == [], (
+        "a block that does not derive from the v6 prefix was released"
+    )
+    released = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.ip_block_released.value).all()
+    assert [(r.target_id, r.extra["via"]) for r in released] == [(str(auto_v6.id), "v6_prefix_changed")]
 
 
 # --- block notifications ---------------------------------------------------
@@ -1094,3 +1166,131 @@ def test_escalation_evidence_restarts_when_a_network_block_is_released_early(db)
     assert db.query(IpBlock).filter(IpBlock.subject == net).count() == 1
     assert live.released_at is None
     assert timedelta(0) < live.expires_at - utc_now() <= timedelta(minutes=60)
+
+
+# --- api_404: the distinct-path evidence covers every offence ---------------
+
+
+class _CountingRedis:
+    """INCR/EXPIRE for the real limiter, SADD/SCARD for the path set."""
+
+    def __init__(self):
+        self.counts: dict = {}
+        self.sets: dict = {}
+        self.expired: list = []
+
+    def incr(self, key):
+        self.counts[key] = self.counts.get(key, 0) + 1
+        return self.counts[key]
+
+    def expire(self, key, seconds, nx=False):
+        self.expired.append(key)
+
+    def sadd(self, key, member):
+        self.sets.setdefault(key, set()).add(member)
+
+    def scard(self, key):
+        return len(self.sets.get(key, ()))
+
+    def delete(self, *keys):
+        pass
+
+
+def test_an_api_404_scanner_is_judged_on_every_path_it_probed(db, monkeypatch):
+    """The path was recorded only once the offence counter had crossed the
+    threshold, so offences 1..threshold added nothing to the distinct-path set:
+    at threshold 3 / min_distinct_paths 5, a scanner probing five distinct /api
+    paths had recorded two and was never blocked, and the set's window started
+    three offences after the counter's."""
+    from app.services import rate_limit
+
+    store = _CountingRedis()
+    monkeypatch.setattr(rate_limit, "check_ip_allowed", _real_check_ip_allowed)
+    monkeypatch.setattr(rate_limit, "get_redis", lambda: store)
+    monkeypatch.setattr("app.redis_client.get_redis", lambda: store)
+    monkeypatch.setattr(
+        sg, "snapshot", lambda: _snap(signal_api_404=True, threshold=3, min_distinct_paths=5, watchlist=False)
+    )
+
+    sg.note_offence(PUBLIC_IP, sg.SIGNAL_API_404, "/api/probe/0")
+    path_keys = [k for k in store.sets if k.startswith("fh:scanguard:paths:")]
+    assert path_keys and path_keys[0] in store.expired, "the path set's window must open with the first offence"
+
+    for i in range(1, 5):
+        sg.note_offence(PUBLIC_IP, sg.SIGNAL_API_404, f"/api/probe/{i}")
+    assert store.scard(path_keys[0]) == 5
+    assert db.query(IpBlock).filter(IpBlock.subject == PUBLIC_IP).count() == 1, (
+        "five distinct paths past the threshold did not block"
+    )
+
+
+# --- one failure tuple for both shared-egress detectors ---------------------
+
+
+def test_both_detectors_weigh_successes_against_the_same_failures(db, monkeypatch):
+    """`login_stuffing` counted every non-success row for its egress ratio while
+    the scan guard counted only wrong secrets, though the guard imports the
+    ratio "so the two detectors cannot tell different stories". An office whose
+    stuck client logged sixty rate_limited/locked rows beside three typos and
+    ten sign-ins was shared egress to the guard and a stuffer to anomaly_check.
+
+    Pinned by swapping the ONE tuple: both answers must move together."""
+    from datetime import timedelta
+
+    from app.models.login_attempt import LoginOutcome
+    from app.services import anomaly
+
+    for i in range(10):
+        _attempt(db, f"staff{i}@office.local", LoginOutcome.success.value)
+    for i in range(3):
+        _attempt(db, f"staff{i}@office.local", LoginOutcome.bad_password.value)
+    _attempt(db, "stuck@office.local", LoginOutcome.rate_limited.value, n=40)
+    _attempt(db, "stuck@office.local", LoginOutcome.locked.value, n=20)
+
+    def _verdicts():
+        stuffing = anomaly.login_stuffing(db, cutoff=utc_now() - timedelta(minutes=15), threshold=50)
+        return bool(stuffing), sg._shared_egress_suppresses(db, PUBLIC_IP, 3600)
+
+    assert _verdicts() == (False, True), "the office was reported as a stuffer"
+
+    every_failure = tuple(o.value for o in LoginOutcome if o is not LoginOutcome.success)
+    monkeypatch.setattr(anomaly, "COUNTABLE_LOGIN_OUTCOMES", every_failure)
+    assert _verdicts() == (True, False), "the detectors do not share one failure tuple"
+
+
+# --- allowlist read-modify-write --------------------------------------------
+
+
+def test_an_allowlist_add_builds_on_the_locked_row_not_the_request_cache(db, make_user, monkeypatch):
+    """The request cache (loaded by the 2FA gate before the handler runs) still
+    held the allowlist from before another admin's commit, and `allowlist_add`
+    rebuilt the CSV from it after taking the row lock - so the waiter's write
+    erased the entry the other admin had just added and been told was saved.
+
+    SQLite has no row lock, so the other admin's commit is a raw UPDATE under
+    the cache; the MariaDB version is in test_mariadb_row_locks.py."""
+    from sqlalchemy import text
+
+    from app.models.user import UserRole
+    from app.services import settings as settings_svc
+
+    monkeypatch.setattr("app.redis_client.get_redis", lambda: _WatchStore())  # clear_counters
+    admin = make_user(email="a@test.local", role=UserRole.admin)
+    sg.allowlist_add(db, entry="198.51.100.1", actor=admin)
+    db.commit()
+
+    settings_svc.enable_request_cache(db)
+    try:
+        assert sg.allowlist_entries(db)["entries"] == ["198.51.100.1/32"]  # the gate's read
+        db.execute(
+            text('UPDATE app_settings SET value = :v WHERE "key" = :k'),
+            {"v": "198.51.100.1/32,198.51.100.2/32", "k": settings_svc.Keys.SCAN_GUARD_ALLOWLIST},
+        )
+        out = sg.allowlist_add(db, entry="198.51.100.3", actor=admin)
+        db.commit()
+    finally:
+        db.info.pop("settings_cache_enabled", None)
+
+    expected = ["198.51.100.1/32", "198.51.100.2/32", "198.51.100.3/32"]
+    assert out["entries"] == expected
+    assert sg.allowlist_entries(db)["entries"] == expected, "the concurrent admin's entry was erased"

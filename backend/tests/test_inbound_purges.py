@@ -129,3 +129,35 @@ async def test_prune_inbound_deletes_the_rows_first_and_records_a_failed_unlink(
     assert order[0].startswith("rows=1 "), order  # the old message was already deleted
     assert _purge_failures(db) == ["inbound/old-b.bin"]
     assert db.query(InboundAttachment).filter_by(storage_key="inbound/fresh.bin").count() == 1
+
+
+@pytest.mark.asyncio
+async def test_prune_inbound_purges_each_batch_before_the_next_await(db, monkeypatch):
+    """The prune deletes in committed batches with an awaited pause between
+    them, and it collected every key first and purged them all only at the very
+    end. A job cancelled at a pause - the job timeout, a worker restart from a
+    nightly update - left committed deletes whose blobs nothing would ever
+    purge: the retry only finds keys of rows that still exist. Each batch's
+    blobs now go right after its own commit."""
+    import asyncio
+
+    from app.workers import prune_history
+
+    _message_with_attachments(db, ["inbound/first.bin"], age_days=400)
+    _message_with_attachments(db, ["inbound/second.bin"], age_days=400)
+    backend = _Backend()
+    monkeypatch.setattr(file_svc, "get_storage_backend", lambda: backend)
+    monkeypatch.setattr(prune_history, "_BATCH_SIZE", 1)
+
+    async def _cancelled(_sec):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(prune_history.asyncio, "sleep", _cancelled)
+
+    with pytest.raises(asyncio.CancelledError):
+        await prune_history._prune_inbound(365)
+
+    assert db.query(InboundMessage).count() == 1, "the first batch is committed"
+    assert len(backend.deleted) == 1, "the committed batch's blob was never purged"
+    (survivor,) = db.query(InboundAttachment.storage_key).all()
+    assert backend.deleted[0] != survivor[0]

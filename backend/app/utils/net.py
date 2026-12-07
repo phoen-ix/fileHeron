@@ -1,10 +1,10 @@
 """SSRF guards for admin-influenced outbound fetches.
 
 Several endpoints fetch admin-controlled URLs server-side: OIDC discovery /
-token / JWKS (issuer URL configured by an admin) and the self-update release
-check (`updates.api_url`). Without a guard, an admin (or a compromised admin
-session) can point these at `http://169.254.169.254/...` (cloud metadata),
-`http://127.0.0.1:6379/` (internal Redis), etc. - classic SSRF.
+token / JWKS (issuer URL configured by an admin), the self-update release
+check (`updates.api_url`) and outbound webhooks. Without a guard, an admin (or
+a compromised admin session) can point these at `http://169.254.169.254/...`
+(cloud metadata), `http://127.0.0.1:6379/`, etc. - classic SSRF.
 
 `assert_public_http_url` resolves the host and rejects loopback, link-local
 (incl. the 169.254.169.254 metadata range), multicast, reserved and
@@ -12,6 +12,12 @@ unspecified addresses **always**. Private LAN ranges (10/8, 172.16/12,
 192.168/16, ULA) are rejected unless `allow_private=True` - which the OIDC
 path sets, because self-hosting an IdP (Keycloak/Authentik) on the same
 private network is a legitimate and common deployment.
+
+`allow_private=True` alone also admits the instance's OWN compose network: in
+compose, `redis`, `db`, `tusd`, `clamav` and the backend resolve to private
+bridge addresses, not loopback, and the bridge gateway is the docker host.
+`refuse_own_networks=True` (the webhook policy) refuses those as well, see
+`own_networks`; the other callers do not set it yet.
 
 This is resolve-then-check: it stops the common static-IP / DNS-to-internal
 cases. A determined TOCTOU DNS-rebind between this check and httpx's own
@@ -22,11 +28,17 @@ validated IP); the realistic admin-SSRF vectors are covered.
 from __future__ import annotations
 
 import ipaddress
+import logging
+import os
 import socket
+import sys
+from functools import lru_cache
 from urllib.parse import urlparse
 
 from ..middleware.errors import AppError
 from .text import split_list
+
+logger = logging.getLogger("fileheron.net")
 
 
 def assert_safe_host(host: str, port: int, *, allow_private: bool = True) -> None:
@@ -59,7 +71,99 @@ def assert_safe_host(host: str, port: int, *, allow_private: bool = True) -> Non
     _assert_addresses_allowed(infos, allow_private=allow_private)
 
 
-def _assert_addresses_allowed(infos, *, allow_private: bool) -> None:
+# Present in every Docker (`/.dockerenv`) and Podman (`/run/.containerenv`)
+# container. Module attributes so a test can point them elsewhere.
+_CONTAINER_MARKERS = ("/.dockerenv", "/run/.containerenv")
+_ROUTES_V4 = "/proc/net/route"
+_ROUTES_V6 = "/proc/net/ipv6_route"
+
+_Network = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+
+@lru_cache(maxsize=1)
+def own_networks() -> tuple[_Network, ...]:
+    """The networks this container is attached to, plus its gateways: every
+    on-link route in its routing table, and each gateway's address as a /32 or
+    /128.
+
+    Under compose that is the instance's own bridge network - every sibling
+    service answers there - and its gateway, which is the docker host. Read from
+    the kernel's routing table rather than guessed from the container's address
+    (health.py's /16), so a webhook to a LAN receiver outside those networks
+    still passes. Outside a container (a bare-metal or dev run) the routing table
+    is the host's LAN, which stays an allowed target, so this is empty there.
+    Read once per process; empty where /proc has no routing table.
+
+    A container on the HOST network sees the host's routing table, so there the
+    LAN counts as its own network too. `WEBHOOK_OWN_NETWORK_CIDRS`
+    (comma-separated) replaces the derivation for a deployment where it is
+    wrong, the same escape `HEALTH_DETAIL_TRUSTED_CIDRS` gives health.py.
+    """
+    raw = os.environ.get("WEBHOOK_OWN_NETWORK_CIDRS", "").strip()
+    if raw:
+        configured: list[_Network] = []
+        for item in split_list(raw):
+            try:
+                configured.append(ipaddress.ip_network(item, strict=False))
+            except ValueError:
+                logger.warning("ignoring unparseable WEBHOOK_OWN_NETWORK_CIDRS entry %r", item)
+        return tuple(configured)
+    if not any(os.path.exists(p) for p in _CONTAINER_MARKERS):
+        return ()
+    nets: list[_Network] = []
+    for path, parse in ((_ROUTES_V4, _route_v4), (_ROUTES_V6, _route_v6)):
+        try:
+            with open(path) as f:
+                lines = f.read().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                net = parse(line.split())
+            except ValueError, OverflowError:  # the v4 header line, or anything unexpected
+                continue
+            if net is not None:
+                nets.append(net)
+    return tuple(dict.fromkeys(nets))
+
+
+def _route_v4(fields: list[str]) -> _Network | None:
+    """One `/proc/net/route` line: Iface Destination Gateway Flags RefCnt Use
+    Metric Mask ... - each address the kernel's u32 printed in HOST byte order."""
+    if len(fields) < 8 or fields[0] == "lo":
+        return None
+    dest, gateway, mask = (
+        ipaddress.IPv4Address(int(h, 16).to_bytes(4, sys.byteorder)) for h in (fields[1], fields[2], fields[7])
+    )
+    if int(gateway):
+        return ipaddress.ip_network(gateway)
+    if int(mask):  # an on-link 0.0.0.0/0 would refuse everything
+        return ipaddress.ip_network(f"{dest}/{mask}", strict=False)
+    return None
+
+
+def _route_v6(fields: list[str]) -> _Network | None:
+    """One `/proc/net/ipv6_route` line: dest, dest prefix (hex), src, src
+    prefix, next hop, metric, refcnt, use, flags, iface - addresses in network
+    byte order."""
+    if len(fields) < 10 or fields[9] == "lo":
+        return None
+    hop = ipaddress.IPv6Address(bytes.fromhex(fields[4]))
+    if int(hop):
+        return ipaddress.ip_network(hop)
+    prefix = int(fields[1], 16)
+    if prefix:
+        return ipaddress.ip_network(f"{ipaddress.IPv6Address(bytes.fromhex(fields[0]))}/{prefix}", strict=False)
+    return None
+
+
+def _in_own_network(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    mapped = getattr(ip, "ipv4_mapped", None)
+    addr = mapped or ip
+    return any(addr in net for net in own_networks())
+
+
+def _assert_addresses_allowed(infos, *, allow_private: bool, refuse_own_networks: bool = False) -> None:
     for info in infos:
         ip = ipaddress.ip_address(info[4][0])
         # Always blocked - never a legitimate IdP / release / mail host.
@@ -74,9 +178,17 @@ def _assert_addresses_allowed(infos, *, allow_private: bool) -> None:
         # Private LAN ranges: blocked unless explicitly permitted.
         if not allow_private and ip.is_private:
             raise AppError(400, "URL_BLOCKED", "Host resolves to a private address.")
+        if refuse_own_networks and _in_own_network(ip):
+            raise AppError(400, "URL_BLOCKED", "Host resolves to this server's own network.")
 
 
-def assert_public_http_url(url: str, *, allow_private: bool = False, require_https: bool = True) -> None:
+def assert_public_http_url(
+    url: str,
+    *,
+    allow_private: bool = False,
+    require_https: bool = True,
+    refuse_own_networks: bool = False,
+) -> None:
     """Raise AppError(400) if `url` is not a safe outbound target."""
     parsed = urlparse(url or "")
     scheme = (parsed.scheme or "").lower()
@@ -98,7 +210,7 @@ def assert_public_http_url(url: str, *, allow_private: bool = False, require_htt
         # never be allowed" without matching the message text.
         raise AppError(400, "URL_BLOCKED", f"Could not resolve host: {host}", details={"reason": "unresolved"}) from e
 
-    _assert_addresses_allowed(infos, allow_private=allow_private)
+    _assert_addresses_allowed(infos, allow_private=allow_private, refuse_own_networks=refuse_own_networks)
 
 
 def ip_in_allowlist(ip: str | None, raw: str | None) -> bool:

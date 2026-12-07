@@ -19,6 +19,7 @@ from ....schemas.error_alert_settings import (
     UpdateErrorAlertSettingsRequest,
 )
 from ....services import error_alert
+from ....services import error_log as error_log_svc
 from ....services.audit import record_audit_event
 
 router = APIRouter()
@@ -82,4 +83,7 @@ def update_error_alert_settings(
         request=request,
     )
     db.commit()
+    # After the commit: a refresh between a reset and the commit re-reads the
+    # old capture flags and keeps them for the cache's TTL.
+    error_log_svc.reset_cache()
     return ErrorAlertSettingsResponse(**result)

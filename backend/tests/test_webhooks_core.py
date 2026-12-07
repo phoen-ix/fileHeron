@@ -226,3 +226,82 @@ async def test_an_unresolvable_host_is_retried_not_blocked(db, monkeypatch):
     res = await wd.webhook_deliver(None, wh.id, "share_created", {})
 
     assert res["status"] == "retry", res
+
+
+# ---- the event time --------------------------------------------------------
+
+
+class _RecordingClient(_FakeClient):
+    bodies: list[bytes] = []
+
+    @asynccontextmanager
+    async def stream(self, method, url, content=None, headers=None):
+        _RecordingClient.bodies.append(content)
+        yield _FakeResp(self._code)
+
+
+async def _two_attempts(wd, wh_id, payload):
+    """A failed first attempt, then its retry - the bodies each one signed."""
+    import json
+
+    _RecordingClient.bodies = []
+    first = await wd.webhook_deliver(None, wh_id, "share_created", payload)
+    assert first["status"] == "retry"
+    await wd.webhook_deliver(None, wh_id, "share_created", payload, delivery_id=first["delivery_id"], attempt=2)
+    return [json.loads(b) for b in _RecordingClient.bodies]
+
+
+@pytest.mark.asyncio
+async def test_occurred_at_is_the_event_time_with_an_offset_on_every_attempt(db, monkeypatch):
+    """The worker stamped `occurred_at` with ITS OWN clock on every attempt and
+    no offset: a retried event arrived with a later time per attempt (5/15/30/60
+    s backoff), and a receiver reading offset-less ISO as local time filed it
+    hours off. The time now comes from the moment the audit row was written."""
+    from datetime import datetime, timedelta
+
+    from app.models.audit_log import AuditEventType, AuditLog
+    from app.services.audit import record_audit_event
+    from app.workers import webhook_deliver as wd
+
+    jobs: list = []
+    monkeypatch.setattr(webhook_svc.job_queue, "enqueue_many", lambda batch: jobs.extend(batch))
+    wh = _mk_webhook(db, events=["share_created"])
+    record_audit_event(db, event_type=AuditEventType.share_created, target_type="share", target_id="s1")
+    db.commit()
+    ((_name, (_wh_id, _event, payload), _kw),) = jobs
+    audit_row = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.share_created.value).one()
+
+    _public_dns(monkeypatch)
+    codes = iter([500, 200])
+    monkeypatch.setattr(wd.httpx, "AsyncClient", lambda *a, **kw: _RecordingClient(code=next(codes)))
+    bodies = await _two_attempts(wd, wh.id, payload)
+
+    stamps = {b["occurred_at"] for b in bodies}
+    assert len(stamps) == 1, f"each attempt signed a different event time: {stamps}"
+    assert stamps == {payload.get("occurred_at")}, "the event time must ride in the job, stamped at emit"
+    occurred = datetime.fromisoformat(stamps.pop())
+    assert occurred.utcoffset() == timedelta(0), "occurred_at must carry an explicit UTC offset"
+    assert abs(occurred.replace(tzinfo=None) - audit_row.created_at) < timedelta(seconds=2)
+
+
+@pytest.mark.asyncio
+async def test_a_payload_without_an_event_time_keeps_the_deliverys_own(db, monkeypatch):
+    """The Test ping (and a job queued before the field existed) carries no
+    event time; it takes the delivery row's creation, still one time for every
+    attempt and still with an offset."""
+    from datetime import datetime, timedelta
+
+    from app.workers import webhook_deliver as wd
+
+    wh = _mk_webhook(db, events=["*"])
+    _public_dns(monkeypatch)
+    codes = iter([500, 200])
+    monkeypatch.setattr(wd.httpx, "AsyncClient", lambda *a, **kw: _RecordingClient(code=next(codes)))
+    bodies = await _two_attempts(wd, wh.id, {"metadata": {"ping": True}})
+
+    stamps = {b["occurred_at"] for b in bodies}
+    assert len(stamps) == 1, stamps
+    row = db.query(WebhookDelivery).filter(WebhookDelivery.webhook_id == wh.id).one()
+    occurred = datetime.fromisoformat(stamps.pop())
+    assert occurred.utcoffset() == timedelta(0)
+    assert occurred.replace(tzinfo=None) == row.created_at

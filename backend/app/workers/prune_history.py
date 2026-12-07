@@ -249,10 +249,17 @@ async def _prune_inbound(days: int) -> tuple[int, list[str]]:
 
     Rows first, bytes after - the order every deferred purge in the codebase
     keeps - and the unlink goes through `file.purge_locators`, so a blob that
-    will not unlink leaves a `file_purge_failed` audit row. Until 2026-11-08
-    the bytes went first and a failure was reported only in this run's result:
-    no sweeper walks inbound locators, so that was the only trace of bytes that
-    are now orphaned for good."""
+    will not unlink leaves a `file_purge_failed` audit row: no sweeper walks
+    inbound locators, so that row is the only trace of orphaned bytes.
+
+    BATCH BY BATCH: each batch's keys are read with its rows, and its blobs are
+    purged right after its commit, before the next await. Collecting every key
+    up front and purging once at the end meant a job cancelled between batches
+    (the job timeout, a worker restart from a nightly update, a DB error) had
+    committed deletes whose blobs nothing would ever purge - the retry only
+    finds keys of rows that still exist. One cutoff serves both reads, which
+    two separate ones did not.
+    """
     if days <= 0:
         return 0, []
     from ..models.inbound_attachment import InboundAttachment
@@ -260,23 +267,34 @@ async def _prune_inbound(days: int) -> tuple[int, list[str]]:
     from ..services import file as file_svc
 
     cutoff = utc_now() - timedelta(days=days)
-    db: Session = SessionLocal()
-    try:
-        keys = [
-            k
-            for (k,) in db.query(InboundAttachment.storage_key)
-            .join(InboundMessage, InboundMessage.id == InboundAttachment.message_id)
-            .filter(InboundMessage.created_at < cutoff)
-            .all()
-        ]
-    finally:
-        db.close()
-    pruned = await _prune_table("inbound_messages", days, InboundMessage.created_at, InboundMessage)
+    pruned = 0
     undeleted: list[str] = []
-    if keys:
-        db = SessionLocal()
+    while True:
+        db: Session = SessionLocal()
         try:
-            undeleted = file_svc.purge_locators(db, keys, reason="prune_history_inbound")
+            ids = [
+                pk
+                for (pk,) in db.query(InboundMessage.id)
+                .filter(InboundMessage.created_at < cutoff)
+                .limit(_BATCH_SIZE)
+                .all()
+            ]
+            if not ids:
+                break
+            keys = [
+                k
+                for (k,) in db.query(InboundAttachment.storage_key).filter(InboundAttachment.message_id.in_(ids)).all()
+            ]
+            result = db.execute(delete(InboundMessage).where(InboundMessage.id.in_(ids)))
+            db.commit()
+            pruned += updated_rows(result) or len(ids)
+            if keys:
+                undeleted += file_svc.purge_locators(db, keys, reason="prune_history_inbound")
+            if len(ids) < _BATCH_SIZE:
+                break
         finally:
             db.close()
+        await asyncio.sleep(_INTER_BATCH_SLEEP_SEC)
+    if pruned:
+        logger.info("prune_history: inbound_messages pruned=%d (older than %dd)", pruned, days)
     return pruned, undeleted

@@ -555,6 +555,6 @@ def update_settings(
             value=settings_registry.coerce_for_store(spec, value),
             actor=actor,
         )
-    # Drop the middleware's cached 4xx-capture flag so the change applies at once.
-    error_log_svc.reset_cache()
+    # The caller resets the middleware's cached capture flags AFTER its commit;
+    # reset here, a refresh before the commit re-read the old rows for a TTL.
     return get_settings(db)

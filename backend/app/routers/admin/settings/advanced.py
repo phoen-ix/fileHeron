@@ -119,13 +119,14 @@ def update_advanced_settings(
 
             jwt_session.reclamp_refresh_expiry(db, new_days=refresh_ttl_new, actor=admin, request=request)
 
+    db.commit()
     # `error_log.scan_capture_per_min` is process-cached (~60s) by
     # services/error_log; the Errors page's own PUT resets that cache and this
-    # writer did not, so a change here lagged a minute. Same reset, same trigger.
+    # writer did not, so a change here lagged a minute. Same reset, same trigger,
+    # and AFTER the commit: the refresh reads from a new session, so a reset
+    # before it let a request in between re-cache the old rows for 60 s.
     if any(key.startswith("error_log.") for key in to_set):
         from ....services import error_log as error_log_svc
 
         error_log_svc.reset_cache()
-
-    db.commit()
     return get_advanced_settings(db=db, _admin=admin)

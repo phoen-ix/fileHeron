@@ -54,6 +54,8 @@ def _app() -> Starlette:
             Route("/api/files/abc/download", _download),
             Route("/api/files/abc/download-zip", _download),
             Route("/api/files/abc/preview", _download),
+            Route("/api/branding/logo", _download),
+            Route("/api/branding/logo.png", _download),
             Route("/api/notifications/stream", _sse),
             Route("/api/admin/system/stream", _sse),
         ]
@@ -81,14 +83,18 @@ async def test_json_response_is_gzipped() -> None:
         "/api/files/abc/download",
         "/api/files/abc/download-zip",
         "/api/files/abc/preview",
+        "/api/branding/logo",
+        "/api/branding/logo.png",
     ],
 )
 @pytest.mark.asyncio
 async def test_byte_serving_responses_are_not_gzipped(path: str) -> None:
-    """All three suffixes the middleware exempts. `/preview` serves the same raw
-    bytes as `/download` and was missing from the list once - on the anonymous
-    public-link route that made gzip level 9 on the event loop reachable without
-    authentication (audit 2026-07-30)."""
+    """Every byte-serving suffix the middleware exempts. `/preview` serves the
+    same raw bytes as `/download` and was missing from the list once - on the
+    anonymous public-link route that made gzip level 9 on the event loop
+    reachable without authentication (audit 2026-07-30) - and the anonymous,
+    unthrottled branding logo (an image of up to 2 MiB) was the same primitive
+    again (audit 2026-12)."""
     resp = await _get(path)
     assert resp.status_code == 200
     assert resp.headers.get("content-encoding") != "gzip"
@@ -122,3 +128,36 @@ async def test_the_exemption_is_ours_and_not_the_frameworks() -> None:
     assert _is_download({"type": "http", "path": "/api/notifications/stream"})
     assert _is_download({"type": "http", "path": "/api/admin/system/stream"})
     assert not _is_download({"type": "http", "path": "/api/notifications"})
+
+
+def test_every_route_that_serves_stored_bytes_is_exempt() -> None:
+    """Generic, so the next byte-serving route cannot repeat the logo's miss:
+    every handler that answers through `storage_backend.serve_response` must be
+    served on a path the middleware exempts."""
+    import ast
+    import inspect
+    import re
+    import textwrap
+
+    from app.main import app
+    from app.middleware.gzip import _is_download
+    from tests._route_helpers import iter_effective_routes
+
+    def _serves_bytes(fn) -> bool:
+        try:
+            tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+        except OSError, TypeError:
+            return False
+        return any(
+            isinstance(node, ast.Call)
+            and getattr(node.func, "attr", getattr(node.func, "id", None)) == "serve_response"
+            for node in ast.walk(tree)
+        )
+
+    serving = sorted(
+        {path for path, _methods, dependant in iter_effective_routes(app) if _serves_bytes(dependant.call)}
+    )
+    assert len(serving) >= 8, f"found too few byte-serving routes to be plausible: {serving}"
+    assert "/api/branding/logo" in serving
+    missed = [p for p in serving if not _is_download({"type": "http", "path": re.sub(r"\{[^}]+\}", "x", p)})]
+    assert missed == [], f"these routes serve stored bytes but would be gzipped: {missed}"

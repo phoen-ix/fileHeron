@@ -40,9 +40,13 @@ def _is_download(scope: Scope) -> bool:
     # was missing from this list - so previews were gzip-compressed at level 9
     # on the event loop. On the anonymous public-link preview route that is a
     # cheap unauthenticated CPU-exhaustion primitive, and on any route it stalls
-    # the loop for the duration (audit 2026-07-30).
+    # the loop for the duration (audit 2026-07-30). The anonymous branding logo
+    # (`/api/branding/logo`, `/logo.png`: an image of up to 2 MiB) was the same
+    # primitive again (audit 2026-12). Every route that answers through
+    # `storage_backend.serve_response` must end in one of these; a test walks
+    # the app's routes to hold that.
     return scope["type"] == "http" and scope.get("path", "").endswith(
-        ("/download", "/download-zip", "/preview", "/stream")
+        ("/download", "/download-zip", "/preview", "/stream", "/logo", "/logo.png")
     )
 
 

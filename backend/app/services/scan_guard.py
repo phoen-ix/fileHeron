@@ -156,6 +156,11 @@ _CREDENTIAL_PREFIXES = (
     "/api/auth/2fa/complete",
     "/api/auth/webauthn/begin",
     "/api/auth/webauthn/complete",
+    # The passkey sign-ins: passwordless (PASSKEY_SIGNIN_FAILED) and the
+    # second factor (WEBAUTHN_VERIFY_FAILED); `/2fa/complete` above is not a
+    # prefix of `/2fa/passkey/complete`.
+    "/api/auth/passkey/complete",
+    "/api/auth/2fa/passkey/complete",
 )
 
 # An ALLOWLIST of envelope codes, not a denylist. A 401/403 on a credential
@@ -184,6 +189,7 @@ _COUNTABLE_AUTH_CODES = frozenset(
         "INVALID_RECOVERY_CODE",
         "WEBAUTHN_UNKNOWN_CREDENTIAL",
         "WEBAUTHN_VERIFY_FAILED",
+        "PASSKEY_SIGNIN_FAILED",
     }
 )
 
@@ -748,8 +754,9 @@ def clear_counters(ip: str) -> None:
 def note_offence(ip: str, signal: str, path: str) -> None:
     """Record one offending request and block the source if it has now earned it.
 
-    Ordered cheapest-first, and the common case costs exactly one Redis INCR.
-    Never raises: a failure anywhere here must leave the caller served.
+    Ordered cheapest-first, and the common case costs exactly one Redis INCR
+    (an `api_404` offence also adds its path to the distinct-path set). Never
+    raises: a failure anywhere here must leave the caller served.
     """
     try:
         snap = snapshot()
@@ -780,15 +787,21 @@ def note_offence(ip: str, signal: str, path: str) -> None:
             bucket, limit = "scanguard_auth", int(snap["auth_threshold"])
         else:
             bucket, limit = "scanguard", int(snap["threshold"])
+        # The path is recorded on EVERY api_404 offence, before the threshold
+        # check, so the distinct-path set and the counter cover the same
+        # requests and their windows start together. Recorded only past the
+        # threshold, offences 1..threshold added no path: at the defaults (3 /
+        # 15) a scanner probing 17 distinct paths recorded 14 and was never
+        # blocked, and the set's TTL started late enough to pool paths across
+        # counter windows.
+        distinct = _distinct_paths_seen(ip, path, window) if signal == SIGNAL_API_404 else None
         # `check_ip_allowed` returns True while still UNDER the limit, so a
         # False here means this request is the one that crossed it.
         if rate_limit.check_ip_allowed(bucket, ip, limit=limit, window_sec=window):
             return
 
-        if signal == SIGNAL_API_404:
-            distinct = _distinct_paths_seen(ip, path, window)
-            if distinct is None or distinct < int(snap["min_distinct_paths"]):
-                return
+        if signal == SIGNAL_API_404 and (distinct is None or distinct < int(snap["min_distinct_paths"])):
+            return
 
         db = SessionLocal()
         try:
@@ -825,16 +838,6 @@ def note_offence(ip: str, signal: str, path: str) -> None:
         logger.warning("scan_guard: note_offence failed", exc_info=True)
 
 
-# The LoginAttempt outcomes that mean "a submitted secret was wrong" - the
-# `LoginOutcome` mirror of `_COUNTABLE_AUTH_CODES`, and the two must be edited
-# together. Counting `outcome != success` instead is wrong in the dangerous
-# direction: it sweeps in `rate_limited`, `locked`, `account_disabled` and
-# `email_not_verified`, all of which a legitimate blocked-out user generates in
-# volume, which inflates the failure count, raises the success bar the ratio
-# needs to clear, and withholds suppression from exactly the office this exists
-# to protect.
-_COUNTABLE_LOGIN_OUTCOMES = ("bad_password", "bad_totp", "bad_recovery", "unknown_email")
-
 # A single account is not evidence of shared egress. Without this, an attacker
 # who owns ONE valid login can script successes from their own address and keep
 # the ratio satisfied forever while grinding every other account from the same
@@ -847,8 +850,9 @@ def _shared_egress_suppresses(db: Session, ip: str, window_sec: int) -> bool:
     """Whether this source's successful logins explain its failures.
 
     The same rule the `login_stuffing` detector applies, at block time:
-    `anomaly._looks_like_shared_egress` is imported rather than restated, so the
-    two detectors cannot start telling different stories about one address.
+    `anomaly._looks_like_shared_egress` and the failure outcomes it weighs
+    (`anomaly.COUNTABLE_LOGIN_OUTCOMES`) are imported rather than restated, so
+    the two detectors cannot start telling different stories about one address.
 
     Windowed to the SAME window as the offence counter. That is the escalation
     freshness rule applied here: yesterday's successes must not launder today's
@@ -862,15 +866,11 @@ def _shared_egress_suppresses(db: Session, ip: str, window_sec: int) -> bool:
     the credential routes keep their own per-IP 429 and per-account lockout
     regardless, so a missed block costs a rate we already tolerate while a false
     block is a site-wide 404 for someone's whole office.
-
-    Known undercount: WebAuthn `complete` failures raise before any LoginAttempt
-    row is written, so the DB failure count can lag the Redis offence count. That
-    lowers the bar the successes must clear, i.e. it errs toward NOT blocking.
     """
     from sqlalchemy import distinct as sa_distinct
 
     from ..models.login_attempt import LoginAttempt, LoginOutcome
-    from .anomaly import _looks_like_shared_egress
+    from .anomaly import COUNTABLE_LOGIN_OUTCOMES, _looks_like_shared_egress
 
     cutoff = utc_now() - timedelta(seconds=window_sec)
     base = db.query(LoginAttempt).filter(LoginAttempt.ip == ip, LoginAttempt.attempted_at >= cutoff)
@@ -890,7 +890,7 @@ def _shared_egress_suppresses(db: Session, ip: str, window_sec: int) -> bool:
     )
     failures = (
         base.with_entities(func.count(LoginAttempt.id))
-        .filter(LoginAttempt.outcome.in_(_COUNTABLE_LOGIN_OUTCOMES))
+        .filter(LoginAttempt.outcome.in_(COUNTABLE_LOGIN_OUTCOMES))
         .scalar()
         or 0
     )
@@ -1272,6 +1272,44 @@ def release(
     return row
 
 
+def release_v6_network_blocks(db: Session, *, actor_id: int | None, via: str, request=None) -> int:
+    """Release the live network blocks an IPv6 prefix change invalidates. Caller
+    commits. The one definition for `update_settings` and the config import.
+
+    `ip_blocks.network` is a DENORMALISED CACHE of network_of(), and both the
+    escalation count and the "already blocked?" check compare it by string
+    equality. Leave a row stamped under the old prefix and two things break
+    silently: escalation evidence stops matching, and a live /64 block no longer
+    matches the /56 lookup, so a second overlapping block is inserted - releasing
+    the visible one leaves the orphan still blocking.
+
+    Only AUTOMATIC IPv6 network rows derive from the prefix. An IPv4 escalation
+    is always a /24, and a manual block's network is the CIDR the admin typed;
+    releasing every live network block lifted an admin's deliberate block on a
+    hostile range because they changed the IPv6 grouping. Per-address blocks are
+    unaffected: their subject is the address itself.
+
+    Through `release()`, so each freed block gets its own `ip_block_released`
+    row; stamping `released_at` by hand recorded none of them.
+    """
+    released = 0
+    for row in (
+        db.query(IpBlock)
+        .filter(
+            IpBlock.is_network.is_(True),
+            IpBlock.source == "auto",
+            IpBlock.released_at.is_(None),
+            IpBlock.expires_at > utc_now(),
+        )
+        .all()
+    ):
+        if ipaddress.ip_network(row.subject, strict=False).version != 6:
+            continue
+        if release(db, block_id=row.id, actor_id=actor_id, via=via, request=request) is not None:
+            released += 1
+    return released
+
+
 def release_all(db: Session, *, actor_id: int | None, request=None) -> int:
     """Release every live block. Caller commits.
 
@@ -1328,7 +1366,10 @@ def allowlist_entries(db: Session) -> dict:
     believe protects them and which protects nothing. Surfacing it separately is
     what makes it removable.
     """
-    raw = settings_svc.get(db, K.SCAN_GUARD_ALLOWLIST)
+    return _split_allowlist(settings_svc.get(db, K.SCAN_GUARD_ALLOWLIST))
+
+
+def _split_allowlist(raw: str | None) -> dict:
     valid: list[str] = []
     invalid: list[str] = []
     for part in split_list(raw):
@@ -1355,30 +1396,33 @@ def _allowlist_write(db: Session, entries: list[str], *, actor) -> None:
     settings_svc.set_value(db, key=K.SCAN_GUARD_ALLOWLIST, value=csv or None, actor=actor)
 
 
-def _lock_allowlist_row(db: Session) -> None:
-    """Serialise concurrent allowlist mutations on the setting's own row.
+def _lock_allowlist_row(db: Session) -> str | None:
+    """Serialise concurrent allowlist mutations on the setting's own row, and
+    return the stored CSV as of the lock - the only value the write may be
+    built from.
 
     Read-modify-write on a CSV string is a lost update: two admins clicking
     "Allow" on two different blocked sources at the same moment both read the
     old string and the second write erases the first entry. The row lock makes
-    the second reader wait for the first commit.
+    the second reader wait for the first commit - and the value must then come
+    from the locked read. It used to come from `settings_svc.get`, i.e. the
+    request cache the 2FA gate had already loaded, so the waiter rebuilt the CSV
+    from before the first commit and erased its entry anyway.
 
     No-op on SQLite (the test engine), which has no row locks and runs the suite
     single-threaded anyway. The first-insert race - when no row exists yet, so
-    there is nothing to lock - is closed instead by the unique key on
-    `app_settings.key`, which turns the loser into an IntegrityError the router
-    reports as CONFLICT_RETRY.
+    there is nothing to lock - ends with one loser: on MariaDB both FOR UPDATEs
+    take the same gap lock and InnoDB aborts one INSERT as a deadlock, elsewhere
+    the unique key on `app_settings.key` raises IntegrityError. The router
+    reports either as CONFLICT_RETRY.
     """
-    from ..models.app_setting import AppSetting
-
-    (db.query(AppSetting).filter(AppSetting.key == K.SCAN_GUARD_ALLOWLIST).with_for_update().one_or_none())
+    return settings_svc.get_for_update(db, K.SCAN_GUARD_ALLOWLIST)
 
 
 def allowlist_add(db: Session, *, entry: str, actor, request=None) -> dict:
     """Add one entry. Idempotent. Caller commits."""
     canonical = _normalize_entry(entry)
-    _lock_allowlist_row(db)
-    current = allowlist_entries(db)
+    current = _split_allowlist(_lock_allowlist_row(db))
     if canonical in current["entries"]:
         # Already allowed. Not an error, and deliberately not an audit row
         # either - nothing changed.
@@ -1422,8 +1466,7 @@ def allowlist_remove(db: Session, *, entry: str, actor, request=None) -> dict:
     """
     from ..middleware.errors import AppError
 
-    _lock_allowlist_row(db)
-    raw_entries = split_list(settings_svc.get(db, K.SCAN_GUARD_ALLOWLIST))
+    raw_entries = split_list(_lock_allowlist_row(db))
     wanted = entry.strip()
     canonical: str | None = None
     try:
@@ -1755,43 +1798,8 @@ def update_settings(
     from ..models.audit_log import AuditEventType
     from .audit import record_audit_event
 
-    released = 0
     if prefix_changed:
-        # `ip_blocks.network` is a DENORMALISED CACHE of network_of(), and both
-        # the escalation count and the "already blocked?" check compare it by
-        # string equality. Leave old rows in place across a prefix change and
-        # two things break silently: every accumulated piece of escalation
-        # evidence stops matching (the feature goes quiet just as the admin
-        # widened it expecting the opposite), and a live /64 block no longer
-        # matches the /56 lookup, so a second overlapping network block is
-        # inserted - releasing the visible one leaves the orphan still blocking.
-        # Releasing live network blocks is the cheap, honest answer; per-address
-        # blocks are unaffected because their subject is the address itself.
-        #
-        # Through `release()`, so each freed block gets its own
-        # `ip_block_released` row. Stamping `released_at` by hand left a prefix
-        # change silently vanishing every live network block: the settings audit
-        # said only "network_prefix_v6 changed", and nothing anywhere recorded
-        # the blocks that went with it.
-        for row in (
-            db.query(IpBlock)
-            .filter(
-                IpBlock.is_network.is_(True),
-                IpBlock.released_at.is_(None),
-                IpBlock.expires_at > utc_now(),
-            )
-            .all()
-        ):
-            if (
-                release(
-                    db,
-                    block_id=row.id,
-                    actor_id=getattr(actor, "id", None),
-                    via="v6_prefix_changed",
-                )
-                is not None
-            ):
-                released += 1
+        released = release_v6_network_blocks(db, actor_id=getattr(actor, "id", None), via="v6_prefix_changed")
         if released:
             changed.append(f"released_network_blocks={released}")
 
@@ -1809,8 +1817,8 @@ def update_settings(
         request=request,
     )
 
-    result = get_settings(db)
-    # The writing process must see its own change immediately, or an admin who
-    # disables the guard watches it keep blocking for another cache TTL.
-    reset_cache()
-    return result
+    # No `reset_cache()` here: the caller resets AFTER its commit. Reset before
+    # it, a request refreshing the cache in between re-reads the old committed
+    # rows and keeps them for another TTL - an admin who disabled the guard
+    # watched it keep blocking.
+    return get_settings(db)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from app.models.user import UserRole
 
@@ -641,3 +642,77 @@ def test_the_automatic_path_records_no_origin(db):
     row = db.query(AuditLog).filter(AuditLog.event_type == "ip_blocked").one()
     assert row.ip is None
     assert row.actor_user_id is None
+
+
+# --- the first-insert allowlist race ----------------------------------------
+
+
+class _DbError(Exception):
+    """Stands in for the pymysql error: SQLAlchemy reads the errno from args[0]."""
+
+
+def _db_error(kind, errno: int):
+    return kind("INSERT INTO app_settings ...", {}, _DbError(errno, "server says no"))
+
+
+async def _a_block(client, headers) -> int:
+    created = await client.post(
+        "/api/admin/scan-guard/blocks", json={"subject": "45.148.10.67", "minutes": 60}, headers=headers
+    )
+    assert created.status_code == 201, created.text
+    return created.json()["id"]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(lambda: _db_error(OperationalError, 1213), id="mariadb-deadlock"),
+        pytest.param(lambda: _db_error(IntegrityError, 1062), id="unique-key"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_first_insert_race_answers_conflict_retry_on_both_writers(
+    make_user, client, login_as, db, monkeypatch, error
+):
+    """Two admins writing the FIRST allowlist row: there is no row to lock, so
+    on MariaDB (REPEATABLE READ) both `FOR UPDATE`s take the same gap lock and
+    InnoDB aborts one INSERT with 1213 - an OperationalError, which answered 500
+    where scan-guard.md promises 409 CONFLICT_RETRY. Under READ COMMITTED the
+    unique key raises IntegrityError instead, and "Unblock and allow" did not
+    map even that. On a conflict the release half rolls back too, so the block
+    stays in force (the real deadlock is in test_mariadb_row_locks.py)."""
+    from app.models.ip_block import IpBlock
+    from app.services import scan_guard as sg
+
+    headers = await _admin_headers(make_user, login_as)
+    block_id = await _a_block(client, headers)
+
+    def _race(*_a, **_kw):
+        raise error()
+
+    monkeypatch.setattr(sg, "_allowlist_write", _race)
+    add = await client.post("/api/admin/scan-guard/allowlist", json={"entry": "198.51.100.7"}, headers=headers)
+    allow = await client.post(f"/api/admin/scan-guard/blocks/{block_id}/allow", headers=headers)
+
+    for resp in (add, allow):
+        assert resp.status_code == 409, resp.text
+        assert resp.json()["code"] == "CONFLICT_RETRY"
+    row = db.query(IpBlock).filter(IpBlock.id == block_id).one()
+    db.refresh(row)
+    assert row.released_at is None, "a conflicted allow left the block released"
+
+
+@pytest.mark.asyncio
+async def test_any_other_database_error_is_not_dressed_up_as_a_retry(make_user, client, login_as, monkeypatch):
+    """Only the race is a CONFLICT_RETRY. A lost connection (2013) is a fault
+    to surface, not a concurrent admin to wait out."""
+    from app.services import scan_guard as sg
+
+    headers = await _admin_headers(make_user, login_as)
+
+    def _gone(*_a, **_kw):
+        raise _db_error(OperationalError, 2013)
+
+    monkeypatch.setattr(sg, "_allowlist_write", _gone)
+    with pytest.raises(OperationalError):
+        await client.post("/api/admin/scan-guard/allowlist", json={"entry": "198.51.100.7"}, headers=headers)

@@ -134,7 +134,7 @@ def test_a_gateway_error_on_patch_is_retried_not_fatal(tmp_path, monkeypatch):
     f = tmp_path / "big.bin"
     f.write_bytes(b"X" * 5000)
     respx.post(TUS_URL).mock(return_value=httpx.Response(201, headers={"Location": "/uploads/new-id"}))
-    answers = iter([502, 503])
+    answers = iter([502, 503, 504])
 
     def _on_patch(request: httpx.Request) -> httpx.Response:
         code = next(answers, 204)
@@ -144,6 +144,7 @@ def test_a_gateway_error_on_patch_is_retried_not_fatal(tmp_path, monkeypatch):
         return httpx.Response(204, headers={"Upload-Offset": str(offset + len(request.content))})
 
     respx.patch(NEW_UPLOAD_URL).mock(side_effect=_on_patch)
+    heads = respx.head(NEW_UPLOAD_URL).mock(return_value=httpx.Response(200, headers={"Upload-Offset": "0"}))
 
     final_url = upload_tus(
         server_url=SERVER,
@@ -153,3 +154,44 @@ def test_a_gateway_error_on_patch_is_retried_not_fatal(tmp_path, monkeypatch):
     )
 
     assert final_url == NEW_UPLOAD_URL
+    assert heads.call_count == 3, "each retry first asks the server where the upload stands"
+
+
+@pytest.mark.parametrize(("refused_at", "at_end"), [(0, False), (4096, True)])
+@respx.mock
+def test_a_refused_patch_is_not_retried(tmp_path, monkeypatch, refused_at, at_end):
+    """500 is tusd's own answer - on the last chunk, the pre-finish hook
+    refusing the upload after the bytes were stored. Retried like a gateway
+    error, the HEAD found every byte there and a refused upload was reported
+    done."""
+    from fileheron_client import tus as tus_mod
+
+    monkeypatch.setattr(tus_mod.time, "sleep", lambda _s: None)
+    f = tmp_path / "big.bin"
+    f.write_bytes(b"X" * 5000)
+    respx.post(TUS_URL).mock(return_value=httpx.Response(201, headers={"Location": "/uploads/new-id"}))
+    stored = {"offset": 0}
+
+    def _on_patch(request: httpx.Request) -> httpx.Response:
+        stored["offset"] += len(request.content)
+        if int(request.headers["Upload-Offset"]) == refused_at:
+            return httpx.Response(500, text="ERR_INTERNAL_SERVER_ERROR: unexpected response code from hook endpoint")
+        return httpx.Response(204, headers={"Upload-Offset": str(stored["offset"])})
+
+    respx.patch(NEW_UPLOAD_URL).mock(side_effect=_on_patch)
+    heads = respx.head(NEW_UPLOAD_URL).mock(
+        side_effect=lambda _r: httpx.Response(200, headers={"Upload-Offset": str(stored["offset"])})
+    )
+
+    with pytest.raises(TusError) as ei:
+        upload_tus(
+            server_url=SERVER,
+            tus_endpoint="/uploads/",
+            upload_metadata_header="fh_payload Y,fh_sig Z",
+            file_path=f,
+            chunk_size=4096,
+        )
+
+    assert ei.value.status_code == 500
+    assert ei.value.refused_at_end is at_end, "only a refused LAST chunk leaves an upload nothing can finish"
+    assert heads.call_count == 0

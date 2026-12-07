@@ -6,7 +6,7 @@ Linux CI leg does not have."""
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone, tzinfo
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import Optional
 
 # The instance's timezone, once the client has read /api/config-public. The SPA
@@ -99,6 +99,22 @@ def to_local(value: datetime) -> datetime:
     convert; an already-aware value is just converted."""
     aware = value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
     return aware.astimezone(_display_tz) if _display_tz else aware.astimezone()
+
+
+def expiry_prefill(current: Optional[datetime]) -> datetime:
+    """The wall-clock time an expiry editor starts from, in the display zone:
+    the share's own expiry, else a week from now. The server sends naive UTC,
+    and the editor's fields are labelled with the instance zone - filled with
+    the UTC digits, an untouched OK moved the expiry by the zone's offset."""
+    if current is not None:
+        return to_local(current)
+    return (datetime.now(tz=_display_tz) if _display_tz else datetime.now()) + timedelta(days=7)
+
+
+def expiry_from_fields(day: date, hour: int, minute: int) -> datetime:
+    """The expiry an editor's date + HH:MM mean: read in the zone they are
+    shown in (naive, i.e. the machine's, when the server reported none)."""
+    return datetime(day.year, day.month, day.day, hour, minute, tzinfo=_display_tz)
 
 
 def format_datetime(value: datetime) -> str:

@@ -99,6 +99,12 @@ class AppController:
         me: MeResponse,
         public_cfg: dict[str, Any],
     ) -> None:
+        if self._main is not None:
+            # A second sign-in that finished after the first must not build a
+            # MainWindow over it and orphan the first with its live session.
+            trace("_on_signed_in: already signed in - dropping the second session's client")
+            api.close()
+            return
         trace(f"_on_signed_in (role={me.role}, locale={me.locale!r})")
         # v0.8.0: apply + cache the server-side locale so the main window
         # renders correctly and subsequent launches start in the right

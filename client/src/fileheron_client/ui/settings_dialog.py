@@ -234,7 +234,13 @@ class SettingsOverlay(ctk.CTkFrame):
 
         # Esc closes. No grab_set, so bind on each focusable control.
         for w in self._esc_targets:
-            w.bind("<Escape>", lambda _e: self._close())
+            w.bind("<Escape>", self._close_on_escape)
+
+    def _close_on_escape(self, _event=None) -> str:
+        self._close()
+        # The overlay sits in the root window: without "break" the root's own
+        # Escape bindings (an open share or secret page) ran as well.
+        return "break"
 
     # ---- API-token identity ---------------------------------------------
 

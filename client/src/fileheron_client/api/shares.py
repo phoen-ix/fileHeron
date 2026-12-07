@@ -9,6 +9,10 @@ from ..formatters import display_timezone
 from ..models import ShareListResponse, ShareResponse
 from .client import ApiClient, SessionExpiredError
 
+# The most ids `POST /api/shares/{id}/files-added` takes in one call
+# (schemas/share.py FilesAddedRequest).
+FILES_ADDED_MAX = 1000
+
 
 def _expiry_to_utc_iso(dt: datetime) -> str:
     """Serialize a share-expiry datetime as an offset-bearing UTC ISO string.
@@ -165,12 +169,20 @@ def register_files_added(
     into an active share (the files were already attached by the upload
     pipeline). Records a share-level audit row and, when ``notify``, re-notifies
     the share's recipients. Returns the refreshed share. Owner + active gated
-    server-side (403 FORBIDDEN / 409 SHARE_NOT_ACTIVE)."""
-    out = api.request_or_raise(
-        "POST",
-        f"/api/shares/{share_id}/files-added",
-        json={"notify": notify, "file_ids": list(file_ids)},
-    )
+    server-side (403 FORBIDDEN / 409 SHARE_NOT_ACTIVE).
+
+    The server takes ``FILES_ADDED_MAX`` ids per call, so a longer list goes in
+    order in chunks, and only the last one notifies - or recipients would hear
+    once per chunk (the web app's settled registrar does the same)."""
+    ids = list(file_ids)
+    chunks = [ids[i : i + FILES_ADDED_MAX] for i in range(0, len(ids), FILES_ADDED_MAX)] or [[]]
+    out = None
+    for n, chunk in enumerate(chunks, 1):
+        out = api.request_or_raise(
+            "POST",
+            f"/api/shares/{share_id}/files-added",
+            json={"notify": notify and n == len(chunks), "file_ids": chunk},
+        )
     return ShareResponse.model_validate(out)
 
 

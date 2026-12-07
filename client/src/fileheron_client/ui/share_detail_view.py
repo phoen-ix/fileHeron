@@ -16,6 +16,7 @@ native ``filedialog`` calls stay as pop-ups."""
 from __future__ import annotations
 
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 from tkinter import filedialog
 from typing import Callable, Optional
@@ -35,7 +36,7 @@ from ..formatters import (
 )
 from ..i18n import t
 from ..models import FileInShareResponse, MeResponse, ShareResponse
-from ..safe_path import safe_download_leaf, safe_join
+from ..safe_path import safe_download_leaf, safe_join, strip_bidi_controls
 from ..safe_url import open_web_url
 from . import _messagebox as mb
 from ._async import run_in_background, run_with_progress
@@ -44,12 +45,27 @@ from .expiry_dialog import ExpiryDialog
 from .limit_dialog import LimitDialog
 from .widgets import PillLabel, alive, copy_to_clipboard_with_feedback, human_size
 
-# file_id -> the pause Event of a download THIS process is running. Read by
-# _init_row_actions (an ACTIVE registry row with no live worker is a leftover
-# to offer Resume for) and by pause_all_in_flight (sign-out / session expiry
+
+@dataclass
+class _Running:
+    """A download this process is running. ``view`` is the share page showing
+    it: a page opened on the same share again takes it over, so Pause, Cancel,
+    the progress and the outcome reach the page on screen."""
+
+    pause: threading.Event
+    cancel: threading.Event
+    dest: Path
+    view: "ShareDetailView"
+    last: tuple[int, int] = (0, 0)
+
+
+# file_id -> the download THIS process is running. Read by _init_row_actions
+# (a running one is shown running; an ACTIVE registry row with no live worker
+# is a leftover to offer Resume for), by _spawn_download (never a second worker
+# writing the same .part) and by pause_all_in_flight (sign-out / session expiry
 # keeps every partial instead of letting workers write on behind a screen that
 # no longer exists).
-_IN_FLIGHT: dict[str, threading.Event] = {}
+_IN_FLIGHT: dict[str, _Running] = {}
 _IN_FLIGHT_LOCK = threading.Lock()
 
 # Files downloading at once, whatever "Save all" asked for; each still opens up
@@ -65,7 +81,7 @@ def pause_all_in_flight() -> None:
     """Pause every download this process is running (keeps partials +
     checkpoints, so the registry offers Resume next time)."""
     with _IN_FLIGHT_LOCK:
-        events = list(_IN_FLIGHT.values())
+        events = [running.pause for running in _IN_FLIGHT.values()]
     for ev in events:
         ev.set()
 
@@ -109,8 +125,14 @@ class ShareDetailView(ctk.CTkFrame):
         # unbind when this view is destroyed so we don't leak the
         # binding into whatever replaces us.
         self._top = self.winfo_toplevel()
-        self._esc_funcid = self._top.bind("<Escape>", lambda _e: self._on_back(), add="+")
+        self._esc_funcid = self._top.bind("<Escape>", lambda _e: self._on_escape(), add="+")
         self.bind("<Destroy>", self._on_destroy_unbind, add="+")
+
+    def _on_escape(self) -> None:
+        # Bound on the root, so it fires for Escape anywhere in the window -
+        # also while this view sits in a hidden tab.
+        if self.winfo_viewable():
+            self._on_back()
 
     def _toast(self, text: str, kind: str = "info") -> None:
         """Non-modal success/info notice (replaces interrupting mb.info popups)."""
@@ -563,7 +585,10 @@ class ShareDetailView(ctk.CTkFrame):
             row.grid(row=r, column=0, sticky="ew", pady=2)
             row.grid_columnconfigure(0, weight=1)
 
-            ctk.CTkLabel(row, text=f.original_filename, anchor="w").grid(row=0, column=0, sticky="ew", padx=(0, 8))
+            # Shown as it will be saved: a bidi override could otherwise make an
+            # .exe read as a .pdf here too (safe_path._BIDI_CONTROLS).
+            name = strip_bidi_controls(f.original_filename)
+            ctk.CTkLabel(row, text=name, anchor="w").grid(row=0, column=0, sticky="ew", padx=(0, 8))
             ctk.CTkLabel(row, text=human_size(f.size_bytes), anchor="e").grid(row=0, column=1, padx=8)
             # `clean` on an oversize file means "no verdict", not "a clean
             # verdict" - clamd never read it. The web UI has warned about this
@@ -602,7 +627,7 @@ class ShareDetailView(ctk.CTkFrame):
                 "info_var": info_var,
                 "info_lbl": info_lbl,
                 "action_cell": action_cell,
-                "filename": f.original_filename,
+                "filename": name,
                 # `clean` only: every byte route answers 425 SCAN_IN_PROGRESS for
                 # `ready_unscanned` (services/file.assert_state_servable), so an
                 # offered download of one always failed - the SPA's FileRow
@@ -623,13 +648,18 @@ class ShareDetailView(ctk.CTkFrame):
         row = self._file_rows.get(file_id)
         if row is None:
             return
+        with _IN_FLIGHT_LOCK:
+            running = _IN_FLIGHT.get(file_id)
+            if running is not None:
+                running.view = self
+        if running is not None:
+            self._show_running(file_id, running)
+            return
         entry = dlreg.get(file_id) if row["downloadable"] else None
         if entry:
             dest = Path(entry.get("dest", ""))
-            partial_present = bool(dest.name and dlckpt.part_path(dest).exists() and dlckpt.read(dest))
-            with _IN_FLIGHT_LOCK:
-                in_flight = file_id in _IN_FLIGHT
-            status = dlreg.effective_status(entry, in_flight=in_flight, partial_present=partial_present)
+            partial_present = bool(dest.name) and dlckpt.owns_partial(dest, file_id)
+            status = dlreg.effective_status(entry, in_flight=False, partial_present=partial_present)
             if status is not None:
                 row["dest"] = dest
                 done = int(entry.get("bytes_done", 0))
@@ -637,11 +667,21 @@ class ShareDetailView(ctk.CTkFrame):
                 row["last"] = (done, total)
                 self._set_actions_resumable(file_id, interrupted=status == dlreg.INTERRUPTED)
                 return
-            if not in_flight:
-                # Stale registry entry (partial deleted externally, or a
-                # finished download whose row outlived its view) - clean it up.
-                dlreg.remove(file_id)
+            # Stale registry entry (partial deleted externally, or a finished
+            # download whose row outlived its view) - clean it up.
+            dlreg.remove(file_id)
         self._set_actions_idle(file_id)
+
+    def _show_running(self, file_id: str, running: _Running) -> None:
+        """A download started on an earlier page of this share: Pause and
+        Cancel act on its worker, and its next progress tick fills the row."""
+        row = self._file_rows[file_id]
+        row.update(dest=running.dest, cancel=running.cancel, pause=running.pause, last=running.last)
+        done, total = running.last
+        row["bar"].set(min(1.0, done / total) if total else 0)
+        row["bar"].grid()
+        row["info_lbl"].grid()
+        self._set_actions_active(file_id)
 
     def _download_one(self, file_id: str, filename: str) -> None:
         dest_str = filedialog.asksaveasfilename(
@@ -655,7 +695,10 @@ class ShareDetailView(ctk.CTkFrame):
         )
         if not dest_str:
             return
-        self._spawn_download(file_id, Path(dest_str))
+        dest = Path(dest_str)
+        # The dialog asked before replacing a file that is there; nothing else
+        # may be replaced (dlckpt.move_into_place).
+        self._spawn_download(file_id, dest, overwrite=dest.exists())
 
     def _save_all(self) -> None:
         if not self._share:
@@ -672,9 +715,18 @@ class ShareDetailView(ctk.CTkFrame):
         if not dir_str:
             return
         base = Path(dir_str)
-        used: set[str] = set()
+        # Downloads still queued behind _FILE_SLOTS have nothing on disk yet:
+        # another Save all into this folder handed their names out again.
+        with _IN_FLIGHT_LOCK:
+            pending = [running.dest for running in _IN_FLIGHT.values()]
+        used = dlckpt.names_in_use(base, pending)
+        partials = dlckpt.partials_by_file(base, dlreg.load())
         rejected: list[str] = []
         for f in downloadable:
+            mine = partials.get(f.id)
+            if mine is not None:
+                self._spawn_download(f.id, mine, resume=True)
+                continue
             # SECURITY (audit H4): f.original_filename is server-controlled.
             # Never join it raw - a '../' / absolute / UNC / reserved-device
             # name would write outside the chosen folder. Reduce to a safe,
@@ -911,7 +963,9 @@ class ShareDetailView(ctk.CTkFrame):
         ):
             return
         dest = row.get("dest")
-        if dest is not None:
+        # Only this file's own partial: one paused while still queued has none,
+        # and its name may hold Firefox's <name>.part.
+        if dest is not None and dlckpt.owns_partial(dest, file_id):
             dlckpt.discard(dest)
         dlreg.remove(file_id)
         row["dest"] = None
@@ -919,7 +973,22 @@ class ShareDetailView(ctk.CTkFrame):
         self._set_actions_idle(file_id)
         self._toast(t("share_detail.discarded"), kind="info")
 
-    def _spawn_download(self, file_id: str, dest: Path, *, resume: bool = False) -> None:
+    def _spawn_download(self, file_id: str, dest: Path, *, resume: bool = False, overwrite: bool = False) -> None:
+        with _IN_FLIGHT_LOCK:
+            if file_id in _IN_FLIGHT:
+                return
+        row = self._file_rows.get(file_id)
+        # A resume starts from the progress it had: a failure or a pause before
+        # the first tick records running.last, and 0% replaced it in the row and
+        # in the registry.
+        running = _Running(
+            pause=threading.Event(),
+            cancel=threading.Event(),
+            dest=dest,
+            view=self,
+            last=row["last"] if resume and row is not None else (0, 0),
+        )
+
         # Read per download on purpose: it is what makes a connection count
         # changed in Settings apply to the next download without plumbing the
         # value through every open view. One small local file, not a network
@@ -928,10 +997,9 @@ class ShareDetailView(ctk.CTkFrame):
 
         conns = load_config().download_connections
 
-        row = self._file_rows.get(file_id)
         tracker = RateEstimator()
-        cancel = threading.Event()
-        pause = threading.Event()
+        cancel = running.cancel
+        pause = running.pause
 
         # Instant feedback: reveal the inline bar + "Starting…/Resuming…" and
         # show the Pause + Cancel buttons before the worker produces progress.
@@ -957,14 +1025,14 @@ class ShareDetailView(ctk.CTkFrame):
         )
 
         with _IN_FLIGHT_LOCK:
-            _IN_FLIGHT[file_id] = pause
+            _IN_FLIGHT[file_id] = running
 
         def _do(tick):
             try:
                 with _FILE_SLOTS:
                     # A pause/cancel that arrived while queued is honoured at
                     # entry (`_raise_if_stopped`), before any byte moves.
-                    api_pkg.download_file_resumable(
+                    saved = api_pkg.download_file_resumable(
                         self._api,
                         file_id,
                         dest=dest,
@@ -972,20 +1040,29 @@ class ShareDetailView(ctk.CTkFrame):
                         on_progress=tick,
                         cancel=cancel,
                         pause=pause,
+                        overwrite=overwrite,
                     )
             finally:
                 with _IN_FLIGHT_LOCK:
-                    if _IN_FLIGHT.get(file_id) is pause:
+                    if _IN_FLIGHT.get(file_id) is running:
                         del _IN_FLIGHT[file_id]
-            return str(dest)
+            return str(saved)
+
+        def _row_now() -> Optional[dict]:
+            # The page showing the download now - this one, or a page opened on
+            # the share again since (_init_row_actions hands it over).
+            view = running.view
+            return view._file_rows.get(file_id) if alive(view) else None
 
         def _on_progress(done, total):
-            if not alive(self) or row is None or not alive(row["bar"]):
-                return  # view/row torn down mid-download (C6)
-            row["last"] = (done, total)
+            running.last = (done, total)
             # The registry row was created before the size was known; without
             # this a Resume after an app restart has total=0 (client-5).
             dlreg.set_total(file_id, total)
+            row = _row_now()
+            if row is None or not alive(row["bar"]):
+                return  # view/row torn down mid-download (C6)
+            row["last"] = (done, total)
             if cancel.is_set() or pause.is_set():
                 return  # don't clobber the "Cancelling…/Pausing…" label
             if total > 0:
@@ -997,8 +1074,10 @@ class ShareDetailView(ctk.CTkFrame):
             # Registry first, widgets second: the row must not outlive the
             # finished file just because the view was torn down mid-transfer.
             dlreg.remove(file_id)
-            if not alive(self):
-                return
+            view = running.view
+            # Through the main window, so it is told when the page is gone too.
+            view._toast(t("share_detail.downloaded_body", path=path), kind="success")
+            row = _row_now()
             if row is not None and alive(row.get("action_cell")):
                 if alive(row["bar"]):
                     row["bar"].grid_remove()
@@ -1009,45 +1088,43 @@ class ShareDetailView(ctk.CTkFrame):
                 row["pause"] = None
                 row["dest"] = None
                 # Saved - the buttons become Open (the file) + Folder (reveal it).
-                self._show_open_actions(row, Path(path))
-            self._toast(t("share_detail.downloaded_body", path=path), kind="success")
+                view._show_open_actions(row, Path(path))
 
         def _failed(exc):
             # The registry bookkeeping runs whether or not the view is still
             # alive: a sign-out pauses in-flight downloads (pause_all_in_flight)
             # AFTER tearing the screen down, and the row must still say
             # "paused" or the next visit cannot offer Resume.
-            done, _total = row.get("last", (0, 0)) if row else (0, 0)
+            done = running.last[0]
+            view = running.view
+            row = _row_now()
+            if row is not None:
+                row["last"] = running.last
             if isinstance(exc, DownloadPaused):
                 dlreg.set_status(file_id, dlreg.PAUSED, bytes_done=done)
-                if alive(self):
-                    self._set_actions_resumable(file_id, interrupted=False)
+                if row is not None:
+                    view._set_actions_resumable(file_id, interrupted=False)
                 return
             if isinstance(exc, DownloadCancelled):
                 dlreg.remove(file_id)
-                if not alive(self):
-                    return
-                self._set_actions_idle(file_id)
-                self._toast(t("share_detail.dl_cancelled"), kind="info")
+                if row is not None:
+                    view._set_actions_idle(file_id)
+                    view._toast(t("share_detail.dl_cancelled"), kind="info")
                 return
             # Transport/server error → interrupted. Keep the partial for a
             # later Resume if a checkpoint survived; otherwise reset to Download.
-            dest_now = row.get("dest") if row else None
-            resumable = (
-                dest_now is not None and dlckpt.part_path(dest_now).exists() and dlckpt.read(dest_now) is not None
-            )
+            resumable = dlckpt.owns_partial(dest, file_id)
             if resumable:
                 dlreg.set_status(file_id, dlreg.INTERRUPTED, bytes_done=done)
             else:
                 dlreg.remove(file_id)
-            if not alive(self):
-                return
-            if resumable:
-                self._set_actions_resumable(file_id, interrupted=True)
-            else:
-                self._set_actions_idle(file_id)
+            if row is not None:
+                if resumable:
+                    view._set_actions_resumable(file_id, interrupted=True)
+                else:
+                    view._set_actions_idle(file_id)
             msg = exc.localized() if hasattr(exc, "localized") else str(exc)
-            self._toast(f"{t('share_detail.download_failed_title')}: {msg}", kind="error")
+            view._toast(f"{t('share_detail.download_failed_title')}: {msg}", kind="error")
 
         run_with_progress(
             self._app_root,

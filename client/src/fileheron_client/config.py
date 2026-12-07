@@ -168,6 +168,16 @@ def get_secret(kind: str, server_url: str) -> Optional[str]:
         return None
 
 
+def stored_api_token(server_url: str) -> str:
+    """The API token stored for ``server_url`` as sign-in normalises and
+    stores it (``normalize_server_url``), else ""."""
+    try:
+        server = normalize_server_url(server_url)
+    except ValueError:
+        return ""
+    return get_secret("api_token", server) or ""
+
+
 def set_secret(kind: str, server_url: str, value: str) -> bool:
     """Persist a secret; return whether it was actually stored.
 

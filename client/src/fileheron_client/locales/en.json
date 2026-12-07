@@ -251,7 +251,8 @@
     "status_all_done": "All {n} file(s) uploaded.",
     "status_partial": "{failed} of {total} upload(s) failed.",
     "new_share_btn": "New share",
-    "view_outbox_btn": "View in Outbox"
+    "view_outbox_btn": "View in Outbox",
+    "retry_btn": "Retry"
   },
   "add_files": {
     "title": "Add files",
@@ -592,6 +593,7 @@
     "DEFERRED_LENGTH_REFUSED": "This upload didn't declare its size, so the server refused it.",
     "DELIVERY_NOT_FOUND": "Delivery not found.",
     "DIRECT_UPLOAD_TOO_LARGE": "This file is too large for a direct upload.",
+    "DOWNLOAD_NAME_IN_USE": "A partial download of another file already uses this name. Choose a different name.",
     "DOWNLOAD_TOKEN_EXPIRED": "This download link has expired. Reload the page to get a fresh one.",
     "EMAIL_CHANGE_ALREADY_SETTLED": "This change was already completed or cancelled.",
     "EMAIL_CHANGE_DISABLED": "Email changes are disabled by your administrator.",
@@ -744,7 +746,7 @@
     "SETUP_TOKEN_INVALID": "This setup link is missing its token or the token is wrong.",
     "SHARE_DOWNLOAD_LIMIT_REACHED": "This share has reached its download limit.",
     "SHARE_EXPIRED": "That share has expired.",
-    "SHARE_EXPIRY_PASSED": "The expiry date must be in the future.",
+    "SHARE_EXPIRY_PASSED": "This share's expiry has passed. Its sender must extend it before it can be approved.",
     "SHARE_NOT_ACTIVE": "This share is no longer active.",
     "SHARE_NOT_FOUND": "That share no longer exists.",
     "SHARE_NOT_PENDING": "That share is no longer awaiting approval.",

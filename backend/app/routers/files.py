@@ -343,12 +343,14 @@ def download_file(
     # Corroborated by a Redis mark as well as the durable row, exactly as the
     # ZIP route below does. The DB lookup alone is an unlocked SELECT taken
     # before the counter is touched and the row is only committed at the end of
-    # the request, so a client that opens several ranges at once - the desktop
-    # client submits its whole first wave to a thread pool - had every segment
-    # read "no prior download" and take the PAYING branch: N decrements, N
-    # download_log rows, N audit rows for one logical download, which also
-    # inflates anomaly.mass_download. On a share with download_limit=1 or 2 the
-    # counter empties and the losing segments 410.
+    # the request, so a client that opens several ranges at once had every
+    # segment read "no prior download" and take the PAYING branch: N
+    # decrements, N download_log rows, N audit rows for one logical download,
+    # which also inflates anomaly.mass_download. On a share with
+    # download_limit=1 or 2 the counter empties and the losing segments 410.
+    # The desktop client used to submit its whole first wave at once; it now
+    # sends the first segment alone and the rest after its 206 (audit C1-02),
+    # but any other client may still race, so the mark stays the defence.
     #
     # The mark is written at the paying moment BELOW, before the commit, so a
     # concurrent sibling can see it immediately. The durable row remains the

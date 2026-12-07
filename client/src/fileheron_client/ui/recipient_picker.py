@@ -62,7 +62,7 @@ class _InlineMultiSelectPanel(ctk.CTkFrame):
         self._search.pack(fill="x", pady=(0, 8))
         self.search_var.trace_add("write", self._on_search_change)
         self._search.bind("<Return>", lambda _e: self._on_add())
-        self._search.bind("<Escape>", lambda _e: self._on_cancel())
+        self._search.bind("<Escape>", self._cancel_on_escape)
 
         # Bounded scroll list (the single CTkScrollableFrame - leaf only).
         self._scroll = ctk.CTkScrollableFrame(outer, fg_color="transparent", height=_LIST_HEIGHT)
@@ -114,6 +114,12 @@ class _InlineMultiSelectPanel(ctk.CTkFrame):
 
     def _reload(self) -> None:
         raise NotImplementedError
+
+    def _cancel_on_escape(self, _event=None) -> str:
+        self._on_cancel()
+        # In the root window: without "break" the root's own Escape bindings
+        # (an open share or secret page) ran as well.
+        return "break"
 
     def _on_add(self) -> None:
         ids = [iid for (iid, _l, v) in self._row_vars if v.get()]

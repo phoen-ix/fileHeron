@@ -13,12 +13,12 @@ entirely")."""
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Optional, Tuple
 
 import customtkinter as ctk
 
-from ..formatters import display_timezone, timezone_label
+from ..formatters import display_timezone, expiry_from_fields, expiry_prefill, timezone_label
 from ..i18n import t
 from .date_entry import DateEntry
 from .widgets import modal_dialog, ok_cancel_row
@@ -28,12 +28,7 @@ class ExpiryDialog:
     def __init__(self, parent, current: Optional[datetime] = None) -> None:
         self._win, outer = modal_dialog(parent, t("expiry_dialog.title"), 460, 300)
 
-        zone0 = display_timezone()
-        default = (
-            current
-            if current is not None
-            else ((datetime.now(tz=zone0) if zone0 else datetime.now()) + timedelta(days=7))
-        )
+        default = expiry_prefill(current)
         self._result: Optional[Tuple[str, Optional[datetime]]] = None
 
         ctk.CTkLabel(
@@ -121,7 +116,7 @@ class ExpiryDialog:
         # sent an instant six hours from the one the operator typed, and the
         # recipient's browser then showed that other instant (audit #2).
         zone = display_timezone()
-        chosen = datetime(d.year, d.month, d.day, hh, mm, tzinfo=zone)
+        chosen = expiry_from_fields(d, hh, mm)
         now = datetime.now(tz=zone) if zone else datetime.now()
         if chosen <= now:
             from ._messagebox import warn

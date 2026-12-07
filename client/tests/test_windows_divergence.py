@@ -346,30 +346,29 @@ def test_the_single_file_dialog_gets_a_sanitised_initial_name():
 # --------------------------------------------------------------------------
 
 
-def test_preallocation_does_not_zero_fill(tmp_path):
+def test_the_part_file_is_not_preallocated(tmp_path):
     """`truncate()` goes through the CRT's `_chsize_s` on Windows, which
-    physically writes the zeros. On a 30 GB-capable product that means a
-    multi-GB download sits at 0% with no network traffic while the disk is
-    written once in zeros, then again for real."""
-    from fileheron_client.api.download_resumable import _preallocate
+    physically writes the zeros, and writing one byte at `total - 1` does too:
+    NTFS keeps one valid-data-length per stream and zero-fills everything below
+    a write beyond it. On a 30 GB-capable product that means a multi-GB
+    download sits at 0% with no network traffic while the disk is written once
+    in zeros, then again for real. The .part starts empty and grows with the
+    segment writers (audit 2026-12, C1-04)."""
+    import ast
+
+    from fileheron_client.api.download_resumable import _create_part
 
     part = tmp_path / "big.part"
-    _preallocate(part, 5_000_000)
-    assert part.stat().st_size == 5_000_000
-    assert part.read_bytes()[:16] == b"\0" * 16
-
-    code = _code(SRC / "api" / "download_resumable.py")
-    assert "f.truncate(total)" not in code, "back to the zero-filling form"
-    assert "f.seek(total - 1)" in code
-
-
-def test_preallocation_handles_an_empty_file(tmp_path):
-    """seek(-1) would raise; a zero-length remote file must still work."""
-    from fileheron_client.api.download_resumable import _preallocate
-
-    part = tmp_path / "empty.part"
-    _preallocate(part, 0)
+    part.write_bytes(b"left over from an older attempt")
+    _create_part(part)
     assert part.stat().st_size == 0
+
+    tree = ast.parse((SRC / "api" / "download_resumable.py").read_text(encoding="utf-8"))
+    calls = {c.func.attr for c in ast.walk(tree) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)}
+    assert "truncate" not in calls, "back to the zero-filling form"
+    create = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_create_part")
+    writes = {c.func.attr for c in ast.walk(create) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)}
+    assert not writes & {"seek", "write"}, "back to writing ahead of the data"
 
 
 def test_the_http_client_trusts_the_os_certificate_store():

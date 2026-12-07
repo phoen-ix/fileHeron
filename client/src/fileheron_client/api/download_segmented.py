@@ -1,11 +1,14 @@
 """Segment helpers for the resumable downloader.
 
 ``_split`` computes the parallel byte-range plan and ``_fetch_segment`` fetches
-one range into its offset in a pre-allocated ``.part`` file. The orchestration
-(and the single-stream fallback) lives in ``download_resumable``.
+one range into its offset in the ``.part`` file. The orchestration (and the
+single-stream fallback) lives in ``download_resumable``.
 
-Requires backend >= v1.5.2, which counts a download once (the byte-0 segment)
-so the continuation ranges don't each consume the share's download budget.
+The server charges the share's download budget once per download: the first
+ranged request that is not a continuation pays and sets a paid mark before it
+answers, and later ranges find the mark. A sibling that asks BEFORE the mark is
+set pays as well, so ``download_resumable`` sends the first segment of a wave
+alone and the rest once its 206 has arrived (``on_open``).
 """
 
 from __future__ import annotations
@@ -62,6 +65,7 @@ def _fetch_segment(
     bump: Callable[[int], None],
     cancel: Optional[threading.Event] = None,
     pause: Optional[threading.Event] = None,
+    on_open: Optional[Callable[[], None]] = None,
 ) -> None:
     # Read the Authorization header FRESH each attempt rather than trusting the
     # snapshot the caller passed in: a segmented transfer of a large file
@@ -104,6 +108,8 @@ def _fetch_segment(
                 if got is not None and got != (start, end):
                     resp.read()
                     raise OSError(f"segment {start}-{end}: server answered range {got[0]}-{got[1]}")
+                if on_open is not None:
+                    on_open()
                 with open(part, "r+b") as f:
                     f.seek(start)
                     for chunk in resp.iter_bytes(CHUNK):
@@ -116,10 +122,11 @@ def _fetch_segment(
                         bump(len(chunk))
             expected = end - start + 1
             if written != expected:
-                # A short segment leaves a hole of stale bytes in the middle of
-                # the .part file. Nothing downstream would notice: the size is
-                # right (it was pre-allocated) and there is no digest check.
-                # Raise so the retry loop re-fetches this span.
+                # A short segment leaves a hole in the .part file - zeros, or an
+                # earlier attempt's bytes - and the segments after it still grow
+                # the file to its full size, so nothing downstream would notice:
+                # there is no digest check. Raise so the retry loop re-fetches
+                # this span.
                 raise OSError(f"segment {start}-{end}: got {written} bytes, expected {expected}")
             return
         except DownloadCancelled, DownloadPaused:
@@ -133,8 +140,8 @@ def _fetch_segment(
     # Falling out of the loop means every attempt hit the 401 branch, which
     # `continue`s without writing anything. This function then returned None -
     # indistinguishable from success - so the caller marked the segment
-    # complete and the archive was silently short by one span, with the
-    # pre-allocated zeros left in its place. Exactly the silent corruption the
-    # 206-only check above calls "the worst possible failure mode for a
-    # file-transfer tool", reached by the one path that skipped it.
+    # complete and the archive was silently missing one span, with zeros in
+    # its place. Exactly the silent corruption the 206-only check above calls
+    # "the worst possible failure mode for a file-transfer tool", reached by
+    # the one path that skipped it.
     raise OSError(f"segment {start}-{end}: still unauthorised after {MAX_RETRIES} attempts")

@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import mimetypes
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
 from .. import api as api_pkg
 from ..api import ApiClient
-from ..tus import upload_tus
+from ..tus import TusError, resume_tus, upload_tus
 from ._async import run_with_progress
 
 # The backend's DEFAULT for `uploads.max_direct_bytes`. The live value comes
@@ -66,6 +67,22 @@ def guess_mime(path: str) -> str:
     return mime or "application/octet-stream"
 
 
+@dataclass(frozen=True)
+class _Unfinished:
+    file_id: str
+    upload_url: str
+    metadata: str
+    size: int
+    mtime_ns: int
+
+
+# (share id, path) -> a resumable upload that failed, so a Retry continues it
+# from the server's offset. It lived only inside one attempt, and adding the
+# file again created a new file row and sent every byte again.
+_UNFINISHED: dict[tuple[str, str], _Unfinished] = {}
+_UNFINISHED_LOCK = threading.Lock()
+
+
 def start_upload(
     root,
     api: ApiClient,
@@ -83,10 +100,27 @@ def start_upload(
     caller can correlate concurrent uploads without juggling worker
     instances."""
     path_str = str(file_path)
+    key = (share_id, path_str)
+
+    def _forget() -> None:
+        with _UNFINISHED_LOCK:
+            _UNFINISHED.pop(key, None)
 
     def _do(tick):
+        try:
+            return _send(tick)
+        except TusError as exc:
+            if exc.refused_at_end:
+                # The server holds every byte and refused to finish them (tusd's
+                # pre-finish hook): continued, the upload would have nothing
+                # left to send and look done, so a Retry starts a new one.
+                _forget()
+            raise
+
+    def _send(tick):
         with _UPLOAD_SLOTS:
-            size = file_path.stat().st_size
+            st = file_path.stat()
+            size = st.st_size
             mime = guess_mime(path_str)
             if size <= direct_upload_limit():
                 resp = api_pkg.upload_direct(
@@ -97,6 +131,22 @@ def start_upload(
                     on_progress=tick,
                 )
                 return resp.file_id
+            with _UNFINISHED_LOCK:
+                earlier = _UNFINISHED.get(key)
+            if earlier is not None and (earlier.size, earlier.mtime_ns) == (size, st.st_mtime_ns):
+                try:
+                    resume_tus(
+                        upload_url=earlier.upload_url,
+                        upload_metadata_header=earlier.metadata,
+                        file_path=file_path,
+                        on_progress=tick,
+                    )
+                except TusError as exc:
+                    if exc.status_code not in (404, 410):
+                        raise  # not reachable yet: the next Retry continues it
+                else:
+                    _forget()
+                    return earlier.file_id
             init = api_pkg.upload_init(
                 api,
                 share_id=share_id,
@@ -104,13 +154,22 @@ def start_upload(
                 size_bytes=size,
                 mime_type=mime,
             )
+
+            def _remember(upload_url: str) -> None:
+                with _UNFINISHED_LOCK:
+                    _UNFINISHED[key] = _Unfinished(
+                        init.file_id, upload_url, init.upload_metadata_header, size, st.st_mtime_ns
+                    )
+
             upload_tus(
                 server_url=api.server_url,
                 tus_endpoint=init.tus_endpoint,
                 upload_metadata_header=init.upload_metadata_header,
                 file_path=file_path,
                 on_progress=tick,
+                on_created=_remember,
             )
+            _forget()
             return init.file_id
 
     def _on_tick(done, total):

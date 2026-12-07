@@ -13,17 +13,19 @@ successful rename into place or an explicit discard.
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import os
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from ..safe_path import CKPT_SUFFIX, PART_SUFFIX, unique_leaf
+
 _log = logging.getLogger("fileheron_client.api.download_checkpoint")
 
-CKPT_SUFFIX = ".fhdownload"
-PART_SUFFIX = ".part"
 VERSION = 1
 
 
@@ -57,6 +59,36 @@ def replace_with_retry(src: Path, dest: Path) -> None:
     instead of being swallowed.
     """
     _retry(lambda: os.replace(src, dest))
+
+
+def move_into_place(part: Path, dest: Path, *, overwrite: bool) -> Path:
+    """Move a finished download to ``dest`` and return where it went.
+
+    Only ``overwrite`` - a name the user confirmed in the save dialog - replaces
+    a file. Otherwise a file that has taken ``dest`` meanwhile stays, and the
+    download goes beside it as the next free ``name (n).ext``: ``os.replace``
+    replaced it in place, with no prompt and no Recycle Bin copy."""
+    if overwrite:
+        replace_with_retry(part, dest)
+        return dest
+    target, used = dest, None
+    while True:
+        try:
+            _retry(functools.partial(_rename_no_replace, part, target))
+            return target
+        except FileExistsError:
+            used = names_in_use(dest.parent) if used is None else used
+            used.add(target.name.lower())
+            target = dest.with_name(unique_leaf(dest.name, used))
+
+
+def _rename_no_replace(src: Path, dest: Path) -> None:
+    """Atomic; raises ``FileExistsError`` while ``dest`` exists."""
+    if os.name == "nt":
+        os.rename(src, dest)  # MoveFileExW without MOVEFILE_REPLACE_EXISTING
+    else:
+        os.link(src, dest)  # rename(2) would replace dest
+        unlink_with_retry(src)
 
 
 def unlink_with_retry(path: Path) -> None:
@@ -135,7 +167,58 @@ def discard(dest: Path) -> None:
     Retries a locked ``.part``: swallowing the sharing violation outright left
     a scanned-at-the-wrong-moment partial in the user's Downloads folder
     forever, with its registry entry already gone, so nothing in the app ever
-    mentioned it again.
+    mentioned it again. A ``.part`` that stays locked keeps its checkpoint: a
+    ``.part`` without one is another program's (``owns_partial``).
     """
-    for p in (part_path(dest), ckpt_path(dest)):
-        unlink_with_retry(p)
+    part = part_path(dest)
+    unlink_with_retry(part)
+    if not part.exists():
+        unlink_with_retry(ckpt_path(dest))
+
+
+def owns_partial(dest: Path, file_id: str) -> bool:
+    """Whether ``<dest>.part`` is this file's own partial download: its
+    checkpoint names ``file_id``. Firefox keeps an in-progress download as
+    ``<name>.part`` too, and a paused download of another file can sit under
+    the same name, so neither a lone ``.part`` nor any checkpoint will do."""
+    cp = read(dest)
+    return cp is not None and cp.file_id == file_id and part_path(dest).exists()
+
+
+def names_in_use(folder: Path, pending: Iterable[Path] = ()) -> set[str]:
+    """Lower-cased names a new download must not take in ``folder``: every
+    entry there, the name each partial download there finishes as, and the
+    destination of each download this process has queued there (``pending``),
+    which has nothing on disk yet.
+
+    Save all de-duplicated only against its own batch, and the finished
+    ``.part`` was moved with ``os.replace`` - so a same-named file already in
+    the folder was replaced, with no prompt and no Recycle Bin copy."""
+    names = {p.name.lower() for p in pending if p.parent == folder}
+    try:
+        entries = [p.name.lower() for p in folder.iterdir()]
+    except OSError:
+        return names
+    names.update(entries)
+    for name in entries:
+        for suffix in (PART_SUFFIX, CKPT_SUFFIX):
+            if name.endswith(suffix):
+                names.add(name[: -len(suffix)])
+    return names
+
+
+def partials_by_file(folder: Path, recorded: dict[str, dict]) -> dict[str, Path]:
+    """``{file_id: dest}`` of the partial downloads in ``folder`` that this
+    client made, so Save all continues a paused file where it is instead of
+    starting it again beside it.
+
+    ``recorded`` is the downloads registry (``downloads_registry.load()``), in
+    the config folder. A sidecar in ``folder`` proves nothing: Save all writes
+    names the sender chose there, and a planted ``Vertrag.pdf.fhdownload``
+    naming a file of theirs was continued into the recipient's Vertrag.pdf."""
+    found: dict[str, Path] = {}
+    for file_id, row in recorded.items():
+        dest = Path(row.get("dest") or "")
+        if dest.name and dest.parent == folder and owns_partial(dest, file_id):
+            found[file_id] = dest
+    return found

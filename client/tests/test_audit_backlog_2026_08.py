@@ -113,10 +113,12 @@ def test_cancel_drops_the_queued_segments_instead_of_running_them(tmp_path, monk
     cancel = threading.Event()
     calls: list[int] = []
 
-    def _fake_fetch(api, url, headers, part, start, end, bump, cancel_ev, pause):
+    def _fake_fetch(api, url, headers, part, start, end, bump, cancel_ev, pause, on_open=None):
         calls.append(start)
-        if start == 0:
-            cancel.set()  # the user hits Cancel during the first segment
+        if on_open is not None:
+            on_open()  # the first segment's 206 arrived: its siblings may start
+        if start == 10:
+            cancel.set()  # the user hits Cancel during the second segment
             raise DownloadCancelled
         # Occupy the worker. Without this a segment that fails instantly frees
         # its thread, which grabs the next queued item before the main thread
@@ -167,9 +169,11 @@ def test_a_hard_failure_stops_the_other_segments_instead_of_waiting_for_them(tmp
     ran_to_completion = threading.Event()
     slow = 20.0  # stands in for "the rest of a large transfer"
 
-    def _fake_fetch(api, url, headers, part, start, end, bump, cancel, pause):
-        if start == 0:
-            raise OSError("segment 0: permanent failure after retries")
+    def _fake_fetch(api, url, headers, part, start, end, bump, cancel, pause, on_open=None):
+        if on_open is not None:
+            on_open()  # the first segment's 206 arrived: its siblings may start
+        if start == 10:
+            raise OSError("segment 1: permanent failure after retries")
         slow_entered.set()
         deadline = time.monotonic() + slow
         while time.monotonic() < deadline:

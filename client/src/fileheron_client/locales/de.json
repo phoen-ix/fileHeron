@@ -251,7 +251,8 @@
     "status_all_done": "Alle {n} Datei(en) hochgeladen.",
     "status_partial": "{failed} von {total} Upload(s) fehlgeschlagen.",
     "new_share_btn": "Neue Freigabe",
-    "view_outbox_btn": "Im Postausgang anzeigen"
+    "view_outbox_btn": "Im Postausgang anzeigen",
+    "retry_btn": "Erneut versuchen"
   },
   "add_files": {
     "title": "Dateien hinzufügen",
@@ -592,6 +593,7 @@
     "DEFERRED_LENGTH_REFUSED": "Dieser Upload hat seine Größe nicht angegeben und wurde vom Server abgelehnt.",
     "DELIVERY_NOT_FOUND": "Zustellung nicht gefunden.",
     "DIRECT_UPLOAD_TOO_LARGE": "Diese Datei ist für einen Direkt-Upload zu groß.",
+    "DOWNLOAD_NAME_IN_USE": "Ein unvollständiger Download einer anderen Datei verwendet diesen Namen bereits. Wählen Sie einen anderen Namen.",
     "DOWNLOAD_TOKEN_EXPIRED": "Dieser Download-Link ist abgelaufen. Laden Sie die Seite neu, um einen neuen zu erhalten.",
     "EMAIL_CHANGE_ALREADY_SETTLED": "Diese Änderung wurde bereits abgeschlossen oder storniert.",
     "EMAIL_CHANGE_DISABLED": "E-Mail-Änderungen sind durch die Administration deaktiviert.",
@@ -744,7 +746,7 @@
     "SETUP_TOKEN_INVALID": "Diesem Einrichtungslink fehlt das Token, oder es ist falsch.",
     "SHARE_DOWNLOAD_LIMIT_REACHED": "Diese Freigabe hat ihr Download-Limit erreicht.",
     "SHARE_EXPIRED": "Diese Freigabe ist abgelaufen.",
-    "SHARE_EXPIRY_PASSED": "Das Ablaufdatum muss in der Zukunft liegen.",
+    "SHARE_EXPIRY_PASSED": "Das Ablaufdatum dieser Freigabe ist verstrichen. Der Absender muss es verlängern, bevor sie genehmigt werden kann.",
     "SHARE_NOT_ACTIVE": "Diese Freigabe ist nicht mehr aktiv.",
     "SHARE_NOT_FOUND": "Diese Freigabe existiert nicht mehr.",
     "SHARE_NOT_PENDING": "Diese Freigabe wartet nicht mehr auf Genehmigung.",

@@ -112,8 +112,14 @@ def _ssl_context() -> ssl.SSLContext:
     is missing a public root is no worse off than before. Verification stays
     ON - this widens who is trusted to include the operator's own CAs, it does
     not weaken the check.
+
+    Chains must end at a root. Python 3.13+ sets VERIFY_X509_PARTIAL_CHAIN, and
+    on Windows the store loaded here holds the intermediates Windows caches as
+    well, so any of them - one Windows has since distrusted included -
+    verified a server on its own (audit 2026-12, C1-13).
     """
     ctx = ssl.create_default_context()  # calls load_default_certs()
+    ctx.verify_flags &= ~ssl.VERIFY_X509_PARTIAL_CHAIN
     try:
         import certifi
 

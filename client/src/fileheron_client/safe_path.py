@@ -54,6 +54,21 @@ _WIN_RESERVED = {
 # of the above can be dismissed as a malformed-input edge case.
 _WIN_FORBIDDEN = '<>:"|?*'
 
+# Bidirectional formatting characters. U+202E RIGHT-TO-LEFT OVERRIDE shows
+# "Rechnung_2026<RLO>fdp.exe" as "Rechnung_2026exe.pdf" - an executable that
+# reads as a PDF in Explorer, one double-click from running - so browsers strip
+# them from download names. The joiners U+200C/U+200D stay: they shape Persian,
+# Indic and emoji text and reorder nothing.
+_BIDI_CONTROLS = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+# What the downloader writes beside a download it runs: `<name>.part` holds the
+# bytes, `<name>.fhdownload` the checkpoint (api/download_checkpoint.py). No
+# server-supplied name may end like them: Save all saved names unchanged, so a
+# sender could deliver `Vertrag.pdf.fhdownload` + `.part` beside the recipient's
+# own Vertrag.pdf, or `Rechnung.pdf.part` - the partial of a queued Rechnung.pdf.
+PART_SUFFIX = ".part"
+CKPT_SUFFIX = ".fhdownload"
+
 # Stock Windows caps a full path at 260 characters including the terminating
 # NUL, so 259 usable. Long-path support exists but is opt-in per machine.
 _MAX_PATH = 259
@@ -61,20 +76,28 @@ _DEDUP_MARGIN = 6  # room for a " (99)" suffix from unique_leaf
 _MIN_STEM = 8
 
 
+def strip_bidi_controls(text: str) -> str:
+    """``text`` without the characters that reorder how it is shown."""
+    return "".join(ch for ch in text if ch not in _BIDI_CONTROLS)
+
+
 def safe_download_leaf(name: str) -> str:
     """Reduce a server-supplied filename to a safe single path segment.
 
     Strips directory components under BOTH separators (a reply may carry either
     on either OS), drops control/NUL chars, the characters Windows forbids (see
-    ``_WIN_FORBIDDEN``) and trailing dots/spaces (Windows ignores them - a known
-    confusion vector), and rejects ``.``/``..``/empty and reserved device names.
-    Always returns a usable leaf (``file`` as fallback).
+    ``_WIN_FORBIDDEN``), the bidi controls (``_BIDI_CONTROLS``) and trailing
+    dots/spaces (Windows ignores them - a known confusion vector), and rejects
+    ``.``/``..``/empty and reserved device names. A name ending like one of the
+    downloader's own sidecars (``PART_SUFFIX``, ``CKPT_SUFFIX``) gets ``_`` for
+    that dot. Always returns a usable leaf (``file`` as fallback).
 
     Sanitises for Windows on every platform, deliberately. This client ships as
     a Windows .exe; a name that is unsafe there has to be rejected wherever the
     tests happen to run, or the suite passes on Linux and the product breaks.
     """
     leaf = (name or "").replace("\\", "/").split("/")[-1]
+    leaf = strip_bidi_controls(leaf)
     leaf = "".join(ch for ch in leaf if ch >= " " and ch not in _WIN_FORBIDDEN).strip().rstrip(". ")
     if not leaf or leaf in (".", ".."):
         return "file"
@@ -82,7 +105,11 @@ def safe_download_leaf(name: str) -> str:
     # legacy path rules still map `NUL .log` / `CON .txt` onto the device.
     if leaf.split(".", 1)[0].rstrip(" ").upper() in _WIN_RESERVED:
         leaf = "_" + leaf
-    return leaf[:255]
+    leaf = leaf[:255]
+    if leaf.lower().endswith((PART_SUFFIX, CKPT_SUFFIX)):
+        dot = leaf.rindex(".")
+        leaf = f"{leaf[:dot]}_{leaf[dot + 1 :]}"
+    return leaf
 
 
 def unique_leaf(leaf: str, used_lower: set[str]) -> str:

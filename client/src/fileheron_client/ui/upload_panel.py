@@ -48,6 +48,9 @@ class UploadPanel(ctk.CTkFrame):
         # and learn of the refusal as 403 PUBLIC_LINK_NOT_ALLOWED after
         # filling in the whole form.
         self._public_link_allowed = getattr(me, "can_create_public_link", True) is not False
+        # The create request sends no notify flag, so the server applies this
+        # same default; the batch-complete signal repeats it.
+        self._notify_default = getattr(me, "share_notify_recipients_default", True)
         self._flash = flash
         self._on_view_outbox = on_view_outbox
         self._files: list[Path] = []
@@ -536,6 +539,7 @@ class UploadPanel(ctk.CTkFrame):
             on_new_share=self._drill_out_to_form,
             on_view_outbox=self._on_view_outbox,
             flash=self._flash,
+            notify_recipients=self._notify_default,
         )
         self._progress_view.pack(fill="both", expand=True)
         self._progress_view.start_uploads()

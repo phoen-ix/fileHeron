@@ -20,10 +20,12 @@ from typing import Callable, Optional
 
 import customtkinter as ctk
 
+from .. import api as api_pkg
 from ..api import ApiClient
 from ..i18n import t
 from ..models import ShareResponse
 from ..safe_url import open_web_url
+from ._async import run_in_background
 from .upload_worker import start_upload
 from .widgets import alive, copy_to_clipboard_with_feedback, human_size
 
@@ -44,6 +46,7 @@ class UploadProgressView(ctk.CTkFrame):
         on_new_share: Callable[[], None],
         on_view_outbox: Optional[Callable[[], None]] = None,
         flash: Optional[Callable[[str], None]] = None,
+        notify_recipients: bool = True,
     ) -> None:
         # Never assign self._root - it shadows tkinter.Misc and breaks event
         # dispatch. Mirror the rest of the UI: keep the root on _app_root.
@@ -55,9 +58,14 @@ class UploadProgressView(ctk.CTkFrame):
         self._on_new_share = on_new_share
         self._on_view_outbox = on_view_outbox
         self._flash = flash
-        # path_str -> {"bar": CTkProgressBar, "status": CTkLabel, "size": int}
+        self._notify_recipients = notify_recipients
+        # path_str -> {"bar", "status", "retry", "size", "text_color", "failed"}
         self._rows: dict[str, dict] = {}
         self._per_file_done: dict[str, int] = {}
+        # path_str -> file id of each finished upload, and the ids already
+        # handed to the server's batch-complete signal.
+        self._file_ids: dict[str, str] = {}
+        self._registered: set[str] = set()
         self._completed = 0
         self._failed_count = 0
         self._build()
@@ -203,7 +211,22 @@ class UploadProgressView(ctk.CTkFrame):
             anchor="w",
         )
         status.grid(row=0, column=3, sticky="w")
-        self._rows[ps] = {"bar": bar, "status": status, "size": size}
+        retry = ctk.CTkButton(
+            row,
+            text=t("upload_progress.retry_btn"),
+            width=90,
+            command=lambda key=ps: self._retry(key),
+        )
+        retry.grid(row=0, column=4, padx=(8, 0))
+        retry.grid_remove()
+        self._rows[ps] = {
+            "bar": bar,
+            "status": status,
+            "retry": retry,
+            "size": size,
+            "text_color": status.cget("text_color"),
+            "failed": False,
+        }
         self._per_file_done[ps] = 0
 
     # ---- public-link copy/open ------------------------------------------
@@ -241,16 +264,34 @@ class UploadProgressView(ctk.CTkFrame):
         self._completed = 0
         self._failed_count = 0
         for p in self._files:
-            self._log_event(t("upload_progress.log_started", name=p.name))
-            start_upload(
-                self._app_root,
-                self._api,
-                share_id=self._share.id,
-                file_path=p,
-                on_progress=self._on_chunk_progress,
-                on_done=self._on_one_done,
-                on_failed=self._on_one_failed,
-            )
+            self._start_one(p)
+
+    def _start_one(self, p: Path) -> None:
+        self._log_event(t("upload_progress.log_started", name=p.name))
+        start_upload(
+            self._app_root,
+            self._api,
+            share_id=self._share.id,
+            file_path=p,
+            on_progress=self._on_chunk_progress,
+            on_done=self._on_one_done,
+            on_failed=self._on_one_failed,
+        )
+
+    def _retry(self, path: str) -> None:
+        """Upload a failed file again. A resumable upload continues from the
+        server's offset (upload_worker keeps its URL), not from byte 0."""
+        row = self._rows.get(path)
+        if row is None or not row["failed"]:
+            return
+        row["failed"] = False
+        row["retry"].grid_remove()
+        row["status"].configure(text=t("upload_progress.state_pending"), text_color=row["text_color"])
+        self._completed -= 1
+        self._failed_count -= 1
+        self._actions.pack_forget()
+        self._status_var.set(t("upload.status_uploading", short_id=self._share.id[:8], n=len(self._files)))
+        self._start_one(Path(path))
 
     def _on_chunk_progress(self, path: str, done: int, total: int) -> None:
         if not alive(self):
@@ -270,9 +311,11 @@ class UploadProgressView(ctk.CTkFrame):
         except Exception:
             pass
 
-    def _on_one_done(self, path: str, _file_id: str) -> None:
+    def _on_one_done(self, path: str, file_id: str) -> None:
         if not alive(self):
             return
+        if file_id:
+            self._file_ids[path] = file_id
         row = self._rows.get(path)
         if row is not None:
             try:
@@ -292,11 +335,13 @@ class UploadProgressView(ctk.CTkFrame):
             return
         row = self._rows.get(path)
         if row is not None:
+            row["failed"] = True
             try:
                 row["status"].configure(
                     text=t("upload_progress.state_failed"),
                     text_color=_FAILED_FG,
                 )
+                row["retry"].grid(row=0, column=4, padx=(8, 0))
             except Exception:
                 pass
         self._log_event(t("upload_progress.log_failed", name=Path(path).name, detail=message))
@@ -323,3 +368,24 @@ class UploadProgressView(ctk.CTkFrame):
             self._actions.pack(fill="x", pady=(12, 0))
         except Exception:
             pass
+        self._register_settled()
+
+    def _register_settled(self) -> None:
+        """The batch-complete signal (``files-added``) for every finished
+        upload not yet sent: the share is announced once its files are
+        downloadable instead of after 90 s without a new file - a sweep that
+        also announced a share whose slow upload had not landed, and never that
+        file. Best-effort: the sweep still covers a failed call."""
+        fresh = [fid for fid in self._file_ids.values() if fid not in self._registered]
+        if not fresh:
+            return
+        self._registered.update(fresh)
+        share_id = self._share.id
+
+        def _do():
+            return api_pkg.register_files_added(self._api, share_id, notify=self._notify_recipients, file_ids=fresh)
+
+        def _failed(_exc) -> None:
+            self._registered.difference_update(fresh)
+
+        run_in_background(self._app_root, _do, on_failed=_failed)

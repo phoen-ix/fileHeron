@@ -306,6 +306,7 @@ def test_tus_does_not_sleep_after_its_final_transport_failure(tmp_path, monkeypa
         return_value=httpx.Response(201, headers={"Location": f"{SERVER}/uploads/abc"})
     )
     respx.patch(f"{SERVER}/uploads/abc").mock(side_effect=httpx.ConnectError("down"))
+    respx.head(f"{SERVER}/uploads/abc").mock(side_effect=httpx.ConnectError("down"))
     naps: list[float] = []
     monkeypatch.setattr(tus.time, "sleep", naps.append)
     with pytest.raises(tus.TusError):

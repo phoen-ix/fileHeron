@@ -24,11 +24,11 @@ from ..api import ApiClient, ApiError
 from ..api.site import public_config
 from ..config import (
     ClientConfig,
-    get_secret,
     log_dir,
     normalize_server_url,
     save_config,
     set_secret,
+    stored_api_token,
 )
 from ..i18n import t
 from ._async import _enqueue, run_in_background
@@ -73,9 +73,13 @@ class LoginOverlay(ctk.CTkFrame):
         # without looping. Never set on logout/session-expiry re-shows.
         self._auto_login = auto_login
         self._step = "creds"  # "creds" | "code"
+        # Set while a sign-in runs: Enter in any field submits too, and only
+        # the button is disabled.
+        self._busy = False
         self._entries: list[ctk.CTkEntry] = []
         self._build()
         self._show_mode(self._cfg.auth_kind)
+        self.server_url_var.trace_add("write", self._on_server_url_edited)
 
     def _build(self) -> None:
         from .. import __version__
@@ -278,12 +282,18 @@ class LoginOverlay(ctk.CTkFrame):
         if kind == "api_token":
             self._tok_frame.pack(fill="x", before=self.toggle_label.master)
             self.toggle_label.configure(text=t("login.toggle_to_password"))
-            stored = get_secret("api_token", self.server_url_var.get().rstrip("/"))
+            stored = stored_api_token(self.server_url_var.get())
             if stored:
                 self.api_token_var.set(stored)
         else:
             self._pw_frame.pack(fill="x", before=self.toggle_label.master)
             self.toggle_label.configure(text=t("login.toggle_to_token"))
+
+    def _on_server_url_edited(self, *_args) -> None:
+        # The token field holds the token stored for the URL in the field and
+        # nothing else: one prefilled for server A was sent to whatever URL the
+        # field held at Sign in.
+        self.api_token_var.set(stored_api_token(self.server_url_var.get()))
 
     def _on_toggle(self, _event=None) -> None:
         current_kind = self._cfg.auth_kind
@@ -314,6 +324,7 @@ class LoginOverlay(ctk.CTkFrame):
     # ---- busy state ------------------------------------------------------
 
     def _set_busy(self, busy: bool) -> None:
+        self._busy = busy
         if busy:
             self.signin_btn.configure(state="disabled", text=t("login.signing_in"))
             self._progress.pack(fill="x", pady=(8, 0))
@@ -332,6 +343,8 @@ class LoginOverlay(ctk.CTkFrame):
     # ---- sign-in ---------------------------------------------------------
 
     def _on_signin(self) -> None:
+        if self._busy:
+            return
         self.error_var.set("")
         # Snapshot Tk vars on the main thread BEFORE spawning the worker -
         # reading StringVar.get() off-thread deadlocks Tk on Windows.

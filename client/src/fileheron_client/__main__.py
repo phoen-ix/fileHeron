@@ -38,8 +38,8 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 
+from fileheron_client._trace import enable_diagnostic_logging, report, trace, write_crash
 from fileheron_client._trace import init as init_trace
-from fileheron_client._trace import report, trace, write_crash
 from fileheron_client.config import load_config, log_dir
 from fileheron_client.i18n import set_locale
 from fileheron_client.ui._async import init_async
@@ -202,11 +202,7 @@ def main(argv: list[str] | None = None) -> int:
     diagnostics_on = bool(cfg.enable_diagnostic_logging)
     if diagnostics_on:
         init_trace(log_dir / "trace.log")
-        logging.basicConfig(
-            level=logging.INFO,
-            format="%(asctime)s %(name)s %(levelname)s %(message)s",
-            handlers=[logging.FileHandler(log_dir / "app.log", encoding="utf-8")],
-        )
+        enable_diagnostic_logging(log_dir / "app.log")
         logging.info("fileHeron client starting; crash log: %s", crash_log)
         trace("=== process start ===")
 

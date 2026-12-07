@@ -150,10 +150,13 @@ def download_file_resumable(
     on_progress: ProgressCb = None,
     cancel: Optional[threading.Event] = None,
     pause: Optional[threading.Event] = None,
+    overwrite: bool = False,
 ) -> Path:
     """Download ``file_id`` into ``dest``, resuming from a prior partial if a
     valid checkpoint sits next to ``dest``. Honours ``cancel`` (discard) and
-    ``pause`` (keep + resumable). Returns ``dest`` on success."""
+    ``pause`` (keep + resumable). Returns where the file was saved: ``dest``,
+    or ``name (n).ext`` beside it when a file has taken ``dest`` by then and
+    ``overwrite`` (the save dialog's confirmation) is off."""
     _raise_if_stopped(cancel, pause)
     # Read fresh rather than snapshotting: this dict used to be built once and
     # reused for every segment of a multi-hour transfer, so the whole download
@@ -173,6 +176,14 @@ def download_file_resumable(
     resume: Optional[ckpt.Checkpoint] = None
     cp = ckpt.read(dest)
     part = ckpt.part_path(dest)
+    if part.exists() and not ckpt.owns_partial(dest, file_id):
+        # Another program's `<name>.part` (Firefox's in-progress download) or a
+        # paused download of another file. Both were deleted here as "stale".
+        raise ApiError(
+            status_code=409,
+            code="DOWNLOAD_NAME_IN_USE",
+            message=f"{part.name} belongs to another download; choose a different name.",
+        )
     if cp is not None and part.exists():
         if not ranges_ok:
             # We have a partial but couldn't re-probe - refuse to restart from
@@ -183,12 +194,12 @@ def download_file_resumable(
                 code="RESUME_PROBE_FAILED",
                 message="Couldn't reach the server to resume this download; try again.",
             )
-        if cp.file_id == file_id and cp.total == total and (etag is None or cp.etag is None or cp.etag == etag):
+        if cp.total == total and (etag is None or cp.etag is None or cp.etag == etag):
             resume = cp
         else:
             ckpt.discard(dest)  # the remote file changed → can't reuse
-    elif cp is not None or part.exists():
-        ckpt.discard(dest)  # one sidecar without the other → stale
+    elif cp is not None:
+        ckpt.discard(dest)  # a checkpoint whose partial is gone → stale
 
     if resume is not None:
         use_segmented = resume.mode == "segmented"
@@ -209,6 +220,7 @@ def download_file_resumable(
             on_progress=on_progress,
             cancel=cancel,
             pause=pause,
+            overwrite=overwrite,
         )
     return _run_single(
         api,
@@ -223,11 +235,14 @@ def download_file_resumable(
         on_progress=on_progress,
         cancel=cancel,
         pause=pause,
+        overwrite=overwrite,
     )
 
 
-def _finalize(api: ApiClient, part: Path, dest: Path, total: Optional[int] = None) -> None:
-    """Move the completed partial into place and mark it Internet-zone.
+def _finalize(api: ApiClient, part: Path, dest: Path, total: Optional[int] = None, *, overwrite: bool) -> Path:
+    """Move the completed partial into place (``ckpt.move_into_place``: only
+    ``overwrite`` replaces a file) and mark it Internet-zone; returns where it
+    went.
 
     The mark goes on the FINAL name: an alternate data stream belongs to the
     file, and writing it to the .part would work but tells the shell about a
@@ -248,8 +263,9 @@ def _finalize(api: ApiClient, part: Path, dest: Path, total: Optional[int] = Non
             raise OSError(
                 f"downloaded {actual} bytes, expected {total} - refusing to save a file that does not match the server"
             )
-    ckpt.replace_with_retry(part, dest)
+    dest = ckpt.move_into_place(part, dest, overwrite=overwrite)
     motw.tag_downloaded(dest, host_url=str(api.server_url).rstrip("/"))
+    return dest
 
 
 def _run_single(
@@ -266,6 +282,7 @@ def _run_single(
     on_progress: ProgressCb,
     cancel: Optional[threading.Event],
     pause: Optional[threading.Event],
+    overwrite: bool,
 ) -> Path:
     part = ckpt.part_path(dest)
     offset = 0
@@ -275,11 +292,11 @@ def _run_single(
             # `>=`, so a partial LARGER than the server's size lands here too -
             # exactly the shape an ignored-Range overwrite leaves behind. Pass
             # `total` so _finalize refuses it instead of renaming it into place.
-            _finalize(api, part, dest, total)
+            saved = _finalize(api, part, dest, total, overwrite=overwrite)
             ckpt.clear(dest)
             if on_progress is not None:
                 on_progress(total, total)
-            return dest
+            return saved
     else:
         ckpt.discard(dest)  # fresh
         offset = 0
@@ -366,30 +383,25 @@ def _run_single(
             ckpt.discard(dest)
         raise
 
-    _finalize(api, part, dest, total)
+    saved = _finalize(api, part, dest, total, overwrite=overwrite)
     ckpt.clear(dest)
-    return dest
+    return saved
 
 
-def _preallocate(part: Path, total: int) -> None:
-    """Create ``part`` at its final size so segments can be written at their
-    own offsets, and so a resume can check the size for pre-allocation drift.
+def _create_part(part: Path) -> None:
+    """Create ``part`` EMPTY; each segment extends it by writing at its own
+    offset.
 
-    Seek-then-write-one-byte, NOT ``truncate(total)``. Python's ``truncate``
-    goes through the C runtime's ``_chsize_s`` on Windows, which zero-FILLS the
-    new region - it physically writes the bytes. On a platform whose whole
-    purpose here is 30 GB files, that means a multi-GB download sits at 0% with
-    no network traffic while the disk writes the file once in zeros before the
-    first byte arrives, then writes it again for real. Extending by writing a
-    single byte at the end sets the size through ``SetFilePointer`` +
-    ``WriteFile`` instead: NTFS tracks a valid-data-length and returns zeros
-    for the gap without materialising it, and on Linux the gap is a hole. The
-    file is the same size and reads the same either way.
+    Nothing is written ahead of the data. ``truncate(total)`` goes through the
+    C runtime's ``_chsize_s`` on Windows, which writes the zeros, and so does
+    writing one byte at ``total - 1``: NTFS keeps one valid-data-length per
+    stream and zero-fills everything below a write that lands beyond it. Either
+    way a 30 GB download sat at "Starting..." while the disk wrote 30 GB of
+    zeros, then wrote the file again. Grown by its writers, the zero-fill is
+    only the gap ahead of the furthest segment, at most ``n`` x ``SEGMENT_SIZE``.
     """
-    with open(part, "wb") as f:
-        if total > 0:
-            f.seek(total - 1)
-            f.write(b"\0")
+    with open(part, "wb"):
+        pass
 
 
 def _run_segmented(
@@ -406,6 +418,7 @@ def _run_segmented(
     on_progress: ProgressCb,
     cancel: Optional[threading.Event],
     pause: Optional[threading.Event],
+    overwrite: bool,
 ) -> Path:
     part = ckpt.part_path(dest)
     seg_size = (resume.segment_size if resume else SEGMENT_SIZE) or SEGMENT_SIZE
@@ -413,15 +426,17 @@ def _run_segmented(
     completed: set[int] = set(resume.completed) if resume else set()
 
     if resume is not None and part.exists():
+        # The .part grows with its writers, so a paused one ends at the
+        # furthest byte written - but it must reach every completed segment.
+        covered = max((segments[i][1] + 1 for i in completed if i < len(segments)), default=0)
         try:
-            if part.stat().st_size != total:  # pre-allocation drift → start fresh
+            if not covered <= part.stat().st_size <= total:
                 resume, completed = None, set()
         except OSError:
             resume, completed = None, set()
 
     if resume is None:
         completed = set()
-        _preallocate(part, total)
 
     def _persist() -> None:
         ckpt.write(
@@ -437,6 +452,10 @@ def _run_segmented(
         )
 
     _persist()
+    if resume is None:
+        # After the checkpoint: a .part that no checkpoint claims is another
+        # program's (`ckpt.owns_partial`), so it must never exist alone.
+        _create_part(part)
 
     lock = threading.Lock()
     done_total = sum((e - s + 1) for i, (s, e) in enumerate(segments) if i in completed)
@@ -494,10 +513,22 @@ def _run_segmented(
                 completed.add(idx)
 
     try:
-        futmap = {
-            pool.submit(_fetch_segment, api, url, headers, part, s, e, _bump, cancel, seg_pause): i
-            for (i, s, e) in todo
-        }
+        if todo:
+            # The first segment goes alone. The server pays for the download on
+            # the first ranged request that is no continuation and marks it
+            # paid just before answering; a sibling that asked before that paid
+            # again, so one download could spend a share's whole budget. Its
+            # 206 means the mark is set.
+            (i0, s0, e0), rest = todo[0], todo[1:]
+            opened = threading.Event()
+            first = pool.submit(_fetch_segment, api, url, headers, part, s0, e0, _bump, cancel, seg_pause, opened.set)
+            futmap[first] = i0
+            first.add_done_callback(lambda _f: opened.set())
+            opened.wait()
+            if first.done():
+                first.result()  # failed outright: no sibling is sent
+            for i, s, e in rest:
+                futmap[pool.submit(_fetch_segment, api, url, headers, part, s, e, _bump, cancel, seg_pause)] = i
         for fut in as_completed(futmap):
             fut.result()  # re-raise the first failure / cancel / pause
             completed.add(futmap[fut])
@@ -532,6 +563,6 @@ def _run_segmented(
     finally:
         pool.shutdown(wait=False)
 
-    _finalize(api, part, dest, total)
+    saved = _finalize(api, part, dest, total, overwrite=overwrite)
     ckpt.clear(dest)
-    return dest
+    return saved

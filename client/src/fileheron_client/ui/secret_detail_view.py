@@ -69,8 +69,15 @@ class SecretDetailView(DetailViewBase):
         self._build()
         self._load()
         self._top = self.winfo_toplevel()
-        self._esc_funcid = self._top.bind("<Escape>", lambda _e: self._leave(), add="+")
+        self._esc_funcid = self._top.bind("<Escape>", lambda _e: self._on_escape(), add="+")
         self.bind("<Destroy>", self._on_destroy_unbind, add="+")
+
+    def _on_escape(self) -> None:
+        # Bound on the root, so it fires for Escape anywhere in the window -
+        # also while this view sits in a hidden tab, where leaving would drop
+        # a revealed text whose last view is spent.
+        if self.winfo_viewable():
+            self._leave()
 
     def _on_destroy_unbind(self, _event) -> None:
         try:

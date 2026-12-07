@@ -10,6 +10,7 @@ call from anywhere)."""
 
 from __future__ import annotations
 
+import logging
 import sys
 import threading
 import traceback
@@ -48,6 +49,22 @@ def write_crash(log_path: Path, prefix: str, exc_type, exc, tb) -> None:
             traceback.print_exception(exc_type, exc, tb, file=f)
     except Exception:
         pass
+
+
+def enable_diagnostic_logging(app_log: Path) -> None:
+    """Route ``logging`` at INFO into ``app.log`` - the file support asks a
+    user to send. Lives here, not in ``__main__``, so the suite can run it.
+
+    Except httpx's own INFO line per request: it carries the full URL of every
+    hop, and a download from an S3-backed instance follows a 307 to a
+    presigned object URL that fetches the file without signing in for 15
+    minutes. Its warnings still come through."""
+    handler = logging.FileHandler(app_log, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
+    root = logging.getLogger()
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def report(line: str, fallback_log: Path) -> None:

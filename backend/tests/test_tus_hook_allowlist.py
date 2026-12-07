@@ -79,3 +79,13 @@ async def test_addresses_and_ranges_still_work_beside_names(app_with_db, monkeyp
 async def test_unset_still_enforces_nothing(app_with_db, monkeypatch, dns):
     monkeypatch.setattr(settings, "TUS_HOOK_ALLOWED_IPS", "")
     assert (await _hook_from(app_with_db, STRANGER)).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_the_documented_any_source_value_lets_every_peer_through(app_with_db, monkeypatch, dns):
+    """compose now defaults the allowlist to `tusd`, and an empty .env line
+    means that default too, so an operator whose tusd sends from elsewhere
+    opens it with this value, which docs/configuration.md names."""
+    monkeypatch.setattr(settings, "TUS_HOOK_ALLOWED_IPS", "0.0.0.0/0,::/0")
+    for peer in (STRANGER, "203.0.113.5", "2001:db8::7"):
+        assert (await _hook_from(app_with_db, peer)).status_code == 200, peer

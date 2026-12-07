@@ -1,3 +1,32 @@
+# file:Heron v2.37.1
+
+**Only tusd may deliver upload hooks, with nothing to set.** v2.37.0 asked you
+to set `TUS_HOOK_ALLOWED_IPS=tusd` by hand; that is now the default.
+
+**Changed**
+
+- The backend accepts its internal upload hooks (`/api/internal/tus-hooks`)
+  only from `tusd`, the upload service, out of the box. `TUS_HOOK_ALLOWED_IPS`
+  used to be empty by default, which accepted any source, with the signed hook
+  envelope as the only check. `docker-compose.yml` now fills in `tusd` whenever
+  `.env` leaves it empty or out. The name is looked up on every hook, so it
+  follows tusd when an update recreates it.
+
+## On this update
+
+- A patch: automatic updates install it.
+- No migration. `docker-compose.yml` changes only the backend and worker
+  environment, which every update recreates anyway; no infra service is
+  recreated. Where the updater cannot fast-forward the checkout, the new
+  default arrives with `git fetch --tags && git merge --ff-only v2.37.1`
+  (until then the old behaviour stays).
+- If you set `TUS_HOOK_ALLOWED_IPS=tusd` for v2.37.0, keep it or empty it: both
+  mean the same now. A value of your own (a range, a name) is kept.
+- **If tusd runs outside file:Heron's compose file** (another name, another
+  host), set its name or range, or `0.0.0.0/0,::/0` to accept any source as
+  before. Otherwise every large upload is refused with `TUS_HOOK_FORBIDDEN`.
+- No desktop client release.
+
 # file:Heron v2.37.0
 
 **The fixes from a full audit of file:Heron (December 2026): sign-in, share

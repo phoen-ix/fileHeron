@@ -131,9 +131,10 @@ write `.env` by hand, confirm each of these before going live:
   not append, `X-Forwarded-For`, and the backend/tusd ports stay bound to
   `127.0.0.1` (never exposed publicly). See [Traefik on the host](#traefik-on-the-host).
 - **Defense-in-depth (recommended)** - set `METRICS_BEARER_TOKEN` (else `/api/metrics`
-  is disabled) and `TUS_HOOK_ALLOWED_IPS=tusd` (the service name, resolved on every hook - never
-  tusd's address, which changes when its container is recreated) to restrict the
-  internal hook surface.
+  is disabled). The internal hook surface is already restricted to tusd:
+  `TUS_HOOK_ALLOWED_IPS` defaults to `tusd`, the service name, resolved on every
+  hook. Leave it empty; never set tusd's address, which changes when its
+  container is recreated.
 - **Backups + drills** - enable the nightly backup timer + weekly restore drill
   (see [Backups](#backups)).
 - **`CSP_ENFORCE=true`** (local storage) - the SPA's Content-Security-Policy is only

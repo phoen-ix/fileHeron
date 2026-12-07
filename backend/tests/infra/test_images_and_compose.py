@@ -315,6 +315,22 @@ def test_operator_only_secrets_are_blanked_for_the_app_containers(compose, key):
         assert services[svc]["environment"].get(key) == "", f"{key} is not blanked for {svc}"
 
 
+@pytest.mark.parametrize("dotenv", [{}, {"TUS_HOOK_ALLOWED_IPS": ""}])
+def test_only_tusd_may_call_the_hook_route_unless_the_operator_says_otherwise(compose, dotenv):
+    """TUS_HOOK_ALLOWED_IPS was an opt-in every operator had to set by hand - and
+    the docs once recommended tusd's ADDRESS, which an update's recreate
+    changes. compose defaults it to the service that sends the hooks; .env.example
+    ships the line empty, which means the default too."""
+    services = yaml.safe_load(compose)["services"]
+    assert "-hooks-http=http://backend:8000/api/internal/tus-hooks" in services["tusd"]["command"]
+    for svc in ("backend", "worker"):
+        raw = services[svc]["environment"]["TUS_HOOK_ALLOWED_IPS"]
+        assert _interpolate(raw, dotenv) == "tusd", svc
+        assert _interpolate(raw, {"TUS_HOOK_ALLOWED_IPS": "10.0.0.5"}) == "10.0.0.5", svc
+    env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    assert re.search(r"^TUS_HOOK_ALLOWED_IPS=$", env_example, re.M), "the example sets a value of its own again"
+
+
 def test_the_database_still_gets_its_root_password(compose):
     """Control: blanking these must not break the one service that needs one."""
     assert "MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?" in compose

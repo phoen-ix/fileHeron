@@ -14,7 +14,7 @@ proxies external HTTPS to those local ports.
 
 1. **Never expose `/api/internal/*`** to the public internet. The
    tusd webhook receiver lives there with HMAC envelope auth +
-   optional source-IP allowlist (see `TUS_HOOK_ALLOWED_IPS`), but
+   a source allowlist (`TUS_HOOK_ALLOWED_IPS`, `tusd` by default), but
    defense-in-depth requires the proxy to also refuse the path.
 2. **TLS terminates at Traefik.** Secure cookies come from `COOKIE_SECURE`,
    which `ENVIRONMENT=production` forces to true - the backend never reads
@@ -87,7 +87,7 @@ http:
     # decodes it and routes it to the real endpoint - so the deny is bypassed.
     # Treat this as defence-in-depth only. The controls that do not depend on
     # proxy path handling are the HMAC envelope (always on) and
-    # TUS_HOOK_ALLOWED_IPS - set the latter.
+    # TUS_HOOK_ALLOWED_IPS (`tusd` by default - leave it so).
     fileheron-block-internal:
       rule: "Host(`files.example.com`) && PathPrefix(`/api/internal/`)"
       entryPoints:
@@ -231,12 +231,12 @@ The same trick sidesteps a `Path()`-scoped body cap such as
 `fileheron-api-upload`. If you run a shared entrypoint you may not be free to
 change that setting, so do not rely on the proxy for this:
 
-1. **Set `TUS_HOOK_ALLOWED_IPS=tusd`** - the compose service NAME, which the
-   backend resolves on every hook. Not tusd's address: it changes whenever the
-   container is recreated (an update can do that), and every resumable upload
-   would then be refused with 403 `TUS_HOOK_FORBIDDEN`. It is enforced in the
-   application (`routers/tus_hooks.py`), so no proxy path handling can bypass
-   it.
+1. **`TUS_HOOK_ALLOWED_IPS` is `tusd`** - the compose service NAME, which the
+   backend resolves on every hook; `docker-compose.yml` fills it in when `.env`
+   leaves it empty. Never tusd's address: it changes whenever the container is
+   recreated (an update can do that), and every resumable upload would then be
+   refused with 403 `TUS_HOOK_FORBIDDEN`. It is enforced in the application
+   (`routers/tus_hooks.py`), so no proxy path handling can bypass it.
 2. The **HMAC envelope** signed with `TUS_HOOK_SECRET` is always required and is
    the load-bearing control. Keep that secret strong; the backend refuses to
    boot in production if it is still a placeholder.

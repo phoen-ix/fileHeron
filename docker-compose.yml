@@ -81,6 +81,12 @@ x-app-environment: &app-environment
   RATE_LIMIT_LOGIN: ${RATE_LIMIT_LOGIN:-10}
   RATE_LIMIT_REGISTER: ${RATE_LIMIT_REGISTER:-3}
   TUS_HOOK_SECRET: ${TUS_HOOK_SECRET:?TUS_HOOK_SECRET is required}
+  # Only tusd may call /api/internal/tus-hooks: the service NAME, resolved on
+  # every hook, because tusd's address changes whenever it is recreated. Empty
+  # or unset in .env means this default - it was an opt-in that every operator
+  # had to set by hand. A tusd outside this file sets its own name or range;
+  # `0.0.0.0/0,::/0` accepts any source (the HMAC envelope is still required).
+  TUS_HOOK_ALLOWED_IPS: ${TUS_HOOK_ALLOWED_IPS:-tusd}
   # Surfaced so backend can show "running on vX.Y.Z" on /admin/system
   # (the new release_apply.get_version reads this directly).
   FH_TAG: ${FH_TAG:?set FH_TAG in .env (vX.Y.Z or latest)}

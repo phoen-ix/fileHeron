@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import ssl
 import threading
+import time
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any, Optional
@@ -50,7 +51,7 @@ class ApiError(Exception):
         from ..i18n import has, t
 
         key = f"errors.{self.code}"
-        return t(key) if has(key) else (self.message or self.code)
+        return t(key, status=self.status_code) if has(key) else (self.message or self.code)
 
 
 class SessionExpiredError(ApiError):
@@ -72,10 +73,18 @@ def _envelope_from_response(resp: httpx.Response) -> ApiError:
         # A proxy that answers JSON that is not an envelope (a bare list or
         # string) must not turn the error report itself into an AttributeError.
         body = {}
+    code = body.get("code")
+    if not isinstance(code, str) or not code:
+        # No envelope, so nothing in the body is for a person: a proxy's own
+        # 502 page, or FastAPI's 422 `{"detail": [...]}`, which also echoes the
+        # value it refused - a passphrase included. Both used to be shown raw
+        # (audit 2026-12, C1-10); the code picks a localized text instead.
+        code = "SERVER_UNAVAILABLE" if resp.status_code in (502, 503, 504) else "HTTP_ERROR"
+        return ApiError(status_code=resp.status_code, code=code, message=f"HTTP {resp.status_code}")
     return ApiError(
         status_code=resp.status_code,
-        code=body.get("code", "HTTP_ERROR"),
-        message=body.get("error") or body.get("message") or resp.text or "",
+        code=code,
+        message=body.get("error") or body.get("message") or "",
         details=body.get("details") or {},
         request_id=body.get("request_id"),
     )
@@ -143,6 +152,13 @@ class ApiClient:
         self.server_url = server_url.rstrip("/")
         self.access_token = access_token
         self.api_token = api_token
+        # When the access token runs out (wall clock, so a laptop's sleep
+        # counts) and how long it was issued for; None when the server did not
+        # say. Read by refresh_ahead.
+        self._access_expires_at: Optional[float] = None
+        self._access_lifetime: Optional[int] = None
+        # (token,) the server last refused to refresh - see _refresh_access_token.
+        self._refresh_refused_for: Optional[tuple[Optional[str]]] = None
         # Serialises refreshes across threads - see _refresh_access_token.
         self._refresh_lock = threading.Lock()
         self._http = httpx.Client(
@@ -165,8 +181,10 @@ class ApiClient:
 
     # ---- auth helpers --------------------------------------------------
 
-    def set_access_token(self, token: Optional[str]) -> None:
+    def set_access_token(self, token: Optional[str], expires_in: Optional[int] = None) -> None:
         self.access_token = token
+        self._access_lifetime = expires_in if token and expires_in and expires_in > 0 else None
+        self._access_expires_at = time.time() + self._access_lifetime if self._access_lifetime else None
 
     @property
     def bearer(self) -> Optional[str]:
@@ -303,6 +321,12 @@ class ApiClient:
             # current value, so the two disagree exactly when a sibling won.
             if self.access_token is not None and self.access_token != seen:
                 return self.access_token
+            if self._refresh_refused_for == (seen,):
+                # The server already refused this session's refresh. N segment
+                # workers 401 together, and each re-POSTed the dead cookie -
+                # a token reuse each time if it was an already-rotated link
+                # (audit 2026-12, C1-07).
+                return None
             ref = self._http.post(
                 "/api/auth/refresh",
                 headers={"Accept": "application/json"},
@@ -311,6 +335,7 @@ class ApiClient:
                 # A verdict: the refresh cookie is revoked, expired or its
                 # account disabled. The caller turns None into
                 # SessionExpiredError and the UI returns to the login overlay.
+                self._refresh_refused_for = (seen,)
                 return None
             if ref.status_code != 200:
                 # NOT a verdict: a 502/503/504 while the in-app updater restarts
@@ -329,13 +354,42 @@ class ApiClient:
             # proxy must not raise here - the caller falls through to a clean
             # re-login prompt.
             try:
-                token = ref.json().get("access_token")
+                body = ref.json()
             except ValueError:
                 return None
+            token = body.get("access_token") if isinstance(body, dict) else None
             if not token:
                 return None
-            self.access_token = token
+            lifetime = body.get("expires_in_seconds")
+            self.set_access_token(str(token), lifetime if isinstance(lifetime, int) else None)
             return str(token)
+
+    def refresh_ahead(self) -> None:
+        """Refresh now if less than half the access token's lifetime is left.
+
+        For a request the server authorises only once the whole body is in: a
+        direct upload is a multipart form, which FastAPI reads before it runs
+        any dependency, so an expired token came back as a 401 after every byte
+        had been sent, and the replay sent them all again - up to 100 MB per
+        file after a coffee break (audit 2026-12, C1-08). Half the lifetime,
+        not a fixed margin: the token has to outlive the upload, not just its
+        start. The 401 replay in request() stays the fallback.
+
+        A dead session raises SessionExpiredError before a byte is sent; a
+        refresh the server did not answer (SERVER_UNAVAILABLE) is let go, since
+        the current token may still last."""
+        seen = self.access_token
+        expires_at, lifetime = self._access_expires_at, self._access_lifetime
+        if self.api_token is not None or seen is None or expires_at is None or not lifetime:
+            return
+        if expires_at - time.time() > lifetime / 2:
+            return
+        try:
+            self.refresh_bearer(seen)
+        except SessionExpiredError:
+            raise
+        except ApiError:
+            return
 
     def refresh_bearer(self, seen: Optional[str] = None) -> str:
         """Refresh the access token for a call site that cannot use request().

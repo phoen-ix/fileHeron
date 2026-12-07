@@ -118,3 +118,35 @@ def test_the_exe_bundles_the_newest_patch_of_its_python_line():
         setups = [s for s in steps if "actions/setup-python@" in str(s.get("uses", ""))]
         assert setups, where
         assert all(s["with"].get("check-latest") is True for s in setups), where
+
+
+def test_the_exe_carries_a_build_provenance_attestation():
+    """The .sha256 is made by the same run and published beside the .exe, so
+    whoever can replace one can replace both: it catches a corrupt download,
+    not a swapped one, while the README called it proof of an authentic build
+    (audit 2026-12, C1-17). The attestation is the origin check: in the publish
+    job, so the build job that runs third-party code keeps a read-only token;
+    after the checksum re-check and before the release goes out."""
+    jobs = _workflow()["jobs"]
+    attest = {
+        name: [s for s in job["steps"] if "actions/attest-build-provenance@" in str(s.get("uses", ""))]
+        for name, job in jobs.items()
+    }
+    assert {name for name, steps in attest.items() if steps} == {"publish"}
+    (step,) = attest["publish"]
+    publish = jobs["publish"]
+    upload = next(s for s in jobs["build-windows"]["steps"] if "actions/upload-artifact@" in str(s.get("uses", "")))
+    assert step["with"]["subject-path"] in upload["with"]["path"].split()
+    assert publish["permissions"].get("id-token") == "write"
+    assert publish["permissions"].get("attestations") == "write"
+    assert jobs["build-windows"]["permissions"] == {"contents": "read"}
+
+    steps = publish["steps"]
+    verify = next(i for i, s in enumerate(steps) if "sha256sum -c" in str(s.get("run", "")))
+    release = next(i for i, s in enumerate(steps) if "action-gh-release" in str(s.get("uses", "")))
+    assert verify < steps.index(step) < release
+
+    readme = (_ROOT / "client" / "README.md").read_text(encoding="utf-8")
+    exe = Path(step["with"]["subject-path"]).name
+    assert f"gh attestation verify .\\{exe}" in readme
+    assert "authentic, untampered" not in readme

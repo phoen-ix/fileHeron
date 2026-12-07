@@ -15,8 +15,8 @@ from typing import Callable, Optional
 
 from .. import api as api_pkg
 from ..api import ApiClient
-from ..tus import TusError, resume_tus, upload_tus
-from ._async import run_with_progress
+from ..tus import TusError, resume_tus, terminate_tus, upload_tus
+from ._async import run_with_progress, transfer_slot
 
 # The backend's DEFAULT for `uploads.max_direct_bytes`. The live value comes
 # from /api/config-public at sign-in (set_direct_upload_limit): an admin can
@@ -83,6 +83,40 @@ _UNFINISHED: dict[tuple[str, str], _Unfinished] = {}
 _UNFINISHED_LOCK = threading.Lock()
 
 
+class UploadCancelled(Exception):
+    """The upload was stopped before it finished - a view's Cancel, or the end
+    of the session. Not a failure."""
+
+
+# The cancel Event of every upload this process has started and not yet seen
+# end, once per upload. Uploads used to take no stop signal at all: they ran on
+# behind a sign-out on their own connection, holding their _UPLOAD_SLOTS, so
+# the next person signing in on that PC watched their own files sit at
+# "Pending" behind invisible uploads into someone else's share.
+_RUNNING: list[threading.Event] = []
+# id() of the Events stop_all_uploads set: those uploads stay resumable.
+_STOPPED: set[int] = set()
+_RUNNING_LOCK = threading.Lock()
+
+
+def uploads_running() -> bool:
+    """Whether any upload is still running - closing the window or signing
+    out asks first, since either ends them."""
+    with _RUNNING_LOCK:
+        return bool(_RUNNING)
+
+
+def stop_all_uploads() -> None:
+    """End the session's uploads (sign-out, session expiry), as downloads are
+    paused then. Unlike a Cancel, a resumable upload stays in _UNFINISHED: the
+    same file added to the same share again continues it."""
+    with _RUNNING_LOCK:
+        events = list(_RUNNING)
+        _STOPPED.update(id(ev) for ev in events)
+    for ev in events:
+        ev.set()
+
+
 def start_upload(
     root,
     api: ApiClient,
@@ -92,23 +126,38 @@ def start_upload(
     on_progress: Callable[[str, int, int], None],
     on_done: Callable[[str, str], None],
     on_failed: Callable[[str, str], None],
+    cancel: Optional[threading.Event] = None,
+    on_cancelled: Optional[Callable[[str], None]] = None,
 ):
     """Kick off a single file upload in a background thread. ``on_*``
     callbacks fire on the Tk main loop (via run_with_progress).
 
-    All three callbacks take ``path`` as their first arg so the
-    caller can correlate concurrent uploads without juggling worker
-    instances."""
+    All callbacks take ``path`` as their first arg so the caller can
+    correlate concurrent uploads without juggling worker instances.
+
+    Setting ``cancel`` (or ``stop_all_uploads``) stops the upload: at once
+    while it waits for a slot, before its file row is created, and between
+    the chunks of a resumable upload; it then ends in ``on_cancelled``. A
+    direct upload already on the wire cannot be interrupted - it is at most
+    the server's direct-upload ceiling - and finishes, in ``on_done``."""
     path_str = str(file_path)
     key = (share_id, path_str)
+    cancel = cancel if cancel is not None else threading.Event()
+    with _RUNNING_LOCK:
+        _RUNNING.append(cancel)
 
     def _forget() -> None:
         with _UNFINISHED_LOCK:
             _UNFINISHED.pop(key, None)
 
+    def _stopped() -> None:
+        if cancel.is_set():
+            raise UploadCancelled
+
     def _do(tick):
         try:
-            return _send(tick)
+            with transfer_slot(_UPLOAD_SLOTS, _stopped):
+                return _send(tick)
         except TusError as exc:
             if exc.refused_at_end:
                 # The server holds every byte and refused to finish them (tusd's
@@ -116,61 +165,87 @@ def start_upload(
                 # left to send and look done, so a Retry starts a new one.
                 _forget()
             raise
+        except UploadCancelled:
+            with _RUNNING_LOCK:
+                kept = id(cancel) in _STOPPED
+            if not kept:
+                # A Cancel abandons it: never continued by a later Retry or by
+                # adding the same file again, and ended on the server, whose
+                # 'uploading' row would hold back the share's announcement
+                # until the stale-upload sweep.
+                with _UNFINISHED_LOCK:
+                    abandoned = _UNFINISHED.pop(key, None)
+                if abandoned is not None:
+                    terminate_tus(abandoned.upload_url)
+            raise
+        finally:
+            with _RUNNING_LOCK:
+                _RUNNING.remove(cancel)
+                if cancel not in _RUNNING:
+                    _STOPPED.discard(id(cancel))
 
     def _send(tick):
-        with _UPLOAD_SLOTS:
-            st = file_path.stat()
-            size = st.st_size
-            mime = guess_mime(path_str)
-            if size <= direct_upload_limit():
-                resp = api_pkg.upload_direct(
-                    api,
-                    share_id=share_id,
-                    file_path=file_path,
-                    mime_type=mime,
-                    on_progress=tick,
-                )
-                return resp.file_id
-            with _UNFINISHED_LOCK:
-                earlier = _UNFINISHED.get(key)
-            if earlier is not None and (earlier.size, earlier.mtime_ns) == (size, st.st_mtime_ns):
-                try:
-                    resume_tus(
-                        upload_url=earlier.upload_url,
-                        upload_metadata_header=earlier.metadata,
-                        file_path=file_path,
-                        on_progress=tick,
-                    )
-                except TusError as exc:
-                    if exc.status_code not in (404, 410):
-                        raise  # not reachable yet: the next Retry continues it
-                else:
-                    _forget()
-                    return earlier.file_id
-            init = api_pkg.upload_init(
+        st = file_path.stat()
+        size = st.st_size
+        mime = guess_mime(path_str)
+        if size <= direct_upload_limit():
+            resp = api_pkg.upload_direct(
                 api,
                 share_id=share_id,
-                filename=file_path.name,
-                size_bytes=size,
-                mime_type=mime,
-            )
-
-            def _remember(upload_url: str) -> None:
-                with _UNFINISHED_LOCK:
-                    _UNFINISHED[key] = _Unfinished(
-                        init.file_id, upload_url, init.upload_metadata_header, size, st.st_mtime_ns
-                    )
-
-            upload_tus(
-                server_url=api.server_url,
-                tus_endpoint=init.tus_endpoint,
-                upload_metadata_header=init.upload_metadata_header,
                 file_path=file_path,
+                mime_type=mime,
                 on_progress=tick,
-                on_created=_remember,
             )
-            _forget()
-            return init.file_id
+            return resp.file_id
+
+        def _chunked(done: int, total: int) -> None:
+            # tus reports after every chunk: a cancel ends the upload there.
+            # Not after the last one - those bytes are the finished file.
+            if done < total:
+                _stopped()
+            tick(done, total)
+
+        with _UNFINISHED_LOCK:
+            earlier = _UNFINISHED.get(key)
+        if earlier is not None and (earlier.size, earlier.mtime_ns) == (size, st.st_mtime_ns):
+            try:
+                resume_tus(
+                    upload_url=earlier.upload_url,
+                    upload_metadata_header=earlier.metadata,
+                    file_path=file_path,
+                    on_progress=_chunked,
+                )
+            except TusError as exc:
+                if exc.status_code not in (404, 410):
+                    raise  # not reachable yet: the next Retry continues it
+            else:
+                _forget()
+                return earlier.file_id
+        _stopped()  # before init: a cancelled upload leaves no file row behind
+        init = api_pkg.upload_init(
+            api,
+            share_id=share_id,
+            filename=file_path.name,
+            size_bytes=size,
+            mime_type=mime,
+        )
+
+        def _remember(upload_url: str) -> None:
+            with _UNFINISHED_LOCK:
+                _UNFINISHED[key] = _Unfinished(
+                    init.file_id, upload_url, init.upload_metadata_header, size, st.st_mtime_ns
+                )
+
+        upload_tus(
+            server_url=api.server_url,
+            tus_endpoint=init.tus_endpoint,
+            upload_metadata_header=init.upload_metadata_header,
+            file_path=file_path,
+            on_progress=_chunked,
+            on_created=_remember,
+        )
+        _forget()
+        return init.file_id
 
     def _on_tick(done, total):
         on_progress(path_str, done, total)
@@ -179,6 +254,10 @@ def start_upload(
         on_done(path_str, file_id)
 
     def _on_failed(exc):
+        if isinstance(exc, UploadCancelled):
+            if on_cancelled is not None:
+                on_cancelled(path_str)
+            return
         msg = exc.localized() if hasattr(exc, "localized") else str(exc)
         on_failed(path_str, msg)
 

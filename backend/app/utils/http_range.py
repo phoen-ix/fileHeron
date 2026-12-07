@@ -150,6 +150,24 @@ def parse_single_range(header: str | None, total: int) -> ByteRange | None:
     return ByteRange(start, end)
 
 
+def is_unsatisfiable(header: str | None, total: int) -> bool:
+    """True when `header` is a byte range with nothing in it for a resource of
+    `total` bytes - the request a 416 answers, with no bytes sent.
+
+    A route that charges for a download asks this BEFORE it charges. The
+    desktop client probes every download with `bytes=1-1`, which a file of 0
+    or 1 bytes cannot satisfy and `is_metadata_probe` rightly does not exempt,
+    so the 416 that followed had already spent the share's budget and written
+    a download_log and a `file_downloaded` row; on a `download_limit=1` share
+    the real GET after it was refused (audit 2026-12, C1-05).
+    """
+    try:
+        parse_single_range(header, total)
+    except UnsatisfiableRangeError:
+        return True
+    return False
+
+
 def is_metadata_probe(header: str | None, total: int) -> bool:
     """True for a ranged GET that asks for at most `PROBE_MAX_BYTES` of a
     larger resource - a size/range-support probe, not a download.

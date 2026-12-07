@@ -22,8 +22,10 @@ from __future__ import annotations
 
 import logging
 import queue
+import sys
 import threading
-from typing import Any, Callable, Optional
+from contextlib import contextmanager
+from typing import Any, Callable, Iterator, Optional
 
 from ..api.client import SessionExpiredError
 
@@ -92,11 +94,14 @@ def init_async(root) -> None:
                 try:
                     callback(*args)
                 except Exception:
-                    # Don't let one bad callback stall the whole queue;
-                    # log + continue. report_callback_exception in
-                    # __main__ will also capture this to crash.log via
-                    # the standard Tk path.
+                    # Don't let one bad callback stall the whole queue. Caught
+                    # here, the exception never reaches Tk's own handler, and
+                    # with diagnostics off (the default) the logger is silent,
+                    # so hand it to that handler explicitly: __main__ installs
+                    # one that writes crash.log, the only post-mortem of the
+                    # console-less .exe.
                     _log.exception("async callback failed")
+                    _report(root, *sys.exc_info())
         except queue.Empty:
             pass
         try:
@@ -108,6 +113,14 @@ def init_async(root) -> None:
     # Schedule first poll one tick out so init_async can be called
     # immediately after root construction, before any UI is built.
     root.after(_POLL_INTERVAL_MS, _poll)
+
+
+def _report(root, exc_type, exc, tb) -> None:
+    """Tk's callback-exception handler; never raises into the poll loop."""
+    try:
+        root.report_callback_exception(exc_type, exc, tb)
+    except Exception:
+        pass
 
 
 def _enqueue(callback: Callable[..., Any], args: tuple) -> None:
@@ -198,3 +211,27 @@ def run_with_progress(
     t = threading.Thread(target=_runner, daemon=True)
     t.start()
     return t
+
+
+# How often a worker queued for a transfer slot looks at its stop request.
+SLOT_POLL_SECONDS = 0.25
+
+
+@contextmanager
+def transfer_slot(slots: threading.Semaphore, raise_if_stopped: Callable[[], None]) -> Iterator[None]:
+    """Hold one of ``slots`` for the block, waiting for it in short steps and
+    calling ``raise_if_stopped`` before each.
+
+    A plain ``with slots:`` blocked until a running transfer let go, so a
+    Pause or Cancel on a queued download said "Cancelling..." with every button
+    disabled for as long as the two transfers ahead took - hours, for large
+    files - and then took a slot only to stop; a sign-out left queued uploads
+    waiting to start into a session that no longer existed. A transfer stopped
+    while queued now ends at once, and never takes a slot."""
+    raise_if_stopped()
+    while not slots.acquire(timeout=SLOT_POLL_SECONDS):
+        raise_if_stopped()
+    try:
+        yield
+    finally:
+        slots.release()

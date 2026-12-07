@@ -136,18 +136,26 @@ class _InlineMultiSelectPanel(ctk.CTkFrame):
 class _InlineUserSearch(_InlineMultiSelectPanel):
     def __init__(self, master, root, api, **kw) -> None:
         super().__init__(master, root, api, **kw)
+        # Out-of-order guard: each debounced keystroke starts a search, and a
+        # broader query answering last repainted its rows under the narrower
+        # one typed after it - tick the first row believing it is "anna", add
+        # Andreas. Only the newest search may paint (ShareListPanel's
+        # `_load_seq`, the web app's useSuggestions).
+        self._seq = 0
         self._reload()
 
     def _reload(self) -> None:
         if not alive(self):
             return
         q = self.search_var.get().strip()
+        self._seq += 1
+        mine = self._seq
 
         def _fetch():
             return api_pkg.search_users(self._api, q)
 
         def _done(resp):
-            if not alive(self):
+            if mine != self._seq or not alive(self):
                 return
             rows = [(u.user_id, f"{u.display_name}  ·  {u.email}  ·  {u.role}") for u in resp.items]
             self._populate(rows)
@@ -155,7 +163,7 @@ class _InlineUserSearch(_InlineMultiSelectPanel):
                 self.empty_var.set(t("common.no_matches") if q else t("recipient_picker.no_users"))
 
         def _failed(exc):
-            if not alive(self):
+            if mine != self._seq or not alive(self):
                 return
             self.empty_var.set(
                 f"{t('recipient_picker.search_failed_title')}: "
@@ -204,8 +212,8 @@ class _InlineGroupSearch(_InlineMultiSelectPanel):
         for g in matched:
             badges = []
             if g.is_company_inbox:
-                badges.append("inbox")
-            badges.append(f"{g.member_count} member(s)")
+                badges.append(t("recipient_picker.badge_inbox"))
+            badges.append(t("recipient_picker.badge_members", n=g.member_count))
             rows.append((g.id, f"{g.name}  ·  {', '.join(badges)}"))
         self._populate(rows)
         if not rows:

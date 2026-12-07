@@ -20,13 +20,15 @@ from typing import Any, Optional
 
 from .._trace import trace
 from ..api import ApiClient
-from ..config import ClientConfig, save_config
+from ..config import ClientConfig, update_config
 from ..i18n import set_locale, t
 from ..models import MeResponse
+from . import _messagebox as mb
 from ._async import set_session_expired_handler
 from .app import reassert_visible
 from .login_window import LoginOverlay
 from .main_window import MainWindow
+from .upload_worker import uploads_running
 
 
 class AppController:
@@ -56,7 +58,18 @@ class AppController:
         server-side (best-effort, short timeout) so it doesn't linger until
         the cleanup cron. API-token logins have no session to revoke - and we
         must NOT touch the persistent token (it's reused on the next launch).
-        A crash skips this entirely; the cron reaps those."""
+        A crash skips this entirely; the cron reaps those.
+
+        Closing ends every upload still running, so it asks first - it used to
+        drop them without a word, leaving their files 'uploading' on the
+        server until the stale sweep."""
+        if uploads_running() and not mb.confirm(
+            self._root,
+            t("app.close_while_uploading_title"),
+            t("app.close_while_uploading_body"),
+            ok_text=t("app.close_while_uploading_ok"),
+        ):
+            return
         api = self._api
         if api is not None and self._main is not None and api.api_token is None:
             trace("normal close - revoking password session")
@@ -115,9 +128,9 @@ class AppController:
             if self._cfg.locale != (me.locale or ""):
                 self._cfg.locale = me.locale or ""
                 try:
-                    save_config(self._cfg)
+                    update_config(locale=self._cfg.locale)
                 except Exception as exc:
-                    trace(f"save_config (locale) failed: {exc!r}")
+                    trace(f"update_config (locale) failed: {exc!r}")
         except Exception as exc:
             trace(f"locale wiring failed (non-fatal): {exc!r}")
 

@@ -31,6 +31,7 @@ from ..utils.http_range import (
     UnsatisfiableRangeError,
     is_metadata_probe,
     is_partial_continuation,
+    is_unsatisfiable,
     parse_single_range,
 )
 from ..utils.timeutil import to_epoch
@@ -328,6 +329,13 @@ def download_file(
     if not file.storage_path or not backend.exists(file.storage_path):
         logger.error("file %s has missing storage_path: %r", file.id, file.storage_path)
         raise AppError(500, "STORAGE_MISSING", "File data is missing.")
+
+    # Nothing is sent, so nothing is charged: answered here, before the paying
+    # block below, not by the FileResponse after it (utils/http_range). Not
+    # with an If-Range: a validator that no longer matches makes the response
+    # below send the whole file instead.
+    if "if-range" not in request.headers and is_unsatisfiable(request.headers.get("range"), file.size_bytes):
+        return Response(status_code=416, headers={"Content-Range": f"bytes */{file.size_bytes}"})
 
     # Parallel/segmented downloads send several ranged GETs for one logical
     # download; the byte-0 (or full) request counts it, the continuation

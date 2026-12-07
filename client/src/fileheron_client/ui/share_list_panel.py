@@ -28,6 +28,7 @@ from ..i18n import t
 from ..models import MeResponse, ShareListItem
 from ._async import run_in_background
 from .share_detail_view import ShareDetailView
+from .share_format import STATE_FILTERS, party_options, recipient_text, share_state, subject_text
 from .widgets import PillLabel, human_size
 
 # Column-header i18n keys + grid weights. Resolved at build time so
@@ -42,16 +43,6 @@ _COL_KEYS = (
     "share_list.col_state",
 )
 _COL_WEIGHTS = (4, 3, 1, 1, 2, 2, 1)
-
-
-# (i18n_key, server_value) - same shape as the v0.7.x English tuples.
-_STATE_FILTER_KEYS: list[tuple[str, str]] = [
-    ("share_list.state_active", "active"),
-    ("share_list.state_any", ""),
-    ("share_list.state_expired", "expired"),
-    ("share_list.state_revoked", "revoked"),
-    ("share_list.state_deleted", "deleted"),
-]
 
 
 # v0.7.2: sort options match the SPA's GET /api/shares ?sort= values.
@@ -114,7 +105,7 @@ class ShareListPanel(ctk.CTkFrame):
 
         # Cache resolved label→value maps for the two enum-style filters
         # so refresh() doesn't repeatedly walk the constant tuples.
-        self._state_label_to_value = {t(k): v for (k, v) in _STATE_FILTER_KEYS}
+        self._state_label_to_value = {t(k): v for (k, v) in STATE_FILTERS}
         self._sort_label_to_value = {t(k): v for (k, v) in _SORT_OPTION_KEYS}
 
         state_labels = list(self._state_label_to_value.keys())
@@ -124,7 +115,7 @@ class ShareListPanel(ctk.CTkFrame):
             variable=self.state_filter_var,
             values=state_labels,
             command=lambda _v: self.refresh(),
-            width=120,
+            width=150,
         )
         state_menu.pack(side="left", padx=(8, 8))
 
@@ -173,8 +164,9 @@ class ShareListPanel(ctk.CTkFrame):
             width=180,
         )
         self._party_menu.pack(side="left", padx=(6, 0))
-        # Map: party label → user_id (None for the "Anyone" sentinel).
-        # Refilled by ``_rebuild_party_options`` on each refresh.
+        # Map: party label → user_id (None for the "Anyone" sentinel), one
+        # entry per PERSON (share_format.party_options). Refilled by
+        # ``_rebuild_party_options`` on each refresh.
         self._party_id_by_label: dict[str, Optional[int]] = {self._any_party_label: None}
 
         # Header row (sticky above the scrollable content).
@@ -214,25 +206,14 @@ class ShareListPanel(ctk.CTkFrame):
         server search needed, and gives an immediate "filter to Alice"
         UX. Loss: parties not visible on the current page aren't
         selectable - acceptable given the 200-row page cap."""
-        seen: dict[int, str] = {}
-        if self._box == "inbox":
-            for it in self._items:
-                if it.sender is not None:
-                    seen.setdefault(it.sender.id, it.sender.display_name)
-        else:
-            for it in self._items:
-                for rec in it.recipients:
-                    if rec.kind == "user":
-                        seen.setdefault(rec.id, rec.label)
-        labels = [self._any_party_label] + sorted(seen.values(), key=str.casefold)
-        self._party_id_by_label = {self._any_party_label: None}
-        for uid, label in seen.items():
-            self._party_id_by_label[label] = uid
-        # Preserve the current selection if still present; else reset.
-        current = self.party_var.get()
-        if current not in labels:
-            self.party_var.set(self._any_party_label)
-        self._party_menu.configure(values=labels)
+        current = self._party_id_by_label.get(self.party_var.get())
+        options = party_options(self._items, self._box)
+        self._party_id_by_label = {self._any_party_label: None, **options}
+        # Keep the selected PERSON selected (their label gains an email once a
+        # namesake appears on the page); else back to Anyone.
+        label = next((lbl for lbl, uid in options.items() if current is not None and uid == current), None)
+        self.party_var.set(label or self._any_party_label)
+        self._party_menu.configure(values=[self._any_party_label, *options])
 
     def refresh(self) -> None:
         state_value = self._state_label_to_value.get(
@@ -297,11 +278,11 @@ class ShareListPanel(ctk.CTkFrame):
             child.destroy()
 
         for r, item in enumerate(self._items):
-            subject = item.effective_subject or t("share_list.no_subject")
+            subject = subject_text(item.effective_subject)
             if self._box == "inbox":
                 party = item.sender.display_name if item.sender else t("share_list.unknown")
             else:
-                party = ", ".join(rec.label for rec in item.recipients) or t("share_list.no_party")
+                party = ", ".join(recipient_text(rec) for rec in item.recipients) or t("share_list.no_party")
 
             # Plain text cells - manually grid each into the scrollable
             # frame. The PillLabel state chip is a widget (cell 6).
@@ -332,10 +313,11 @@ class ShareListPanel(ctk.CTkFrame):
                 lbl.bind("<Button-1>", open_handler)
                 lbl.bind("<Double-Button-1>", open_handler)
 
+            state_text, tone = share_state(item.state)
             pill = PillLabel(
                 self._scroll,
-                text=item.state,
-                state=item.state,
+                text=state_text,
+                state=tone,
                 cursor="hand2",
             )
             pill.grid(row=r, column=6, sticky="w", padx=6, pady=2)

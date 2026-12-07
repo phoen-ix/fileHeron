@@ -45,8 +45,24 @@ script would have chosen.
 
 The official `.exe` is **not code-signed**, so Windows SmartScreen shows a
 "Windows protected your PC" prompt on first run - click **More info -> Run
-anyway**. To confirm you downloaded an authentic, untampered build, verify it
-against the `fileheron-client.exe.sha256` published next to it on the release:
+anyway**.
+
+**To check it was built here**, verify its build provenance attestation with
+the [GitHub CLI](https://cli.github.com/). Each release's `.exe` carries one: a
+signed statement, made by this repository's release workflow, that this exact
+file was built from this repository at the release's tag. Someone who can only
+replace the files on a release page cannot make one. (Releases published before
+attestations were added have none.)
+
+```powershell
+# Must report a verified attestation from .github/workflows/client-release.yml
+gh attestation verify .\fileheron-client.exe -R phoen-ix/fileHeron
+```
+
+The `fileheron-client.exe.sha256` next to the `.exe` is a **corruption check,
+not proof of origin**: it is published in the same place as the `.exe`, so
+whoever could replace one could replace both. It tells you the download arrived
+whole:
 
 ```powershell
 # PowerShell: this hash must equal the one in fileheron-client.exe.sha256

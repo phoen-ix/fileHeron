@@ -56,10 +56,12 @@ class ExpiryDialog:
 
         ctk.CTkLabel(date_row, text=t("expiry_dialog.time_label"), width=40, anchor="w").pack(side="left", padx=(8, 0))
         self._hour_var = ctk.StringVar(value=f"{default.hour:02d}")
-        ctk.CTkEntry(date_row, textvariable=self._hour_var, width=50).pack(side="left")
+        self._hour_entry = ctk.CTkEntry(date_row, textvariable=self._hour_var, width=50)
+        self._hour_entry.pack(side="left")
         ctk.CTkLabel(date_row, text=":").pack(side="left", padx=4)
         self._minute_var = ctk.StringVar(value=f"{default.minute:02d}")
-        ctk.CTkEntry(date_row, textvariable=self._minute_var, width=50).pack(side="left")
+        self._minute_entry = ctk.CTkEntry(date_row, textvariable=self._minute_var, width=50)
+        self._minute_entry.pack(side="left")
 
         self._never_var = ctk.BooleanVar(value=(current is None))
         ctk.CTkCheckBox(
@@ -83,12 +85,15 @@ class ExpiryDialog:
         self._on_never_toggled()
 
     def _on_never_toggled(self) -> None:
-        disabled = self._never_var.get()
-        # DateEntry.configure forwards state to its entry + button
-        try:
-            self._date.configure(state="disabled" if disabled else "normal")
-        except Exception:
-            pass
+        state = "disabled" if self._never_var.get() else "normal"
+        # The clock fields too, as on the new-share form: an editable time
+        # beside a greyed date read as if the time still counted.
+        # (DateEntry.configure forwards state to its entry + button.)
+        for w in (self._date, self._hour_entry, self._minute_entry):
+            try:
+                w.configure(state=state)
+            except Exception:
+                pass
 
     def _on_ok(self) -> None:
         if self._never_var.get():
@@ -110,7 +115,19 @@ class ExpiryDialog:
                 t("expiry_dialog.err_invalid_time_body"),
             )
             return
-        d = self._date.get_date()
+        # The date field is free text: a typed 13.12.2026 raised out of this
+        # handler, and OK (and Enter) silently did nothing.
+        try:
+            d = self._date.get_date()
+        except ValueError:
+            from ._messagebox import warn
+
+            warn(
+                self._win,
+                t("expiry_dialog.err_invalid_date_title"),
+                t("expiry_dialog.err_invalid_date_body"),
+            )
+            return
         # Interpreted in the SAME zone it is rendered in. Building a naive
         # local datetime meant a laptop in another timezone than the instance
         # sent an instant six hours from the one the operator typed, and the

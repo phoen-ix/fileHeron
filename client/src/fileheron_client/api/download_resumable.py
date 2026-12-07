@@ -29,7 +29,7 @@ from typing import Callable, Optional
 
 from .. import motw
 from . import download_checkpoint as ckpt
-from .client import ApiClient, ApiError, SessionExpiredError, _envelope_from_response
+from .client import ApiClient, ApiError, _envelope_from_response
 from .download_segmented import (
     CHUNK,
     MAX_CONNECTIONS,
@@ -92,9 +92,15 @@ def _probe(api: ApiClient, url: str, headers: dict, _retried: bool = False) -> O
     exemption on the honest ground. Do not widen the probe past one byte: the
     slack is what the server measures.
 
-    A file of 1 byte or fewer is not probe-able (the "probe" would be the whole
-    file); the server declines, and the single-stream path below handles it -
-    correct, since such a file needs no segmentation.
+    A file of 1 byte or fewer is not probe-able: ``bytes=1-1`` lies past its
+    end and the server answers 416. A server before audit 2026-12 (C1-05)
+    charged that 416 as a download, so the caller skips the probe when it
+    knows the size; such a file needs no segmentation anyway.
+
+    A 4xx other than 401 and 416 is the server's verdict on this file or this
+    caller - deleted, quarantined, no longer shared with you - and is raised as
+    its own envelope. Returning None turned every one of them, on a resume,
+    into "Couldn't reach the server" (RESUME_PROBE_FAILED).
     """
     # Build the headers ONCE and reuse the same dict for the request and for the
     # `seen` value below. Passing `headers["Authorization"]` while presenting
@@ -125,17 +131,20 @@ def _probe(api: ApiClient, url: str, headers: dict, _retried: bool = False) -> O
             cr = resp.headers.get("Content-Range", "")
             etag = resp.headers.get("ETag")
             resp.read()  # drain so the connection is reusable
+            if 400 <= resp.status_code < 500 and resp.status_code != 416:
+                raise _envelope_from_response(resp)
             if resp.status_code != 206 or "/" not in cr:
                 return None
             tail = cr.rsplit("/", 1)[1].strip()
             return (int(tail), etag) if tail.isdigit() else None
-    except SessionExpiredError:
-        # Must NOT be swallowed. Returning None here sets ranges_ok=False, and
-        # with a checkpoint present the caller then raises 503
-        # RESUME_PROBE_FAILED - "Couldn't reach the server to resume this
-        # download" - which misreports an expired session as a network fault
-        # and repeats forever, since nothing refreshes. The UI listens for this
-        # exception specifically and returns the user to the login screen.
+    except ApiError:
+        # Must NOT be swallowed: the verdict above, or SessionExpiredError.
+        # Returning None here sets ranges_ok=False, and with a checkpoint
+        # present the caller then raises 503 RESUME_PROBE_FAILED - "Couldn't
+        # reach the server to resume this download" - which misreports an
+        # expired session as a network fault and repeats forever, since nothing
+        # refreshes. The UI listens for SessionExpiredError specifically and
+        # returns the user to the login screen.
         raise
     except Exception:
         return None
@@ -151,12 +160,16 @@ def download_file_resumable(
     cancel: Optional[threading.Event] = None,
     pause: Optional[threading.Event] = None,
     overwrite: bool = False,
+    size_bytes: Optional[int] = None,
 ) -> Path:
     """Download ``file_id`` into ``dest``, resuming from a prior partial if a
     valid checkpoint sits next to ``dest``. Honours ``cancel`` (discard) and
     ``pause`` (keep + resumable). Returns where the file was saved: ``dest``,
     or ``name (n).ext`` beside it when a file has taken ``dest`` by then and
-    ``overwrite`` (the save dialog's confirmation) is off."""
+    ``overwrite`` (the save dialog's confirmation) is off.
+
+    ``size_bytes`` is the size the share lists, when the caller has it: a file
+    of 0 or 1 bytes is fetched without the probe (see ``_probe``)."""
     _raise_if_stopped(cancel, pause)
     # Read fresh rather than snapshotting: this dict used to be built once and
     # reused for every segment of a multi-hour transfer, so the whole download
@@ -166,7 +179,8 @@ def download_file_resumable(
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     n = max(1, min(int(connections), MAX_CONNECTIONS))
-    probe = _probe(api, url, headers)
+    tiny = size_bytes is not None and size_bytes <= 1
+    probe = None if tiny else _probe(api, url, headers)
     if probe is not None:
         total, etag = probe
         ranges_ok = True
@@ -185,7 +199,7 @@ def download_file_resumable(
             message=f"{part.name} belongs to another download; choose a different name.",
         )
     if cp is not None and part.exists():
-        if not ranges_ok:
+        if not ranges_ok and not tiny:
             # We have a partial but couldn't re-probe - refuse to restart from
             # scratch (would throw away the user's bytes) or guess; surface a
             # transient error so a retry re-probes and resumes.
@@ -194,7 +208,7 @@ def download_file_resumable(
                 code="RESUME_PROBE_FAILED",
                 message="Couldn't reach the server to resume this download; try again.",
             )
-        if cp.total == total and (etag is None or cp.etag is None or cp.etag == etag):
+        if ranges_ok and cp.total == total and (etag is None or cp.etag is None or cp.etag == etag):
             resume = cp
         else:
             ckpt.discard(dest)  # the remote file changed → can't reuse
@@ -371,21 +385,27 @@ def _run_single(
         ckpt.discard(dest)
         raise
     except Exception:
-        # A transport/server failure keeps the partial ONLY if it is actually
-        # resumable. Without this, a download that died before any bytes landed
-        # left a .fhdownload sidecar (and possibly an empty .part) sitting in
-        # the user's Downloads folder forever, next to no file - the app has no
-        # UI that ever mentions it again (audit 2026-07-30, client-7).
-        try:
-            if not part.exists() or part.stat().st_size == 0:
-                ckpt.discard(dest)
-        except OSError:
-            ckpt.discard(dest)
+        _discard_if_empty(dest)
         raise
 
     saved = _finalize(api, part, dest, total, overwrite=overwrite)
     ckpt.clear(dest)
     return saved
+
+
+def _discard_if_empty(dest: Path) -> None:
+    """After a transport/server failure, keep the partial ONLY if it is actually
+    resumable. Without this, a download that died before any bytes landed left
+    a .fhdownload sidecar (and possibly an empty .part) sitting in the user's
+    Downloads folder forever, next to no file - the app has no UI that ever
+    mentions it again (audit 2026-07-30, client-7) - or, from the UI, a Resume
+    that fails the same way every time."""
+    part = ckpt.part_path(dest)
+    try:
+        if not part.exists() or part.stat().st_size == 0:
+            ckpt.discard(dest)
+    except OSError:
+        ckpt.discard(dest)
 
 
 def _create_part(part: Path) -> None:
@@ -556,9 +576,14 @@ def _run_segmented(
         raise
     except Exception:
         # Hard failure after retries - keep the partial + checkpoint so the
-        # user can resume rather than restart from scratch.
+        # user can resume rather than restart from scratch. Unless nothing
+        # landed: a first segment the server refused (a spent share, a deleted
+        # file) left an empty .part behind, offered for a Resume that failed
+        # the same way (audit 2026-12).
         _stop()
         _persist()
+        if not completed:
+            _discard_if_empty(dest)
         raise
     finally:
         pool.shutdown(wait=False)

@@ -206,28 +206,17 @@ class UploadPanel(ctk.CTkFrame):
         row = ctk.CTkFrame(inner, fg_color="transparent")
         row.pack(fill="x", pady=(0, 4))
 
-        # Default, minimum and the value the user types are all the INSTANCE's
-        # wall clock, matching ExpiryDialog and the web interface - see
-        # _collect_expiry.
-        zone = display_timezone()
-        now = datetime.now(tz=zone) if zone else datetime.now()
-        default = now + timedelta(days=7)
-        self._expiry_date = DateEntry(
-            row,
-            year=default.year,
-            month=default.month,
-            day=default.day,
-            mindate=now.date(),
-        )
+        self._expiry_date = DateEntry(row)
         self._expiry_date.pack(side="left")
         ctk.CTkLabel(row, text="@", width=20).pack(side="left", padx=4)
-        self._expiry_hour = ctk.StringVar(value=f"{default.hour:02d}")
+        self._expiry_hour = ctk.StringVar()
         self._expiry_hour_entry = ctk.CTkEntry(row, textvariable=self._expiry_hour, width=50)
         self._expiry_hour_entry.pack(side="left")
         ctk.CTkLabel(row, text=":", width=10).pack(side="left")
-        self._expiry_min = ctk.StringVar(value=f"{default.minute:02d}")
+        self._expiry_min = ctk.StringVar()
         self._expiry_min_entry = ctk.CTkEntry(row, textvariable=self._expiry_min, width=50)
         self._expiry_min_entry.pack(side="left")
+        self._apply_expiry_default()
         ctk.CTkLabel(
             row,
             text=t("common.timezone_note", tz=timezone_label()),
@@ -256,6 +245,21 @@ class UploadPanel(ctk.CTkFrame):
             placeholder_text=t("upload.download_limit_placeholder"),
             width=80,
         ).pack(side="left", padx=(8, 0))
+
+    def _apply_expiry_default(self) -> None:
+        """A week from now, and no earlier day offered - computed when the form
+        is built AND when it is reset for the next share: computed once at
+        sign-in, the default of a client left running for days was already in
+        the past. Default, minimum and the value the user types are all the
+        INSTANCE's wall clock, matching ExpiryDialog and the web interface -
+        see _collect_expiry."""
+        zone = display_timezone()
+        now = datetime.now(tz=zone) if zone else datetime.now()
+        default = now + timedelta(days=7)
+        self._expiry_date.set_mindate(now.date())
+        self._expiry_date.set_date(default.date())
+        self._expiry_hour.set(f"{default.hour:02d}")
+        self._expiry_min.set(f"{default.minute:02d}")
 
     def _on_never_toggled(self) -> None:
         state = "disabled" if self._never_var.get() else "normal"
@@ -340,12 +344,18 @@ class UploadPanel(ctk.CTkFrame):
 
     def _on_drop(self, event) -> None:
         # tkinterdnd2 packs paths with spaces in {curly braces}; use
-        # the widget's tk.splitlist to parse correctly. Silently skip
-        # anything that isn't an existing file (folders, non-files).
+        # the widget's tk.splitlist to parse correctly. Only files are added:
+        # the desktop app does not upload folders (the web app does), and a
+        # dropped folder used to vanish without a word.
+        folder_dropped = False
         for raw in self._file_list_frame.tk.splitlist(event.data):
             path = Path(raw)
             if path.is_file():
                 self._add_file(path)
+            elif path.is_dir():
+                folder_dropped = True
+        if folder_dropped:
+            self._toast(t("upload.folder_not_added"), kind="info")
 
     def _on_clear_files(self) -> None:
         self._files.clear()
@@ -414,7 +424,14 @@ class UploadPanel(ctk.CTkFrame):
         except ValueError:
             self._toast(t("upload.err_invalid_time_body"), kind="error")
             return None, False
-        d = self._expiry_date.get_date()
+        # The date field is free text: a typed 13.12.2026 raised out of the
+        # button handler before anything was shown, and Create share silently
+        # did nothing.
+        try:
+            d = self._expiry_date.get_date()
+        except ValueError:
+            self._toast(t("upload.err_invalid_date_body"), kind="error")
+            return None, False
         # Interpreted in the zone this row is labelled with - the instance's,
         # matching ExpiryDialog and the web interface. A naive value here was
         # localised to the machine's zone on serialisation, so a laptop abroad
@@ -555,12 +572,20 @@ class UploadPanel(ctk.CTkFrame):
         self.status_var.set("")
 
     def _reset_form_fields(self) -> None:
+        """Everything back to what a fresh form shows. The expiry, Never and
+        the download limit were left out, so the next share silently carried
+        the last one's - a one-time handover's limit of 1 refused every
+        recipient after the first (the web app's Create another resets them)."""
         self.subject_var.set("")
         self.message_text.delete("1.0", "end")
         if self.recipients is not None:
             self.recipients.reset()
         self._files.clear()
         self._render_file_list()
+        self._never_var.set(False)
+        self._on_never_toggled()
+        self._apply_expiry_default()
+        self._share_limit.set("")
         if self._pl_enabled is not None:
             self._pl_enabled.set(False)
             self._on_public_link_toggled()

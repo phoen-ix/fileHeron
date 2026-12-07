@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
-from .client import ApiClient
+from .client import ApiClient, ApiError, _envelope_from_response
 from .files import DownloadCancelled, DownloadPaused
 
 CHUNK = 1024 * 1024  # 1 MiB - fewer iterations → less per-chunk overhead/GIL churn
@@ -38,6 +38,18 @@ def _split(total: int, seg: int) -> list[tuple[int, int]]:
         out.append((start, end))
         start = end + 1
     return out
+
+
+def _is_verdict(exc: BaseException) -> bool:
+    """A refusal that a retry cannot change: the server's 4xx about this file or
+    this caller (403 not yours any more, 404, 410 deleted / quarantined / the
+    share's budget spent, 416), and SessionExpiredError (401) from a refresh
+    that failed - retrying that re-POSTed the same dead refresh cookie, and if
+    the cookie was an already-rotated link each POST was a token reuse: revoke
+    every session and write an audit row, again (audit 2026-12, C1-07). 408 and
+    429 are about timing, so they retry, as does a refresh the server did not
+    answer (SERVER_UNAVAILABLE, 5xx)."""
+    return isinstance(exc, ApiError) and 400 <= exc.status_code < 500 and exc.status_code not in (408, 429)
 
 
 def _parse_content_range(value: Optional[str]) -> Optional[tuple]:
@@ -100,7 +112,12 @@ def _fetch_segment(
                     continue
                 if resp.status_code != 206:
                     resp.read()
-                    raise OSError(f"segment {start}-{end}: expected 206, got HTTP {resp.status_code}")
+                    if resp.status_code == 200:
+                        raise OSError(f"segment {start}-{end}: expected 206, got HTTP 200")
+                    # The server's own envelope, as the single-stream path
+                    # raises it: an OSError("expected 206, got HTTP 410") was
+                    # retried twice and then shown to the user in English.
+                    raise _envelope_from_response(resp)
                 # Trust the header, then verify it: a 206 whose Content-Range
                 # does not describe the span we asked for would splice the wrong
                 # bytes into the middle of the file.
@@ -131,10 +148,10 @@ def _fetch_segment(
             return
         except DownloadCancelled, DownloadPaused:
             raise  # never retry a cancel/pause
-        except Exception:
+        except Exception as exc:
             if written:
                 bump(-written)  # this attempt's bytes will be re-fetched
-            if attempt + 1 >= MAX_RETRIES:
+            if _is_verdict(exc) or attempt + 1 >= MAX_RETRIES:
                 raise
             time.sleep(BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS) - 1)])
     # Falling out of the loop means every attempt hit the 401 branch, which

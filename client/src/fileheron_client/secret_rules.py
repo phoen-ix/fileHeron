@@ -21,6 +21,7 @@ from typing import Optional, Sequence
 from .models import MeResponse, SecretLimitsResponse
 
 MIN_PASSPHRASE = 8
+MAX_PASSPHRASE = 256
 MAX_CONTENT = 10_000
 MAX_LABEL = 200
 MAX_NOTE = 1000
@@ -204,6 +205,9 @@ def _passphrase_blockers(passphrase: str, repeat: str) -> list[Blocker]:
         return []
     if len(passphrase) < MIN_PASSPHRASE:
         return [("secrets.blockers.passphrase_short", {"n": MIN_PASSPHRASE})]
+    if len(passphrase) > MAX_PASSPHRASE:
+        # The server's cap: past it Send got a raw 422 (audit 2026-12, C1-10).
+        return [("secrets.blockers.passphrase_long", {"n": MAX_PASSPHRASE})]
     if passphrase != repeat:
         return [("secrets.blockers.passphrase_mismatch", {})]
     return []

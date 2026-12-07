@@ -141,6 +141,26 @@ async def test_byte_by_byte_ranges_cannot_extract_a_file_for_free(client, db, pu
 
 
 @pytest.mark.asyncio
+async def test_a_range_past_the_end_costs_nothing(client, db, public_one_download, redis_stub):
+    """A Range that asks for nothing inside the file is answered 416 and sends
+    nothing - but the public route charged the link, logged a download and
+    notified the owner first, so a download_limit=1 link was spent by a request
+    that delivered no byte (audit 2026-12, the twin of C1-05)."""
+    owner, sh, f, link, token = public_one_download
+    url = public_download_url(db, token, f.id)
+
+    r = await client.get(url, headers={"Range": f"bytes={len(PAYLOAD) + 10}-"})
+
+    assert r.status_code == 416
+    assert r.headers["content-range"] == f"bytes */{len(PAYLOAD)}"
+    db.refresh(link)
+    assert link.downloads_remaining == 1
+    assert db.query(DownloadLog).count() == 0
+    r = await client.get(url)
+    assert r.status_code == 200 and r.content == PAYLOAD
+
+
+@pytest.mark.asyncio
 async def test_the_desktop_client_size_probe_is_still_free(client, db, public_one_download, redis_stub):
     """The regression this exemption exists for. `bytes=1-1` is what every
     shipped client sends to learn the total before it segments the transfer;

@@ -28,6 +28,8 @@ from typing import Optional
 import keyring
 import platformdirs
 
+from .i18n import t
+
 APP_NAME = "fileHeron"
 KEYRING_SERVICE = "fileheron-client"
 # The same bounds api/download_segmented.MAX_CONNECTIONS enforces at the call
@@ -122,18 +124,37 @@ def save_config(cfg: ClientConfig) -> None:
     os.replace(tmp, p)
 
 
+def update_config(**changes) -> ClientConfig:
+    """Write ``changes`` over what config.json holds NOW, and return the result.
+
+    Each writer holds its own copy: the controller the one loaded at startup,
+    the Settings overlay a fresh one. Saving a whole copy put back every field
+    another writer had changed since - Diagnostics switched on in Settings was
+    switched off again by the next sign-in (or re-sign-in after a session
+    expiry) before the restart that would have used it. Only the fields a
+    caller means to change are written."""
+    cfg = load_config()
+    for name, value in changes.items():
+        if not hasattr(cfg, name):
+            raise TypeError(f"unknown config field {name!r}")
+        setattr(cfg, name, value)
+    save_config(cfg)
+    return cfg
+
+
 def normalize_server_url(raw: str) -> str:
     """Validate + normalise a user-entered server URL (finding L9).
 
     Enforces https so credentials can't be sent in cleartext to a
     socially-engineered http:// endpoint. Plain http is allowed ONLY for
-    localhost / 127.0.0.1 (local dev). Raises ValueError on anything else.
+    localhost / 127.0.0.1 (local dev). Raises ValueError on anything else,
+    with a message in the user's language - the sign-in overlay shows it.
     """
     from urllib.parse import urlparse
 
     s = (raw or "").strip().rstrip("/")
     if not s:
-        raise ValueError("Server URL is required.")
+        raise ValueError(t("login.err_server_required"))
     if "://" not in s:
         # Default to https when the user omits the scheme.
         s = "https://" + s
@@ -142,12 +163,12 @@ def normalize_server_url(raw: str) -> str:
     # Reject embedded credentials (finding C8): https://user:pass@host hides
     # the real host and is a phishing/confusion vector - never legitimate here.
     if parsed.username or parsed.password:
-        raise ValueError("Server URL must not contain a username or password.")
+        raise ValueError(t("login.err_server_credentials"))
     if parsed.scheme == "https":
         return s
     if parsed.scheme == "http" and host in ("localhost", "127.0.0.1", "::1"):
         return s
-    raise ValueError("Server URL must use https:// (http is only allowed for localhost).")
+    raise ValueError(t("login.err_server_https"))
 
 
 def _secret_username(kind: str, server_url: str) -> str:

@@ -65,19 +65,44 @@ def _locale(lang: str) -> dict:
 # ---- threading -----------------------------------------------------------------------
 
 
+def _enclosing(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> list[ast.AST]:
+    """The functions and lambdas around ``node``, innermost first."""
+    scopes = []
+    cur = parents.get(node)
+    while cur is not None:
+        if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            scopes.append(cur)
+        cur = parents.get(cur)
+    return scopes
+
+
+def _off_thread(scopes: list[ast.AST]) -> bool:
+    return (
+        any(isinstance(s, ast.Lambda) for s in scopes)
+        or len([s for s in scopes if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))]) >= 2
+    )
+
+
 def test_no_ui_module_calls_the_api_on_the_tk_thread():
     """Generic over EVERY ui module and every `api_pkg.<x>(...)` call, the
     settings-dialog rule extended: a call counts as off-thread when it sits in
     a lambda or in a function nested inside a method (the shape every
-    `run_in_background` call site has)."""
+    `run_in_background` call site has).
+
+    A module-level helper of a worker (ui/signin.py's password_session_me,
+    tkinter-free so the Linux leg can run it) may call the API itself, as long
+    as every call of the helper in ui/ sits off the Tk thread by that rule."""
     seen: set[str] = set()
     on_thread: list[str] = []
-    for path in sorted(UI.glob("*.py")):
-        tree = _tree(path)
+    helpers: dict[str, str] = {}  # module-level function -> where it calls the API
+    trees = {path.name: _tree(path) for path in sorted(UI.glob("*.py"))}
+    all_parents: dict[str, dict[ast.AST, ast.AST]] = {}
+    for name, tree in trees.items():
         parents: dict[ast.AST, ast.AST] = {}
         for node in ast.walk(tree):
             for child in ast.iter_child_nodes(node):
                 parents[child] = node
+        all_parents[name] = parents
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
@@ -87,18 +112,33 @@ def test_no_ui_module_calls_the_api_on_the_tk_thread():
             ):
                 continue
             seen.add(func.attr)
-            scopes = []
-            cur = parents.get(node)
-            while cur is not None:
-                if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-                    scopes.append(cur)
-                cur = parents.get(cur)
-            nested = (
-                any(isinstance(s, ast.Lambda) for s in scopes)
-                or len([s for s in scopes if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))]) >= 2
+            scopes = _enclosing(node, parents)
+            if _off_thread(scopes):
+                continue
+            if (
+                len(scopes) == 1
+                and isinstance(scopes[0], (ast.FunctionDef, ast.AsyncFunctionDef))
+                and isinstance(parents.get(scopes[0]), ast.Module)
+            ):
+                helpers.setdefault(scopes[0].name, f"{name}:{node.lineno} {func.attr}")
+            else:
+                on_thread.append(f"{name}:{node.lineno} {func.attr}")
+    for helper, where in helpers.items():
+        sites = [
+            (name, node)
+            for name, tree in trees.items()
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and (
+                (isinstance(node.func, ast.Name) and node.func.id == helper)
+                or (isinstance(node.func, ast.Attribute) and node.func.attr == helper)
             )
-            if not nested:
-                on_thread.append(f"{path.name}:{node.lineno} {func.attr}")
+        ]
+        if not sites:
+            on_thread.append(f"{where} (in {helper}, never called from a worker)")
+        for name, node in sites:
+            if not _off_thread(_enclosing(node, all_parents[name])):
+                on_thread.append(f"{name}:{node.lineno} {helper} -> {where}")
     assert {
         "reveal_secret",
         "create_secret",
@@ -107,6 +147,7 @@ def test_no_ui_module_calls_the_api_on_the_tk_thread():
         "list_shares",
         "patch_locale",
     } <= seen, f"the scan went vacuous: {sorted(seen)}"
+    assert "password_session_me" in helpers, "the worker-helper half of the scan went vacuous"
     assert not on_thread, f"HTTP calls on the Tk main thread: {on_thread}"
 
 

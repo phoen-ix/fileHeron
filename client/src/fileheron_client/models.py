@@ -98,6 +98,9 @@ class ShareListResponse(_Base):
 class FileInShareResponse(_Base):
     id: str
     original_filename: str
+    # The folder it was uploaded from (server v2.26.0), e.g. `Photos/2026`;
+    # None = top level. `original_filename` stays a bare leaf either way.
+    relative_dir: Optional[str] = None
     mime_type: str
     size_bytes: int
     state: str

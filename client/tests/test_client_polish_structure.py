@@ -94,9 +94,13 @@ def test_info_and_error_popups_are_toasts() -> None:
     for name in ("share_detail_view.py", "upload_panel.py"):
         assert "mb.info(" not in _src(name), f"{name}: use a toast, not mb.info"
         assert "mb.warn(" not in _src(name), f"{name}: use a toast, not mb.warn"
-    # Settings + recipient pickers dropped the messagebox dependency entirely.
-    for name in ("settings_dialog.py", "recipient_picker.py"):
-        assert "_messagebox" not in _src(name), f"{name}: should have no popups left"
+    # The recipient pickers dropped the messagebox dependency entirely.
+    assert "_messagebox" not in _src("recipient_picker.py"), "recipient_picker.py: should have no popups left"
+    # Settings too, but for one confirm like End share's: signing out stops
+    # the uploads still running (audit 2026-12, C2-08).
+    settings = _src("settings_dialog.py")
+    assert "mb.info(" not in settings and "mb.warn(" not in settings
+    assert settings.count("mb.confirm(") == 1
 
 
 def test_end_share_confirm_stays_modal() -> None:

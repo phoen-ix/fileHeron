@@ -170,6 +170,11 @@ def test_a_hard_failure_stops_the_other_segments_instead_of_waiting_for_them(tmp
     slow = 20.0  # stands in for "the rest of a large transfer"
 
     def _fake_fetch(api, url, headers, part, start, end, bump, cancel, pause, on_open=None):
+        if start == 0:
+            # Its first chunk is on disk before its siblings start, so there is
+            # something to resume: an empty .part is discarded (audit 2026-12).
+            with open(part, "r+b") as f:
+                f.write(DATA[:1])
         if on_open is not None:
             on_open()  # the first segment's 206 arrived: its siblings may start
         if start == 10:

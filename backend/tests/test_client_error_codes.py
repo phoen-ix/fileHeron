@@ -16,6 +16,7 @@ requires each wrong-secret code to be declared against the route it comes from.
 
 from __future__ import annotations
 
+import ast
 import json
 import pathlib
 import re
@@ -24,7 +25,8 @@ import pytest
 
 _REPO = pathlib.Path(__file__).resolve().parents[2]
 _APP = _REPO / "backend" / "app"
-_CLIENT_LOCALES = _REPO / "client" / "src" / "fileheron_client" / "locales"
+_CLIENT_SRC = _REPO / "client" / "src" / "fileheron_client"
+_CLIENT_LOCALES = _CLIENT_SRC / "locales"
 
 pytestmark = pytest.mark.skipif(not _CLIENT_LOCALES.is_dir(), reason="client/ is not present in this checkout")
 
@@ -139,3 +141,44 @@ def test_every_declared_exemption_is_still_a_real_code():
         all_codes |= set(_CODE.findall(path.read_text(encoding="utf-8")))
     stale = sorted((set(_NOT_CLIENT_REACHABLE) | set(_REACHABLE_DESPITE_PREFIX)) - all_codes)
     assert not stale, f"these are exempted but the backend no longer raises them: {stale}"
+
+
+# --- codes the client makes up itself -----------------------------------------
+
+
+def _codes_in(node: ast.AST) -> set[str]:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str) and re.fullmatch(r"[A-Z][A-Z0-9_]+", node.value):
+        return {node.value}
+    if isinstance(node, ast.IfExp):
+        return _codes_in(node.body) | _codes_in(node.orelse)
+    return set()
+
+
+def _client_raised() -> set[str]:
+    """Every code the client builds an ApiError with on its own - a `code=`
+    keyword, or an assignment to `code` - whichever branch of a conditional
+    it sits in. The backend scan above never sees these, so RESUME_PROBE_FAILED,
+    MALFORMED_RESPONSE, SESSION_EXPIRED and the no-envelope HTTP_ERROR had no
+    text at all and showed English, or a proxy's raw page (audit 2026-12, C1-10)."""
+    found: set[str] = set()
+    for path in _CLIENT_SRC.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            is_code_kw = isinstance(node, ast.keyword) and node.arg == "code"
+            is_code_assign = isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "code" for t in node.targets
+            )
+            if is_code_kw or is_code_assign:
+                found |= _codes_in(node.value)
+    return found
+
+
+def test_the_client_scan_sees_both_kinds_of_site():
+    """A `code=` keyword (the resume refusal) and a conditional assigned to
+    `code` (the no-envelope fallback): a scan that loses either is vacuous."""
+    assert {"RESUME_PROBE_FAILED", "HTTP_ERROR"} <= _client_raised()
+
+
+@pytest.mark.parametrize("locale", ["en", "de"])
+def test_every_code_the_client_raises_itself_is_translated(locale):
+    missing = sorted(_client_raised() - set(_errors(locale)))
+    assert not missing, f"the desktop client raises these itself but has no {locale} text for them: {missing}"

@@ -7,10 +7,17 @@ progress to the Tk main loop, so a blocking modal would freeze them. Mirrors
 file picker + a "notify recipients" checkbox, and on completion calls
 ``register_files_added`` (best-effort) so the share's recipients are re-notified
 when asked. Owner + active is enforced server-side by the upload endpoints.
+
+A failed file keeps the dialog open with its reason on the row, its remove
+button back and Upload retrying the files that have not gone through. It used
+to close with "Added 2 file(s)" in green after one of three had failed, the
+reason discarded. The files that did go through are registered once, when the
+dialog closes, so a retry does not notify the recipients twice.
 """
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from tkinter import filedialog
 from typing import Callable, Optional
@@ -40,6 +47,7 @@ class AddFilesDialog:
         *,
         on_added: Callable[[], None],
         flash: Optional[Callable[[str], None]] = None,
+        owner=None,
     ) -> None:
         # Keep the root on _app_root - never assign self._root (it shadows
         # tkinter.Misc and breaks event dispatch on widget subclasses; harmless
@@ -49,13 +57,18 @@ class AddFilesDialog:
         self._share_id = share_id
         self._on_added = on_added
         self._flash = flash
-        # path_str -> {"path": Path, "size": int, "row", "bar", "status", "remove"}
+        # path_str -> {"path": Path, "size": int, "row", "bar", "status",
+        #   "remove", "reason" (label, once failed), "state" ("pending" |
+        #   "uploading" | "done" | "failed" | "cancelled"), "cancel" (Event)}
         self._rows: dict[str, dict] = {}
+        # Every file that went through, across Upload rounds.
         self._file_ids: list[str] = []
         self._completed = 0
         self._failed = 0
+        self._cancelled = 0
         self._total = 0
         self._uploading = False
+        self._finishing = False
 
         self._win = ctk.CTkToplevel(root)
         self._win.title(t("add_files.title"))
@@ -121,10 +134,11 @@ class AddFilesDialog:
             width=140,
         )
         self._upload_btn.pack(side="right")
+        # Close, or - while uploads run - Cancel them (_on_close_btn).
         self._close_btn = ctk.CTkButton(
             btn_row,
             text=t("add_files.close_btn"),
-            command=self._win.destroy,
+            command=self._on_close_btn,
             width=110,
             fg_color="gray",
         )
@@ -133,8 +147,17 @@ class AddFilesDialog:
         self._refresh_upload_enabled()
         self._win.bind(
             "<Escape>",
-            lambda _e: None if self._uploading else self._win.destroy(),
+            lambda _e: None if self._uploading else self._close(),
         )
+        # The window's X: closed mid-upload it used to vanish while the uploads
+        # ran on unseen; it cancels them now, like the Cancel button.
+        self._win.protocol("WM_DELETE_WINDOW", self._on_close_btn)
+        if owner is not None:
+            # The share page ends with the session (sign-out, expiry), and so
+            # does this dialog: on the app root it outlived both, its uploads
+            # and their registration running on with the ended session.
+            owner.bind("<Destroy>", self._on_owner_gone, add="+")
+
         # Modal focus WITHOUT wait_window - the uploads are async.
         self._win.after_idle(lambda: (self._win.grab_set(), self._win.focus_force()))
 
@@ -171,6 +194,7 @@ class AddFilesDialog:
         bar = ctk.CTkProgressBar(row, width=140)
         bar.set(0)
         status = ctk.CTkLabel(row, text=t("add_files.state_pending"), width=90, anchor="w")
+        text_color = status.cget("text_color")
         remove = ctk.CTkButton(
             row,
             text="✕",
@@ -189,39 +213,57 @@ class AddFilesDialog:
             "bar": bar,
             "status": status,
             "remove": remove,
+            "reason": None,
+            "state": "pending",
+            "cancel": None,
+            "text_color": text_color,
         }
 
     def _remove_row(self, key: str) -> None:
+        if self._rows.get(key, {}).get("state") == "done":
+            return  # it is in the share
         row = self._rows.pop(key, None)
         if row is not None and alive(row["row"]):
             row["row"].destroy()
         self._empty_var.set("" if self._rows else t("add_files.no_files"))
         self._refresh_upload_enabled()
 
+    def _to_upload(self) -> list[dict]:
+        """The rows Upload sends: never one that has gone through."""
+        return [row for row in self._rows.values() if row["state"] != "done"]
+
     def _refresh_upload_enabled(self) -> None:
         if alive(self._upload_btn):
             self._upload_btn.configure(
-                state="normal" if (self._rows and not self._uploading) else "disabled",
+                state="normal" if (self._to_upload() and not self._uploading) else "disabled",
             )
 
     # ---- upload ----------------------------------------------------------
 
     def _start(self) -> None:
-        if self._uploading or not self._rows:
+        rows = self._to_upload()
+        if self._uploading or not rows:
             return
         self._uploading = True
         self._completed = 0
         self._failed = 0
-        self._file_ids = []
-        self._total = len(self._rows)
+        self._cancelled = 0
+        self._total = len(rows)
         self._add_btn.configure(state="disabled")
         self._notify_cb.configure(state="disabled")
-        self._close_btn.configure(state="disabled")
+        self._close_btn.configure(text=t("add_files.cancel_btn"))
         self._upload_btn.configure(state="disabled")
         self._status_var.set(t("add_files.status_uploading", n=self._total))
-        for row in self._rows.values():
+        for row in rows:
+            row["state"] = "uploading"
+            row["cancel"] = threading.Event()
             row["remove"].grid_remove()
+            if row["reason"] is not None:
+                row["reason"].destroy()
+                row["reason"] = None
+            row["bar"].set(0)
             row["bar"].grid(row=0, column=2, padx=(0, 8))
+            row["status"].configure(text=t("add_files.state_pending"), text_color=row["text_color"])
             row["status"].grid(row=0, column=3, sticky="w")
             start_upload(
                 self._app_root,
@@ -231,7 +273,19 @@ class AddFilesDialog:
                 on_progress=self._on_progress,
                 on_done=self._on_one_done,
                 on_failed=self._on_one_failed,
+                cancel=row["cancel"],
+                on_cancelled=self._on_one_cancelled,
             )
+
+    def _on_close_btn(self) -> None:
+        if not self._uploading:
+            self._close()
+            return
+        for row in self._rows.values():
+            if row["state"] == "uploading" and row["cancel"] is not None:
+                row["cancel"].set()
+        self._close_btn.configure(state="disabled")
+        self._status_var.set(t("add_files.status_cancelling"))
 
     def _on_progress(self, path: str, done: int, total: int) -> None:
         if not alive(self._win):
@@ -250,42 +304,96 @@ class AddFilesDialog:
         if file_id:
             self._file_ids.append(file_id)
         row = self._rows.get(path)
-        if row is not None and alive(row["bar"]):
-            try:
-                row["bar"].set(1.0)
-                row["status"].configure(text=t("add_files.state_done"), text_color=_DONE_FG)
-            except Exception:
-                pass
+        if row is not None:
+            row["state"] = "done"
+            if alive(row["bar"]):
+                try:
+                    row["bar"].set(1.0)
+                    row["status"].configure(text=t("add_files.state_done"), text_color=_DONE_FG)
+                except Exception:
+                    pass
         self._completed += 1
         self._maybe_finish()
 
-    def _on_one_failed(self, path: str, _message: str) -> None:
+    def _on_one_failed(self, path: str, message: str) -> None:
         row = self._rows.get(path)
-        if row is not None and alive(row["status"]):
-            try:
-                row["status"].configure(text=t("add_files.state_failed"), text_color=_FAILED_FG)
-            except Exception:
-                pass
+        if row is not None:
+            row["state"] = "failed"
+            if alive(row["row"]):
+                try:
+                    row["status"].configure(text=t("add_files.state_failed"), text_color=_FAILED_FG)
+                    # The reason on the row, and the remove button back.
+                    row["reason"] = ctk.CTkLabel(
+                        row["row"],
+                        text=message,
+                        text_color=_FAILED_FG,
+                        anchor="w",
+                        justify="left",
+                        wraplength=480,
+                    )
+                    row["reason"].grid(row=1, column=0, columnspan=5, sticky="ew")
+                    row["remove"].grid(row=0, column=4, padx=(8, 0))
+                except Exception:
+                    pass
         self._completed += 1
         self._failed += 1
+        self._maybe_finish()
+
+    def _on_one_cancelled(self, path: str) -> None:
+        row = self._rows.get(path)
+        if row is not None:
+            row["state"] = "cancelled"
+            if alive(row["status"]):
+                try:
+                    row["status"].configure(text=t("add_files.state_cancelled"), text_color=row["text_color"])
+                except Exception:
+                    pass
+        self._completed += 1
+        self._cancelled += 1
         self._maybe_finish()
 
     def _maybe_finish(self) -> None:
         if self._completed < self._total:
             return
-        if not self._file_ids:
-            # Everything failed - re-enable so the user can retry.
-            self._uploading = False
+        self._uploading = False
+        if self._failed and not self._cancelled:
+            # Stay open: the reasons are on the rows, and Upload retries the
+            # files that have not gone through.
             for w in (self._add_btn, self._notify_cb, self._close_btn):
                 if alive(w):
                     w.configure(state="normal")
+            if alive(self._close_btn):
+                self._close_btn.configure(text=t("add_files.close_btn"))
             self._refresh_upload_enabled()
             if alive(self._win):
-                self._status_var.set(t("add_files.status_all_failed"))
+                key = "add_files.status_all_failed" if not self._file_ids else "add_files.status_some_failed"
+                self._status_var.set(t(key, failed=self._failed, total=self._total))
             return
+        # Everything went through, or the user cancelled: done here.
+        self._close()
 
+    def _on_owner_gone(self, _event=None) -> None:
+        if self._finishing:
+            return
+        self._finishing = True
+        for row in self._rows.values():
+            if row["cancel"] is not None:
+                row["cancel"].set()
+        if alive(self._win):
+            self._win.destroy()
+
+    def _close(self) -> None:
+        """Close the dialog, registering what went through (once)."""
+        if self._finishing:
+            return
+        self._finishing = True
+        if not self._file_ids:
+            if alive(self._win):
+                self._win.destroy()
+            return
         notify = bool(self._notify_var.get())
         file_ids = list(self._file_ids)
+        left = sum(1 for row in self._rows.values() if row["state"] != "done")
 
         def _do():
             return api_pkg.register_files_added(
@@ -304,12 +412,18 @@ class AddFilesDialog:
                 # nobody by design, and the files are in the share either way
                 # (audit 2026-11-08).
                 if registered_ok or not notify:
-                    self._flash(t("add_files.toast_added", n=len(file_ids)), kind="success")
+                    if left:
+                        self._flash(
+                            t("add_files.toast_added_some", n=len(file_ids), total=len(file_ids) + left),
+                            kind="error",
+                        )
+                    else:
+                        self._flash(t("add_files.toast_added", n=len(file_ids)), kind="success")
                 else:
                     self._flash(t("add_files.notify_failed"), kind="error")
-            if alive(self._win):
-                self._win.destroy()
 
+        if alive(self._win):
+            self._win.destroy()
         # register_files_added failing (e.g. server < v1.12.0) must NOT lose the
         # upload - the files are already in the share. Degrade gracefully.
         run_in_background(

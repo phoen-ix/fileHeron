@@ -26,12 +26,13 @@ from ..config import (
     ClientConfig,
     log_dir,
     normalize_server_url,
-    save_config,
     set_secret,
     stored_api_token,
+    update_config,
 )
 from ..i18n import t
 from ._async import _enqueue, run_in_background
+from .signin import password_session_me
 
 # A TOTP code is exactly six digits; a recovery code is XXXX-XXXX (letters + a
 # hyphen). They never collide, so the code step routes on shape alone.
@@ -382,7 +383,7 @@ class LoginOverlay(ctk.CTkFrame):
                         password=password,
                         recovery_code=code,
                     )
-                me = api_pkg.me(api)
+                me = password_session_me(api)
                 return api, me, "password", server, email, public_config(api)
 
             run_in_background(self._app_root, _attempt, on_done=self._done, on_failed=self._failed)
@@ -426,7 +427,7 @@ class LoginOverlay(ctk.CTkFrame):
             # No totp_code: if 2FA is on the server returns TOTP_REQUIRED, which
             # _failed turns into the code step (the password isn't penalised).
             api_pkg.login(api, email=email, password=password, totp_code=None)
-            me = api_pkg.me(api)
+            me = password_session_me(api)
             return api, me, "password", server, email, public_config(api)
 
         run_in_background(self._app_root, _attempt, on_done=self._done, on_failed=self._failed)
@@ -437,14 +438,17 @@ class LoginOverlay(ctk.CTkFrame):
         # The public config rides along from the worker so the controller can
         # apply it without an HTTP call on the Tk thread.
         api, me, used_kind, server, email, public_cfg = result
-        self._cfg.server_url = server
-        self._cfg.auth_kind = used_kind
+        signed_in = {"server_url": server, "auth_kind": used_kind}
         if used_kind == "password":
-            self._cfg.last_email = email
+            signed_in["last_email"] = email
+        # The controller's copy prefills the next overlay; the file gets only
+        # these fields, over what it holds now (update_config).
+        for name, value in signed_in.items():
+            setattr(self._cfg, name, value)
         try:
-            save_config(self._cfg)
+            update_config(**signed_in)
         except Exception as exc:
-            trace(f"save_config FAILED: {exc!r}")
+            trace(f"update_config FAILED: {exc!r}")
         # Hand off to the controller. On success it hides + destroys this
         # overlay, so don't touch self after. If it raises (MainWindow
         # construction failed) the overlay stays up and we restore the button.

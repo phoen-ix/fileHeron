@@ -327,11 +327,24 @@ def test_mime_detection_does_not_consult_the_windows_registry():
 def test_save_all_isolates_a_rejected_name():
     """safe_join REJECTS by raising, so one unusable name used to abandon every
     file after it - and in a windowed build the traceback goes nowhere."""
+    # The names are chosen in ui/save_all.plan, per file (and per folder):
+    # the safe_join of each file sits in its own try, which records the name
+    # and goes on with the next file.
+    import ast
+
+    tree = ast.parse((SRC / "ui" / "save_all.py").read_text(encoding="utf-8"))
+    plan = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "plan")
+    guarded = [
+        n for n in ast.walk(plan) if isinstance(n, ast.Try) and any("safe_join(" in ast.unparse(s) for s in n.body)
+    ]
+    assert len(guarded) == 1, "safe_join is not guarded per file"
+    handler = guarded[0].handlers[0]
+    assert {ast.unparse(e) for e in handler.type.elts} == {"ValueError", "OSError"}
+    assert [ast.unparse(s) for s in handler.body] == ["rejected.append(shown)", "continue"]
+    loop = next(n for n in ast.walk(plan) if isinstance(n, ast.For) and guarded[0] in n.body)
+    assert ast.unparse(loop.target) == "(f, folder)"
     code = _code(SRC / "ui" / "share_detail_view.py")
     body = code.split("def _save_all(")[1].split("\n    def ")[0]
-    # Either spelling: Python 3.14 takes the tuple without parentheses, and ruff format writes it so.
-    assert "except (ValueError, OSError):" in body or "except ValueError, OSError:" in body
-    assert "continue" in body
     assert "save_all_skipped_body" in body
 
 

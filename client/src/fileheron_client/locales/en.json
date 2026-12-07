@@ -18,7 +18,10 @@
     "select_all": "Select all"
   },
   "app": {
-    "title_template": "file:Heron - {name} ({role})  ·  v{version}"
+    "title_template": "file:Heron - {name} ({role})  ·  v{version}",
+    "close_while_uploading_title": "Uploads still running",
+    "close_while_uploading_body": "Closing the app stops the uploads that have not finished - those files will not be in the share. Close anyway?",
+    "close_while_uploading_ok": "Close"
   },
   "login": {
     "title": "Sign in to file:Heron  -  client v{version}",
@@ -41,6 +44,8 @@
     "quit": "Quit",
     "session_expired": "Your session expired - please sign in again.",
     "err_server_required": "Server URL is required.",
+    "err_server_credentials": "The server URL must not contain a username or password.",
+    "err_server_https": "The server URL must use https:// (http is only allowed for localhost).",
     "err_email_required": "Email is required.",
     "err_password_required": "Password is required.",
     "err_code_required": "Enter your authentication or recovery code.",
@@ -65,7 +70,9 @@
     "no_users": "No users available to address.",
     "no_groups": "No groups available to address.",
     "search_failed_title": "Search failed",
-    "load_groups_failed_title": "Could not load groups"
+    "load_groups_failed_title": "Could not load groups",
+    "badge_inbox": "company inbox",
+    "badge_members": "{n} member(s)"
   },
   "settings": {
     "title": "Settings",
@@ -90,7 +97,9 @@
     "diagnostics_restart_hint": "Saved. Restart the app for the logging change to take effect.",
     "open_logs": "Open log folder",
     "open_logs_failed": "Couldn't open the log folder. It's at: {path}",
-    "sign_out": "Sign out"
+    "sign_out": "Sign out",
+    "sign_out_while_uploading_title": "Uploads still running",
+    "sign_out_while_uploading_body": "Signing out stops the uploads that have not finished - those files will not be in the share until you add them again. Sign out anyway?"
   },
   "expiry_dialog": {
     "title": "Edit expiry",
@@ -101,6 +110,8 @@
     "never_help": "When checked, the share is never auto-deleted by the cron. End it manually when you're done.",
     "err_invalid_time_title": "Invalid time",
     "err_invalid_time_body": "Use 00-23 for hour and 00-59 for minute.",
+    "err_invalid_date_title": "Invalid date",
+    "err_invalid_date_body": "Enter the date as YYYY-MM-DD (for example 2026-12-31), or pick it from the calendar.",
     "err_past_title": "Past datetime",
     "err_past_body": "Pick a datetime in the future."
   },
@@ -130,6 +141,10 @@
     "state_expired": "Expired",
     "state_revoked": "Revoked",
     "state_deleted": "Deleted",
+    "state_pending_approval": "Pending approval",
+    "state_rejected": "Rejected",
+    "state_failed": "Failed",
+    "party_company": "Company",
     "col_subject": "Subject",
     "col_party": "Party",
     "col_files": "Files",
@@ -200,7 +215,12 @@
     "open_folder_btn": "Folder",
     "open_failed": "Couldn't open it: {detail}",
     "file_unscanned": "unscanned",
-    "file_pending_review": "in review"
+    "file_pending_review": "in review",
+    "file_state_uploading": "Uploading",
+    "file_state_ready_unscanned": "Scanning",
+    "file_state_clean": "Clean",
+    "file_state_infected": "Infected",
+    "file_state_deleted": "Deleted"
   },
   "upload": {
     "subject_label": "Subject",
@@ -230,7 +250,9 @@
     "err_no_files_body": "Add at least one file.",
     "err_no_recipients_body": "Add at least one user or group recipient, or attach an inline public link.",
     "err_invalid_time_body": "Use 00-23 for hour and 00-59 for minute.",
-    "err_invalid_limit_body": "Download limit must be a positive integer, or blank for unlimited.",
+    "err_invalid_date_body": "Enter the date as YYYY-MM-DD (for example 2026-12-31), or pick it from the calendar.",
+    "folder_not_added": "Folders can't be uploaded from the desktop app - add the files inside them, or upload the folder on the website.",
+    "err_invalid_limit_body":"Download limit must be a positive integer, or blank for unlimited.",
     "err_invalid_pl_limit_body": "Download limit must be a positive integer, or blank for unlimited.",
     "public_link_result_note": "Public link created. Copy it below - it's also on the share's detail page.",
     "status_uploading": "Share {short_id} created - uploading {n} file(s)…",
@@ -252,7 +274,12 @@
     "status_partial": "{failed} of {total} upload(s) failed.",
     "new_share_btn": "New share",
     "view_outbox_btn": "View in Outbox",
-    "retry_btn": "Retry"
+    "retry_btn": "Retry",
+    "cancel_btn": "Cancel uploads",
+    "status_cancelling": "Cancelling…",
+    "state_cancelled": "Cancelled",
+    "log_cancelled": "Upload cancelled - {name}",
+    "status_cancelled": "Cancelled - {done} of {total} file(s) uploaded."
   },
   "add_files": {
     "title": "Add files",
@@ -269,8 +296,13 @@
     "state_failed": "Failed",
     "status_uploading": "Uploading {n} file(s)…",
     "status_all_failed": "All uploads failed - remove or retry.",
+    "status_some_failed": "{failed} of {total} upload(s) failed. The reason is under each file: Upload tries them again, ✕ removes one.",
     "toast_added": "Added {n} file(s) to the share.",
-    "notify_failed": "Files added, but recipients could not be notified."
+    "toast_added_some": "Added {n} of {total} file(s) to the share - the others were not uploaded.",
+    "notify_failed": "Files added, but recipients could not be notified.",
+    "cancel_btn": "Cancel",
+    "status_cancelling": "Cancelling…",
+    "state_cancelled": "Cancelled"
   },
   "secrets": {
     "new": "New secret",
@@ -395,6 +427,7 @@
       "views_invalid": "Enter a whole number of views, at least 1.",
       "views_too_many": "At most {max} views are allowed.",
       "passphrase_short": "The passphrase needs at least {n} characters.",
+      "passphrase_long": "The passphrase can have at most {n} characters.",
       "passphrase_mismatch": "The two passphrases differ."
     },
     "create": {
@@ -630,6 +663,7 @@
     "GROUP_NOT_MEMBER": "You can only use groups you belong to.",
     "HOME_PAGE_DISABLED": "The home page is disabled by your administrator.",
     "HOOK_HANDLER_ERROR": "The upload hook could not be processed.",
+    "HTTP_ERROR": "The server answered with an unexpected error (HTTP {status}). Try again; if it keeps happening, tell your administrator.",
     "IMAGE_TOO_LARGE": "That image is too large to process.",
     "INSUFFICIENT_SCOPE": "This API token lacks the required permission.",
     "INTERNAL_ERROR": "Something went wrong on the server. Please try again.",
@@ -677,6 +711,7 @@
     "MAIL_LOG_NOT_FOUND": "Mail log entry not found.",
     "MAIL_RESEND_MASKED": "This message contained a one-time link, which was masked - it cannot be resent.",
     "MAINTENANCE_MODE": "The system is in maintenance mode. New transfers are paused; try again shortly.",
+    "MALFORMED_RESPONSE": "The server sent an answer this app cannot read. Try again; if it keeps happening, tell your administrator.",
     "MANAGE_TOKEN_EXPIRED": "This link has expired.",
     "MEMBER_NOT_FOUND": "That group member no longer exists.",
     "MESSAGE_NOT_FOUND": "Message not found.",
@@ -737,9 +772,11 @@
     "RESET_TOKEN_EXPIRED": "This reset link has expired. Request a new one.",
     "RESET_TOKEN_INVALID": "This reset link is not valid.",
     "RESET_TOKEN_USED": "This reset link has already been used.",
+    "RESUME_PROBE_FAILED": "Couldn't reach the server to resume this download. Your partial download is kept; try again.",
     "SCAN_IN_PROGRESS": "Antivirus scan still in progress - try again in a moment.",
     "SELF_APPROVAL": "You cannot approve your own share.",
     "SELF_SHARE": "You cannot send a share to yourself.",
+    "SESSION_EXPIRED": "Your session has ended. Please sign in again.",
     "SESSION_NOT_FOUND": "That session no longer exists.",
     "SESSION_REVOKED": "This session was signed out. Please sign in again.",
     "SETUP_ALREADY_COMPLETE": "Setup has already been completed.",
@@ -771,7 +808,7 @@
     "TUSD_INVALID_UPLOAD_ID": "This upload could not be identified. Please start it again.",
     "TUS_ENVELOPE_EXPIRED": "The upload authorisation expired. Please start the upload again.",
     "TUS_HOOK_FORBIDDEN": "Upload hook rejected.",
-    "TWOFA_SETUP_REQUIRED": "Two-factor authentication is required. Set it up to continue.",
+    "TWOFA_SETUP_REQUIRED": "This account has to set up two-factor authentication first, which the desktop app can't do. Set it up on the website under Account, then sign in here again - or sign in with an API token.",
     "UNKNOWN_LEGAL_KIND": "Unknown page.",
     "UNKNOWN_LOCALE": "Unknown language.",
     "UNKNOWN_PLACEHOLDER": "That template uses a placeholder this email does not provide.",

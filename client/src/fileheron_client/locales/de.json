@@ -18,7 +18,10 @@
     "select_all": "Alles auswählen"
   },
   "app": {
-    "title_template": "file:Heron - {name} ({role})  ·  v{version}"
+    "title_template": "file:Heron - {name} ({role})  ·  v{version}",
+    "close_while_uploading_title": "Uploads laufen noch",
+    "close_while_uploading_body": "Beim Schließen werden die nicht abgeschlossenen Uploads abgebrochen - diese Dateien fehlen dann in der Freigabe. Trotzdem schließen?",
+    "close_while_uploading_ok": "Schließen"
   },
   "login": {
     "title": "Bei file:Heron anmelden  -  Client v{version}",
@@ -41,6 +44,8 @@
     "quit": "Beenden",
     "session_expired": "Ihre Sitzung ist abgelaufen - bitte erneut anmelden.",
     "err_server_required": "Server-URL ist erforderlich.",
+    "err_server_credentials": "Die Server-URL darf keinen Benutzernamen und kein Passwort enthalten.",
+    "err_server_https": "Die Server-URL muss https:// verwenden (http ist nur für localhost erlaubt).",
     "err_email_required": "E-Mail ist erforderlich.",
     "err_password_required": "Passwort ist erforderlich.",
     "err_code_required": "Gib deinen Authentifizierungs- oder Wiederherstellungscode ein.",
@@ -65,7 +70,9 @@
     "no_users": "Keine adressierbaren Benutzer verfügbar.",
     "no_groups": "Keine adressierbaren Gruppen verfügbar.",
     "search_failed_title": "Suche fehlgeschlagen",
-    "load_groups_failed_title": "Gruppen konnten nicht geladen werden"
+    "load_groups_failed_title": "Gruppen konnten nicht geladen werden",
+    "badge_inbox": "Firmen-Postfach",
+    "badge_members": "{n} Mitglied(er)"
   },
   "settings": {
     "title": "Einstellungen",
@@ -90,7 +97,9 @@
     "diagnostics_restart_hint": "Gespeichert. App neu starten, damit die Logging-Änderung wirkt.",
     "open_logs": "Log-Ordner öffnen",
     "open_logs_failed": "Log-Ordner konnte nicht geöffnet werden. Pfad: {path}",
-    "sign_out": "Abmelden"
+    "sign_out": "Abmelden",
+    "sign_out_while_uploading_title": "Uploads laufen noch",
+    "sign_out_while_uploading_body": "Beim Abmelden werden die nicht abgeschlossenen Uploads abgebrochen - diese Dateien fehlen in der Freigabe, bis sie erneut hinzugefügt werden. Trotzdem abmelden?"
   },
   "expiry_dialog": {
     "title": "Ablauf bearbeiten",
@@ -101,6 +110,8 @@
     "never_help": "Wenn aktiviert, wird die Freigabe nicht automatisch vom Cron gelöscht. Manuell beenden, wenn fertig.",
     "err_invalid_time_title": "Ungültige Uhrzeit",
     "err_invalid_time_body": "Stunde 00-23 und Minute 00-59 verwenden.",
+    "err_invalid_date_title": "Ungültiges Datum",
+    "err_invalid_date_body": "Das Datum als JJJJ-MM-TT eingeben (zum Beispiel 2026-12-31) oder im Kalender wählen.",
     "err_past_title": "Zeitpunkt in der Vergangenheit",
     "err_past_body": "Bitte einen Zeitpunkt in der Zukunft wählen."
   },
@@ -130,6 +141,10 @@
     "state_expired": "Abgelaufen",
     "state_revoked": "Widerrufen",
     "state_deleted": "Gelöscht",
+    "state_pending_approval": "Wartet auf Genehmigung",
+    "state_rejected": "Abgelehnt",
+    "state_failed": "Fehlgeschlagen",
+    "party_company": "Unternehmen",
     "col_subject": "Betreff",
     "col_party": "Partei",
     "col_files": "Dateien",
@@ -200,7 +215,12 @@
     "open_folder_btn": "Ordner",
     "open_failed": "Konnte nicht geöffnet werden: {detail}",
     "file_unscanned": "ungeprüft",
-    "file_pending_review": "in Prüfung"
+    "file_pending_review": "in Prüfung",
+    "file_state_uploading": "Wird hochgeladen",
+    "file_state_ready_unscanned": "Wird geprüft",
+    "file_state_clean": "Sauber",
+    "file_state_infected": "Infiziert",
+    "file_state_deleted": "Gelöscht"
   },
   "upload": {
     "subject_label": "Betreff",
@@ -230,7 +250,9 @@
     "err_no_files_body": "Mindestens eine Datei hinzufügen.",
     "err_no_recipients_body": "Mindestens einen Benutzer oder eine Gruppe als Empfänger hinzufügen oder einen öffentlichen Link beifügen.",
     "err_invalid_time_body": "Stunde 00-23 und Minute 00-59 verwenden.",
-    "err_invalid_limit_body": "Download-Limit muss eine positive ganze Zahl sein (oder leer für unbegrenzt).",
+    "err_invalid_date_body": "Das Datum als JJJJ-MM-TT eingeben (zum Beispiel 2026-12-31) oder im Kalender wählen.",
+    "folder_not_added": "Ordner lassen sich in der Desktop-App nicht hochladen - die Dateien darin hinzufügen oder den Ordner auf der Website hochladen.",
+    "err_invalid_limit_body":"Download-Limit muss eine positive ganze Zahl sein (oder leer für unbegrenzt).",
     "err_invalid_pl_limit_body": "Download-Limit muss eine positive ganze Zahl sein (oder leer für unbegrenzt).",
     "public_link_result_note": "Öffentlicher Link erstellt. Unten kopieren - er ist auch auf der Detailseite der Freigabe verfügbar.",
     "status_uploading": "Freigabe {short_id} erstellt - {n} Datei(en) werden hochgeladen…",
@@ -252,7 +274,12 @@
     "status_partial": "{failed} von {total} Upload(s) fehlgeschlagen.",
     "new_share_btn": "Neue Freigabe",
     "view_outbox_btn": "Im Postausgang anzeigen",
-    "retry_btn": "Erneut versuchen"
+    "retry_btn": "Erneut versuchen",
+    "cancel_btn": "Uploads abbrechen",
+    "status_cancelling": "Wird abgebrochen…",
+    "state_cancelled": "Abgebrochen",
+    "log_cancelled": "Upload abgebrochen - {name}",
+    "status_cancelled": "Abgebrochen - {done} von {total} Datei(en) hochgeladen."
   },
   "add_files": {
     "title": "Dateien hinzufügen",
@@ -269,8 +296,13 @@
     "state_failed": "Fehlgeschlagen",
     "status_uploading": "{n} Datei(en) werden hochgeladen…",
     "status_all_failed": "Alle Uploads fehlgeschlagen - entfernen oder erneut versuchen.",
+    "status_some_failed": "{failed} von {total} Upload(s) fehlgeschlagen. Der Grund steht unter jeder Datei: Hochladen versucht es erneut, ✕ entfernt eine.",
     "toast_added": "{n} Datei(en) zur Freigabe hinzugefügt.",
-    "notify_failed": "Dateien hinzugefügt, aber Empfänger konnten nicht benachrichtigt werden."
+    "toast_added_some": "{n} von {total} Datei(en) zur Freigabe hinzugefügt - die übrigen wurden nicht hochgeladen.",
+    "notify_failed": "Dateien hinzugefügt, aber Empfänger konnten nicht benachrichtigt werden.",
+    "cancel_btn": "Abbrechen",
+    "status_cancelling": "Wird abgebrochen…",
+    "state_cancelled": "Abgebrochen"
   },
   "secrets": {
     "new": "Neues Geheimnis",
@@ -395,6 +427,7 @@
       "views_invalid": "Gib eine ganze Zahl an Aufrufen ein, mindestens 1.",
       "views_too_many": "Höchstens {max} Aufrufe sind erlaubt.",
       "passphrase_short": "Die Passphrase braucht mindestens {n} Zeichen.",
+      "passphrase_long": "Die Passphrase darf höchstens {n} Zeichen haben.",
       "passphrase_mismatch": "Die beiden Passphrasen stimmen nicht überein."
     },
     "create": {
@@ -630,6 +663,7 @@
     "GROUP_NOT_MEMBER": "Sie können nur Gruppen verwenden, denen Sie angehören.",
     "HOME_PAGE_DISABLED": "Die Startseite wurde von deiner Administration deaktiviert.",
     "HOOK_HANDLER_ERROR": "Der Upload-Hook konnte nicht verarbeitet werden.",
+    "HTTP_ERROR": "Der Server hat mit einem unerwarteten Fehler geantwortet (HTTP {status}). Bitte erneut versuchen; wenn es wieder passiert, wenden Sie sich an Ihre Administration.",
     "IMAGE_TOO_LARGE": "Dieses Bild ist zu groß zur Verarbeitung.",
     "INSUFFICIENT_SCOPE": "Diesem API-Token fehlt die erforderliche Berechtigung.",
     "INTERNAL_ERROR": "Auf dem Server ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.",
@@ -677,6 +711,7 @@
     "MAIL_LOG_NOT_FOUND": "E-Mail-Protokolleintrag nicht gefunden.",
     "MAIL_RESEND_MASKED": "Diese Nachricht enthielt einen Einmal-Link, der maskiert wurde - sie kann nicht erneut gesendet werden.",
     "MAINTENANCE_MODE": "Das System befindet sich im Wartungsmodus. Neue Übertragungen sind pausiert; bitte kurz danach erneut versuchen.",
+    "MALFORMED_RESPONSE": "Der Server hat eine Antwort gesendet, die diese App nicht lesen kann. Bitte erneut versuchen; wenn es wieder passiert, wenden Sie sich an Ihre Administration.",
     "MANAGE_TOKEN_EXPIRED": "Dieser Link ist abgelaufen.",
     "MEMBER_NOT_FOUND": "Dieses Gruppenmitglied existiert nicht mehr.",
     "MESSAGE_NOT_FOUND": "Nachricht nicht gefunden.",
@@ -737,9 +772,11 @@
     "RESET_TOKEN_EXPIRED": "Dieser Reset-Link ist abgelaufen. Bitte einen neuen anfordern.",
     "RESET_TOKEN_INVALID": "Dieser Reset-Link ist nicht gültig.",
     "RESET_TOKEN_USED": "Dieser Reset-Link wurde bereits verwendet.",
+    "RESUME_PROBE_FAILED": "Der Server war nicht erreichbar, um diesen Download fortzusetzen. Der unvollständige Download bleibt erhalten; bitte erneut versuchen.",
     "SCAN_IN_PROGRESS": "Virenprüfung läuft noch - gleich erneut versuchen.",
     "SELF_APPROVAL": "Sie können Ihre eigene Freigabe nicht genehmigen.",
     "SELF_SHARE": "Sie können keine Freigabe an sich selbst senden.",
+    "SESSION_EXPIRED": "Ihre Sitzung ist beendet. Bitte melden Sie sich erneut an.",
     "SESSION_NOT_FOUND": "Diese Sitzung existiert nicht mehr.",
     "SESSION_REVOKED": "Diese Sitzung wurde beendet. Bitte melde dich erneut an.",
     "SETUP_ALREADY_COMPLETE": "Die Einrichtung wurde bereits abgeschlossen.",
@@ -771,7 +808,7 @@
     "TUSD_INVALID_UPLOAD_ID": "Dieser Upload konnte nicht identifiziert werden. Bitte starten Sie ihn erneut.",
     "TUS_ENVELOPE_EXPIRED": "Die Upload-Autorisierung ist abgelaufen. Bitte starten Sie den Upload erneut.",
     "TUS_HOOK_FORBIDDEN": "Upload-Hook abgelehnt.",
-    "TWOFA_SETUP_REQUIRED": "Zwei-Faktor-Authentifizierung ist erforderlich. Richten Sie sie ein, um fortzufahren.",
+    "TWOFA_SETUP_REQUIRED": "Für dieses Konto muss zuerst die Zwei-Faktor-Authentifizierung eingerichtet werden, was in der Desktop-App nicht möglich ist. Richten Sie sie auf der Website unter Konto ein und melden Sie sich dann hier erneut an - oder melden Sie sich mit einem API-Token an.",
     "UNKNOWN_LEGAL_KIND": "Unbekannte Seite.",
     "UNKNOWN_LOCALE": "Unbekannte Sprache.",
     "UNKNOWN_PLACEHOLDER": "Diese Vorlage verwendet einen Platzhalter, den diese E-Mail nicht bereitstellt.",

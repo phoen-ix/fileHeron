@@ -14,6 +14,7 @@ buttons - the form is restored only when the user picks "New share"
 
 from __future__ import annotations
 
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
@@ -59,7 +60,8 @@ class UploadProgressView(ctk.CTkFrame):
         self._on_view_outbox = on_view_outbox
         self._flash = flash
         self._notify_recipients = notify_recipients
-        # path_str -> {"bar", "status", "retry", "size", "text_color", "failed"}
+        # path_str -> {"bar", "status", "retry", "size", "text_color", "failed",
+        #   "cancel" (the running upload's stop Event)}
         self._rows: dict[str, dict] = {}
         self._per_file_done: dict[str, int] = {}
         # path_str -> file id of each finished upload, and the ids already
@@ -68,6 +70,7 @@ class UploadProgressView(ctk.CTkFrame):
         self._registered: set[str] = set()
         self._completed = 0
         self._failed_count = 0
+        self._cancelled_count = 0
         self._build()
 
     def _toast(self, text: str, kind: str = "info") -> None:
@@ -101,6 +104,18 @@ class UploadProgressView(ctk.CTkFrame):
             anchor="w",
             font=ctk.CTkFont(size=16, weight="bold"),
         ).pack(side="left")
+        # Stops whatever has not finished; shown while anything runs.
+        self._cancel_btn = ctk.CTkButton(
+            header,
+            text=t("upload_progress.cancel_btn"),
+            command=self._cancel_uploads,
+            width=140,
+            fg_color="transparent",
+            border_width=1,
+            hover_color=("gray85", "gray25"),
+            text_color=("gray10", "gray90"),
+        )
+        self._cancel_btn.pack(side="right")
 
         self._status_var = ctk.StringVar(
             value=t("upload.status_uploading", short_id=self._share.id[:8], n=len(self._files)),
@@ -226,6 +241,7 @@ class UploadProgressView(ctk.CTkFrame):
             "size": size,
             "text_color": status.cget("text_color"),
             "failed": False,
+            "cancel": None,
         }
         self._per_file_done[ps] = 0
 
@@ -263,11 +279,17 @@ class UploadProgressView(ctk.CTkFrame):
     def start_uploads(self) -> None:
         self._completed = 0
         self._failed_count = 0
+        self._cancelled_count = 0
         for p in self._files:
             self._start_one(p)
 
     def _start_one(self, p: Path) -> None:
         self._log_event(t("upload_progress.log_started", name=p.name))
+        cancel = threading.Event()
+        row = self._rows.get(str(p))
+        if row is not None:
+            row["cancel"] = cancel
+        self._cancel_btn.configure(state="normal")
         start_upload(
             self._app_root,
             self._api,
@@ -276,7 +298,18 @@ class UploadProgressView(ctk.CTkFrame):
             on_progress=self._on_chunk_progress,
             on_done=self._on_one_done,
             on_failed=self._on_one_failed,
+            cancel=cancel,
+            on_cancelled=self._on_one_cancelled,
         )
+
+    def _cancel_uploads(self) -> None:
+        """Stop every upload still running here. Files already uploaded stay
+        in the share; the rest end as Cancelled."""
+        for row in self._rows.values():
+            if row["cancel"] is not None:
+                row["cancel"].set()
+        self._cancel_btn.configure(state="disabled")
+        self._status_var.set(t("upload_progress.status_cancelling"))
 
     def _retry(self, path: str) -> None:
         """Upload a failed file again. A resumable upload continues from the
@@ -318,6 +351,7 @@ class UploadProgressView(ctk.CTkFrame):
             self._file_ids[path] = file_id
         row = self._rows.get(path)
         if row is not None:
+            row["cancel"] = None
             try:
                 row["bar"].set(1.0)
                 row["status"].configure(
@@ -336,6 +370,7 @@ class UploadProgressView(ctk.CTkFrame):
         row = self._rows.get(path)
         if row is not None:
             row["failed"] = True
+            row["cancel"] = None
             try:
                 row["status"].configure(
                     text=t("upload_progress.state_failed"),
@@ -353,12 +388,36 @@ class UploadProgressView(ctk.CTkFrame):
         self._failed_count += 1
         self._check_all_complete()
 
+    def _on_one_cancelled(self, path: str) -> None:
+        if not alive(self):
+            return
+        row = self._rows.get(path)
+        if row is not None:
+            row["cancel"] = None
+            try:
+                row["status"].configure(text=t("upload_progress.state_cancelled"), text_color=row["text_color"])
+            except Exception:
+                pass
+        self._log_event(t("upload_progress.log_cancelled", name=Path(path).name))
+        self._completed += 1
+        self._cancelled_count += 1
+        self._check_all_complete()
+
     def _check_all_complete(self) -> None:
         if not alive(self):
             return
         if self._completed < len(self._files):
             return
-        if self._failed_count == 0:
+        self._cancel_btn.configure(state="disabled")
+        if self._cancelled_count:
+            self._status_var.set(
+                t(
+                    "upload_progress.status_cancelled",
+                    done=len(self._files) - self._failed_count - self._cancelled_count,
+                    total=len(self._files),
+                )
+            )
+        elif self._failed_count == 0:
             self._status_var.set(t("upload_progress.status_all_done", n=len(self._files)))
         else:
             self._status_var.set(

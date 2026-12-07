@@ -288,8 +288,13 @@ def test_save_all_seeds_its_names_from_the_folder():
     import textwrap
 
     body = _method_source("ui/share_detail_view.py", "ShareDetailView", "_save_all")
-    assert "dlckpt.names_in_use(base, pending)" in body, "the batch must not start from an empty name set"
-    assert "dlckpt.partials_by_file(base, dlreg.load())" in body
+    # The names are chosen in ui/save_all.py (per folder since C2-15), from
+    # what each folder holds and what is queued - see the behaviour tests in
+    # test_audit_2026_12_client_ui.py.
+    assert "save_all.plan(base, downloadable, pending=pending, recorded=dlreg.load())" in body
+    plan = (SRC / "ui" / "save_all.py").read_text(encoding="utf-8")
+    assert "dlckpt.names_in_use(folder, pending)" in plan, "the batch must not start from an empty name set"
+    assert "dlckpt.partials_by_file(folder, recorded)" in plan
     assert "set()" not in body
     fn = ast.parse(textwrap.dedent(body)).body[0]
     locked = next(

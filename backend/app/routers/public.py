@@ -64,6 +64,7 @@ from ..utils.http_range import (
     UnsatisfiableRangeError,
     is_metadata_probe,
     is_partial_continuation,
+    is_unsatisfiable,
     parse_single_range,
 )
 from ..utils.timeutil import to_epoch, utc_now
@@ -346,6 +347,13 @@ def public_download(
     if not file.storage_path or not backend.exists(file.storage_path):
         logger.error("public download: storage missing for %s", file.id)
         raise AppError(500, "STORAGE_MISSING", "File data is missing.")
+
+    # A range that asks for nothing inside the file sends nothing, so it must not
+    # be charged, logged or announced before serve_response answers it 416 (the
+    # /api/files twin of audit C1-05). Not with an If-Range: a stale validator
+    # makes the response send the whole file instead.
+    if "if-range" not in request.headers and is_unsatisfiable(request.headers.get("range"), file.size_bytes):
+        return Response(status_code=416, headers={"Content-Range": f"bytes */{file.size_bytes}"})
 
     # A size probe is not a download - see utils/http_range.is_metadata_probe.
     # The counter and the log only: `assert_link_usable` above already refused a

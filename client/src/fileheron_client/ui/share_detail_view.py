@@ -36,13 +36,15 @@ from ..formatters import (
 )
 from ..i18n import t
 from ..models import FileInShareResponse, MeResponse, ShareResponse
-from ..safe_path import safe_download_leaf, safe_join, strip_bidi_controls
+from ..safe_path import safe_download_leaf, strip_bidi_controls
 from ..safe_url import open_web_url
 from . import _messagebox as mb
-from ._async import run_in_background, run_with_progress
+from . import save_all
+from ._async import run_in_background, run_with_progress, transfer_slot
 from .add_files_dialog import AddFilesDialog
 from .expiry_dialog import ExpiryDialog
 from .limit_dialog import LimitDialog
+from .share_format import file_label, file_pill, share_state, subject_text
 from .widgets import PillLabel, alive, copy_to_clipboard_with_feedback, human_size
 
 
@@ -422,12 +424,16 @@ class ShareDetailView(ctk.CTkFrame):
         s = self._share
         if s is None:
             return
-        self.title_var.set(s.effective_subject or "(no subject)")
+        self.title_var.set(subject_text(s.effective_subject))
         self.meta_var.set(" · ".join(self._build_meta_bits(s)))
-        self.state_pill.setState(s.state)
-        self.state_pill.setText(s.state)
+        self._show_state(s.state)
         self._render_files(s.files)
         self._refresh_action_visibility()
+
+    def _show_state(self, state: str) -> None:
+        label, tone = share_state(state)
+        self.state_pill.setState(tone)
+        self.state_pill.setText(label)
 
     def _is_owner(self) -> bool:
         return self._share is not None and self._share.created_by_id == self._me.id
@@ -461,6 +467,7 @@ class ShareDetailView(ctk.CTkFrame):
             getattr(self._me, "share_notify_recipients_default", True),
             on_added=self._load,
             flash=self._flash,
+            owner=self,
         )
 
     # ---- Manager actions ----
@@ -476,7 +483,7 @@ class ShareDetailView(ctk.CTkFrame):
         if not mb.confirm(
             top,
             t("share_detail.end_share_confirm_title"),
-            t("share_detail.end_share_confirm_body", subject=s.effective_subject or t("share_list.no_subject")),
+            t("share_detail.end_share_confirm_body", subject=subject_text(s.effective_subject)),
             ok_text=t("share_detail.end_share_ok"),
         ):
             return
@@ -491,8 +498,7 @@ class ShareDetailView(ctk.CTkFrame):
             if not alive(self):
                 return  # detail view gone; don't touch its widgets (C6)
             self.meta_var.set(" · ".join(self._build_meta_bits(updated)))
-            self.state_pill.setState(updated.state)
-            self.state_pill.setText(updated.state)
+            self._show_state(updated.state)
             self._refresh_action_visibility()
             self._toast(t("share_detail.ended_body"), kind="success")
 
@@ -586,20 +592,15 @@ class ShareDetailView(ctk.CTkFrame):
             row.grid_columnconfigure(0, weight=1)
 
             # Shown as it will be saved: a bidi override could otherwise make an
-            # .exe read as a .pdf here too (safe_path._BIDI_CONTROLS).
+            # .exe read as a .pdf here too (safe_path._BIDI_CONTROLS). The row
+            # names the file's folder (file_label); the leaf is what the save
+            # dialog offers.
             name = strip_bidi_controls(f.original_filename)
-            ctk.CTkLabel(row, text=name, anchor="w").grid(row=0, column=0, sticky="ew", padx=(0, 8))
+            ctk.CTkLabel(row, text=file_label(f), anchor="w").grid(row=0, column=0, sticky="ew", padx=(0, 8))
             ctk.CTkLabel(row, text=human_size(f.size_bytes), anchor="e").grid(row=0, column=1, padx=8)
             # `clean` on an oversize file means "no verdict", not "a clean
-            # verdict" - clamd never read it. The web UI has warned about this
-            # since v2.4.0; showing a bare `clean` pill here told desktop users
-            # the opposite of what the server actually knows.
-            pill_state = f.state
-            pill_text = f.state
-            if f.approval_state == "pending_review":
-                pill_state, pill_text = "pending", t("share_detail.file_pending_review")
-            elif f.av_unscanned:
-                pill_state, pill_text = "warn", t("share_detail.file_unscanned")
+            # verdict" - clamd never read it; file_pill says so.
+            pill_text, pill_state = file_pill(f)
             PillLabel(row, text=pill_text, state=pill_state).grid(row=0, column=2, padx=8)
             # The action cell hosts a variable button set: Download → Pause +
             # Cancel (while downloading) → Resume + Discard (paused/interrupted)
@@ -633,6 +634,10 @@ class ShareDetailView(ctk.CTkFrame):
                 # offered download of one always failed - the SPA's FileRow
                 # already gates on `clean`; this half did not (audit 2026-11-08).
                 "downloadable": f.state == "clean",
+                # The size the share lists: a 0- or 1-byte file is fetched
+                # without the range probe, which an older server charged
+                # (download_file_resumable, audit 2026-12 C1-05).
+                "size_bytes": f.size_bytes,
                 # Set when a download is spawned or a resumable partial is found.
                 "dest": None,
                 "cancel": None,
@@ -655,7 +660,20 @@ class ShareDetailView(ctk.CTkFrame):
         if running is not None:
             self._show_running(file_id, running)
             return
-        entry = dlreg.get(file_id) if row["downloadable"] else None
+        entry = dlreg.get(file_id)
+        if entry and not row["downloadable"]:
+            # A file deleted (the share ended) or quarantined since it was
+            # paused: its partial was left in the user's folder with no button
+            # at all, and its registry row was never pruned. Discard only -
+            # Resume cannot work until the file is downloadable again.
+            dest = Path(entry.get("dest", ""))
+            if dest.name and dlckpt.owns_partial(dest, file_id):
+                row["dest"] = dest
+                row["last"] = (int(entry.get("bytes_done", 0)), int(entry.get("total", 0)))
+                self._set_actions_resumable(file_id, interrupted=True, resumable=False)
+                return
+            dlreg.remove(file_id)  # nothing left on disk
+            entry = None
         if entry:
             dest = Path(entry.get("dest", ""))
             partial_present = bool(dest.name) and dlckpt.owns_partial(dest, file_id)
@@ -719,29 +737,15 @@ class ShareDetailView(ctk.CTkFrame):
         # another Save all into this folder handed their names out again.
         with _IN_FLIGHT_LOCK:
             pending = [running.dest for running in _IN_FLIGHT.values()]
-        used = dlckpt.names_in_use(base, pending)
-        partials = dlckpt.partials_by_file(base, dlreg.load())
-        rejected: list[str] = []
-        for f in downloadable:
-            mine = partials.get(f.id)
-            if mine is not None:
-                self._spawn_download(f.id, mine, resume=True)
-                continue
-            # SECURITY (audit H4): f.original_filename is server-controlled.
-            # Never join it raw - a '../' / absolute / UNC / reserved-device
-            # name would write outside the chosen folder. Reduce to a safe,
-            # de-duplicated leaf and assert containment.
-            #
-            # Per file, because safe_join REJECTS by raising: one hostile or
-            # unrepresentable name used to abandon every file after it in the
-            # batch, and in a windowed build the traceback goes nowhere, so the
-            # user saw some files arrive and no error at all.
-            try:
-                dest = safe_join(base, f.original_filename, used)
-            except ValueError, OSError:
-                rejected.append(f.original_filename)
-                continue
-            self._spawn_download(f.id, dest)
+        # SECURITY (audit H4): names and folders are server-controlled. Never
+        # join them raw - a '../' / absolute / UNC / reserved-device name would
+        # write outside the chosen folder. save_all.plan reduces each to a safe,
+        # de-duplicated leaf under a sanitised folder and asserts containment,
+        # rejecting per file: one hostile or unrepresentable name used to
+        # abandon every file after it in the batch, with no error shown.
+        planned, rejected = save_all.plan(base, downloadable, pending=pending, recorded=dlreg.load())
+        for p in planned:
+            self._spawn_download(p.file_id, p.dest, resume=p.resume)
         if rejected:
             self._toast(
                 t("share_detail.save_all_skipped_body", count=len(rejected), names=", ".join(rejected[:3])),
@@ -884,7 +888,7 @@ class ShareDetailView(ctk.CTkFrame):
         pause_btn.pack(side="right", padx=(0, 4))
         row["pause_btn"] = pause_btn
 
-    def _set_actions_resumable(self, file_id: str, *, interrupted: bool) -> None:
+    def _set_actions_resumable(self, file_id: str, *, interrupted: bool, resumable: bool = True) -> None:
         row = self._file_rows.get(file_id)
         if row is None:
             return
@@ -901,12 +905,13 @@ class ShareDetailView(ctk.CTkFrame):
             text_color=("gray10", "gray90"),
             command=lambda fid=file_id: self._discard_download(fid),
         ).pack(side="right")
-        ctk.CTkButton(
-            cell,
-            text=t("share_detail.resume_btn"),
-            width=84,
-            command=lambda fid=file_id: self._resume_download(fid),
-        ).pack(side="right", padx=(0, 4))
+        if resumable:
+            ctk.CTkButton(
+                cell,
+                text=t("share_detail.resume_btn"),
+                width=84,
+                command=lambda fid=file_id: self._resume_download(fid),
+            ).pack(side="right", padx=(0, 4))
         done, total = row.get("last", (0, 0))
         pct = int(done * 100 / total) if total else 0
         if alive(row["bar"]):
@@ -989,13 +994,14 @@ class ShareDetailView(ctk.CTkFrame):
             last=row["last"] if resume and row is not None else (0, 0),
         )
 
-        # Read per download on purpose: it is what makes a connection count
-        # changed in Settings apply to the next download without plumbing the
-        # value through every open view. One small local file, not a network
-        # call.
+        # Read per download on purpose: `download_connections` has no control
+        # in Settings - it is set by editing config.json - and reading it here
+        # makes such an edit apply to the next download without a restart.
+        # One small local file, not a network call.
         from ..config import load_config
 
         conns = load_config().download_connections
+        size_bytes = row["size_bytes"] if row is not None else None
 
         tracker = RateEstimator()
         cancel = running.cancel
@@ -1027,11 +1033,16 @@ class ShareDetailView(ctk.CTkFrame):
         with _IN_FLIGHT_LOCK:
             _IN_FLIGHT[file_id] = running
 
+        def _stopped() -> None:
+            if cancel.is_set():
+                raise DownloadCancelled
+            if pause.is_set():
+                raise DownloadPaused
+
         def _do(tick):
             try:
-                with _FILE_SLOTS:
-                    # A pause/cancel that arrived while queued is honoured at
-                    # entry (`_raise_if_stopped`), before any byte moves.
+                # A pause/cancel while queued for a slot ends the wait at once.
+                with transfer_slot(_FILE_SLOTS, _stopped):
                     saved = api_pkg.download_file_resumable(
                         self._api,
                         file_id,
@@ -1041,6 +1052,7 @@ class ShareDetailView(ctk.CTkFrame):
                         cancel=cancel,
                         pause=pause,
                         overwrite=overwrite,
+                        size_bytes=size_bytes,
                     )
             finally:
                 with _IN_FLIGHT_LOCK:

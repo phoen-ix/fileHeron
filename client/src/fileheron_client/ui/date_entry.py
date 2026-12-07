@@ -36,8 +36,8 @@ _ISO = "%Y-%m-%d"
 class DateEntry(ctk.CTkFrame):
     """An entry showing an ISO date, plus a button opening a month grid.
 
-    Only the surface the app needs: `get_date()`, `set_date()`, and
-    `configure(state=...)`.
+    Only the surface the app needs: `get_date()`, `set_date()`,
+    `set_mindate()` and `configure(state=...)`.
     """
 
     def __init__(
@@ -70,13 +70,18 @@ class DateEntry(ctk.CTkFrame):
     # -- public API ---------------------------------------------------------
 
     def get_date(self) -> date:
-        """Parse the entry. Raises ValueError on anything unparseable, which is
-        what the callers already handle for the HH/MM fields beside it."""
+        """Parse the entry. Raises ValueError on anything unparseable: the
+        field is free text, so every caller catches it and says what format
+        it wants (pinned in the client tests)."""
         return datetime.strptime(self._var.get().strip(), _ISO).date()
 
     def set_date(self, value: date) -> None:
         self._var.set(value.strftime(_ISO))
         self._view = value.replace(day=1)
+
+    def set_mindate(self, value: Optional[date]) -> None:
+        """The first day the grid offers; earlier days are greyed out."""
+        self._mindate = value
 
     def configure(self, **kwargs):  # noqa: ANN201 - matches CTk's signature
         """Intercept `state`, which CTkFrame does not accept, and apply it to

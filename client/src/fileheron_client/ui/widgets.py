@@ -89,8 +89,9 @@ def alive(widget) -> bool:
     Background fetches marshal their on_done/on_failed back to the main
     thread via ui/_async. If the user navigated away (the view/window was
     destroyed) while the fetch was in flight, the callback would touch a
-    dead widget. The async poll loop catches the resulting TclError, but it
-    spams crash.log and the update is wasted - so callbacks that mutate
+    dead widget. The async poll loop catches the resulting TclError and
+    reports it to crash.log like any other callback failure, and the update is
+    wasted - so callbacks that mutate
     widgets should early-return on `not alive(self)`."""
     try:
         return bool(widget.winfo_exists())

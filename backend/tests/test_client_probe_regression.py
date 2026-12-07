@@ -276,6 +276,76 @@ async def test_a_one_byte_file_is_not_probe_able(client, db, make_user, tmp_path
     assert sh.downloads_remaining == 0, "the whole file was taken as a free probe"
 
 
+@pytest.mark.parametrize("payload", [b"", b"X"], ids=["0-byte", "1-byte"])
+@pytest.mark.asyncio
+async def test_the_client_sequence_on_a_tiny_file_costs_exactly_one(client, db, make_user, tmp_path, payload):
+    """The client's real sequence, `bytes=1-1` and then a GET without Range, on a
+    file the probe cannot satisfy (audit 2026-12, C1-05). The 416 sent nothing
+    but was charged, logged and audited before it was answered, so the GET
+    after it paid again - and on a `download_limit=1` share it was refused
+    with SHARE_DOWNLOAD_LIMIT_REACHED, so the file never arrived."""
+    from app.models.audit_log import AuditEventType, AuditLog
+
+    owner = make_user(email="tiny-seq@test.local", role=UserRole.employee)
+    sh = Share(
+        created_by_id=owner.id,
+        kind=ShareKind.outbound,
+        state=ShareState.active,
+        download_limit=1,
+        downloads_remaining=1,
+    )
+    db.add(sh)
+    db.flush()
+    path = tmp_path / "tiny.bin"
+    path.write_bytes(payload)
+    f = File(
+        id=f"00000000-0000-0000-0000-00000000tin{len(payload)}",
+        share_id=sh.id,
+        original_filename="tiny.bin",
+        mime_type="application/octet-stream",
+        size_bytes=len(payload),
+        storage_path=str(path),
+        state=FileState.clean,
+        uploaded_by_id=owner.id,
+    )
+    db.add(f)
+    db.flush()
+    db.commit()
+    url = f"/api/files/{f.id}/download?dt={_dt(f.id, owner.id)}"
+
+    def _charged() -> tuple[int | None, int, int]:
+        db.expire_all()
+        return (
+            db.get(Share, sh.id).downloads_remaining,
+            db.query(DownloadLog).filter(DownloadLog.file_id == f.id).count(),
+            db.query(AuditLog)
+            .filter(AuditLog.event_type == AuditEventType.file_downloaded.value, AuditLog.target_id == f.id)
+            .count(),
+        )
+
+    probe = await client.get(url, headers={"Range": "bytes=1-1"})
+    assert probe.status_code == 416, probe.text
+    assert probe.headers["content-range"] == f"bytes */{len(payload)}"
+    assert _charged() == (1, 0, 0), "a 416 that sent nothing was charged"
+
+    real = await client.get(url)
+    assert real.status_code == 200, real.text
+    assert real.content == payload
+    assert _charged() == (0, 1, 1)
+
+
+@pytest.mark.asyncio
+async def test_a_stale_if_range_still_gets_the_whole_file(client, db, budgeted_share):
+    """The early 416 above leaves an If-Range alone: a validator that no longer
+    matches means "send it all" (RFC 9110 13.1.5), whatever the range asks."""
+    owner, sh, f = budgeted_share
+    url = f"/api/files/{f.id}/download?dt={_dt(f.id, owner.id)}"
+
+    r = await client.get(url, headers={"Range": f"bytes={len(PAYLOAD)}-", "If-Range": '"an-old-etag"'})
+    assert r.status_code == 200, r.text
+    assert r.content == PAYLOAD
+
+
 # --- the public path gets the same treatment --------------------------------
 
 

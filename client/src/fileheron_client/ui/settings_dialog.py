@@ -14,7 +14,7 @@ import customtkinter as ctk
 
 from .. import __version__
 from ..api import ApiClient
-from ..config import load_config, save_config
+from ..config import load_config, update_config
 from ..i18n import set_locale, t
 from ..models import MeResponse
 from ._async import run_in_background
@@ -30,14 +30,19 @@ class SettingsOverlay(ctk.CTkFrame):
         *,
         on_signed_out: Optional[Callable[[], None]] = None,
         on_closed: Optional[Callable[[], None]] = None,
+        on_me_changed: Optional[Callable[[MeResponse], None]] = None,
     ) -> None:
+        """``on_me_changed`` hears the account as a language change left it:
+        the overlay is rebuilt on every open from the ``me`` it is given, and
+        while that was the sign-in copy a reopened picker showed the old
+        language and "Auto" sent it back to the server."""
         super().__init__(root, fg_color=("gray75", "gray10"))
         self._app_root = root
         self._api = api
         self._me = me
         self._on_signed_out = on_signed_out
         self._on_closed = on_closed
-        self._cfg = load_config()
+        self._on_me_changed = on_me_changed
         self._esc_targets: list = []
         self._build()
 
@@ -182,7 +187,7 @@ class SettingsOverlay(ctk.CTkFrame):
         )
         self._diag_switch.pack(anchor="w")
         self._esc_targets.append(self._diag_switch)
-        if self._cfg.enable_diagnostic_logging:
+        if load_config().enable_diagnostic_logging:
             self._diag_switch.select()
         ctk.CTkLabel(
             diag_cell,
@@ -336,6 +341,8 @@ class SettingsOverlay(ctk.CTkFrame):
 
         def _done(updated) -> None:
             self._me = updated
+            if self._on_me_changed is not None:
+                self._on_me_changed(updated)
 
         def _failed(exc) -> None:
             try:
@@ -352,9 +359,8 @@ class SettingsOverlay(ctk.CTkFrame):
         run_in_background(self._app_root, _save, on_done=_done, on_failed=_failed)
 
     def _on_diag_toggled(self) -> None:
-        self._cfg.enable_diagnostic_logging = bool(self._diag_switch.get())
         try:
-            save_config(self._cfg)
+            update_config(enable_diagnostic_logging=bool(self._diag_switch.get()))
         except Exception:
             # Don't crash on a config-save failure; crash.log captures
             # anything serious.
@@ -388,6 +394,17 @@ class SettingsOverlay(ctk.CTkFrame):
     def _on_sign_out(self) -> None:
         from .. import api as api_pkg
         from ..config import clear_secret
+        from . import _messagebox as mb
+        from .upload_worker import uploads_running
+
+        # Signing out stops the uploads still running (MainWindow.teardown).
+        if uploads_running() and not mb.confirm(
+            self.winfo_toplevel(),
+            t("settings.sign_out_while_uploading_title"),
+            t("settings.sign_out_while_uploading_body"),
+            ok_text=t("settings.sign_out"),
+        ):
+            return
 
         # The server-side revoke runs OFF the Tk thread. Called inline it froze
         # the whole window for the length of an HTTP round-trip - and for the

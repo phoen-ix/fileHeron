@@ -158,9 +158,11 @@ jobs:
           Write-Host "selfcheck passed"
 
       # The .exe is unsigned by design (build-and-self-sign is documented in
-      # client/README.md); publish a SHA-256 so downloaders can verify integrity.
-      # Computed HERE, on the runner that built it, and carried to the publish
-      # job inside the same artifact.
+      # client/README.md); publish a SHA-256 so a download can be checked for
+      # corruption. Not for origin: it is published beside the .exe, so whoever
+      # can replace one can replace both - the publish job's attestation is
+      # the origin check. Computed HERE, on the runner that built it, and
+      # carried to the publish job inside the same artifact.
       - name: Checksum the .exe
         working-directory: client/dist
         run: sha256sum fileheron-client.exe | tee fileheron-client.exe.sha256
@@ -180,6 +182,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write   # softprops/action-gh-release writes the release
+      id-token: write   # the attestation is signed keyless: the OIDC token names this workflow + ref
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -195,6 +199,20 @@ jobs:
       - name: Verify the checksum survived the hand-off
         working-directory: client/dist
         run: sha256sum -c fileheron-client.exe.sha256
+
+      # Build provenance for the .exe: a Sigstore-signed statement, made with
+      # this workflow's identity, that this exact file came from this
+      # repository's client-release workflow at this tag. Someone who can only
+      # replace release assets cannot make one; `gh attestation verify`
+      # (client/README.md) checks it. Here and not in build-windows, so the job
+      # that runs third-party install code, the tests and PyInstaller keeps its
+      # read-only token: the statement names the workflow run, not the job, and
+      # its subject is the digest the step above has just re-checked. Before the
+      # release goes out, so none is published without it (audit 2026-12, C1-17).
+      - name: Attest the .exe's build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: client/dist/fileheron-client.exe
 
       # Only THIS release's section, with the download links right under its
       # heading. Publishing the whole cumulative file listed every client release

@@ -24,6 +24,7 @@ from .settings_dialog import SettingsOverlay
 from .share_detail_view import pause_all_in_flight
 from .share_list_panel import ShareListPanel
 from .upload_panel import UploadPanel
+from .upload_worker import stop_all_uploads
 from .widgets import Toast
 
 # Tab keys - the lookup keys CTk uses for tab switching and that
@@ -199,11 +200,16 @@ class MainWindow:
             self._me,
             on_signed_out=self._on_signed_out,
             on_closed=self._on_settings_closed,
+            on_me_changed=self._on_me_changed,
         )
         self._settings_overlay.show()
 
     def _on_settings_closed(self) -> None:
         self._settings_overlay = None
+
+    def _on_me_changed(self, me: MeResponse) -> None:
+        # The next Settings overlay starts from the account as it is now.
+        self._me = me
 
     def flash(self, text: str, kind: str = "info") -> None:
         """Show a transient, non-modal toast. Threaded into the panels as the
@@ -264,8 +270,11 @@ class MainWindow:
         wrapped segmented-button callback (all descendants of self.tabs)."""
         # Downloads still running for this session keep their partials: pause
         # them, so the registry offers Resume next time, rather than let the
-        # workers write on behind a screen that no longer exists.
+        # workers write on behind a screen that no longer exists. Uploads stop
+        # too: they ran on behind the sign-out, holding the upload slots the
+        # next person to sign in on this PC then waited for.
         pause_all_in_flight()
+        stop_all_uploads()
         # Settings overlay + toast parent to the root, not self.tabs, so they
         # survive a tabview destroy - tear them down explicitly.
         for w in (self._settings_overlay, self._toast):

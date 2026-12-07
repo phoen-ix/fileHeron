@@ -74,6 +74,7 @@ def upload_direct(
     client-4).
     """
     size = file_path.stat().st_size
+    api.refresh_ahead()
     with file_path.open("rb") as raw:
         f = _ProgressReader(raw, size, on_progress) if on_progress else raw
         files = {
@@ -91,7 +92,9 @@ def upload_direct(
         # dialog left open past 15 minutes) failed with TOKEN_EXPIRED where
         # every other call would have refreshed silently. The replay re-reads
         # the body: httpx seeks the file to 0 and _ProgressReader.seek rewinds
-        # the counter with it.
+        # the counter with it. It is the fallback: the server checks the token
+        # only after the whole body is in, so refresh_ahead above is what keeps
+        # a stale token from costing the file twice.
         resp = api.request(
             "POST",
             "/api/uploads/direct",

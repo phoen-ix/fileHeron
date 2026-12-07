@@ -290,7 +290,9 @@ def test_a_non_envelope_json_error_body_does_not_crash_the_error_report():
     resp = httpx.Response(502, json=["not", "an", "envelope"])
     err = client_mod._envelope_from_response(resp)
     assert isinstance(err, ApiError)
-    assert err.status_code == 502 and err.code == "HTTP_ERROR"
+    # A gateway status without an envelope reads as "not answering right now"
+    # (audit 2026-12, C1-10).
+    assert err.status_code == 502 and err.code == "SERVER_UNAVAILABLE"
 
 
 # --- tus: no backoff after the last attempt ----------------------------------

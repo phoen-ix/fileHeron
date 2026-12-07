@@ -21,7 +21,7 @@ def login(api: ApiClient, *, email: str, password: str, totp_code: Optional[str]
     if resp.status_code != 200:
         raise _envelope_from_response(resp)
     out = LoginResponse.model_validate(json_or_raise(resp))
-    api.set_access_token(out.access_token)
+    api.set_access_token(out.access_token, out.expires_in_seconds)
     return out
 
 
@@ -52,14 +52,14 @@ def login_with_recovery(api: ApiClient, *, email: str, password: str, recovery_c
     if resp.status_code != 200:
         raise _envelope_from_response(resp)
     out = LoginResponse.model_validate(json_or_raise(resp))
-    api.set_access_token(out.access_token)
+    api.set_access_token(out.access_token, out.expires_in_seconds)
     return out
 
 
 def refresh(api: ApiClient) -> RefreshResponse:
     out = api.request_or_raise("POST", "/api/auth/refresh")
     parsed = RefreshResponse.model_validate(out)
-    api.set_access_token(parsed.access_token)
+    api.set_access_token(parsed.access_token, parsed.expires_in_seconds)
     return parsed
 
 

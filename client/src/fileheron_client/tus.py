@@ -164,6 +164,21 @@ def resume_tus(
     return upload_url
 
 
+def terminate_tus(upload_url: str, *, timeout: float = 10.0) -> None:
+    """Tell the server an upload ``upload_tus`` created is abandoned (tus
+    termination). Its post-terminate hook marks the file row deleted and
+    releases the quota reservation; left alone, the row stays 'uploading' and
+    holds back the share's announcement until the stale-upload sweep. Best
+    effort: the sweep still covers an answer that never comes."""
+    try:
+        with httpx.Client(timeout=timeout, verify=_ssl_context()) as cli:
+            resp = cli.delete(upload_url, headers={"Tus-Resumable": TUS_VERSION})
+        if resp.status_code not in (204, 200, 404, 410):
+            logger.warning("TUS terminate answered HTTP %s", resp.status_code)
+    except httpx.HTTPError as exc:
+        logger.warning("TUS terminate failed: %s", exc)
+
+
 def _send_from(
     cli: httpx.Client,
     upload_url: str,

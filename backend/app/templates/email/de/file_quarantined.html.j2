@@ -1,12 +1,13 @@
 {% extends "layout.html.j2" %}
 {% import "_components.html.j2" as ui %}
-{% block subject %}Eine hochgeladene Datei wurde unter Quarantäne gestellt{% endblock %}
+{% block subject %}{% if for_admin %}Eine Datei wurde unter Quarantäne gestellt{% else %}Eine hochgeladene Datei wurde unter Quarantäne gestellt{% endif %}{% endblock %}
 {% block content %}
   {{ ui.eyebrow("Antivirus-Hinweis", tone="danger") }}
   {{ ui.headline("Eine Datei wurde unter Quarantäne gestellt") }}
   {% call ui.specs() %}
     {{ ui.spec("datei", filename) }}
+    {% if for_admin %}{{ ui.spec("hochgeladen von", uploader_name) }}{% endif %}
     {{ ui.spec("signatur", signature|default("unbekannt")) }}
   {% endcall %}
-  {% call ui.para(gap=0) %}Die Freigabe wurde widerrufen; Empfänger können nicht mehr herunterladen. Falls es sich um einen Fehlalarm handelt, wende dich an einen Admin.{% endcall %}
+  {% call ui.para(gap=0) %}Die Freigabe wurde widerrufen; Empfänger können nicht mehr herunterladen. {% if for_admin %}Prüfe sie auf der Admin-Seite „Quarantäne“: Gib sie an den Eigentümer frei, wenn es ein Fehlalarm ist, oder lösche sie.{% else %}Falls es sich um einen Fehlalarm handelt, wende dich an einen Admin.{% endif %}{% endcall %}
 {% endblock %}

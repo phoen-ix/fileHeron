@@ -50,6 +50,8 @@ _KNOWN_NON_COLUMN_CLIPS: set[tuple[str, str]] = {
         "services/job_queue.py",
         'shape = f"{len(jobs)} jobs: " + ", ".join(f"{name}[{_redact(args, kwargs)}]" for name, args, kwargs in jobs[:3])',
     ),
+    ("services/mail_log.py", '"subject": subject[:120],'),
+    ("services/mail_log.py", '"smtp_message": (message or "")[:300],'),
     ("services/maintenance.py", 'error = (job.get("error") or "")[:500] or None'),
     ("services/quarantine.py", 'metadata={"reason": "quarantine_dispatch_failed", "error": str(e)[:300]},'),
     ("services/quarantine.py", 'scrubbed = name.replace("/", "_").replace("\\\\", "_").replace("\\0", "")[:240]'),
@@ -69,8 +71,6 @@ _KNOWN_NON_COLUMN_CLIPS: set[tuple[str, str]] = {
     ("workers/disk_check.py", '"detail": str(stats.get("error"))[:200],'),
     ("workers/av_scan.py", '"detail": detail[:500],'),
     ("workers/rescan_inbound_attachments.py", "q = q.filter(InboundAttachment.id.notin_(list(deferred)[:1000]))"),
-    ("workers/send_email.py", '"subject": subject[:120],'),
-    ("workers/send_email.py", '"smtp_message": (message or "")[:300],'),
 }
 
 

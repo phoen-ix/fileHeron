@@ -7,6 +7,8 @@ is one finding; each names what it would cost.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from app.models.inbound_attachment import InboundAttachment
@@ -162,6 +164,37 @@ def test_delete_expunges_only_its_own_message():
     imap_client.ImapSession(_C()).delete(7)
     assert ("EXPUNGE-ALL", ()) not in calls
     assert any(c[0] == "EXPUNGE" for c in calls)
+
+
+class _FlaggingServer:
+    """Sets \\Seen the way RFC 3501 6.4.5 says a server does: on a `BODY[...]`
+    or `RFC822` / `RFC822.TEXT` fetch item, never on a `BODY.PEEK[...]`."""
+
+    _SETS_SEEN = re.compile(r"\bBODY\[|\bRFC822(?!\.SIZE|\.HEADER)\b")
+
+    def __init__(self):
+        self.seen: set[str] = set()
+
+    def uid(self, cmd, uid, spec):
+        assert cmd == "FETCH"
+        if self._SETS_SEEN.search(spec):
+            self.seen.add(uid)
+        return "OK", [(f"{uid} (UID {uid} BODY[] {{5}}".encode(), b"hello"), b")"]
+
+
+@pytest.mark.parametrize("max_bytes", [None, 1024], ids=["size-known", "size-unknown"])
+def test_fetching_a_message_does_not_mark_it_read(max_bytes):
+    """`post_fetch_action='untouched'` promises staff who also read the shared
+    mailbox that nothing changes on the server. The fetch used when the server
+    answers RFC822.SIZE was `(RFC822)`, which sets \\Seen: every polled mail
+    showed as read in Outlook, and so did the ones the poll skipped after
+    fetching them."""
+    server = _FlaggingServer()
+
+    raw = imap_client.ImapSession(server).fetch_raw(7, max_bytes=max_bytes)
+
+    assert raw == b"hello"
+    assert server.seen == set()
 
 
 # --- the unknown-sender gate ------------------------------------------------

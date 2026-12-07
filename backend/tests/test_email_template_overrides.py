@@ -3,6 +3,8 @@ sanitization, auth-link masking."""
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from app.models.email_template_override import EmailTemplateOverride
 from app.models.user import Locale
 from app.services import email as email_svc
@@ -57,6 +59,71 @@ def test_locale_falls_back_to_en_override(db):
         "de", "share_approved", {"recipient_name": "Grace", "share_url": "https://x/s/1"}, db=db
     )
     assert "EN override for Grace." in text
+
+
+def test_the_en_fallback_renders_wholly_in_english(db):
+    """An admin who customised only the English body sent every German user that
+    English body under the German subject, inside the German layout (lang=de,
+    German footer) and with Austrian-formatted dates in English sentences."""
+    _add(db, "share_created", "en", "<p>Files from [SENDER], open until [EXPIRES_AT].</p>")
+    ctx = {
+        "sender_name": "Ada",
+        "recipient_name": "Grace",
+        "share_url": "https://x/s/1",
+        "expires_at": datetime(2026, 12, 6, 13, 45, 12),
+    }
+
+    de = email_svc.render_email("de", "share_created", ctx, db=db, site_timezone="Europe/Vienna")
+
+    assert de == email_svc.render_email("en", "share_created", ctx, db=db, site_timezone="Europe/Vienna")
+
+
+def test_the_en_fallback_carries_the_english_footer(db, make_user):
+    """The plain-text footer follows the same rule as the layout's."""
+    _add(db, "share_created", "en", "<p>Files from [SENDER].</p>")
+    user = make_user(email="grace@test.local")
+
+    _s, text, html = email_svc.render_email(
+        "de",
+        "share_created",
+        {"sender_name": "Ada", "share_url": "https://x/s/1"},
+        db=db,
+        recipient_user_id=user.id,
+        category="share_created",
+    )
+
+    assert "Manage subscriptions:" in text
+    assert "Benachrichtigungen verwalten" not in text
+    assert '<html lang="en">' in html
+
+
+def test_a_german_override_still_renders_in_german(db):
+    """Control: the recipient's own override keeps the recipient's language."""
+    _add(db, "share_created", "de", "<p>Dateien von [SENDER].</p>")
+
+    subject, _t, html = email_svc.render_email(
+        "de", "share_created", {"sender_name": "Ada", "share_url": "https://x/s/1"}, db=db
+    )
+
+    assert subject == email_svc.resolve_subject("de", "share_created", {"sender_name": "Ada"})
+    assert '<html lang="de">' in html
+
+
+def test_locked_until_renders_as_a_labelled_local_time(db):
+    """[LOCKED_UNTIL] was a text token, so an override printed the raw naive-UTC
+    ISO string `auth.py` hands over ('2026-12-06T13:45:12') to a user whose lock
+    ends at 14:45 Vienna time. It now renders like the built-in mail does."""
+    _add(db, "lockout_warning", "en", "<p>Locked until [LOCKED_UNTIL].</p>")
+
+    _s, text, _h = email_svc.render_email(
+        "en",
+        "lockout_warning",
+        {"display_name": "Grace", "locked_until": "2026-12-06T13:45:12"},
+        db=db,
+        site_timezone="Europe/Vienna",
+    )
+
+    assert "Locked until Dec 6, 2026, 14:45:12 (Europe/Vienna)." in text
 
 
 def test_dynamic_values_are_escaped_in_html_not_text(db):

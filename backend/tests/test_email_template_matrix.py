@@ -57,7 +57,7 @@ _INJECTED = {
     "app_version",  # services/email.py::render passes it to every template
 }
 
-# The five slugs that are NOT admin-editable and so are absent from
+# The six slugs that are NOT admin-editable and so are absent from
 # email_placeholders.REGISTRY. Kept here rather than pushed into REGISTRY:
 # membership there IS `is_editable()`, which gates _load_override and every
 # /admin/settings/email-templates route, so adding them would hand server_error and
@@ -65,6 +65,7 @@ _INJECTED = {
 # product change made to satisfy a test.
 _NON_EDITABLE_CTX: dict[str, dict] = {
     "password_changed": {},  # display_name / ip_hint / reset_url all in sample_ctx
+    "totp_enabled": {},  # display_name / ip_hint / reset_url all in sample_ctx
     "smtp_test": {},  # `now` lives in sample_ctx
     "inbound_message": {"sender": "sender@example.test", "classification": "reply"},
     "ops_alert": {
@@ -414,3 +415,32 @@ def test_the_masking_control_can_fail():
         "mask_bodies redacted a link whose path was broken up - then the "
         "shape-sensitivity this test guards against does not exist"
     )
+
+
+# --- 6. the placeholders agree with the templates on what is a time ---------
+
+
+def _dt_locale_keys(slug: str) -> set[str]:
+    """Context keys the shipped templates format with `|dt_locale`, any locale."""
+    return {
+        f.node.name
+        for loc in _LOCALES
+        for kind in _KINDS
+        for f in _parse(loc, slug, kind).find_all(nodes.Filter)
+        if f.name == "dt_locale" and isinstance(f.node, nodes.Name)
+    }
+
+
+@pytest.mark.parametrize("slug", sorted(ep.REGISTRY))
+def test_a_placeholder_for_a_time_is_declared_a_datetime(slug):
+    """[LOCKED_UNTIL] was declared text, so a lockout_warning override printed the
+    raw naive-UTC ISO string where the built-in mail printed a local, labelled
+    time. The built-in templates say which keys are times; the registry agrees."""
+    times = _dt_locale_keys(slug)
+    wrong = [p.token for p in ep.REGISTRY[slug].placeholders if p.context_key in times and p.kind != "datetime"]
+    assert not wrong, f"{slug}: {wrong} carry a time the built-in template localises; declare kind='datetime'"
+
+
+def test_the_time_scan_reads_something():
+    assert "locked_until" in _dt_locale_keys("lockout_warning")
+    assert sum(len(_dt_locale_keys(slug)) for slug in ep.REGISTRY) >= 10

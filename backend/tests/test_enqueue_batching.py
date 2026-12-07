@@ -361,3 +361,123 @@ def test_a_webhook_emit_failure_never_reaches_the_caller(db, monkeypatch, caplog
     monkeypatch.setattr(webhook_svc.job_queue, "enqueue_many", _boom)
     assert webhook_svc.emit(db, "share_created", {"share_id": "s-1"}) == 0
     assert "webhook.emit failed" in caplog.text
+
+
+# --- a push that fails --------------------------------------------------------
+#
+# Only the worker moves a mail-log row out of `queued`, and a failed push only
+# logged: Valkey restarting as a share with outside recipients committed left
+# their rows `queued` forever, their link unsent, and no audit row or alert
+# (audit 2026-12-06, B4-04). The mail log masks those rows, so nobody could
+# even resend them.
+
+
+@pytest.fixture
+def valkey_down(monkeypatch, pool_counter):
+    from app.services import job_queue
+
+    async def _down(*a, **k):
+        raise ConnectionError("Error 111 connecting to valkey:6379. Connection refused.")
+
+    monkeypatch.setattr(job_queue, "create_pool", _down)
+
+
+def _queue_link_mails(db, addresses: list[str]) -> list[int]:
+    """What external_recipients.send_links does per outside address."""
+    from app.services import mail_log
+    from app.services import notification as notif_svc
+
+    ids = []
+    for addr in addresses:
+        eid = mail_log.record_queued(
+            db,
+            recipient_email=addr,
+            recipient_user_id=None,
+            category="share_link_external",
+            template_slug="share_link_external",
+            subject="Files for you",
+            text_body="t",
+            html_body=None,
+        )
+        notif_svc.queue_email_job(db, {"to": addr, "subject": "Files for you", "text_body": "t", "email_log_id": eid})
+        ids.append(eid)
+    return ids
+
+
+def _undeliverable(db) -> list:
+    from app.models.audit_log import AuditEventType, AuditLog
+
+    return db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.email_undeliverable.value).all()
+
+
+def test_a_failed_push_marks_every_mail_of_the_batch_unsent(db, valkey_down):
+    from app.models.email_log import EmailLog, EmailStatus
+    from app.workers import ops_check
+
+    ids = _queue_link_mails(db, ["a@outside.example", "b@outside.example"])
+    db.commit()
+    db.expire_all()
+
+    rows = [db.get(EmailLog, i) for i in ids]
+    assert [(r.status, r.error_class) for r in rows] == [(EmailStatus.error, "EnqueueFailed")] * 2
+    assert "Connection refused" in rows[0].error_message
+    assert sorted(a.extra["to"] for a in _undeliverable(db)) == ["a@outside.example", "b@outside.example"]
+    assert ops_check._check_smtp(db) is not None, "the hourly ops check does not see the lost mail"
+
+
+def test_a_failed_notification_push_is_recorded_too(db, make_user, valkey_down):
+    from app.models.email_log import EmailLog, EmailStatus
+
+    users = [make_user(email=f"n{i}@test.local", role=UserRole.employee) for i in range(2)]
+    _dispatch_to(db, users)
+    db.commit()
+    db.expire_all()
+
+    assert {r.status for r in db.query(EmailLog).all()} == {EmailStatus.error}
+    assert len(_undeliverable(db)) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_failed_push_from_inside_a_running_loop_is_recorded(db, valkey_down):
+    """A commit on the event loop schedules the push as a task; its failure
+    surfaces in a done-callback, which must record it all the same."""
+    from app.models.email_log import EmailLog, EmailStatus
+
+    [eid] = _queue_link_mails(db, ["c@outside.example"])
+    db.commit()
+    for _ in range(5):
+        await asyncio.sleep(0)
+    db.expire_all()
+
+    assert db.get(EmailLog, eid).status == EmailStatus.error
+    assert len(_undeliverable(db)) == 1
+
+
+def test_a_successful_push_records_nothing(db, pool_counter):
+    """Control: the same batch on a live queue stays `queued` for the worker."""
+    from app.models.email_log import EmailLog, EmailStatus
+
+    [eid] = _queue_link_mails(db, ["d@outside.example"])
+    db.commit()
+    db.expire_all()
+
+    assert db.get(EmailLog, eid).status == EmailStatus.queued
+    assert _undeliverable(db) == []
+
+
+def test_a_row_the_worker_already_moved_is_left_to_it(db):
+    """`gather` aborts on the first failed push, so others of the batch may
+    have landed and been picked up already: their row is the worker's."""
+    from app.models.email_log import EmailLog, EmailStatus
+    from app.services import mail_log
+
+    [eid] = _queue_link_mails(db, ["e@outside.example"])
+    db.commit()
+    mail_log.finalize(db, email_log_id=eid, status=EmailStatus.sent, attempt=1)
+    db.commit()
+
+    mail_log.fail_unqueued(db, [{"to": "e@outside.example", "subject": "s", "email_log_id": eid}], OSError("x"))
+    db.commit()
+    db.expire_all()
+
+    assert db.get(EmailLog, eid).status == EmailStatus.sent

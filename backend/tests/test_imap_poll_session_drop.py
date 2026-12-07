@@ -18,6 +18,7 @@ with its UID - and every failed run names the UID it dropped on.
 
 from __future__ import annotations
 
+import errno
 import imaplib
 import ssl
 
@@ -228,6 +229,35 @@ def test_a_message_the_server_refuses_is_still_skipped(poll):
     assert result["ok"] is True
     assert result["skipped_messages"] == 1
     assert last_uid == 1
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [OSError(errno.ENOSPC, "No space left on device"), ConnectionResetError(104, "storage backend reset")],
+    ids=["disk-full", "storage-reset"],
+)
+def test_an_os_error_from_ingest_is_not_a_dropped_session(poll, monkeypatch, db, exc):
+    """Only the IMAP connection can drop the session. An OSError raised while
+    STORING a message - a full disk, a reset from the object store - ended the
+    run as a session drop: the rest of the batch waited for the next tick, the
+    run reported a mailbox outage, and the skip was counted against the UID."""
+    ingested: list[int] = []
+
+    def _ingest(_db, _parsed, *, uid, uidvalidity):
+        if uid == 2:
+            raise exc
+        ingested.append(uid)
+        return object()
+
+    monkeypatch.setattr(imap_poll_svc.inbound_mail, "ingest", _ingest)
+
+    result, last_uid = poll(_DroppingSession(3, drop_at=None, exc=exc))
+
+    assert result["ok"] is True, result
+    assert result["skipped_messages"] == 1
+    assert (last_uid, ingested) == (3, [1, 3])
+    assert imap_poll_svc._SESSION_DROP_KEY not in imap_poll_svc.get_redis().store
+    assert _skipped_rows(db) == []
 
 
 class _Conn:

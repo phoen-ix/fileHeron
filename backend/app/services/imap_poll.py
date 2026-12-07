@@ -328,6 +328,7 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
                 # We advance past the offender rather than retrying it forever.
                 # It is left untouched on the server (no post-fetch action runs
                 # for it), so it stays available for an admin to inspect.
+                fetching = True
                 try:
                     # Refuse an oversize message BEFORE materialising it. The
                     # per-message try/except below cannot save us here: decoding
@@ -371,6 +372,11 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
                     # prevent, and `fetch_size` returns None whenever the server
                     # declines RFC822.SIZE. Ask for a bounded body instead.
                     raw = sess.fetch_raw(uid) if size is not None else sess.fetch_raw(uid, max_bytes=MAX_MESSAGE_BYTES)
+                    # This message's IMAP commands are done. A failure from here
+                    # on is the message's own (parse, ingest, storage) - an
+                    # OSError from a full disk or the storage backend included -
+                    # and is skipped like one, not counted as a dropped session.
+                    fetching = False
                     if raw is None:
                         # Advance past it. The `continue` used to skip the
                         # highwater update, so a UID whose FETCH returns nothing
@@ -453,7 +459,7 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
                     # 2026-12-06). End the run; the next one resumes here -
                     # past this UID once it has dropped the session three runs
                     # running (`_SESSION_DROP_KEY`).
-                    if isinstance(exc, (imaplib.IMAP4.abort, OSError)):
+                    if fetching and isinstance(exc, (imaplib.IMAP4.abort, OSError)):
                         dropped_on = uid
                         if _count_session_drop(uidvalidity, uid) >= _SESSION_DROPS_BEFORE_SKIP:
                             _skip_after_session_drops(

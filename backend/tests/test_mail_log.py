@@ -333,6 +333,45 @@ async def test_resend_masked_refused(db, make_user, client, login_as):
 
 
 @pytest.mark.asyncio
+async def test_a_resend_the_queue_refuses_is_recorded_as_unsent(db, make_user, client, login_as, monkeypatch):
+    """The resend committed its `queued` row, then the push failed: the admin
+    got a 500 and the row stayed `queued` for good - one more per retry."""
+    from app.models.audit_log import AuditEventType, AuditLog
+    from app.services import job_queue
+
+    async def _down(*_a, **_k):
+        raise ConnectionError("Error 111 connecting to valkey:6379. Connection refused.")
+
+    monkeypatch.setattr(job_queue, "aenqueue", _down)
+    make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
+    row = EmailLog(
+        recipient_email="r@x.com",
+        category="share_created",
+        template_slug="share_created",
+        via=EmailVia.queued,
+        status=EmailStatus.sent,
+        subject="Hello",
+        body_text="body",
+        masked=False,
+        attempts=1,
+    )
+    db.add(row)
+    db.commit()
+    rid = row.id
+
+    token, _ = await login_as("admin@test.local", "Pass12345678!")
+    resp = await client.post(f"/api/admin/mail-log/{rid}/resend", headers={"Authorization": f"Bearer {token}"})
+
+    assert resp.status_code == 503, resp.text
+    assert resp.json()["code"] == "REDIS_UNAVAILABLE"
+    db.expire_all()
+    [new] = db.query(EmailLog).filter(EmailLog.source_log_id == rid).all()
+    assert (new.status, new.error_class) == (EmailStatus.error, mail_log.ENQUEUE_FAILED)
+    [audit] = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.email_undeliverable.value).all()
+    assert audit.extra["to"] == "r@x.com"
+
+
+@pytest.mark.asyncio
 async def test_mail_detail_returns_body_and_csv_route_not_shadowed(db, make_user, client, login_as):
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     row = EmailLog(

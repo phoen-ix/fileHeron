@@ -26,17 +26,12 @@ from aiosmtplib.errors import (
 from arq import Retry
 
 from ..database import SessionLocal
-from ..models.audit_log import AuditEventType, AuditLog
 from ..models.email_log import EmailLog, EmailStatus, EmailVia
 from ..services import mail_log
-from ..services.audit import record_audit_event
 from ..services.email import resolve_smtp_config
-from ..utils.columns import declared_width
 from ..utils.emailing import send_email
 
 logger = logging.getLogger("fileheron.workers.send_email")
-
-_AUDIT_TARGET_ID_MAX = declared_width(AuditLog.__table__.c.target_id)
 
 _TRANSIENT_ERRORS = (
     SMTPConnectError,
@@ -90,24 +85,7 @@ def _record_undeliverable_audit(to: str, subject: str, smtp_code: int | None, me
     try:
         audit_db = SessionLocal()
         try:
-            record_audit_event(
-                audit_db,
-                event_type=AuditEventType.email_undeliverable,
-                actor_user_id=None,
-                target_type="email",
-                # audit_log.target_id is VARCHAR(64) and a recipient address runs to
-                # 254. MariaDB rejects the row outright and the except below swallows
-                # it, so a bounce to a long address was never audited at all and
-                # ops_check never told an admin their mail to that person was dead.
-                # The full address rides in the JSON metadata, which has no bound.
-                target_id=to[:_AUDIT_TARGET_ID_MAX],
-                metadata={
-                    "to": to,
-                    "subject": subject[:120],
-                    "smtp_code": smtp_code,
-                    "smtp_message": (message or "")[:300],
-                },
-            )
+            mail_log.audit_undeliverable(audit_db, to=to, subject=subject, smtp_code=smtp_code, message=message)
             audit_db.commit()
         finally:
             audit_db.close()

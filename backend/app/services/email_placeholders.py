@@ -181,6 +181,16 @@ REGISTRY: dict[str, TemplateSpec] = {
             _SHARE_LINK,
         ),
     ),
+    "share_files_discarded": TemplateSpec(
+        "share_files_discarded",
+        "shares",
+        _p(
+            _RECIPIENT,
+            _SUBJECT,
+            Placeholder("[REASON]", "Reason", "Why the added files were discarded.", "reason"),
+            _SHARE_LINK,
+        ),
+    ),
     "public_link_downloaded": TemplateSpec(
         "public_link_downloaded",
         "shares",
@@ -447,7 +457,7 @@ REGISTRY: dict[str, TemplateSpec] = {
         "security",
         _p(
             Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-            Placeholder("[LOCKED_UNTIL]", "Locked until", "When the lockout expires.", "locked_until"),
+            Placeholder("[LOCKED_UNTIL]", "Locked until", "When the lockout expires.", "locked_until", kind="datetime"),
             Placeholder("[IP]", "IP hint", "Approximate IP that triggered the lockout.", "ip_hint"),
             Placeholder(
                 "[RESET_LINK]", "Password help link", "Link to the forgot-password page.", "reset_url", kind="url"
@@ -724,6 +734,10 @@ def sample_ctx(slug: str, *, app_url: str) -> dict:
         # admin preview and test-send of that template rendered both as blanks.
         "signature": "Eicar-Test-Signature",
         "uploader_name": "Grace Hopper",
+        # Set on every copy admin_alerts.notify_admins sends; file_quarantined
+        # then names the uploader instead of addressing them. The preview shows
+        # the uploader's copy.
+        "for_admin": False,
         # file_quarantine_released says so only when the release put the share back.
         "share_restored": True,
         # smtp_test is the one template whose body prints `now`.

@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..dependencies import get_current_user, get_db
 from ..middleware.errors import AppError
-from ..models.notification import Notification
+from ..models.notification import Notification, of_a_known_category
 from ..models.user import User
 from ..schemas.account import StreamTokenResponse
 from ..schemas.notification import (
@@ -45,7 +45,11 @@ stream_router = APIRouter(prefix="/api/notifications", tags=["notifications-stre
 
 
 def _unread_count(db: Session, user_id: int) -> int:
-    return db.query(Notification).filter(Notification.user_id == user_id, Notification.read_at.is_(None)).count()
+    return (
+        db.query(Notification)
+        .filter(Notification.user_id == user_id, Notification.read_at.is_(None), of_a_known_category())
+        .count()
+    )
 
 
 def _to_item(n: Notification) -> NotificationItem:
@@ -101,7 +105,7 @@ def list_notifications(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> NotificationListResponse:
-    base = db.query(Notification).filter(Notification.user_id == user.id)
+    base = db.query(Notification).filter(Notification.user_id == user.id, of_a_known_category())
     if unread:
         base = base.filter(Notification.read_at.is_(None))
     total = base.count()
@@ -209,8 +213,9 @@ async def stream(
             last_event_id_int = None
 
     # Per-user concurrent-connection cap (finding M4). Acquire here so we
-    # can return a clean 429; release in the generator's finally, which
-    # Starlette invokes on completion OR client disconnect.
+    # can return a clean 429; release in the generator's finally. A generator
+    # that never starts (the client left before the response began) never runs
+    # it - that slot expires on its own (sse._SLOT_LIFETIME_SEC).
     if not sse_svc.try_acquire_user_stream(user_id):
         raise AppError(429, "TOO_MANY_STREAMS", "Too many concurrent connections; close some tabs.")
 

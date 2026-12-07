@@ -122,7 +122,12 @@ def notify_admins(
     `email_for(admin)` picks the address per admin (None = bell only); the
     default is the admin's own. `exclude_user_id` skips one admin (the
     quarantine notice must not reach an uploader twice). A dispatch that raises
-    is logged and counted, never propagated."""
+    is logged and counted, never propagated.
+
+    Every copy carries `for_admin: True`, so a template also mailed to the
+    person it is about (file_quarantined) can tell the two apart: each admin
+    was greeted as the uploader and told to "contact an admin"."""
+    payload = {**payload, "for_admin": True}
     if category == NotificationCategory.ops_alert:
         reason = payload.get("reason")
         if reason not in OPS_REASONS:

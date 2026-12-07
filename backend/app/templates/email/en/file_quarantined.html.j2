@@ -1,12 +1,13 @@
 {% extends "layout.html.j2" %}
 {% import "_components.html.j2" as ui %}
-{% block subject %}A file you uploaded was quarantined{% endblock %}
+{% block subject %}{% if for_admin %}A file was quarantined{% else %}A file you uploaded was quarantined{% endif %}{% endblock %}
 {% block content %}
   {{ ui.eyebrow("Antivirus alert", tone="danger") }}
   {{ ui.headline("A file was quarantined") }}
   {% call ui.specs() %}
     {{ ui.spec("file", filename) }}
+    {% if for_admin %}{{ ui.spec("uploaded by", uploader_name) }}{% endif %}
     {{ ui.spec("signature", signature|default("unknown")) }}
   {% endcall %}
-  {% call ui.para(gap=0) %}The share has been revoked; recipients can no longer download it. If you believe this is a false positive, contact an admin.{% endcall %}
+  {% call ui.para(gap=0) %}The share has been revoked; recipients can no longer download it. {% if for_admin %}Review it on the admin Quarantine page: release it to its owner if this is a false positive, or purge it.{% else %}If you believe this is a false positive, contact an admin.{% endif %}{% endcall %}
 {% endblock %}

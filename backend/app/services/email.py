@@ -326,21 +326,18 @@ def _subscription_urls(user_id: int, category: str | None, app_url: str | None) 
     return manage, unsub
 
 
-def list_unsubscribe_header(user_id: int, category: str | None, app_url: str | None, from_email: str) -> str | None:
+def list_unsubscribe_header(user_id: int, category: str | None, app_url: str | None) -> str | None:
     """RFC 2369/8058 List-Unsubscribe value for an opt-outable category, else
-    None. Points at the one-click API endpoint plus a mailto fallback to
-    ``from_email``, the resolved sender (an admin override beats the env)."""
+    None: the one-click API endpoint only. A `mailto:` alternative to the From
+    address was offered too, and nothing reads such a mail - a client that used
+    it told the user they were unsubscribed while the mails kept coming."""
     if not _is_unsubscribable(category):
         return None
     from . import unsubscribe_token
 
     base = (app_url if app_url is not None else settings.APP_URL).rstrip("/")
     token = unsubscribe_token.issue(user_id)
-    one_click = f"{base}/api/notification-subscriptions/{token}/one-click?category={category}"
-    parts = [f"<{one_click}>"]
-    if from_email:
-        parts.append(f"<mailto:{from_email}?subject=unsubscribe%20{category}>")
-    return ", ".join(parts)
+    return f"<{base}/api/notification-subscriptions/{token}/one-click?category={category}>"
 
 
 def _brand_logo_url(db: Session | None, app_url: str | None) -> str | None:
@@ -493,6 +490,10 @@ def render_email(
 
     override = _load_override(slug, code, db)
     if override is not None:
+        # The `en` fallback renders whole in English - subject, layout, footer,
+        # dates - not as an English body under the recipient's own subject and
+        # footer, which is what a German recipient got.
+        code = override.locale
         subject, text, html = render_override(
             override,
             slug,

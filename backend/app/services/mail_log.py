@@ -24,14 +24,20 @@ import re
 from sqlalchemy.orm import Session
 
 from ..config import settings
+from ..models.audit_log import AuditEventType, AuditLog
 from ..models.email_log import EmailLog, EmailStatus, EmailVia
 from ..utils.columns import declared_width
+from .audit import record_audit_event
 
 logger = logging.getLogger("fileheron.mail_log")
 
 _SUBJECT_MAX = declared_width(EmailLog.__table__.c.subject)
 _ERROR_CLASS_MAX = declared_width(EmailLog.__table__.c.error_class)
 _ERROR_MESSAGE_MAX = declared_width(EmailLog.__table__.c.error_message)
+_AUDIT_TARGET_ID_MAX = declared_width(AuditLog.__table__.c.target_id)
+
+# `error_class` of a mail whose `send_email_job` never reached the queue.
+ENQUEUE_FAILED = "EnqueueFailed"
 
 # Token segment of the one-time auth links built in services/email.py:
 #   {site}/reset-password/{token}, /verify-email/{token}, /register/{token},
@@ -273,3 +279,54 @@ def record_direct(
     except Exception:
         logger.exception("mail_log.record_direct failed for %s", recipient_email)
         return None
+
+
+def audit_undeliverable(db: Session, *, to: str, subject: str, smtp_code: int | None, message: str) -> None:
+    """The `email_undeliverable` audit row: ops_check's smtp_failing alert and
+    the system page's 24 h counter count only these. Caller commits."""
+    record_audit_event(
+        db,
+        event_type=AuditEventType.email_undeliverable,
+        actor_user_id=None,
+        target_type="email",
+        # audit_log.target_id is VARCHAR(64) and a recipient address runs to
+        # 254. MariaDB rejects the row outright, so a bounce to a long address
+        # was never audited at all and ops_check never told an admin their mail
+        # to that person was dead. The full address rides in the JSON metadata,
+        # which has no bound.
+        target_id=to[:_AUDIT_TARGET_ID_MAX],
+        metadata={
+            "to": to,
+            "subject": subject[:120],
+            "smtp_code": smtp_code,
+            "smtp_message": (message or "")[:300],
+        },
+    )
+
+
+def fail_unqueued(db: Session, mails: list[dict], exc: BaseException) -> None:
+    """Record `send_email_job`s (their kwargs) whose push to the queue failed.
+    Caller commits.
+
+    Only the worker moves a row out of `queued`, so a push that failed - Valkey
+    restarting or unreachable as the producer committed - left the row `queued`
+    forever and nothing said the mail never went: for a share's or a secret's
+    outside recipient, a link nobody can resend from the log (audit 2026-12-06,
+    B4-04). Each row becomes `error` / `EnqueueFailed` and each mail an
+    `email_undeliverable` audit row, so ops_check alerts within the hour. A row
+    the worker already touched (its push landed before the batch failed) is the
+    worker's to finish."""
+    message = f"{type(exc).__name__}: {exc}"
+    ids = [m["email_log_id"] for m in mails if m.get("email_log_id") is not None]
+    if ids:
+        db.query(EmailLog).filter(
+            EmailLog.id.in_(ids), EmailLog.status == EmailStatus.queued, EmailLog.attempts == 0
+        ).update(
+            {
+                EmailLog.status: EmailStatus.error,
+                EmailLog.error_class: ENQUEUE_FAILED,
+                EmailLog.error_message: message[:_ERROR_MESSAGE_MAX],
+            }
+        )
+    for m in mails:
+        audit_undeliverable(db, to=m.get("to") or "", subject=m.get("subject") or "", smtp_code=None, message=message)

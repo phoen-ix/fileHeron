@@ -23,6 +23,7 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
+from time import monotonic
 
 import redis.asyncio as aioredis
 
@@ -40,28 +41,39 @@ KEEPALIVE_SEC = 15.0
 # 60s TTL recycles connections so this is per live connection, not per
 # lifetime. Bounded per worker → bounded per worker's resources.
 MAX_STREAMS_PER_USER = 5
-_active_streams: dict[int, int] = {}
+# Per user, when each held slot was taken (monotonic seconds).
+_active_streams: dict[int, list[float]] = {}
 
 # The /admin/system stream is a second, independent long-lived connection an
 # admin can hold, so it gets its own budget rather than eating into the bell's
 # - and rather than being uncapped, which is what it was.
-_active_admin_streams: dict[int, int] = {}
+_active_admin_streams: dict[int, list[float]] = {}
+
+# A slot is freed in the stream body's `finally`, and a body Starlette never
+# starts - the client went away between auth and the response start: a tab
+# closed or reloaded, logout's `es.close()` - never runs it. Five such leaks
+# and that user's stream answered 429 until the process restarted. A stream
+# ends CONNECTION_TTL_SEC after it starts, so a slot older than this (margin
+# for the start and the catch-up replay) is a leak and stops counting.
+_SLOT_LIFETIME_SEC = CONNECTION_TTL_SEC + 30.0
 
 
-def _try_acquire(counter: dict[int, int], user_id: int) -> bool:
-    n = counter.get(user_id, 0)
-    if n >= MAX_STREAMS_PER_USER:
+def _try_acquire(counter: dict[int, list[float]], user_id: int) -> bool:
+    now = monotonic()
+    slots = [t for t in counter.get(user_id, ()) if now - t < _SLOT_LIFETIME_SEC]
+    counter[user_id] = slots
+    if len(slots) >= MAX_STREAMS_PER_USER:
         return False
-    counter[user_id] = n + 1
+    slots.append(now)
     return True
 
 
-def _release(counter: dict[int, int], user_id: int) -> None:
-    n = counter.get(user_id, 0)
-    if n <= 1:
+def _release(counter: dict[int, list[float]], user_id: int) -> None:
+    slots = counter.get(user_id)
+    if slots:
+        slots.pop(0)
+    if not slots:
         counter.pop(user_id, None)
-    else:
-        counter[user_id] = n - 1
 
 
 def try_acquire_user_stream(user_id: int) -> bool:
@@ -252,7 +264,7 @@ def _catchup_frames(user_id: int, last_event_id: int) -> list[tuple[bytes, int]]
     in the same shape the live loop emits. Own short-lived session (the request db
     was already released at auth). Best-effort - never raises into the stream."""
     from ..database import SessionLocal
-    from ..models.notification import Notification
+    from ..models.notification import Notification, of_a_known_category
 
     out: list[tuple[bytes, int]] = []
     # SessionLocal() is INSIDE the try: it sat outside, so the one failure mode
@@ -264,7 +276,7 @@ def _catchup_frames(user_id: int, last_event_id: int) -> list[tuple[bytes, int]]
         cdb = SessionLocal()
         rows = (
             cdb.query(Notification)
-            .filter(Notification.user_id == user_id, Notification.id > last_event_id)
+            .filter(Notification.user_id == user_id, Notification.id > last_event_id, of_a_known_category())
             .order_by(Notification.id.asc())
             .limit(_CATCHUP_MAX)
             .all()

@@ -100,6 +100,27 @@ def _redact(args: Any, kwargs: Any) -> str:
     return "; ".join(parts)
 
 
+def _record_lost_mail(jobs: list[tuple[str, tuple, dict]], exc: BaseException) -> None:
+    """A `send_email_job` whose push failed is recorded as never sent
+    (`mail_log.fail_unqueued`): its mail-log row sat `queued` forever, with a
+    log line as the only trace. Done here, at the fire-and-forget boundary, so
+    every producer is covered."""
+    mails = [kwargs for name, _args, kwargs in jobs if name == "send_email_job"]
+    if not mails:
+        return
+    from ..database import SessionLocal
+    from . import mail_log
+
+    db = SessionLocal()
+    try:
+        mail_log.fail_unqueued(db, mails, exc)
+        db.commit()
+    except Exception:
+        logger.exception("could not record %d mail(s) that never reached the queue", len(mails))
+    finally:
+        db.close()
+
+
 def _log_task_failure(name: str, args: Any, kwargs: Any):
     def _on_done(task: asyncio.Task) -> None:
         if task.cancelled():
@@ -107,6 +128,7 @@ def _log_task_failure(name: str, args: Any, kwargs: Any):
         exc = task.exception()
         if exc is not None:
             logger.error("failed to enqueue %s [%s]: %s", name, _redact(args, kwargs), exc)
+            _record_lost_mail([(name, args, kwargs)], exc)
 
     return _on_done
 
@@ -127,8 +149,9 @@ def enqueue(name: str, *args: Any, **kwargs: Any) -> None:
     if loop is None:
         try:
             asyncio.run(aenqueue(name, *args, **kwargs))
-        except Exception:
+        except Exception as exc:
             logger.exception("failed to enqueue %s [%s]", name, _redact(args, kwargs))
+            _record_lost_mail([(name, args, kwargs)], exc)
         return
 
     task = loop.create_task(aenqueue(name, *args, **kwargs))
@@ -145,8 +168,9 @@ def enqueue_many(jobs: list[tuple[str, tuple, dict]]) -> None:
     pool, serially, on the request thread while the user waited (audit
     2026-07-30, dos-15). This is the same work with one connection.
 
-    Same failure posture as `enqueue`: logged, never raised - a missed
-    notification email must not fail the action that produced it. `gather`
+    Same failure posture as `enqueue`: logged and, for a mail, recorded
+    (`_record_lost_mail`), never raised - a missed notification email must not
+    fail the action that produced it. `gather`
     means one failing push aborts the rest of the batch, which matches the
     single-job behaviour on a Redis outage (nothing gets through) rather than
     introducing a partial-success mode nothing downstream expects.
@@ -162,8 +186,9 @@ def enqueue_many(jobs: list[tuple[str, tuple, dict]]) -> None:
     if loop is None:
         try:
             asyncio.run(aenqueue_many(jobs))
-        except Exception:
+        except Exception as exc:
             logger.exception("failed to enqueue batch [%s]", shape)
+            _record_lost_mail(jobs, exc)
         return
 
     task = loop.create_task(aenqueue_many(jobs))
@@ -175,5 +200,6 @@ def enqueue_many(jobs: list[tuple[str, tuple, dict]]) -> None:
         exc = t.exception()
         if exc is not None:
             logger.error("failed to enqueue batch [%s]: %s", shape, exc)
+            _record_lost_mail(jobs, exc)
 
     task.add_done_callback(_on_done)

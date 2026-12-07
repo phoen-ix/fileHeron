@@ -166,7 +166,8 @@ def queue_email_job(db: Session, kwargs: dict) -> None:
     Deliberately still per-recipient before this point: the render, the
     notification row and the mail-log row stay inline. Moving those behind the
     queue would change bell latency and would mean a Redis outage produced no
-    rows at all, instead of rows whose sends failed and can be retried."""
+    rows at all, instead of rows that say the mail never went
+    (`job_queue._record_lost_mail`)."""
     _batch_after_commit(
         db,
         _PENDING_EMAIL_JOBS_KEY,
@@ -280,12 +281,7 @@ def dispatch(
                 recipient_user_id=user.id,
                 category=category.value,
             )
-            list_unsub = email_svc.list_unsubscribe_header(
-                user.id,
-                category.value,
-                site_url,
-                email_svc.resolve_smtp_config(db).from_email,
-            )
+            list_unsub = email_svc.list_unsubscribe_header(user.id, category.value, site_url)
             eid = mail_log.record_queued(
                 db,
                 recipient_email=email_to,

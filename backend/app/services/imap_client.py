@@ -178,8 +178,12 @@ class ImapSession:
         makes uncatchable and which the un-advanced highwater made permanent
         (audit #2). RFC 3501 6.4.5 partial fetch bounds it: ask for one byte
         more than the cap, and a body that comes back at the cap is oversize.
+
+        PEEK in both forms: `RFC822` means `BODY[]`, which sets \\Seen (RFC 3501
+        6.4.5), so every fetched mail was marked read even under
+        post_fetch_action='untouched'. Only the post-fetch action changes flags.
         """
-        spec = "(RFC822)" if max_bytes is None else f"(BODY.PEEK[]<0.{max_bytes + 1}>)"
+        spec = "(BODY.PEEK[])" if max_bytes is None else f"(BODY.PEEK[]<0.{max_bytes + 1}>)"
         typ, data = self._c.uid("FETCH", str(uid), spec)
         if typ != "OK" or not data:
             return None

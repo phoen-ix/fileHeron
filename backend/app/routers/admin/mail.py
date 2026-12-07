@@ -263,15 +263,23 @@ async def resend_mail(
     db.commit()
 
     # Async route → aenqueue so a Redis failure surfaces to the admin. The
-    # worker finalizes the NEW row (not the original) via email_log_id.
-    await job_queue.aenqueue(
-        "send_email_job",
-        to=new_row.recipient_email,
-        subject=new_row.subject,
-        text_body=out_text or "",
-        html_body=out_html,
-        email_log_id=new_row.id,
-    )
+    # worker finalizes the NEW row (not the original) via email_log_id - or,
+    # when the push fails, this does: it answered 500 and left the row `queued`
+    # for good, one more with every retry.
+    try:
+        await job_queue.aenqueue(
+            "send_email_job",
+            to=new_row.recipient_email,
+            subject=new_row.subject,
+            text_body=out_text or "",
+            html_body=out_html,
+            email_log_id=new_row.id,
+        )
+    except Exception as exc:
+        unsent = {"to": new_row.recipient_email, "subject": new_row.subject, "email_log_id": new_row.id}
+        mail_log_svc.fail_unqueued(db, [unsent], exc)
+        db.commit()
+        raise AppError(503, "REDIS_UNAVAILABLE", "The mail queue cannot be reached; nothing was sent.") from exc
     return AdminMailResendResponse(ok=True, new_log_id=new_row.id)
 
 

@@ -55,8 +55,10 @@ _HTTP_STATUS_CODES = {
 # boundary first. So this is emitted exactly once per token lifetime per open tab,
 # forever, and is always followed within the same second by a successful
 # /api/auth/refresh and a successful replay. It is a protocol step, not an error.
-# Suppressed by CODE, not by status: AUTH_REQUIRED, INVALID_CREDENTIALS,
-# TOTP_REQUIRED and the scanner-bait 401s are all still captured, which is the
+# Suppressed by CODE, not by status: AUTH_REQUIRED, INVALID_CREDENTIALS, a
+# second-factor completion sent without a code (TOTP_REQUIRED from /2fa/complete)
+# and the scanner-bait 401s are all still captured - the routine second-factor
+# PROMPTS raise with `capture=False` at their own sites instead - which is the
 # whole reason not to just drop 401 from error_log.http_4xx_codes - that allowlist
 # is what surfaced the ungated admin SSE route (315 AUTH_REQUIRED in 90 minutes).
 # The cost: a genuine MASS expiry - host clock skew, say - no longer shows up

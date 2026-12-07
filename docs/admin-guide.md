@@ -17,7 +17,7 @@ historical URL.
 
 <img src="screenshots/admin-users.png" alt="The admin user list: employees and clients with role, status, 2FA, storage and last sign-in" width="800">
 
-- **`/admin/users`** - paginated, role/status filter, search. **Invite** (one-time link, 24 h; optional initial groups; pre-flights `USER_EXISTS` / `INVITE_PENDING`) or **create directly** (set a password; account active immediately, for out-of-band hand-off). A pending invitation can be resent, given a **new link** (the mailed one stops working), deleted, or **activated** without waiting for the person to register: the account then has no password, and the page shows a one-time **set-password link** to hand to them (valid one hour; *Force password reset* on their user page makes another).
+- **`/admin/users`** - paginated, role filter, search. **Invite** (one-time link, 24 h; optional initial groups; pre-flights `USER_EXISTS` / `INVITE_PENDING`) or **create directly** (set a password; account active immediately, for out-of-band hand-off). A pending invitation can be resent, given a **new link** (the mailed one stops working), deleted, or **activated** without waiting for the person to register: the account then has no password, and the page shows a one-time **set-password link** to hand to them (valid one hour; *Force password reset* on their user page makes another).
 - **`/admin/users/:id`** - edit name/role/quota (NULL = unlimited)/disabled, plus three irreversible actions: **Force password reset** (shows a one-time reset LINK to hand to the person; their current password and sessions stay valid until they use it), **Erase user (GDPR)** (hard-deletes files and the secrets they sent, anonymises the row, audits `user_erased`; two-step with a pre-flight count), and **Erasure receipt PDF**. The page also shows the user's **sessions** and **current files** (with per-file delete) and authoritative **storage** figure.
 
 ## Groups
@@ -127,13 +127,18 @@ own rows, as before; the mail for a failed task is sent once, by whichever of th
 ## Webhooks (`/admin/settings/webhooks`)
 
 Register outbound webhook subscriptions (events such as share/file lifecycle) and
-inspect the **delivery log** (status, retries). Deliveries are pruned by retention.
+inspect the **delivery log** (status, retries). A receiver on your LAN is fine; an address on
+file:Heron's own Docker network (its own services, or the Docker host through the bridge
+gateway) is refused with `URL_BLOCKED`. Each delivery's JSON body carries `occurred_at`, the
+time of the event in UTC with an explicit offset - the same on every retry. Deliveries are
+pruned by retention.
 
 ## Scheduled tasks (`/admin/scheduled-tasks`)
 
 Every background cron with its live status; set each to *every N minutes* or *daily at
 HH:MM* (site timezone) or disable it, and **Run now** on demand. Defaults reproduce the
-historical cadence. See [ARQ workers + cron](developer-guide.md#arq-workers--cron).
+historical cadence. On the *Testing* release channel the release check runs at least every
+60 minutes unless it is disabled; its row notes that. See [ARQ workers + cron](developer-guide.md#arq-workers--cron).
 
 ## Scan guard (blocking probes and brute force)
 
@@ -145,8 +150,9 @@ the switch that makes them stop arriving.
 **It ships off.** Nothing is ever blocked until an admin enables it at
 *Settings -> Scan guard*, and every part of it is configurable there: which
 signals count, how many offences and over what period, how long a block lasts,
-whether repeat offenders are blocked for longer, and whether you are notified on
-every block.
+whether repeat offenders are blocked for longer, how many new blocks it may make in a
+minute (60 by default - a ceiling that keeps a flood of forged client addresses from
+filling the block list), and whether you are notified on every block.
 
 - **Probes for files that don't belong here** (on by default once enabled). One
   hit is enough - these paths have no legitimate use, and a scanner typically
@@ -223,7 +229,7 @@ always pass.
 | API token policy | `/admin/settings/api-tokens` | Who may mint API tokens (+ allowlist). Cross-user inventory at `/admin/api-tokens` (disable/revoke, generate-for-user, per-token scopes); a token you disable is marked *Switched off by an administrator* in its owner's own list. |
 | Public-link policy | `/admin/settings/public-links` | Who may mint public links. |
 | Secrets | `/admin/settings/secrets` (the *Policy* tab of **Secrets**; the *Secrets* tab at `/admin/secrets` lists every secret's metadata, with **Burn now**, and the *Requests* tab at `/admin/secret-requests` every secret request, with **Cancel**) | The on/off switch (off by default; turning it off stops new secrets, those already sent stay readable until they end), who may send secrets (default everyone; a client reaches only connected employees), who may send them outside the organisation - to an address or as a link (default employees and admins; never a client), what wrong passphrases do (slow down and lock, or destroy after N), and the limits: most views (100), latest expiry (90 days), longest life (90 days, also ending secrets that have only a view limit; `0` = none) and the passphrase throttle - the same rules decide who may ask for a secret, and whom. Admins never see a secret's text or its links. |
-| 2FA enforcement | `/admin/settings/twofa` | Which roles/groups must enrol TOTP (computed live; **no admin escape**). **Passkey sign-in** (off by default): a passkey alone signs in, and a passkey counts as 2FA - the desktop app cannot use passkeys yet, so people whose only second factor is a passkey sign in there with an API token. |
+| 2FA enforcement | `/admin/settings/twofa` | Which roles/groups must enrol TOTP (computed live; **no admin escape** - a user who lost both the authenticator and the recovery codes is reset by the operator on the host: `scripts/reset_2fa.py`, [operator guide §Operator escape hatches](operator-guide.md#operator-escape-hatches)). Someone who must enrol but has not is refused at the desktop app's password sign-in, with a pointer to set it up on the website first (or to use an API token, which the gate exempts). **Passkey sign-in** (off by default): a passkey alone signs in, and a passkey counts as 2FA - the desktop app cannot use passkeys yet, so people whose only second factor is a passkey sign in there with an API token. |
 | SSO providers | `/admin/settings/sso` | Multi-provider OIDC CRUD (entra/google/authentik/keycloak/custom presets, smart-prefill, test-discovery). DELETE refused while users are bound. |
 | SMTP / email | `/admin/settings/email` | Live SMTP override (DB beats env), HELO host, test-send with the error class/code surfaced. Password Fernet-encrypted, never echoed. Saving another host, port or username, or TLS mode *None*, with the password left blank is refused until you type the password again. |
 | Inbound mail (IMAP) | `/admin/settings/imap` | Poll a mailbox into the admin **Inbox** (`/admin/inbox`); labels REPLY / BOUNCE / AUTO; attachments are ClamAV-scanned; reuses SMTP creds by default. Off by default. With **Use my outgoing email (SMTP) account**, a save that would send the saved SMTP password to another server, port or login, over encryption *None* or without certificate checks - or that switches to that account - asks for your own password first, audited and throttled like the **Test connection** prompt; with the mailbox's own login, type its password again instead. |
@@ -254,9 +260,9 @@ thresholds on `/admin/settings/anomaly`, dispatching an `ops_alert`.
 <details>
 <summary>Grouped catalogue</summary>
 
-- **Auth / accounts:** `user_registered`, `user_created_by_admin`, `email_verified`, `login_success`, `login_failure`, `logout`, `account_locked`, `account_unlocked`, `rate_limited`, `password_changed`, `password_reset_requested`, `password_reset_consumed`, `totp_enabled`, `totp_disabled`, `recovery_code_used`, `role_changed`, `user_disabled` (also when a config import could not finish erasing a user it removed: `via: config_import`, `erasure_failed: <code>`; that account is disabled, not erased - erase it from its user page), `user_erased`, `admin_bootstrapped`.
+- **Auth / accounts:** `user_registered`, `user_created_by_admin`, `email_verified`, `login_success`, `login_failure`, `logout`, `account_locked`, `account_unlocked`, `rate_limited`, `password_changed`, `password_reset_requested` (`forced_by_admin: false` when the set-password link came from the user's own email change), `password_reset_consumed`, `totp_enabled`, `totp_disabled`, `recovery_code_used`, `two_factor_reset` (the operator cleared a user's second factor with `scripts/reset_2fa.py`, `via: host-cli`), `role_changed`, `user_disabled` (also when a config import could not finish erasing a user it removed: `via: config_import`, `erasure_failed: <code>`; that account is disabled, not erased - erase it from its user page), `user_erased`, `admin_bootstrapped`.
 - **Email-change:** `email_change_requested`, `email_changed`, `email_change_cancelled`, `email_change_policy_changed`.
-- **Sessions / invites:** `refresh_token_rotated`, `refresh_token_reused`, `refresh_token_evicted`, `refresh_token_admin_revoked`, `invite_created`, `invite_consumed`, `invite_revoked`, `invite_purged`.
+- **Sessions / invites:** `refresh_token_rotated`, `refresh_token_reused`, `refresh_token_evicted`, `refresh_token_admin_revoked`, `refresh_token_self_revoked` (a user ended one of their own sessions - `reason: self_revoked`, target the session - or every other one - `reason: self_revoked_others`, with `count`), `invite_created`, `invite_consumed`, `invite_revoked`, `invite_purged`.
 - **Shares / files:** `share_created`, `share_revoked`, `share_expired`, `share_expiry_updated`, `share_limit_updated`, `share_files_added`, `share_failed`, `share_submitted_for_approval`, `share_approved`, `share_rejected`, `share_resubmitted`, `file_finalized`, `file_downloaded`, `file_deleted`, `file_expired`, `file_upload_abandoned`, `file_quarantined`, `file_quarantine_released`, `file_quarantine_purged`, `av_reload_triggered`.
 - **Encryption at rest:** `encryption_at_rest_changed`, `file_encryption_deferred` (stored unencrypted for now; the backfill retries), `file_encryption_failed` (set aside after repeated failures), `file_integrity_failed` (an encrypted file failed to authenticate while being read).
 - **Public links / groups:** `public_link_created`, `public_link_updated` (download limit changed, same URL), `public_link_revoked`, `public_link_consumed`, `group_created`, `group_updated`, `group_deleted`, `group_member_added`, `group_member_removed`.

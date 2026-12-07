@@ -109,15 +109,15 @@ admin mail log keeps a masked copy. Full operator walkthrough: [First install](d
      │                               (or an S3-compatible bucket)
      │
  ┌─────────┬─────────┬──────────────┐
- │ MariaDB │  Redis  │  ARQ worker  │ ─► ClamAV  (scan after finalize)
- │  12.3   │   8.12  │ jobs + crons │ ─► SMTP out · IMAP in · webhooks
+ │ MariaDB │ Valkey  │  ARQ worker  │ ─► ClamAV  (scan after finalize)
+ │  12.3   │   9.2   │ jobs + crons │ ─► SMTP out · IMAP in · webhooks
  └─────────┴─────────┴──────────────┘
 
  updater-shim ─► updater-executor   (in-app Update: back up, pull, swap, verify, roll back)
 ```
 
 - **Uploads:** the browser uses **Uppy + TUS**, resumable through any non-buffering proxy.
-  - Files under 100 MB (the default limit) go as one direct upload.
+  - Files up to 100 MB go as one direct upload. An admin can lower that limit, not raise it.
   - API clients use any TUS library (`tuspy`, `go-tus`, raw curl) against the same endpoint.
   - tusd calls the backend on every upload event over HTTP hooks, so the backend decides who may upload what, and how much.
 - **Downloads** stream from FastAPI via `FileResponse` + kernel `sendfile()`, fast even for 30 GB files, with resume (HTTP Range).

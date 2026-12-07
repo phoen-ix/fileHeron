@@ -11,12 +11,13 @@ Audience: anyone with an account - admin, employee, or client.
 Open the app URL and you land on **Login**. Up to three ways to authenticate,
 depending on what the admin configured:
 
-1. **Email + password** (default). With 2FA on, submitting your password reveals one **Authentication code** field that accepts either a 6-digit TOTP code **or** a one-time recovery code (`XXXX-XXXX`) - no toggle. **Use a passkey instead** there takes a passkey registered on `/account` in place of the code (only one that verifies you with a PIN or fingerprint).
+1. **Email + password** (default). With 2FA on, submitting your password reveals one **Authentication code** field that accepts either a 6-digit TOTP code **or** a one-time recovery code (`XXXX-XXXX`; upper or lower case, the hyphen optional) - no toggle. **Use a passkey instead** there takes a passkey registered on `/account` in place of the code (only one that verifies you with a PIN or fingerprint).
 2. **Passkey** - only while an admin has switched **passkey sign-in** on (`/admin/settings/twofa`): **Sign in with a passkey** needs no email and no password, and browsers that can also offer your passkeys in the email field's autofill. A passkey then also counts as two-factor authentication: with a passkey and no authenticator app, the password step ends with **Use your passkey**.
 3. **SSO (OIDC)** - one **Sign in with {provider}** button per enabled provider. With two-factor authentication set up, SSO ends on a second-factor page: your code, or your passkey while passkey sign-in is on. A client account is connected to the provider on its first SSO sign-in when the provider confirms the same email; **staff (employees and admins) connect SSO once under Account → SSO connections**, after signing in with their password.
 
 Five wrong passwords in a row **locks the account for 15 minutes** (you get one email,
-deduplicated to once per 6 h). After login you land on your **default landing page**
+deduplicated to once per 6 h). The lock stops password sign-in only: a passkey (while
+passkey sign-in is on) or SSO still signs you in. After login you land on your **default landing page**
 (set in `/account`).
 
 ## The page layout
@@ -37,6 +38,8 @@ deduplicated to once per 6 h). After login you land on your **default landing pa
 5. **Public link** (optional, if allowed) - set password, download-count limit, and "notify me on download". The URL is shown when the share is created and stays available on the share's page (owner and admins), with a QR code.
 
 Recipients are emailed once the files can actually be downloaded - after the upload **and** the virus scan - so the link never answers "scan in progress". Files added to a share later are announced the same way.
+
+If none of the files arrive (every upload refused, for example over your quota), the progress screen says so and offers **Discard share**. Otherwise the empty share stays in its recipients' lists until the cleanup ends it as failed, a few hours later.
 
 Until the share can be sent, a list above **Create + send** says what is missing: no file yet, no recipient (or public link), or text typed into Recipients that was never picked from the list. An address with no account cannot be picked while *Recipients without an account* is off: clear the field (one click) and send the public link yourself - admins get a link to the switch.
 
@@ -80,7 +83,10 @@ typed - a preset only starts counting once the files are ready), **End share**
 **Public link panel** (sender and admins, while active: create / view / copy / change
 the limit / revoke). The page names who the share went to - **People**, **Groups** and addresses
 without an account - to its sender, to admins and to approvers; a recipient sees only
-the groups they are in, never the other recipients.
+the groups they are in, never the other recipients. Outside addresses each show whether
+their link was emailed, will be emailed when the files are ready, or was not emailed (send it
+yourself). **Download**, **Preview** and **Download all** are shown only to someone who may
+fetch the files, and not once the share's download limit is used up.
 
 ## Public links (anonymous recipients)
 
@@ -167,7 +173,7 @@ file:Heron.
 1. **The secret** - type or paste it, or **Generate a password** (length and character classes; made in your browser).
 2. **Label** (optional) - the only part anyone sees before revealing it, and the only part in notifications and mail. Don't put the secret there.
 3. **Recipients** - people and groups, as for a share. If the admin allows it, staff can also type an **email address without an account** (each address gets its own link, mailed to it) and **create a link** to pass on themselves (chat, phone; with a QR code). Clients can send only to the employees they are connected to.
-4. **Limits** - a view limit, an expiry, or both (at least one); whichever comes first ends the secret. The form starts at 1 view and 7 days. How the views count: **Each person** (everyone who can read it gets them, each group member too) or **All together** (one pool; once used, it is gone for all). With a group among the recipients there is a third choice, **Each recipient**: every person, address and the link gets the views, and a group's members share theirs, so the first member's view can use them up for the rest.
+4. **Limits** - a view limit, an expiry, or both (at least one); whichever comes first ends the secret. The form starts at 1 view and 7 days, or the longest choice under the admin's maximum when that is shorter; an expiry past the maximum is listed as a reason the form cannot be sent. How the views count: **Each person** (everyone who can read it gets them, each group member too) or **All together** (one pool; once used, it is gone for all). With a group among the recipients there is a third choice, **Each recipient**: every person, address and the link gets the views, and a group's members share theirs, so the first member's view can use them up for the rest.
 5. **Passphrase** (optional) - part of the encryption, not just a prompt: without it nobody can open the secret, not even the server's operator, and if it is lost the secret cannot be recovered. Tell the recipients another way. You may choose that too many wrong passphrases destroy the secret for that recipient.
 6. **Notify me when it is viewed** (off by default) - a notice for each view, and one when the secret is used up or expires unread.
 
@@ -238,9 +244,9 @@ A single scrollable page (left quick-nav with scroll-spy):
 - **Default landing page** - where you go after login.
 - **Password** - checked against HaveIBeenPwned (k-anonymity, no plaintext sent).
 - **Sessions** - every active session (browser + last-seen IP, 24-h timestamps); revoke any. Per-user cap (default 10): an 11th sign-in evicts your oldest and notifies you.
-- **Two-factor (TOTP)** - QR + secret, confirm, get 10 one-time recovery codes.
+- **Two-factor (TOTP)** - QR + secret, confirm with your password, get 10 one-time recovery codes.
 - **Recovery codes** / **Passkeys** - regenerate codes; register/remove WebAuthn authenticators (both ask for your password: a passkey can be your second factor). While passkey sign-in is on, a passkey kept on the device is marked **Signs in without a password** - keep a second one, or an authenticator app, in case you lose that device.
-- **SSO connections** - connect/disconnect OIDC providers (refuses on email mismatch).
+- **SSO connections** - connect/disconnect OIDC providers; connecting asks for your password (an account without one sets it with Forgot password first) and refuses on email mismatch.
 - **Email address** - change your sign-in email (if the admin's [email-change policy](admin-guide.md#policies--settings) allows it), via a confirm-by-email flow.
 - **Notifications** - per-category channel (off / email / in-app / both). Security-critical types (password reset, sign-in alerts) are shown but **locked on**. Admins also get one row per **operational alert** type, grouped (Antivirus, Storage, Scheduled tasks, Services, Security, Updates, Housekeeping): choose for each whether it is mailed - see the [admin guide](admin-guide.md#operational-alerts).
 - **API tokens** - if policy allows: **Full access** or **Limited** (tick exactly what it may do across *Sharing*, *Files* and *Secrets*); a limited token is refused (`403 INSUFFICIENT_SCOPE`) outside its scopes. Plaintext shown once. A token an administrator switched off is marked so in the list; it is refused until they reactivate it.

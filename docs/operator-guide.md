@@ -14,14 +14,21 @@ Audience: whoever runs the server. Linux host, Docker + Compose, Traefik on the 
   still could not start the stack (audit 2026-07-30).
 - ~2 GB RAM minimum (clamd holds ~1.5 GB of signatures in memory).
 - Disk: ~500 MB for images + signatures + DB; the rest is uploads.
-- Outbound HTTPS for ClamAV `freshclam` updates and HIBP checks.
+- Outbound HTTPS for ClamAV `freshclam` updates and HIBP checks, and to Docker Hub, the
+  Alpine package mirror and Sigstore for the image signature check of `install.sh` and
+  `scripts/deploy.sh`.
+- `rsync` 3.1.3 or newer on the host for `scripts/backup.sh` (`apt install rsync`).
 
 ## First install
 
 ```bash
 git clone <repo> fileHeron && cd fileHeron
-cp .env.example .env
+git checkout vX.Y.Z                     # a release tag, never main
+cp .env.example .env                    # then set FH_TAG=vX.Y.Z in it
 ```
+
+`docker compose up -d` below checks no image signature; `install.sh` checks them,
+checks out the release tag and pins `FH_TAG` for you.
 
 Rotate **at minimum** these secrets - the stack refuses to start with placeholders in
 production:
@@ -124,7 +131,9 @@ write `.env` by hand, confirm each of these before going live:
   not append, `X-Forwarded-For`, and the backend/tusd ports stay bound to
   `127.0.0.1` (never exposed publicly). See [Traefik on the host](#traefik-on-the-host).
 - **Defense-in-depth (recommended)** - set `METRICS_BEARER_TOKEN` (else `/api/metrics`
-  is disabled) and `TUS_HOOK_ALLOWED_IPS` to restrict the internal hook surface.
+  is disabled) and `TUS_HOOK_ALLOWED_IPS=tusd` (the service name, resolved on every hook - never
+  tusd's address, which changes when its container is recreated) to restrict the
+  internal hook surface.
 - **Backups + drills** - enable the nightly backup timer + weekly restore drill
   (see [Backups](#backups)).
 - **`CSP_ENFORCE=true`** (local storage) - the SPA's Content-Security-Policy is only
@@ -140,8 +149,9 @@ The runtime applies `no-new-privileges` to every container and drops **all Linux
 capabilities** from each, adding back only what the image's root phase needs to
 start - listed with the reason next to each one in `docker-compose.yml` (backend,
 worker and tusd never run as root and get nothing back). The app images are pinned
-by the release tag (`FH_TAG`, moved only by the in-app updater, which verifies
-their signatures) and the database, Redis, ClamAV and tusd images by digest;
+by the release tag (`FH_TAG`); the in-app updater, `install.sh` and `scripts/deploy.sh`
+verify their signatures before running them ([What the updater trusts](#upgrades)),
+and the database, Redis, ClamAV and tusd images are pinned by digest;
 Argon2id + HIBP guard passwords.
 
 ## Storage layout
@@ -182,7 +192,7 @@ via `S3_BUCKET` / `S3_REGION` / `S3_ENDPOINT_URL` / `S3_ACCESS_KEY_ID` /
 
 - Uploads stream to the bucket (multipart for large files); downloads **307-redirect to a presigned URL** (app does auth + the single budget decrement first); AV scans via clamd **INSTREAM**; quarantine is a server-side key-prefix copy.
 - **Pick the backend at install time** - switching local↔s3 with existing data isn't automatic (an operator script copies bytes + rewrites `files.storage_path`). `uploads/` (tusd staging) always stays local.
-- Bucket durability/versioning is your responsibility; `scripts/backup.sh` only tars local `./data/files`. INSTREAM is bounded by clamd `StreamMaxLength` (raise it for large files; a file over that limit but under clamd's ~2 GiB ceiling scans as `error` and is not served). Files past the ceiling are not streamed to clamd at all - they are served flagged `av_unscanned`, since no verdict is obtainable. The low-disk guard is a no-op on s3. At-rest encryption is your bucket's SSE - or file:Heron's own, which also keeps the contents from the bucket's operator ([Encryption at rest](#encryption-at-rest)).
+- Bucket durability/versioning is your responsibility; `scripts/backup.sh` only copies local `./data/files`. Allow `s3:ListBucket` in the bucket policy: a ZIP download lists the bucket to check a share's files at once; without it each file costs one HEAD request and the backend logs a warning once. INSTREAM is bounded by clamd `StreamMaxLength` (raise it for large files; a file over that limit but under clamd's ~2 GiB ceiling scans as `error` and is not served). Files past the ceiling are not streamed to clamd at all - they are served flagged `av_unscanned`, since no verdict is obtainable. The low-disk guard is a no-op on s3. At-rest encryption is your bucket's SSE - or file:Heron's own, which also keeps the contents from the bucket's operator ([Encryption at rest](#encryption-at-rest)).
 
 </details>
 
@@ -234,8 +244,20 @@ background pass, needs free space for one file at a time, and is safe to re-run.
 
 ```bash
 ./scripts/backup.sh
-# → ./backups/<YYYY-MM-DD_HHMMSS>/{db.sql, files.tar.gz, quarantine.tar.gz, redis.rdb, manifest.txt}
+# → ./backups/<YYYY-MM-DD_HHMMSS>/{db.sql, redis.rdb, files/, quarantine/, files.index, quarantine.index, manifest.txt}
 ```
+
+`files/` and `quarantine/` are copies of `data/files` and `data/quarantine` made with
+`rsync --link-dest` against the previous backup: a file unchanged since then is a hard
+link to the same bytes, so the seven kept nights cost one copy of the store plus what
+changed, and a night copies only new files. The database and Redis are dumped in full
+every night. `files.index` and `quarantine.index` hold every file's sha256 and
+`manifest.txt` hashes them; `restore.sh` and the drill check every file against them.
+**The host needs `rsync` 3.1.3 or newer** (`apt install rsync`); the backup fails
+without it. The first run after upgrading copies and hashes the whole store once, which
+needs the 6 h limit of the current unit (re-copy it, below). Never edit a file inside a backup in place: it is the same inode in every night
+that links it. Backups taken before v2.37.0 (`files.tar.gz` + `quarantine.tar.gz`) still
+restore and drill.
 
 > **Back up `.env` separately - the backup does not contain it, and a restore
 > without it is unrecoverable.**
@@ -259,7 +281,7 @@ background pass, needs free space for one file at a time, and is safe to re-run.
 > reading the same `.env`.
 >
 > With [encryption at rest](#encryption-at-rest) on, the same goes for every
-> encrypted **file** in `files.tar.gz` and `quarantine.tar.gz`.
+> encrypted **file** in `files/` and `quarantine/`.
 
 With `BACKUP_RESTIC_REPO` + `BACKUP_RESTIC_PASSWORD` set, the dated dir is also pushed
 to that restic repo (S3/B2/SFTP/REST/local; password via `--password-file`, not env).
@@ -296,6 +318,10 @@ sudo cp scripts/ops/fileheron-backup.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now fileheron-backup.timer
 ```
 
+After upgrading, re-copy the units and run `sudo systemctl daemon-reload`: the backup
+and drill services now carry `TimeoutStartSec=6h` (it was 30 minutes, too short for the
+first full copy).
+
 Or via host cron:
 
 ```cron
@@ -309,10 +335,15 @@ Or via host cron:
 ```
 
 `restore.sh` reads the manifest before it asks anything: a full backup (`db.sql`,
-`redis.rdb`, `files.tar.gz`, `quarantine.tar.gz`) replaces the database, Redis and
+`redis.rdb` and the `files/` + `quarantine/` trees with their indexes - or, from before
+v2.37.0, `files.tar.gz` + `quarantine.tar.gz`) replaces the database, Redis and
 `data/files` + `data/quarantine`; a **pre-update backup** (`db.sql` + `redis.rdb`,
 see below) replaces the database and Redis only and leaves the files alone. A
-manifest of neither shape stops before anything is touched.
+manifest of neither shape stops before anything is touched. A full backup's trees are
+checked file by file against their indexes first; a missing, changed or extra file also
+stops it before anything is touched. The database is dropped and re-imported only once
+MariaDB's own healthcheck passes (up to 120 s); if it never does, `restore.sh` stops
+there without dropping the database - check `docker compose logs db` and run it again.
 
 ### Restoring a pre-update backup
 
@@ -374,7 +405,12 @@ data, port - never touches the live stack), runs `alembic upgrade head`, then
 `scripts/restore_validate.py` (row counts, on-disk files, no orphan FKs, schema at
 head), and records success in `backups/LAST_SUCCESSFUL_DRILL`. It refuses an
 auto-selected backup older than `DRILL_MAX_BACKUP_AGE_HOURS` (default 48), so a
-drill cannot report green once backups have stopped arriving.
+drill cannot report green once backups have stopped arriving. It also fails a backup
+whose dump declares fewer than 5 tables or that restores no user account, and checks
+every live file in the configured storage (S3 included). The drill builds its throwaway
+copy under `backups/` (`.drill-*`) - not in `/tmp`, which is RAM on many hosts - so it
+needs free space there for the database plus every file; set `DRILL_WORKDIR` in the
+unit (`Environment=`) to use another disk.
 
 > **Neither the backup nor the drill runs until you schedule it.** The units in
 > `scripts/ops/` ship with the repo; shipping is not scheduling. Install and
@@ -390,7 +426,7 @@ drill cannot report green once backups have stopped arriving.
 > ```
 >
 > The units are copied, not symlinked, so re-copy and `daemon-reload` after
-> changing them. Both carry `OnFailure=fileheron-alert-failure@%n.service`, which
+> changing them or upgrading to a release that changes them. Both carry `OnFailure=fileheron-alert-failure@%n.service`, which
 > emails the app's admins - install that unit too, or a failed backup is only a
 > `failed` unit and a journald line. Set `BACKUP_RESTIC_REPO`/`BACKUP_RESTIC_PASSWORD` if you want the
 > archive pushed offsite; unset means local-only.
@@ -404,8 +440,17 @@ Prefer the **in-app self-update**: `/admin/system` polls GitHub (filtered to bac
 one-click rollback. Manual path:
 
 ```bash
-git pull && docker compose pull && docker compose up -d --build
+git fetch --tags && git merge --ff-only vX.Y.Z      # the release tag, never main
+sed -i 's/^FH_TAG=.*/FH_TAG=vX.Y.Z/' .env
+./scripts/backup.sh
+./scripts/deploy.sh                                  # verifies the image signatures, pulls by digest, rolls the app
+docker compose up -d                                 # then the infra services the release changes
 ```
+
+Never `git pull`: main carries database/Redis pin changes before they are released, and
+`docker compose up -d` would apply them under the released app with no backup (MariaDB
+upgrades itself in place). A plain `docker compose pull` checks no signature - use
+`scripts/deploy.sh`.
 
 **Release channel.** Each release is published for testing first and promoted once it
 has run on testing instances for at least two days. **Stable** - the default - offers
@@ -414,7 +459,11 @@ the instance helps prove it. Choose it under **Status & updates**, above the aut
 update settings; it applies to manual and automatic updates alike, and the page marks a
 release that has not been promoted yet as a *Testing release*. Switching back to Stable
 never goes back a version: the instance keeps the one it runs until a newer stable
-release is out. `install.sh` and `FH_TAG=latest` always mean the newest stable release.
+release is out. `FH_TAG=latest` and a fresh `install.sh` mean the newest stable release;
+`install.sh` then pins the release it installed (`FH_TAG=vX.Y.Z`). Re-running `install.sh`
+fast-forwards the checkout to the release tag (it stops if the checkout has local commits
+or has diverged); without `--tag` it keeps the version `.env` pins, and it never installs
+one older than the running version.
 
 **Automatic updates** are off by default. Turn them on under **Status & updates**; it
 asks for your password, because they install releases without anyone entering it.
@@ -487,6 +536,14 @@ expression matches it. The database, Redis, ClamAV and tusd images are pinned by
 `docker-compose.yml`, so a rebuild on Docker Hub arrives only with a release
 that moves the pin, applied by the next update like any other infra change.
 
+`install.sh` and `scripts/deploy.sh` apply the same policy before they pull: cosign runs
+in a throwaway `alpine` container (so they need Docker Hub, the Alpine package mirror
+and Sigstore reachable), every app image must be signed for the one release, and it is
+then pulled by the verified digest. Either fails closed: a missing or wrong signature, or
+a check that cannot run, stops it with nothing pulled or changed. Turn the check off with
+`SHIM_REQUIRE_SIGNATURE=false` - in `.env`, or in the environment for a first
+`install.sh` (set it in `.env` too, which the stack and the updater read).
+
 **When the infra step is skipped** the app update still runs, and the job shows
 a warning with the manual command:
 
@@ -512,10 +569,16 @@ Update dialog from the following update on.
 
 **Scripted deploy / rollback (bootstrap + hotpatch).** `scripts/deploy.sh` pulls
 the GHCR images for `FH_TAG`, taken from the environment first and `.env` second
-(so `FH_TAG=v1.2.3 scripts/deploy.sh` works), defaulting to `latest`.
+(so `FH_TAG=v1.2.3 scripts/deploy.sh` works), defaulting to `latest`. For a release
+(`vX.Y.Z`, or `latest`, which it resolves to the release its signatures name) it first
+verifies every image's signature as above and exits **4** with nothing pulled if any is
+missing or names another release; `dev-*` builds are never signed as a release and need
+`SHIM_REQUIRE_SIGNATURE=false`. Releases before v2.29.0 carry no signature. `local-*`
+tags build and are never checked.
 
 If the pull fails it does **not** blindly build: with every image already present
-locally at that tag it proceeds with those and builds nothing, and for a published
+locally (at its verified digest; at that tag with the check off) it proceeds with those
+and builds nothing, and for a published
 release tag (`vX.Y.Z`) it **fails with exit 3** rather than building - a local
 build is not that release, and tagging it as one would overwrite the very image a
 rollback needs. The build-from-source fallback remains for first install and for
@@ -527,7 +590,8 @@ next deploy tries GHCR again.
 the target as `:latest` instead, which left `.env` still naming the broken version
 so the next pull silently undid the rollback.) It requires the four service images
 locally; the `updater-executor` image is not required, since the in-app updater
-pulls that itself.
+pulls that itself. `rollback.sh` pulls nothing: it runs images already on the host,
+which a verified deploy, install or update put there.
 
 Prefer the in-app updater for routine upgrades - it maintains its own rollback
 state (`data/updater/rollback_target.json`) that a manual `FH_TAG` flip leaves
@@ -565,6 +629,7 @@ defaults: [ARQ workers + cron](developer-guide.md#arq-workers--cron).
 ## Operator escape hatches
 
 - **Lost admin access** - `docker compose exec backend python scripts/promote_user.py <email>`.
+- **Lost second factor** (authenticator and recovery codes both gone) - `docker compose exec backend python scripts/reset_2fa.py <email>` removes the user's TOTP and recovery codes and signs them out everywhere; add `--passkeys` to remove their passkeys too. The run is in the audit log as `two_factor_reset`. Where 2FA is required, they set it up again at their next sign-in. For an admin who also lost admin access, run `promote_user.py` as well.
 - **Leave encryption at rest** (or roll back to a release from before it) - `docker compose exec backend python scripts/decrypt_files_at_rest.py --turn-off` decrypts every stored file; add `--purge-now` before such a rollback so no replaced copy is left behind. See [Encryption at rest](#encryption-at-rest).
 - **Bypass ClamAV in CI/dev** - `AV_SKIP=true` (boot refuses `production + true`).
 - **Rotate `JWT_SECRET`** - `docker compose exec backend python /app/scripts/rotate_jwt_secret.py` re-encrypts every
@@ -575,4 +640,4 @@ defaults: [ARQ workers + cron](developer-guide.md#arq-workers--cron).
   with `OLD_JWT_SECRET`/`NEW_JWT_SECRET` set (`--dry-run` first; safe to re-run
   after a crash), update `.env`, restart backend + worker. Rotating *without* it
   locks out every TOTP user and breaks SSO, the stored SMTP password,
-  public-link re-view and every active secret. All sessions invalidate (forced re-login) - plan a window.
+  public-link re-view and every active secret. The script ends every session in the same transaction (revokes every refresh token and stamps `sessions_invalidated_at`), so every user signs in again - plan a window. API tokens are NOT affected (unkeyed hashes); revoke them on the API-tokens page if they may have leaked too.

@@ -9,11 +9,14 @@ disclosure.
 Security fixes are published for the **latest released version** (see the
 [Releases](https://github.com/phoen-ix/fileHeron/releases) page) on both tracks:
 
-- **Server** - the newest `vX.Y.Z` tag / GHCR image.
+- **Server** - the newest `vX.Y.Z` release / GHCR image.
 - **Desktop client** - the newest `client-vX.Y.Z` release.
 
 Older releases do not receive backported fixes. Operators should track the
-latest release; the server offers an in-app Update for this.
+latest release; the server offers an in-app Update for this. A server tag is
+published as a pre-release first: instances on the *Testing* release channel
+are offered it at once, instances on *Stable* (the default) once it is promoted -
+after 48 hours on a testing instance, or sooner for an urgent fix.
 
 ## Reporting a vulnerability
 

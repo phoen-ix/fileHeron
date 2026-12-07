@@ -27,6 +27,11 @@ User=getafix
 Group=getafix
 WorkingDirectory=/opt/fileHeron
 ExecStart=/opt/fileHeron/scripts/restore_drill_e2e.sh
-# DB import + forward-migration + validate can take a few minutes.
-TimeoutStartSec=1800
+# Checks every backed-up file against its index, copies the trees into the
+# throwaway workspace, imports the DB, migrates and validates: hours on a large
+# store. The workspace needs free space for one copy of data/files and the
+# database; it is beside the backups unless DRILL_WORKDIR names another disk
+# (never a tmpfs such as /tmp):
+#Environment=DRILL_WORKDIR=/srv/fileheron-drill
+TimeoutStartSec=6h
 Nice=10

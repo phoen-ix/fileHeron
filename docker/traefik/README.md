@@ -27,8 +27,11 @@ proxies external HTTPS to those local ports.
 3. **Body-size limits matter for uploads - but scope them to the
    direct-upload path only.** The SPA uploads <100 MB files via
    `POST /api/uploads/direct`; cap that with the `buffering` middleware
-   at `MAX_DIRECT_UPLOAD_BYTES + 10%`. (The backend also enforces the
-   cap with a `413`, so this is defense-in-depth.)
+   at `MAX_DIRECT_UPLOAD_BYTES + 10%`. An admin can lower that setting but
+   not raise it past 100 MB, so the sample's 110 MiB fits every value. (The
+   backend also enforces the cap with a `413`, so this is defense-in-depth.
+   Do not copy nginx's 1 GiB `client_max_body_size` here: this middleware
+   spools every body it accepts to disk before the backend sees a byte.)
 4. **NEVER put the `buffering` middleware on `/api/` or `/uploads/`.**
    Traefik's `buffering` middleware buffers **responses** too
    (`maxResponseBodyBytes` defaults to *unlimited*), so a multi-GB
@@ -177,14 +180,14 @@ http:
           X-Forwarded-Proto: "https"
 
     fileheron-large-body:
-      # Adjust to MAX_DIRECT_UPLOAD_BYTES + headroom (~110 MiB for the
-      # 100 MB default). Attach ONLY to fileheron-api-upload - Traefik's
-      # buffering middleware ALSO buffers responses (memResponseBodyBytes
-      # 1 MB in RAM, the rest spooled to disk, maxResponseBodyBytes
-      # unlimited by default), which would break large downloads. The
-      # direct-upload response is tiny JSON, so buffering it is harmless.
+      # MAX_DIRECT_UPLOAD_BYTES + ~10% (rule 3). Attach ONLY to
+      # fileheron-api-upload - Traefik's buffering middleware ALSO buffers
+      # responses (memResponseBodyBytes 1 MB in RAM, the rest spooled to disk,
+      # maxResponseBodyBytes unlimited by default), which would break large
+      # downloads. The direct-upload response is tiny JSON, so buffering it is
+      # harmless.
       buffering:
-        maxRequestBodyBytes: 1073741824  # 1 GiB, matching nginx client_max_body_size
+        maxRequestBodyBytes: 115343360  # 110 MiB: the setting's 100 MB ceiling + ~10%
         memRequestBodyBytes: 6291456    # 6 MiB in RAM before spilling to disk
 ```
 
@@ -228,9 +231,12 @@ The same trick sidesteps a `Path()`-scoped body cap such as
 `fileheron-api-upload`. If you run a shared entrypoint you may not be free to
 change that setting, so do not rely on the proxy for this:
 
-1. **Set `TUS_HOOK_ALLOWED_IPS`** to the tusd container's address. It is
-   enforced in the application (`routers/tus_hooks.py`), so no proxy path
-   handling can bypass it.
+1. **Set `TUS_HOOK_ALLOWED_IPS=tusd`** - the compose service NAME, which the
+   backend resolves on every hook. Not tusd's address: it changes whenever the
+   container is recreated (an update can do that), and every resumable upload
+   would then be refused with 403 `TUS_HOOK_FORBIDDEN`. It is enforced in the
+   application (`routers/tus_hooks.py`), so no proxy path handling can bypass
+   it.
 2. The **HMAC envelope** signed with `TUS_HOOK_SECRET` is always required and is
    the load-bearing control. Keep that secret strong; the backend refuses to
    boot in production if it is still a placeholder.

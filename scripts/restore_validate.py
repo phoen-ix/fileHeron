@@ -9,8 +9,9 @@ Monday by trying to sign in.
 Checks:
 - Row counts visible for headline tables (users, shares, files,
   audit_log, public_links, oidc_providers, groups).
+- The database holds at least one account (a live instance has its admin).
 - Every `files` row with `state IN (ready_unscanned, clean, infected)`
-  has a `storage_path` whose file exists on disk.
+  has a `storage_path` the storage backend reports present (local disk or S3).
 - Every `share_recipients` row references a `share_id` that exists.
 - Sampled Fernet-encrypted fields actually DECRYPT under this instance's
   JWT_SECRET - and so do sampled files encrypted at rest, where any are.
@@ -55,6 +56,22 @@ def _check(name: str, ok: bool, detail: str = "") -> bool:
     marker = "PASS" if ok else "FAIL"
     print(f"  {marker}: {name}" + (f" - {detail}" if detail else ""))
     return ok
+
+
+def _file_exists_check():
+    """How a `File.storage_path` is looked up: through the storage backend.
+
+    It is a locator the backend interprets, never a path to open yourself. On
+    S3 it is an object key, which as a path resolves under /app, so every live
+    file read as missing and the drill failed every week on any S3 instance
+    holding files. Guarded like _check_encrypted_files: the drill copies this
+    file into whatever backend image the host runs."""
+    try:
+        from app.services.storage_backend import get_storage_backend
+    except ImportError:
+        return lambda sp: Path(sp).is_file()
+    exists = getattr(get_storage_backend(), "exists", None)
+    return exists if callable(exists) else (lambda sp: Path(sp).is_file())
 
 
 def _check_encrypted_files(db) -> bool:
@@ -125,6 +142,7 @@ def main() -> int:
     try:
         # 1. Row counts for headline tables.
         print("[validate] row counts:")
+        counts = {}
         for model in (
             User,
             Share,
@@ -134,12 +152,22 @@ def main() -> int:
             OIDCProvider,
             ShareRecipient,
         ):
-            n = db.query(model).count()
-            print(f"  {model.__tablename__}: {n}")
+            counts[model] = db.query(model).count()
+            print(f"  {model.__tablename__}: {counts[model]}")
 
         print("[validate] integrity:")
 
-        # 2. Files with storage_path point at files that exist on disk.
+        # 1b. A live instance always has an account (its admin). A dump that
+        # declared no tables restored onto an empty schema that alembic then
+        # built, and every check below passed on zero rows.
+        if not _check(
+            "the restored database holds accounts",
+            counts[User] > 0,
+            detail="" if counts[User] else "no users: the backup restored an empty instance",
+        ):
+            failed += 1
+
+        # 2. Files with storage_path exist where the storage backend keeps them.
         live_files = (
             db.execute(
                 select(File.id, File.storage_path).where(
@@ -150,13 +178,10 @@ def main() -> int:
             )
             .all()
         )
-        missing = [
-            (fid, sp)
-            for (fid, sp) in live_files
-            if not sp or not Path(sp).is_file()
-        ]
+        exists = _file_exists_check()
+        missing = [(fid, sp) for (fid, sp) in live_files if not sp or not exists(sp)]
         if not _check(
-            f"all {len(live_files)} live files exist on disk",
+            f"all {len(live_files)} live files exist in storage",
             len(missing) == 0,
             detail=(
                 f"{len(missing)} missing; first: {missing[0][0]} -> {missing[0][1]}"

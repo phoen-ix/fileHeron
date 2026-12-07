@@ -163,13 +163,16 @@ def test_the_drill_waits_for_mariadbs_own_healthcheck_not_a_bare_select() -> Non
     test_the_mariadb_runner_cleans_up_after_itself); this keeps the two in step.
     """
     drill = (_SCRIPTS / "restore_drill_e2e.sh").read_text()
-    assert "innodb_initialized" in drill, (
-        "the drill's db readiness must be mariadb's own healthcheck, not a bare SELECT"
-    )
-    assert not re.search(r'mariadb -uroot -e "SELECT 1" >/dev/null 2>&1 && break', drill), (
-        "the drill breaks out of its readiness loop on the first SELECT again - "
-        "that can be the init server, which is then shut down"
-    )
+    # restore.sh too (I1-10): the documented "MariaDB cannot read its datadir"
+    # recovery runs it onto a FRESH datadir, the drill's situation exactly.
+    for name in ("restore_drill_e2e.sh", "restore.sh"):
+        text = (_SCRIPTS / name).read_text()
+        assert "healthcheck.sh --connect --innodb_initialized" in text, (
+            f"{name}: db readiness must be mariadb's own healthcheck, not a bare SELECT"
+        )
+        assert '"SELECT 1"' not in text, (
+            f"{name}: a SELECT 1 readiness probe again - it can answer from the init server, which is then shut down"
+        )
     assert re.search(r'\[ "\$db_ready" = "1" \] \|\| fail', drill), (
         "the drill must fail only once the retry budget is exhausted, never on a "
         "single un-retried re-test after the loop"
@@ -610,6 +613,7 @@ def test_the_drill_defaults_to_latest(tmp_path: Path) -> None:
 _STUB_DOCKER = """#!/bin/sh
 echo "docker $*" >> "$DOCKER_LOG"
 case "$*" in
+  *"healthcheck.sh"*) [ -z "${STUB_DB_NEVER_READY:-}" ] || exit 1 ;;
   "compose ps -q redis") echo cid ;;
   *"redis-cli DBSIZE"*) echo "${STUB_DBSIZE:-3}" ;;
   *"valkey-check-rdb"*) [ -n "${STUB_RDB_CHECK:-}" ] && cat "$STUB_RDB_CHECK" ;;
@@ -627,6 +631,7 @@ def _restore_fixture(tmp_path: Path, artifacts: dict[str, bytes]) -> tuple[Path,
     root = tmp_path / "root"
     (root / "scripts").mkdir(parents=True)
     shutil.copy(_SCRIPTS / "restore.sh", root / "scripts" / "restore.sh")
+    shutil.copytree(_SCRIPTS / "lib", root / "scripts" / "lib")
     (root / ".env").write_text("DB_ROOT_PASSWORD=x\n")
     (root / "data" / "files").mkdir(parents=True)
     (root / "data" / "files" / "sentinel.bin").write_text("an upload\n")
@@ -642,6 +647,10 @@ def _restore_fixture(tmp_path: Path, artifacts: dict[str, bytes]) -> tuple[Path,
     bindir.mkdir()
     (bindir / "docker").write_text(_STUB_DOCKER)
     (bindir / "docker").chmod(0o755)
+    # The readiness loops sleep between probes; a probe the stub refuses would
+    # otherwise wait out the real budget.
+    (bindir / "sleep").write_text("#!/bin/sh\nexit 0\n")
+    (bindir / "sleep").chmod(0o755)
     log = tmp_path / "docker.log"
     log.write_text("")
     env = {"PATH": f"{bindir}:/usr/bin:/bin", "DOCKER_LOG": str(log)}
@@ -885,3 +894,420 @@ def test_the_throwaway_stacks_compose_works_after_the_scripts_cd_into_e2e(script
     assert len(files) >= 2, args
     for f in files:
         assert (_ROOT / "e2e" / f).resolve().is_file(), f"{script}: compose names {f}, which does not exist from e2e/"
+
+
+# --- audit 2026-12 (I1-06, I1-10, I1-13, I1-19): the drill, restore and backup ---
+#
+# The nightly backup keeps data/files and data/quarantine as trees copied with
+# `rsync --link-dest` (scripts/lib/backup-tree.sh), not as gzipped tarballs: seven
+# full tarballs on the data disk did not scale, and gzip over ciphertext ran past
+# the unit's timeout. Each test runs the scripts' own text under bash.
+
+_TREE_LIB = _SCRIPTS / "lib" / "backup-tree.sh"
+# Names a line-oriented index would mangle.
+_ODD_NAMES = ("plain.bin", "sp ace.bin", "new\nline.bin", "back\\slash.bin", "tab\there.bin")
+
+
+def _bash(script: str, *, cwd: Path | None = None, env: dict[str, str] | None = None):
+    import os
+    import shutil
+    import subprocess
+
+    bash = shutil.which("bash")
+    assert bash, "bash is required to exercise the ops scripts"
+    # S603: an absolute bash running this repo's own script text.
+    return subprocess.run(  # noqa: S603
+        [bash, "-c", script],
+        cwd=cwd,
+        env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **(env or {})},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def _index(backup: Path, tree: str, prev: Path | None = None) -> None:
+    r = _bash(f'set -euo pipefail\n. "{_TREE_LIB}"\ntree_index "{backup}" "{tree}" "{prev or ""}"\n')
+    assert r.returncode == 0, r.stderr
+
+
+def _manifest(dest: Path) -> None:
+    """backup.sh's own step 4, so the restore and drill tests read what it writes."""
+    src = (_SCRIPTS / "backup.sh").read_text(encoding="utf-8")
+    section = src[src.index("# 4. Manifest with sha256s.") : src.index("# 4b. Promote")]
+    r = _bash(f'set -euo pipefail\nDEST="{dest}"\n' + section)
+    assert r.returncode == 0, r.stderr
+
+
+def _verify(backup: Path, tree: str):
+    return _bash(f'. "{_TREE_LIB}"\ntree_verify "{backup}" "{tree}"\n')
+
+
+def _records(index: Path) -> dict[str, tuple[str, str]]:
+    """path -> (sha256, device:inode), from the NUL-terminated index."""
+    out = {}
+    for rec in index.read_bytes().split(b"\0"):
+        if rec:
+            digest, key, path = rec.decode().split("\t", 2)
+            out[path] = (digest, key)
+    return out
+
+
+def _tree(root: Path, tree: str, files: dict[str, bytes]) -> None:
+    for name, data in files.items():
+        p = root / tree / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+
+
+def test_a_tree_index_lists_every_file_by_its_bytes_whatever_its_name(tmp_path: Path) -> None:
+    import hashlib
+
+    backup = tmp_path / "b"
+    files = {f"2026/09/{n}": n.encode() for n in _ODD_NAMES}
+    _tree(backup, "files", files)
+    _index(backup, "files")
+    recs = _records(backup / "files.index")
+    assert {p: d for p, (d, _k) in recs.items()} == {
+        f"files/{n}": hashlib.sha256(data).hexdigest() for n, data in files.items()
+    }
+    assert _verify(backup, "files").returncode == 0
+
+
+def test_tree_verify_finds_a_changed_a_missing_and_an_extra_file(tmp_path: Path) -> None:
+    backup = tmp_path / "b"
+    _tree(backup, "files", {n: n.encode() for n in _ODD_NAMES})
+    _index(backup, "files")
+    (backup / "files" / "new\nline.bin").write_bytes(b"bit rot")
+    r = _verify(backup, "files")
+    assert r.returncode == 1 and "missing or changed" in r.stderr, r.stderr
+    _index(backup, "files")
+    (backup / "files" / "sp ace.bin").unlink()
+    assert _verify(backup, "files").returncode == 1
+    _index(backup, "files")
+    (backup / "files" / "stray.bin").write_bytes(b"x")
+    r = _verify(backup, "files")
+    assert r.returncode == 1 and "holds 5 files" in r.stderr and "lists 4" in r.stderr, r.stderr
+
+
+def test_a_hard_linked_file_takes_its_hash_from_the_previous_index(tmp_path: Path) -> None:
+    """The point of --link-dest: a night costs what changed. A file rsync linked
+    to the previous backup is the same inode, so its hash is read from that
+    index, never from the file. Proven by planting a wrong hash there: it is
+    carried over (and the full check then catches it, as it must)."""
+    import hashlib
+    import os
+
+    prev, new = tmp_path / "2026-12-01_030000", tmp_path / "2026-12-02_030000"
+    _tree(prev, "files", {"same.bin": b"unchanged", "changed.bin": b"old"})
+    _index(prev, "files")
+    planted = "f" * 64
+    index = prev / "files.index"
+    raw = index.read_bytes()
+    real = hashlib.sha256(b"unchanged").hexdigest().encode()
+    assert real in raw
+    index.write_bytes(raw.replace(real, planted.encode()))
+    (new / "files").mkdir(parents=True)
+    os.link(prev / "files" / "same.bin", new / "files" / "same.bin")
+    (new / "files" / "changed.bin").write_bytes(b"new")
+    _index(new, "files", prev)
+    recs = _records(new / "files.index")
+    assert recs["files/same.bin"][0] == planted, "a linked file was read again"
+    assert recs["files/changed.bin"][0] == hashlib.sha256(b"new").hexdigest()
+    assert _verify(new, "files").returncode == 1
+
+
+_STUB_RSYNC = """#!/bin/sh
+printf '%s\\n' "$*" >> "$RSYNC_LOG"
+for a in "$@"; do last2=$last1; last1=$a; done
+mkdir -p "$last1" && cp -a "$last2". "$last1"
+exit "${STUB_RSYNC_EXIT:-0}"
+"""
+
+
+def _backup_tree_run(tmp_path: Path, rsync_exit: int = 0, *, real_rsync: bool = False):
+    """backup.sh's own step 2 (choose the previous backup, copy and index both
+    trees) into a staging DEST, with rsync stubbed unless real_rsync."""
+    src = (_SCRIPTS / "backup.sh").read_text(encoding="utf-8")
+    section = src[src.index("# 2. Files + quarantine, against") : src.index("# 3. Valkey snapshot")]
+    root = tmp_path / "root"
+    dest = root / "backups" / ".partial-2026-12-05_030000"
+    dest.mkdir(parents=True, exist_ok=True)
+    env = {}
+    if not real_rsync:
+        bindir = tmp_path / "bin"
+        bindir.mkdir(exist_ok=True)
+        (bindir / "rsync").write_text(_STUB_RSYNC)
+        (bindir / "rsync").chmod(0o755)
+        env = {
+            "PATH": f"{bindir}:/usr/bin:/bin",
+            "RSYNC_LOG": str(tmp_path / "rsync.log"),
+            "STUB_RSYNC_EXIT": str(rsync_exit),
+        }
+    script = f'set -euo pipefail\nROOT="{root}"\nDEST="{dest}"\n. "{_TREE_LIB}"\n' + section + "echo REACHED\n"
+    return root, dest, _bash(script, env=env)
+
+
+def _complete_backup(root: Path, stamp: str, *, tree: bool) -> Path:
+    b = root / "backups" / stamp
+    _tree(b, "files", {"2026/09/a.bin": b"a"})
+    (b / "quarantine").mkdir()
+    if tree:
+        _index(b, "files")
+        _index(b, "quarantine")
+    (b / "manifest.txt").write_text("x  db.sql\n")
+    return b
+
+
+def test_the_backup_links_against_the_newest_complete_tree_backup(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    _tree(root / "data", "files", {"2026/09/a.bin": b"a", "b.bin": b"b"})
+    _tree(root / "data", "quarantine", {"s/q.bin": b"q"})
+    good = _complete_backup(root, "2026-12-01_030000", tree=True)
+    _complete_backup(root, "2026-12-02_030000", tree=False)  # a tarball-era backup: nothing to link to
+    unfinished = root / "backups" / "2026-12-03_030000"  # no manifest: never complete
+    _tree(unfinished, "files", {"x": b"x"})
+    _index(unfinished, "files")
+    _root, dest, r = _backup_tree_run(tmp_path)
+    assert r.returncode == 0 and "REACHED" in r.stdout, r.stderr
+    log = (tmp_path / "rsync.log").read_text()
+    assert f"--link-dest={good}/files " in log and f"--link-dest={good}/quarantine " in log, log
+    # rsync's default compares mtimes in whole seconds, and linked a same-size
+    # rewrite within the second to the old bytes (test_two_real_nights_...).
+    assert all("--modify-window=-1" in line for line in log.splitlines()), log
+    assert _verify(dest, "files").returncode == 0 and _verify(dest, "quarantine").returncode == 0
+
+
+def test_the_first_tree_backup_copies_in_full(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    _tree(root / "data", "files", {"a.bin": b"a"})
+    (root / "data" / "quarantine").mkdir(parents=True)
+    _complete_backup(root, "2026-12-02_030000", tree=False)
+    _root, _dest, r = _backup_tree_run(tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert "--link-dest" not in (tmp_path / "rsync.log").read_text()
+    assert "in full" in r.stdout
+
+
+def test_a_file_vanishing_mid_copy_warns_and_any_other_rsync_error_is_fatal(tmp_path: Path) -> None:
+    """rsync's 24 is tar's old exit 1 - the expiry cron deleted a file during the
+    copy, which is complete for everything that still exists."""
+    for exit_code, ok in ((24, True), (23, False)):
+        case = tmp_path / str(exit_code)
+        _tree(case / "root" / "data", "files", {"a.bin": b"a"})
+        (case / "root" / "data" / "quarantine").mkdir(parents=True)
+        _root, dest, r = _backup_tree_run(case, exit_code)
+        if ok:
+            assert r.returncode == 0 and "REACHED" in r.stdout, r.stderr
+            assert "rsync exit 24" in (dest / "warnings.txt").read_text()
+        else:
+            assert r.returncode == 23 and "REACHED" not in r.stdout
+            assert "rsync failed on data/files" in r.stderr
+
+
+def test_two_real_nights_share_the_unchanged_bytes(tmp_path: Path) -> None:
+    import shutil
+
+    if not shutil.which("rsync"):
+        pytest.skip("rsync is not installed here (CI's runner has it)")
+    root = tmp_path / "root"
+    _tree(root / "data", "files", {"same.bin": b"same", "changes.bin": b"v1", "sp ace.bin": b"s"})
+    (root / "data" / "quarantine").mkdir(parents=True)
+    _root, first, r = _backup_tree_run(tmp_path, real_rsync=True)
+    assert r.returncode == 0, r.stderr
+    night1 = first.rename(root / "backups" / "2026-12-04_030000")
+    (night1 / "manifest.txt").write_text("x  db.sql\n")
+    (root / "data" / "files" / "changes.bin").write_bytes(b"v2")
+    _root, night2, r = _backup_tree_run(tmp_path, real_rsync=True)
+    assert r.returncode == 0, r.stderr
+    assert (night2 / "files" / "same.bin").stat().st_ino == (night1 / "files" / "same.bin").stat().st_ino
+    assert (night2 / "files" / "changes.bin").read_bytes() == b"v2"
+    assert (night1 / "files" / "changes.bin").read_bytes() == b"v1"
+    assert _verify(night2, "files").returncode == 0 and _verify(night1, "files").returncode == 0
+
+
+def _save_run(tmp_path: Path, replies: list[str]):
+    """backup.sh's own step 3 with `docker` answering SAVE from `replies`."""
+    src = (_SCRIPTS / "backup.sh").read_text(encoding="utf-8")
+    section = src[src.index("# 3. Valkey snapshot") : src.index("# 4. Manifest")]
+    (tmp_path / "replies").write_text("".join(f"{r}\n" for r in replies))
+    script = (
+        "set -euo pipefail\n"
+        f'DEST="{tmp_path}"\nCOUNT="{tmp_path}/count"\necho 0 > "$COUNT"\n'
+        "sleep() { :; }\n"
+        "docker() {\n"
+        '  case "$*" in\n'
+        # A file, not a variable: SAVE runs inside a command substitution.
+        f'    *"redis-cli SAVE"*) n=$(($(cat "$COUNT") + 1)); echo "$n" > "$COUNT"; sed -n "${{n}}p" "{tmp_path}/replies"; printf "\\r" ;;\n'
+        '    "compose ps -q redis") echo cid ;;\n'
+        "    cp*) echo COPIED ;;\n"
+        "  esac\n"
+        "}\n" + section
+    )
+    return _bash(script)
+
+
+def test_the_backup_reads_valkeys_save_reply(tmp_path: Path) -> None:
+    """redis-cli exits 0 on an error reply, so `SAVE > /dev/null` copied the
+    previous dump.rdb as tonight's whenever Valkey refused."""
+    ok = _save_run(tmp_path, ["OK"])
+    assert ok.returncode == 0 and "COPIED" in ok.stdout, ok.stderr
+    refused = _save_run(tmp_path, ["LOADING Valkey is loading the dataset in memory"])
+    assert refused.returncode == 1 and "COPIED" not in refused.stdout
+    assert "LOADING" in refused.stderr
+
+
+def test_the_backup_waits_out_an_automatic_bgsave(tmp_path: Path) -> None:
+    busy = "ERR Background save already in progress"
+    r = _save_run(tmp_path, [busy, busy, "OK"])
+    assert r.returncode == 0 and "COPIED" in r.stdout, r.stderr
+    r = _save_run(tmp_path, [busy] * 60)
+    assert r.returncode == 1 and "COPIED" not in r.stdout
+
+
+def _tree_backup(tmp_path: Path, files: dict[str, bytes]) -> tuple[Path, Path, dict[str, str]]:
+    root, backup, env = _restore_fixture(tmp_path, {"db.sql": b"-- dump\n", "redis.rdb": b"REDIS0012"})
+    _tree(backup, "files", files)
+    _tree(backup, "quarantine", {"s/q.bin": b"q"})
+    _index(backup, "files")
+    _index(backup, "quarantine")
+    _manifest(backup)
+    return root, backup, env
+
+
+def test_a_tree_backup_restores_its_trees(tmp_path: Path) -> None:
+    root, backup, env = _tree_backup(tmp_path, {"2026/09/a.bin": b"restored\n", "sp ace.bin": b"s"})
+    r = _run_restore(root, backup, env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not (root / "data" / "files" / "sentinel.bin").exists()
+    assert (root / "data" / "files" / "2026" / "09" / "a.bin").read_text() == "restored\n"
+    assert (root / "data" / "quarantine" / "s" / "q.bin").read_bytes() == b"q"
+    copied = root / "data" / "files" / "sp ace.bin"
+    assert copied.stat().st_ino != (backup / "files" / "sp ace.bin").stat().st_ino, (
+        "a link would let the app change the backup"
+    )
+
+
+def test_a_tree_that_does_not_match_its_index_changes_nothing(tmp_path: Path) -> None:
+    root, backup, env = _tree_backup(tmp_path, {"a.bin": b"a"})
+    (backup / "files" / "a.bin").write_bytes(b"bit rot")
+    r = _run_restore(root, backup, env)
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert Path(env["DOCKER_LOG"]).read_text() == "", "nothing may run before the trees are checked"
+    assert (root / "data" / "files" / "sentinel.bin").exists()
+
+
+def test_restore_stops_before_the_drop_when_the_database_never_becomes_ready(tmp_path: Path) -> None:
+    """The old loop gave SELECT 1 thirty tries and then ran DROP and the import
+    regardless (I1-10)."""
+    root, backup, env = _restore_fixture(
+        tmp_path, {"db.sql": b"-- dump\n", "redis.rdb": b"REDIS0012", "KIND": b"kind=pre-update\n"}
+    )
+    r = _run_restore(root, backup, {**env, "STUB_DB_NEVER_READY": "1"})
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "did not become ready" in r.stderr
+    log = Path(env["DOCKER_LOG"]).read_text()
+    assert "healthcheck.sh --connect --innodb_initialized" in log
+    assert "DROP DATABASE" not in log and "compose up -d\n" not in log
+
+
+def _drill_artifacts(backup: Path):
+    src = (_SCRIPTS / "restore_drill_e2e.sh").read_text(encoding="utf-8")
+    section = src[src.index('log "verifying artifacts ..."') : src.index("# --- load secrets/config from .env")]
+    script = (
+        "set -euo pipefail\n"
+        'log() { echo "[drill] $*"; }\n'
+        'fail() { echo "[drill] FAIL: $*" >&2; exit 1; }\n'
+        f'. "{_TREE_LIB}"\nBACKUP="{backup}"\n' + section + "echo ARTIFACTS_OK\n"
+    )
+    return _bash(script)
+
+
+def _drill_backup(tmp_path: Path, tables: int) -> Path:
+    b = tmp_path / f"backup-{tables}"
+    _tree(b, "files", {"a.bin": b"a"})
+    _tree(b, "quarantine", {"q.bin": b"q"})
+    _index(b, "files")
+    _index(b, "quarantine")
+    (b / "db.sql").write_text("-- MariaDB dump\n" + "".join(f"CREATE TABLE `t{i}` (id int);\n" for i in range(tables)))
+    (b / "redis.rdb").write_bytes(b"VALKEY081")
+    _manifest(b)
+    return b
+
+
+def test_the_drill_fails_a_dump_that_declares_no_table(tmp_path: Path) -> None:
+    """`grep -c` prints 0 AND exits 1 on no match, so `|| echo 0` made it "0\\n0",
+    the -lt test errored and the if took the PASS branch (I1-06)."""
+    r = _drill_artifacts(_drill_backup(tmp_path, 0))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "declares only 0 tables" in r.stderr
+    assert "integer expected" not in r.stderr
+    r = _drill_artifacts(_drill_backup(tmp_path, 3))
+    assert r.returncode == 1 and "declares only 3 tables" in r.stderr
+    r = _drill_artifacts(_drill_backup(tmp_path, 6))
+    assert r.returncode == 0 and "ARTIFACTS_OK" in r.stdout, r.stderr
+
+
+def test_the_drill_checks_a_tree_backup_against_its_indexes(tmp_path: Path) -> None:
+    b = _drill_backup(tmp_path, 6)
+    (b / "quarantine" / "q.bin").write_bytes(b"changed")
+    r = _drill_artifacts(b)
+    assert r.returncode == 1, r.stdout
+    assert "FAIL: quarantine/ matches quarantine.index" in r.stderr
+    assert "PASS: files/ matches files.index" in r.stdout
+
+
+def test_the_drill_builds_its_workspace_on_disk_not_in_tmp(tmp_path: Path) -> None:
+    """/tmp on the reference host is a 7.8 GB tmpfs; the workspace holds a
+    datadir and a copy of every file."""
+    src = (_SCRIPTS / "restore_drill_e2e.sh").read_text(encoding="utf-8")
+    start = src.index('DRILL_WORKDIR="${DRILL_WORKDIR:-')
+    end = src.index("\n", src.index('WORKSPACE="$(mktemp -d')) + 1
+    root = tmp_path / "root"
+    (root / "backups").mkdir(parents=True)
+    script = f'set -euo pipefail\nROOT="{root}"\n' + src[start:end] + 'echo "$WORKSPACE"\n'
+    r = _bash(script, env={"TMPDIR": str(tmp_path / "tmp")})
+    assert r.returncode == 0, r.stderr
+    assert Path(r.stdout.strip()).parent == root / "backups"
+    elsewhere = tmp_path / "scratch-disk"
+    r = _bash(script, env={"DRILL_WORKDIR": str(elsewhere)})
+    assert r.returncode == 0, r.stderr
+    assert Path(r.stdout.strip()).parent == elsewhere
+
+
+# --- audit 2026-12 (I1-14): the dev frontend lacked a config file its configs extend ---
+
+
+def test_the_dev_frontend_mounts_every_file_its_tsconfigs_reach() -> None:
+    """tsconfig.app.json and tsconfig.node.json `extends` ./tsconfig.base.json
+    (v2.35.0), and the overlay mounted neither it nor vitest.config.ts, which
+    tsconfig.node.json includes. Followed generically from every mounted
+    tsconfig - extends, references and includes - so the next file a config
+    starts to name is caught too."""
+    volumes = _dev_services()["frontend"]["volumes"]
+    mounts = {v.split(":")[1]: _ROOT / v.split(":")[0] for v in volumes}
+    assert "/app/tsconfig.json" in mounts, "vacuity guard: the overlay no longer mounts the root tsconfig"
+    todo = [p for p in mounts if re.fullmatch(r"/app/tsconfig[\w.]*\.json", p)]
+    seen: set[str] = set()
+    while todo:
+        target = todo.pop()
+        if target in seen:
+            continue
+        seen.add(target)
+        assert target in mounts, f"{target} is named by a mounted tsconfig and not mounted"
+        text = mounts[target].read_text(encoding="utf-8")
+        named = re.findall(r'"(?:extends|path)"\s*:\s*"([^"]+)"', text)
+        todo += [f"/app/{Path(n).as_posix().removeprefix('./')}" for n in named]
+        include = re.search(r'"include"\s*:\s*\[([^\]]*)\]', text)
+        for pattern in re.findall(r'"([^"]+)"', include.group(1)) if include else []:
+            first = pattern.split("/")[0]
+            assert f"/app/{first}" in mounts, f"{target} includes {pattern}; /app/{first} is not mounted"
+    assert {"/app/tsconfig.base.json", "/app/tsconfig.app.json", "/app/tsconfig.node.json"} <= seen
+
+
+def test_the_dev_frontend_healthcheck_avoids_busybox_localhost() -> None:
+    """Vite listens on 0.0.0.0 and busybox wget resolves `localhost` to ::1
+    first - the trap docker/frontend/Dockerfile records for nginx."""
+    test = _dev_services()["frontend"]["healthcheck"]["test"]
+    url = next(a for a in test if a.startswith("http://"))
+    assert url.startswith("http://127.0.0.1:"), url

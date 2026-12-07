@@ -30,6 +30,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
+# shellcheck source=lib/backup-tree.sh
+. "$SCRIPT_DIR/lib/backup-tree.sh"
 
 PROJECT="fileheron_drill"
 WORKSPACE=""
@@ -111,8 +113,16 @@ artifact_check() {
 
 artifact_check "manifest sha256s match" \
     bash -c "cd '$BACKUP' && sha256sum -c manifest.txt"
-artifact_check "files.tar.gz lists cleanly" tar -tzf "$BACKUP/files.tar.gz"
-artifact_check "quarantine.tar.gz lists cleanly" tar -tzf "$BACKUP/quarantine.tar.gz"
+# The file trees (scripts/lib/backup-tree.sh), or a backup from before them.
+if [ -f "$BACKUP/files.index" ]; then
+    LAYOUT=tree
+    artifact_check "files/ matches files.index" tree_verify "$BACKUP" files
+    artifact_check "quarantine/ matches quarantine.index" tree_verify "$BACKUP" quarantine
+else
+    LAYOUT=tarball
+    artifact_check "files.tar.gz lists cleanly" tar -tzf "$BACKUP/files.tar.gz"
+    artifact_check "quarantine.tar.gz lists cleanly" tar -tzf "$BACKUP/quarantine.tar.gz"
+fi
 artifact_check "db.sql has a SQL header" \
     bash -c "head -n 5 '$BACKUP/db.sql' | grep -qE '(MariaDB|MySQL|sqlite|^-- )'"
 artifact_check "redis.rdb has the REDIS or VALKEY magic header" \
@@ -120,7 +130,11 @@ artifact_check "redis.rdb has the REDIS or VALKEY magic header" \
 
 # A dump that parses but declares almost nothing is the dangerous case: it
 # passes every header check and restores an empty instance.
-create_count="$(grep -c '^CREATE TABLE' "$BACKUP/db.sql" 2>/dev/null || echo 0)"
+# `grep -c` with no match prints 0 AND exits 1, so the old `|| echo 0` made the
+# value "0\n0", the `-lt` test errored, and the `if` took the PASS branch: a dump
+# with no table at all passed the check written for one with too few.
+create_count="$(grep -c '^CREATE TABLE' "$BACKUP/db.sql" 2>/dev/null)" || true
+case "$create_count" in ''|*[!0-9]*) create_count=0 ;; esac
 log "  info: db.sql declares $create_count tables"
 if [ "$create_count" -lt 5 ]; then
     echo "[drill]   FAIL: db.sql declares only $create_count tables (expected dozens)" >&2
@@ -151,7 +165,15 @@ export FH_TAG
 log "drilling images FH_TAG=$FH_TAG"
 
 # --- isolated environment for every compose call ----------------------------
-WORKSPACE="$(mktemp -d "${TMPDIR:-/tmp}/fh-drill.XXXXXX")"
+# The workspace receives a fresh MariaDB datadir and a full copy of the file
+# trees, so it belongs on disk. It was `mktemp` under ${TMPDIR:-/tmp}, which the
+# unit does not set, and /tmp on the reference host is a 7.8 GB RAM-backed
+# tmpfs: once data/files and the database passed a few GB the drill failed with
+# ENOSPC and held that much host RAM while it ran. Default: beside the backups,
+# on the disk they already fill. DRILL_WORKDIR moves it.
+DRILL_WORKDIR="${DRILL_WORKDIR:-$ROOT/backups}"
+mkdir -p "$DRILL_WORKDIR"
+WORKSPACE="$(mktemp -d "$DRILL_WORKDIR/.drill-XXXXXX")"
 export COMPOSE_PROJECT_NAME="$PROJECT"
 export COMPOSE_HOST_ROOT="$WORKSPACE"
 export APP_BACKEND_PORT=18000          # off the live :8000
@@ -190,9 +212,16 @@ cp "$ROOT/docker/mariadb/init.sh" "$WORKSPACE/docker/mariadb/init.sh"
 # The UID-1000 containers must own the bind-mount dirs (see the data-dir gotcha).
 docker run --rm -v "$WORKSPACE/data":/d alpine:3.25.0 chown -R 1000:1000 /d >/dev/null
 
-log "extracting file archives ..."
-tar -C "$WORKSPACE/data" -xzf "$BACKUP/files.tar.gz"
-tar -C "$WORKSPACE/data" -xzf "$BACKUP/quarantine.tar.gz"
+if [ "$LAYOUT" = tree ]; then
+    # A copy, never hard links into the backup: the throwaway stack owns it.
+    log "copying the file trees ..."
+    cp -a --reflink=auto "$BACKUP/files/." "$WORKSPACE/data/files/"
+    cp -a --reflink=auto "$BACKUP/quarantine/." "$WORKSPACE/data/quarantine/"
+else
+    log "extracting file archives ..."
+    tar -C "$WORKSPACE/data" -xzf "$BACKUP/files.tar.gz"
+    tar -C "$WORKSPACE/data" -xzf "$BACKUP/quarantine.tar.gz"
+fi
 docker run --rm -v "$WORKSPACE/data":/d alpine:3.25.0 chown -R 1000:1000 /d/files /d/quarantine >/dev/null
 
 # --- bring up db + redis, restore into them ---------------------------------

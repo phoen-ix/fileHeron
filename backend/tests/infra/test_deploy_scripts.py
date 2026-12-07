@@ -53,11 +53,25 @@ _SERVICES = ("backend", "worker", "frontend", "updater-shim")
 
 _FAKE_DOCKER = """#!/usr/bin/env bash
 # Records every invocation to $FAKE_LOG. Behaviour knobs:
-#   FAKE_PULL_FAILS=1     -> `docker compose pull` exits 1
+#   FAKE_PULL_FAILS=1     -> `docker compose pull` and `docker pull` exit 1
 #   FAKE_PRESENT="a b"    -> refs that `docker image inspect` resolves
 #   FAKE_NO_IMAGES=1      -> `docker images` prints nothing (exit 0), which is
 #                            what real docker does for a repo with no local
 #                            images - the case that tripped `pipefail`
+#   FAKE_RUNNING=vX.Y.Z   -> the version label of the running backend
+#   FAKE_LATEST=vX.Y.Z    -> the version label of an image pulled as :latest
+# `docker run ... sh -c SCRIPT ARGS` runs SCRIPT - the signature verifier -
+# with this directory's fake cosign on PATH, so the scripts' own verifier is
+# what is tested.
+if [ "$1" = run ]; then
+  shift
+  while [ "$#" -gt 0 ] && [ "$1" != sh ]; do shift; done
+  if [ "$#" -lt 3 ] || [ "$2" != -c ]; then echo "run other" >> "$FAKE_LOG"; exit 0; fi
+  script=$3
+  shift 3
+  echo "run verifier $*" >> "$FAKE_LOG"
+  exec sh -c "$script" "$@"
+fi
 echo "$*" >> "$FAKE_LOG"
 case "$1 $2" in
   "compose pull")
@@ -65,11 +79,19 @@ case "$1 $2" in
   "compose up") exit 0 ;;
   "compose logs") exit 0 ;;
   "image inspect")
+      [ "$3" = "--format" ] && { echo "${FAKE_LATEST:-v7.7.7}"; exit 0; }
       for p in ${FAKE_PRESENT:-}; do [ "$p" = "$3" ] && exit 0; done; exit 1 ;;
 esac
 case "$1" in
-  inspect) echo healthy; exit 0 ;;
-  build|tag|rmi|pull) exit 0 ;;
+  inspect)
+      case "$*" in
+        *image.version*) [ -n "${FAKE_RUNNING:-}" ] || exit 1; echo "$FAKE_RUNNING" ;;
+        *) echo healthy ;;
+      esac
+      exit 0 ;;
+  pull)
+      [ "${FAKE_PULL_FAILS:-0}" = "1" ] && { echo "fake: pull failed" >&2; exit 1; }; exit 0 ;;
+  build|tag|rmi) exit 0 ;;
   # Must emit rows: deploy.sh's prune pipes through grep under `set -o
   # pipefail`, and an empty grep exits 1 and would abort the script.
   images)
@@ -79,14 +101,57 @@ esac
 exit 0
 """
 
+# Answers like the real `cosign verify` for an image the release workflow of
+# <owner>/fileHeron signed - <owner> from the ref - for the tag it is pulled
+# as, or for FAKE_LATEST when pulled as :latest. Its digest is the sha256 of
+# the repository name (_digest below). Knobs:
+#   FAKE_UNSIGNED="repo ..."       -> no signature at all on these
+#   FAKE_SIGNED_FOR="repo=vX ..."  -> their signature names vX: an older signed
+#                                     image re-tagged as the one asked for
+_FAKE_COSIGN = """#!/usr/bin/env bash
+echo "cosign $*" >> "$FAKE_LOG"
+if [ "$1 $2 $3" != "verify --certificate-oidc-issuer https://token.actions.githubusercontent.com" ]; then
+  echo "fake cosign: unexpected arguments $*" >&2; exit 2
+fi
+mode=$4 want=$5 ref=$6
+repo=${ref%:*} tag=${ref##*:}
+for r in ${FAKE_UNSIGNED:-}; do
+  [ "$r" = "$repo" ] && { echo "Error: no signatures found" >&2; exit 1; }
+done
+release=$tag
+[ "$tag" = latest ] && release=${FAKE_LATEST:-v7.7.7}
+for pair in ${FAKE_SIGNED_FOR:-}; do
+  [ "${pair%%=*}" = "$repo" ] && release=${pair#*=}
+done
+owner=${repo#ghcr.io/}
+owner=${owner%%/*}
+subject="https://github.com/$owner/fileHeron/.github/workflows/server-release.yml@refs/tags/$release"
+case "$mode" in
+  --certificate-identity) [ "$want" = "$subject" ] ;;
+  --certificate-identity-regexp) printf '%s\\n' "$subject" | grep -qE -- "$want" ;;
+  *) false ;;
+esac || { echo "Error: none of the expected identities matched, got subjects [$subject]" >&2; exit 1; }
+digest=$(printf %s "$repo" | sha256sum | cut -c1-64)
+printf '[{"critical":{"image":{"docker-manifest-digest":"sha256:%s"}},"optional":{"Subject":"%s"}}]\\n' "$digest" "$subject"
+"""
+
 _FAKE_GIT = """#!/usr/bin/env bash
 [ "$1" = "rev-parse" ] && { echo deadbeefcafe; exit 0; }
 exit 0
 """
 
 
-def _images(tag: str) -> str:
-    return " ".join(f"ghcr.io/phoen-ix/fileheron-{s}:{tag}" for s in _SERVICES)
+def _digest(repo: str) -> str:
+    import hashlib
+
+    return "sha256:" + hashlib.sha256(repo.encode()).hexdigest()
+
+
+def _images(tag: str, services: tuple[str, ...] = _SERVICES, owner: str = "phoen-ix") -> str:
+    """The refs `docker image inspect` finds for images present locally: each
+    by its tag and by the digest the fake cosign verifies for it."""
+    repos = [f"ghcr.io/{owner}/fileheron-{s}" for s in services]
+    return " ".join(f"{r}:{tag} {r}@{_digest(r)}" for r in repos)
 
 
 @pytest.fixture
@@ -94,6 +159,7 @@ def harness(tmp_path: Path):
     binp = tmp_path / "bin"
     binp.mkdir()
     (binp / "docker").write_text(_FAKE_DOCKER)
+    (binp / "cosign").write_text(_FAKE_COSIGN)
     (binp / "git").write_text(_FAKE_GIT)
     for f in binp.iterdir():
         f.chmod(0o755)
@@ -116,8 +182,14 @@ def harness(tmp_path: Path):
             "PATH": f"{binp}:{os.environ['PATH']}",
             "FAKE_LOG": str(log),
         }
-        e.pop("FH_TAG", None)
-        e.pop("GHCR_OWNER", None)
+        for name in (
+            "FH_TAG",
+            "GHCR_OWNER",
+            "SHIM_REQUIRE_SIGNATURE",
+            "SHIM_SIGNER_IDENTITY_RE",
+            "COMPOSE_PROJECT_NAME",
+        ):
+            e.pop(name, None)
         e.update(env)
         # S603/S607: argv is an absolute bash resolved here plus a path built
         # from this file's own constants - no untrusted input reaches it. Same
@@ -218,7 +290,7 @@ def test_a_forks_owner_in_dotenv_is_the_owner_whose_images_are_checked(harness, 
     ghcr.io/${GHCR_OWNER}/... (I1-04). rollback.sh sourced release-common.sh,
     which fixes REPO_OWNER, BEFORE .env: on a fork it looked for upstream's
     images, found none and exited 2, so the manual rollback did not work there."""
-    acme = " ".join(f"ghcr.io/acme/fileheron-{s}:v1.2.3" for s in _SERVICES)
+    acme = _images("v1.2.3", owner="acme")
     rc, out, log = harness(script, *args, FAKE_DOTENV_EXTRA="GHCR_OWNER=acme\n", FAKE_PRESENT=acme, **env)
     assert rc == 0, out
     inspected = [line.split()[2] for line in log.splitlines() if line.startswith("image inspect ")]
@@ -265,14 +337,22 @@ def test_latest_proceeds_when_every_image_is_already_local(harness) -> None:
     assert "build " not in log, log
 
 
-def test_a_published_tag_with_only_some_images_local_refuses(harness) -> None:
+# Both paths: with signatures checked (the default) every image must be local at
+# its verified digest; with SHIM_REQUIRE_SIGNATURE=false, `HAVE_ALL` at the tag.
+_BOTH_PATHS = pytest.mark.parametrize(
+    "signatures", [{}, {"SHIM_REQUIRE_SIGNATURE": "false"}], ids=["signed", "unsigned"]
+)
+
+
+@_BOTH_PATHS
+def test_a_published_tag_with_only_some_images_local_refuses(harness, signatures) -> None:
     """A partial pull must not roll a mixed-version stack.
 
     `HAVE_ALL` requires all four at the target tag; three-of-four is a refusal,
     not a deploy.
     """
-    partial = " ".join(f"ghcr.io/phoen-ix/fileheron-{s}:v4.0.0" for s in ("backend", "worker", "frontend"))
-    rc, out, log = harness("deploy.sh", FH_TAG="v4.0.0", FAKE_PULL_FAILS="1", FAKE_PRESENT=partial)
+    partial = _images("v4.0.0", ("backend", "worker", "frontend"))
+    rc, out, log = harness("deploy.sh", FH_TAG="v4.0.0", FAKE_PULL_FAILS="1", FAKE_PRESENT=partial, **signatures)
     assert rc == 3, f"expected refusal on a partial set, got {rc}:\n{out}"
     assert "compose up -d" not in log, f"rolled a mixed-version stack:\n{log}"
 
@@ -344,7 +424,8 @@ def test_a_dotenv_without_fh_tag_is_called_out(harness) -> None:
     assert "NOTE: deploying" not in out, f"false drift warning:\n{out}"
 
 
-def test_a_published_tag_missing_only_its_first_image_refuses(harness) -> None:
+@_BOTH_PATHS
+def test_a_published_tag_missing_only_its_first_image_refuses(harness, signatures) -> None:
     """Guards the accumulator, not just the outcome.
 
     `HAVE_ALL` is set once before the loop and only ever cleared inside it.
@@ -352,11 +433,8 @@ def test_a_published_tag_missing_only_its_first_image_refuses(harness) -> None:
     still passes a partial-presence test whose missing image happens to be last.
     This one omits the FIRST service, so that mutation is caught.
     """
-    partial = " ".join(
-        f"ghcr.io/phoen-ix/fileheron-{s}:v6.0.0"
-        for s in ("worker", "frontend", "updater-shim")  # backend absent
-    )
-    rc, out, log = harness("deploy.sh", FH_TAG="v6.0.0", FAKE_PULL_FAILS="1", FAKE_PRESENT=partial)
+    partial = _images("v6.0.0", ("worker", "frontend", "updater-shim"))  # backend absent
+    rc, out, log = harness("deploy.sh", FH_TAG="v6.0.0", FAKE_PULL_FAILS="1", FAKE_PRESENT=partial, **signatures)
     assert rc == 3, f"expected refusal when only the first image is missing, got {rc}:\n{out}"
     assert "compose up -d" not in log, f"rolled a mixed-version stack:\n{log}"
 
@@ -379,3 +457,306 @@ def test_both_scripts_take_the_service_list_from_one_place(harness) -> None:
         f"this test file's own _SERVICES {_SERVICES} has drifted from the scripts {m.group(1)} - "
         "it is a second copy of the same list and must track it"
     )
+
+
+# --- audit 2026-12 (I1-18): deploy.sh and install.sh check image signatures ---
+#
+# The in-app updater verified every image's signature; install.sh, deploy.sh and
+# the manual path pulled whatever GHCR served under the tag - the root
+# updater-shim included. Both scripts now run the updater's policy before
+# anything is pulled: cosign, keyless, the release workflow's identity on the
+# one release every image must be signed for. The fake cosign above answers
+# for the scripts' OWN verifier script, which the fake `docker run` executes.
+
+_SHIM = "ghcr.io/phoen-ix/fileheron-updater-shim"
+_IDENTITY = "https://github.com/phoen-ix/fileHeron/.github/workflows/server-release.yml@refs/tags/"
+
+
+def _lines(log: str, prefix: str) -> list[str]:
+    return [line for line in log.splitlines() if line.startswith(prefix)]
+
+
+def test_deploy_verifies_every_image_and_pulls_it_by_digest(harness) -> None:
+    rc, out, log = harness("deploy.sh", FH_TAG="v2.40.0")
+    assert rc == 0, out
+    verified = _lines(log, "cosign verify")
+    assert [line.split()[-1] for line in verified] == [f"ghcr.io/phoen-ix/fileheron-{s}:v2.40.0" for s in _SERVICES]
+    assert all(f"--certificate-identity {_IDENTITY}v2.40.0 " in line for line in verified), verified
+    for svc in _SERVICES:
+        repo = f"ghcr.io/phoen-ix/fileheron-{svc}"
+        assert f"pull -q {repo}@{_digest(repo)}" in log
+        assert f"tag {repo}@{_digest(repo)} {repo}:v2.40.0" in log
+    assert "compose pull" not in log, "a pull by tag after the check could fetch other bytes"
+    first_pull = log.index("pull -q ")
+    assert all(log.index(line) < first_pull for line in verified)
+
+
+@pytest.mark.parametrize("unsigned", [_SHIM, "ghcr.io/phoen-ix/fileheron-backend"])
+def test_deploy_refuses_an_unsigned_image_before_pulling_anything(harness, unsigned) -> None:
+    """The updater-shim most of all: it runs as root with the docker socket."""
+    rc, out, log = harness("deploy.sh", FH_TAG="v2.40.0", FAKE_UNSIGNED=unsigned)
+    assert rc == 4, out
+    assert "Nothing was pulled or changed" in out
+    assert not _lines(log, "pull") and not _lines(log, "compose ") and not _lines(log, "tag "), log
+
+
+def test_deploy_refuses_an_older_signed_image_under_a_newer_tag(harness) -> None:
+    """Signed, by the right workflow - for v2.39.0. Re-pointing a tag is what a
+    leaked registry token CAN do; making a v2.40.0 signature is not."""
+    rc, out, log = harness("deploy.sh", FH_TAG="v2.40.0", FAKE_SIGNED_FOR=f"{_SHIM}=v2.39.0")
+    assert rc == 4, out
+    assert not _lines(log, "pull"), log
+
+
+def test_latest_is_verified_as_the_one_release_it_names(harness) -> None:
+    rc, out, log = harness("deploy.sh", FH_TAG="latest", FAKE_LATEST="v2.41.0")
+    assert rc == 0, out
+    assert "signed for v2.41.0" in out, out
+    assert f"--certificate-identity {_IDENTITY}v2.41.0 {_SHIM}:latest" in log
+    assert f"tag {_SHIM}@{_digest(_SHIM)} {_SHIM}:latest" in log
+
+
+def test_latest_whose_images_name_different_releases_is_refused(harness) -> None:
+    """`latest` mid-promotion, or tampered: the stack would mix two releases."""
+    rc, out, log = harness("deploy.sh", FH_TAG="latest", FAKE_LATEST="v2.41.0", FAKE_SIGNED_FOR=f"{_SHIM}=v2.40.0")
+    assert rc == 4, out
+    assert not _lines(log, "pull"), log
+
+
+def test_a_dev_build_is_refused_unless_the_check_is_off(harness) -> None:
+    """dev-* builds are signed under refs/heads - never as a release - so no
+    check can pass; the updater refuses them too. Off, deploy.sh pulls by tag."""
+    rc, out, log = harness("deploy.sh", FH_TAG="dev-0123abcd")
+    assert rc == 4 and "SHIM_REQUIRE_SIGNATURE=false FH_TAG=dev-0123abcd" in out, out
+    assert log == "", log
+    rc, out, log = harness("deploy.sh", FH_TAG="dev-0123abcd", SHIM_REQUIRE_SIGNATURE="false")
+    assert rc == 0, out
+    assert "compose pull" in log and not _lines(log, "cosign")
+
+
+@pytest.mark.parametrize(
+    ("value", "checked"), [("false", False), ("No", False), ("0", False), ("flase", True), ("", True)]
+)
+def test_only_an_explicit_false_in_dotenv_turns_the_check_off(harness, value, checked) -> None:
+    rc, out, log = harness("deploy.sh", FH_TAG="v2.40.0", FAKE_DOTENV_EXTRA=f"SHIM_REQUIRE_SIGNATURE={value}\n")
+    assert rc == 0, out
+    assert bool(_lines(log, "cosign")) is checked, log
+    assert ("verification is OFF" in out) is not checked, out
+    assert ("compose pull" in log) is not checked, log
+
+
+def test_a_fork_with_its_own_identity_must_still_sign_for_the_tag(harness) -> None:
+    """SHIM_SIGNER_IDENTITY_RE replaces the identity, not the binding to the
+    release: a subject the expression matches, made for another release, is
+    refused - as in shim.sh."""
+    any_tag = r"^https://github\.com/phoen-ix/fileHeron/\.github/workflows/server-release\.yml@refs/tags/v.*$"
+    extra = f"SHIM_SIGNER_IDENTITY_RE={any_tag}\n"
+    rc, out, log = harness("deploy.sh", FH_TAG="v2.40.0", FAKE_DOTENV_EXTRA=extra)
+    assert rc == 0, out
+    assert all("--certificate-identity-regexp" in line for line in _lines(log, "cosign")), log
+    rc, out, _ = harness("deploy.sh", FH_TAG="v2.40.0", FAKE_DOTENV_EXTRA=extra, FAKE_SIGNED_FOR=f"{_SHIM}=v2.39.0")
+    assert rc == 4, out
+
+
+def test_a_local_build_is_never_checked(harness) -> None:
+    rc, out, log = harness("deploy.sh", FH_TAG="local-abc", FAKE_PULL_FAILS="1")
+    assert rc == 0 and "build " in log, out
+    assert not _lines(log, "cosign") and "verification is OFF" not in out
+
+
+# --- install.sh, run whole against fakes in a scratch tree --------------------
+
+_FAKE_INSTALL_GIT = """#!/usr/bin/env bash
+echo "git $*" >> "$FAKE_LOG"
+[ "$1" = -C ] && shift 2
+case "$1" in
+  clone) mkdir -p "$3/.git" && cp "$FAKE_REPO/.env.example" "$3/.env.example" ;;
+  merge) [ "${FAKE_MERGE_FAILS:-0}" = 1 ] && exit 1 ;;
+  rev-parse) echo 0123456789abcdef0123456789abcdef01234567 ;;
+esac
+exit 0
+"""
+
+
+@pytest.fixture
+def install(tmp_path: Path):
+    binp = tmp_path / "bin"
+    binp.mkdir()
+    (binp / "docker").write_text(_FAKE_DOCKER)
+    (binp / "cosign").write_text(_FAKE_COSIGN)
+    (binp / "git").write_text(_FAKE_INSTALL_GIT)
+    (binp / "openssl").write_text("#!/bin/sh\necho 5f3c0a5f3c0a5f3c0a5f3c0a5f3c0a5f3c0a5f3c0a5f3c0a5f3c0a5f3c0a5f3c\n")
+    for f in binp.iterdir():
+        f.chmod(0o755)
+    target = tmp_path / "fileHeron"
+    log = tmp_path / "log"
+
+    def run(*args: str, dotenv: str | None = None, **env: str):
+        """dotenv: an existing install's .env (a checkout is made for it)."""
+        if dotenv is not None:
+            (target / ".git").mkdir(parents=True, exist_ok=True)
+            shutil.copy(_ROOT / ".env.example", target / ".env.example")
+            (target / ".env").write_text(dotenv)
+        log.write_text("")
+        e = {**os.environ, "PATH": f"{binp}:{os.environ['PATH']}", "FAKE_LOG": str(log), "FAKE_REPO": str(_ROOT)}
+        for name in (
+            "FH_TAG",
+            "GHCR_OWNER",
+            "SHIM_REQUIRE_SIGNATURE",
+            "SHIM_SIGNER_IDENTITY_RE",
+            "COMPOSE_PROJECT_NAME",
+        ):
+            e.pop(name, None)
+        e.update(env)
+        bash = shutil.which("bash")
+        assert bash
+        # S603: an absolute bash running this repo's own installer, in a scratch tree.
+        p = subprocess.run(  # noqa: S603
+            [bash, str(_ROOT / "install.sh"), "--url=https://files.example.test", f"--dir={target}", *args],
+            capture_output=True,
+            text=True,
+            env=e,
+            timeout=120,
+            cwd=tmp_path,
+        )
+        dotenv_after = (target / ".env").read_text() if (target / ".env").exists() else ""
+        return p.returncode, p.stdout + p.stderr, log.read_text(), dotenv_after
+
+    return run
+
+
+def _existing_env(tag: str) -> str:
+    """An installed host's .env: the example, as install.sh copies it."""
+    import re
+
+    example = (_ROOT / ".env.example").read_text()
+    return re.sub(r"^FH_TAG=.*$", f"FH_TAG={tag}", example, flags=re.M)
+
+
+def _acted(log: str) -> list[str]:
+    """What changed the host: everything but the preflight and the check."""
+    quiet = ("compose version", "run verifier", "cosign verify", "inspect --format")
+    return [line for line in log.splitlines() if not line.startswith(quiet)]
+
+
+def _fh_tag(dotenv: str) -> str:
+    return [line for line in dotenv.splitlines() if line.startswith("FH_TAG=")][-1].removeprefix("FH_TAG=")
+
+
+def test_a_fresh_install_pins_the_verified_release_and_checks_out_its_tag(install) -> None:
+    rc, out, log, dotenv = install(FAKE_LATEST="v2.41.0")
+    assert rc == 0, out
+    assert _fh_tag(dotenv) == "v2.41.0", "latest must be pinned as the release it named"
+    assert " reset --hard --quiet refs/tags/v2.41.0" in log, log
+    assert log.index("cosign verify") < log.index("git clone"), "verify before anything is written"
+    assert f"tag {_SHIM}@{_digest(_SHIM)} {_SHIM}:v2.41.0" in log
+    assert "compose pull" not in log and "compose up -d" in log
+    assert log.index(f"tag {_SHIM}@") < log.index("compose up -d")
+
+
+def test_a_rerun_keeps_the_release_dotenv_pins(install) -> None:
+    """The testing-channel host of I1-03: v2.42.0 (unpromoted, migrated) while
+    :latest is v2.41.0. A re-run without --tag wrote `latest` and went back."""
+    rc, out, log, dotenv = install(dotenv=_existing_env("v2.42.0"), FAKE_LATEST="v2.41.0", FAKE_RUNNING="v2.42.0")
+    assert rc == 0, out
+    assert _fh_tag(dotenv) == "v2.42.0"
+    assert f"--certificate-identity {_IDENTITY}v2.42.0 {_SHIM}:v2.42.0" in log
+    assert " merge --ff-only refs/tags/v2.42.0" in log
+    assert "pull --ff-only" not in log, "main's HEAD is not a release (I1-12)"
+
+
+def test_no_run_installs_a_version_older_than_the_one_running(install) -> None:
+    before = _existing_env("v2.42.0")
+    rc, out, log, dotenv = install("--tag=latest", dotenv=before, FAKE_LATEST="v2.41.0", FAKE_RUNNING="v2.42.0")
+    assert rc == 1, out
+    assert "runs v2.42.0; v2.41.0 is older" in out, out
+    assert dotenv == before
+    assert not _lines(log, "git ") and not _acted(log), log
+    rc, out, _, _ = install("--tag=v2.42.1", dotenv=before, FAKE_RUNNING="v2.42.0")
+    assert rc == 0, out
+
+
+def test_an_unsigned_image_stops_the_install_before_it_clones(install, tmp_path) -> None:
+    rc, out, log, _ = install(FAKE_UNSIGNED=_SHIM)
+    assert rc == 1, out
+    assert not (tmp_path / "fileHeron").exists()
+    assert not _lines(log, "git ") and not _acted(log)
+
+
+def test_install_installs_releases_only(install) -> None:
+    rc, out, log, _ = install("--tag=dev-0123abcd")
+    assert rc == 1 and "installs releases" in out, out
+    assert not _acted(log) and not _lines(log, "git ")
+
+
+def test_a_checkout_that_cannot_fast_forward_stops_the_install(install) -> None:
+    before = _existing_env("v2.42.0")
+    rc, out, log, dotenv = install("--tag=v2.43.0", dotenv=before, FAKE_MERGE_FAILS="1")
+    assert rc == 1, out
+    assert dotenv == before
+    assert not [line for line in _acted(log) if not line.startswith("git ")], log
+
+
+def test_install_with_the_check_off_pins_what_latest_names(install) -> None:
+    rc, out, log, dotenv = install(SHIM_REQUIRE_SIGNATURE="false", FAKE_LATEST="v2.41.0")
+    assert rc == 0, out
+    assert "verification is OFF" in out
+    assert not _lines(log, "cosign")
+    assert _fh_tag(dotenv) == "v2.41.0"
+    assert "compose pull" in log
+    # .env still says true, and the in-app updater reads .env.
+    assert "SHIM_REQUIRE_SIGNATURE='false' came from the environment" in out, out
+
+
+# --- one policy, three copies -------------------------------------------------
+
+_BLOCK = r"^# --- BEGIN image signatures \(shared\).*?^# --- END image signatures \(shared\)[^\n]*$"
+
+
+def test_install_carries_the_signature_check_byte_for_byte() -> None:
+    """install.sh runs before a checkout exists to source from, so it carries
+    a copy of lib/release-common.sh's block; a copy must not drift."""
+    import re
+
+    lib = re.search(_BLOCK, (_SCRIPTS / "lib" / "release-common.sh").read_text(), re.M | re.S)
+    inst = re.search(_BLOCK, (_ROOT / "install.sh").read_text(), re.M | re.S)
+    assert lib and inst, "the shared block's markers are gone"
+    assert inst.group(0) == lib.group(0)
+
+
+def test_install_rolls_the_same_services_as_deploy() -> None:
+    import re
+
+    m = re.search(r"^INSTALL_SERVICES=\(([^)]*)\)", (_ROOT / "install.sh").read_text(), re.M)
+    assert m and tuple(m.group(1).split()) == _SERVICES
+
+
+def test_the_verifier_follows_the_updaters_policy() -> None:
+    """Same identity as shim.sh::verify_image, and the cosign and jq the shim
+    image installs (docker/updater-shim/Dockerfile)."""
+    import re
+
+    lib = (_SCRIPTS / "lib" / "release-common.sh").read_text()
+    shim = (_ROOT / "docker" / "updater-shim" / "shim.sh").read_text()
+    shape = "/fileHeron/.github/workflows/server-release.yml@refs/tags/"
+    assert f"https://github.com/$GHCR_OWNER{shape}$2" in shim
+    assert f'identity="https://github.com/$owner{shape}"' in lib
+    assert 'OIDC_ISSUER="https://token.actions.githubusercontent.com"' in shim
+    assert "issuer=https://token.actions.githubusercontent.com" in lib
+    dockerfile = (_ROOT / "docker" / "updater-shim" / "Dockerfile").read_text()
+    for pkg in ("cosign", "jq"):
+        pin = re.search(rf'"({pkg}=~[^"]+)"', dockerfile)
+        assert pin, f"the shim no longer installs {pkg} by apk"
+        assert f'"{pin.group(1)}"' in lib, f"the verifier's {pkg} pin differs from the shim's {pin.group(1)}"
+
+
+def test_a_rerun_over_an_env_without_a_newer_secret_adds_it(install) -> None:
+    """gen_secret's grep found no SETUP_TOKEN line, exited 1, and pipefail plus
+    set -e ended the install there, silently."""
+    import re
+
+    old = re.sub(r"^SETUP_TOKEN=.*\n", "", _existing_env("v2.42.0"), flags=re.M)
+    assert "SETUP_TOKEN" not in old.replace("# ", "")
+    rc, out, _, dotenv = install(dotenv=old, FAKE_RUNNING="v2.42.0")
+    assert rc == 0, out
+    assert re.search(r"^SETUP_TOKEN=[0-9a-f]{64}$", dotenv, re.M), dotenv

@@ -76,18 +76,26 @@ services:
     # prod list completely.
     ports: !override
       - "127.0.0.1:${APP_FRONTEND_PORT:-8080}:5173"
+    # Every config file Vite and vitest read, and every file those extend:
+    # tsconfig.app.json and tsconfig.node.json extend tsconfig.base.json, which
+    # was not mounted, so Vite's per-module tsconfig lookup met a missing
+    # `extends` (pinned by tests/infra/test_ops_scripts.py).
     volumes:
       - ./frontend/src:/app/src
       - ./frontend/tests:/app/tests
       - ./frontend/public:/app/public
       - ./frontend/index.html:/app/index.html
       - ./frontend/vite.config.ts:/app/vite.config.ts
+      - ./frontend/vitest.config.ts:/app/vitest.config.ts
       - ./frontend/tsconfig.json:/app/tsconfig.json
+      - ./frontend/tsconfig.base.json:/app/tsconfig.base.json
       - ./frontend/tsconfig.app.json:/app/tsconfig.app.json
       - ./frontend/tsconfig.node.json:/app/tsconfig.node.json
     healthcheck:
       # Vite dev server doesn't expose a /healthz; just check the port.
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5173/"]
+      # 127.0.0.1, not localhost: Vite listens on 0.0.0.0 (IPv4) and busybox
+      # wget tries ::1 first (docker/frontend/Dockerfile records the same trap).
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:5173/"]
       interval: 15s
       timeout: 5s
       retries: 5

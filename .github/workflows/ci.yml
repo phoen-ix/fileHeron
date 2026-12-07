@@ -27,6 +27,13 @@ on:
   # and PRs but never a tag, so a red main could still publish images to GHCR
   # and cut a GitHub release (audit 2026-07-30).
   workflow_call: {}
+  # Weekly, for `dependency-audit` ALONE (every other job carries
+  # `if: github.event_name != 'schedule'`): an advisory published against a
+  # locked dependency in a week without pushes turned nothing red. Version
+  # freshness is not this workflow's job - it comes from `fleet outdated` /
+  # `fleet images`, outside the repo; there is no update bot (audit 2026-12).
+  schedule:
+    - cron: '41 4 * * 1'  # Monday 04:41 UTC
 
 # Least privilege, and it matters more now that server-release.yml calls this
 # workflow: a reusable workflow INHERITS the caller's permissions unless it
@@ -36,12 +43,15 @@ on:
 permissions:
   contents: read
 
+# The event is part of the group: the weekly audit runs on main's ref too, and
+# must neither cancel a push's run nor be cancelled by one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   backend-tests:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Per-job least privilege. The workflow-level block below already caps this
@@ -92,6 +102,7 @@ jobs:
   # the engine prod uses. The main suite can't (SQLite can't run the MySQL DDL),
   # so without this the downgrade paths sit untested until a rollback needs them.
   alembic-roundtrip:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -162,6 +173,7 @@ jobs:
   # 2026-07-30, tests-4). Skipped by default like the alembic roundtrip; this job
   # is where it actually runs.
   redis-tests:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -218,6 +230,7 @@ jobs:
   # tests/ (tsconfig.app.json includes it), and the bundle step catches an
   # import that type-checks but will not build.
   frontend-tests:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -249,6 +262,7 @@ jobs:
   # Prettier. The suite itself runs in e2e.yml against a live stack, where a
   # type error or a forgotten `await` used to surface only as a failing journey.
   e2e-lint:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -291,6 +305,7 @@ jobs:
   # ubuntu stays in the matrix: it is where every OTHER job runs, it is faster,
   # and a divergence between the two is itself worth seeing.
   client-tests:
+    if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
@@ -366,6 +381,7 @@ jobs:
   # blocks whose correctness is security-relevant, and nginx.conf ships to
   # production unparsed (audit 2026-07-30).
   infra-lint:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

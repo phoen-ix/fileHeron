@@ -2,11 +2,21 @@
 # fileHeron backup - produces a dated archive under ./backups/<stamp>/.
 #
 # Contents:
-#   db.sql                - mysqldump of the MariaDB database
-#   files.tar.gz          - gzipped tar of ./data/files (finalized uploads)
-#   quarantine.tar.gz     - gzipped tar of ./data/quarantine (AV positives)
-#   redis.rdb             - Redis snapshot (rate-limit counters, ARQ queue)
-#   manifest.txt          - sha256 of every artifact + counts
+#   db.sql                - mysqldump of the MariaDB database (in full, every night)
+#   redis.rdb             - Valkey snapshot (rate-limit counters, ARQ queue; in full)
+#   files/                - ./data/files (finalized uploads) and ./data/quarantine
+#   quarantine/             (AV positives), INCREMENTAL: rsync --link-dest against
+#                           the previous backup, so a file unchanged since then is
+#                           a hard link to the same bytes and costs no space
+#   files.index           - sha256 of every file in files/ and quarantine/
+#   quarantine.index        (format and checks: scripts/lib/backup-tree.sh)
+#   manifest.txt          - sha256 of db.sql, redis.rdb and the two indexes
+#
+# Seven nights of the tree therefore cost one copy of the store plus what
+# changed. They were seven gzipped tarballs of all of it: single-threaded gzip
+# over incompressible ciphertext, ~35 min for 100 GB, past the unit's timeout
+# (audit 2026-12, I1-19). Needs rsync on the host. Backups taken before this are
+# still restored and drilled (files.tar.gz + quarantine.tar.gz).
 #
 # If $BACKUP_RESTIC_REPO is set (e.g. "s3:s3.amazonaws.com/my-bucket/repo",
 # "rest:https://restic.example.com/", or a local path), the produced archive
@@ -19,7 +29,7 @@
 # manifest. The header previously claimed staging happened under /tmp; it did
 # not - artifacts were written straight into the final directory.
 #
-# Encryption at rest: with it on, files.tar.gz and quarantine.tar.gz hold
+# Encryption at rest: with it on, files/ and quarantine/ hold
 # ciphertext whose keys are wrapped under JWT_SECRET - which lives in .env, and
 # .env is deliberately NOT in this backup. Keep a copy of .env somewhere safe
 # and apart from these archives: a restore without it brings the database back
@@ -51,7 +61,7 @@ STAMP="$(date -u +%Y-%m-%d_%H%M%S)"
 FINAL="$ROOT/backups/$STAMP"
 # Stage into a sibling `.partial` directory and rename only once the manifest is
 # written. Artifacts used to be written straight into the final directory, so an
-# interrupted run (the shipped systemd unit has TimeoutStartSec=1800, and SIGTERM
+# interrupted run (the shipped systemd unit has a TimeoutStartSec, and SIGTERM
 # is silent) left a half-written directory that looks exactly like a good backup
 # to the retention sweep below (audit 2026-07-30). The rename is atomic within
 # the same filesystem.
@@ -62,6 +72,14 @@ mkdir -p "$DEST"
 trap 'rm -rf "$DEST"' EXIT
 
 echo "[backup] $STAMP - starting"
+
+if ! command -v rsync >/dev/null 2>&1; then
+    echo "[backup] FATAL: rsync is not installed on the host; it copies data/files" \
+         "incrementally (e.g. apt install rsync)" >&2
+    exit 1
+fi
+# shellcheck source=lib/backup-tree.sh
+. "$SCRIPT_DIR/lib/backup-tree.sh"
 
 # NOT CAPTURED HERE, AND REQUIRED FOR A USABLE RESTORE: .env, specifically
 # JWT_SECRET. Every Fernet field in the DB (TOTP secrets, OIDC client secrets,
@@ -74,10 +92,10 @@ echo "[backup] $STAMP - starting"
 # samples those fields and fails loudly if the key does not match.
 #
 # CONSISTENCY WINDOW: the DB dump below is point-in-time, but the file tree is
-# archived afterwards, so the two are not a matched pair. A file deleted between
+# copied afterwards, so the two are not a matched pair. A file deleted between
 # the two steps (the hourly expiry cron is the usual cause) leaves a DB row
-# pointing at bytes that are not in the archive. That specific direction is what
-# restore_validate.py's "all live files exist on disk" check reports after a
+# pointing at bytes that are not in the copy. That specific direction is what
+# restore_validate.py's "all live files exist in storage" check reports after a
 # restore, and the weekly drill runs it - so the failure is detected rather than
 # silently shipped. Closing the window properly needs the app quiesced for the
 # duration; not worth it at this scale (audit 2026-07-30).
@@ -95,48 +113,78 @@ MYSQL_PWD="$DB_ROOT_PASSWORD" docker compose exec -T -e MYSQL_PWD db \
     --single-transaction --quick --lock-tables=false \
     "$DB_NAME" > "$DEST/db.sql"
 
-# 2. Files + quarantine.
-#
-# tar exits 1 - not 0 - when a file it is walking disappears underneath it
-# ("File removed before we read it"). Under `set -e` that aborted the run and
-# fired the EXIT trap above, which deletes the staging directory INCLUDING the
-# already-complete db.sql: one routine deletion cost the whole night's backup,
-# and the only trace was a `failed` unit. The deleter is ordinary - expire_files
-# is an hourly INTERVAL cron so its firing time drifts through the backup
-# window, and reclaim_orphaned_files runs 02:51 in the SITE timezone while the
-# timer fires 03:00 in the HOST's, so the nine-minute gap is not a separation at
-# all.
-#
-# Exit 1 is tar's warning class and the archive it produces is complete and
-# extractable (measured: GNU tar 1.35, `tar -tzf` clean). Exit >=2 is a real
-# error and must stay fatal. Note `--warning=no-file-removed` silences the
-# message but does NOT change the exit status, so it is not a fix.
-archive_tree() {
-    local tree="$1" out="$2" rc=0
+# 2. Files + quarantine, against the newest COMPLETE backup that holds trees
+# (a manifest and a files.index). Chosen by name like the retention sweep
+# below; a tarball-era backup has no tree to link against, so the first night
+# after the change copies everything once.
+PREV=""
+for d in "$ROOT"/backups/20*/; do
+    d="${d%/}"
+    if [ -f "$d/manifest.txt" ] && [ -f "$d/files.index" ]; then PREV="$d"; fi
+done
 
-    echo "[backup] archiving data/$tree …"
+# rsync exits 24 - not 0 - when a file vanished between its listing and its
+# copy ("some files vanished before they could be transferred"). That is the
+# hourly expiry cron or the orphan reclaim deleting during the run: the copy
+# is complete for everything that still exists, so it is a warning, as tar's
+# exit 1 was. It used to abort the run under `set -e`, and the EXIT trap took
+# the already-complete db.sql with it. Anything else non-zero is a real error.
+copy_tree() {
+    local tree="$1" rc=0 link=()
+    if [ -n "$PREV" ] && [ -d "$PREV/$tree" ]; then
+        link=(--link-dest="$PREV/$tree")
+        echo "[backup] copying data/$tree (unchanged files linked to $(basename "$PREV")) …"
+    else
+        echo "[backup] copying data/$tree (in full: no earlier backup holds it as a tree) …"
+    fi
+    # --modify-window=-1: a file counts as unchanged (and is linked, not copied)
+    # only when its size AND its mtime to the nanosecond match. rsync's default
+    # compares whole seconds, so a same-size rewrite within the second of the
+    # previous copy was linked to the old bytes - measured. Needs rsync 3.1.3+
+    # (2018); an older one stops the backup with its own error.
     set +e
-    tar -C "$ROOT/data" -czf "$out" "$tree"
+    rsync -a --modify-window=-1 ${link[@]+"${link[@]}"} "$ROOT/data/$tree/" "$DEST/$tree/"
     rc=$?
     set -e
 
-    if [ "$rc" -eq 1 ]; then
-        echo "[backup] WARNING: data/$tree changed while it was being archived;" \
-             "the archive is complete but is not a point-in-time image"
-        echo "$tree: tar exit 1 - files changed or were removed during archiving" \
-            >> "$DEST/warnings.txt"
+    if [ "$rc" -eq 24 ]; then
+        echo "[backup] WARNING: files under data/$tree vanished while it was being copied;" \
+             "the copy is complete but is not a point-in-time image"
+        echo "$tree: rsync exit 24 - files were removed during the copy" >> "$DEST/warnings.txt"
     elif [ "$rc" -ne 0 ]; then
-        echo "[backup] FATAL: tar failed on data/$tree (exit $rc)" >&2
+        echo "[backup] FATAL: rsync failed on data/$tree (exit $rc)" >&2
         exit "$rc"
+    fi
+    echo "[backup] indexing $tree/ …"
+    if ! tree_index "$DEST" "$tree" "$PREV"; then
+        echo "[backup] FATAL: could not index $tree/" >&2
+        exit 1
     fi
 }
 
-archive_tree files "$DEST/files.tar.gz"
-archive_tree quarantine "$DEST/quarantine.tar.gz"
+copy_tree files
+copy_tree quarantine
 
-# 3. Redis snapshot - issue SAVE then copy dump.rdb out of the container.
+# 3. Valkey snapshot - issue SAVE, read its reply, then copy dump.rdb out.
+#
+# redis-cli exits 0 on an error reply, so `SAVE > /dev/null` shipped whatever
+# dump.rdb was already there - hours or days old - under tonight's manifest
+# whenever Valkey refused (LOADING after a restart, a disk error). The executor's
+# pre-update backup has always read the reply. "Background save already in
+# progress" is an automatic BGSAVE writing that very file: wait it out.
 echo "[backup] saving Redis …"
-docker compose exec -T redis redis-cli SAVE > /dev/null
+save_reply=""
+for _ in $(seq 1 60); do
+    save_reply="$(docker compose exec -T redis redis-cli SAVE 2>&1 | tr -d '\r')" || true
+    case "$save_reply" in
+        *[Bb]ackground\ save\ already\ in\ progress*) sleep 5 ;;
+        *) break ;;
+    esac
+done
+if [ "$save_reply" != "OK" ]; then
+    echo "[backup] FATAL: redis SAVE answered '${save_reply:-<nothing>}' - its dump.rdb may be stale, so none is taken" >&2
+    exit 1
+fi
 REDIS_CID="$(docker compose ps -q redis)"
 docker cp "$REDIS_CID:/data/dump.rdb" "$DEST/redis.rdb"
 
@@ -144,7 +192,7 @@ docker cp "$REDIS_CID:/data/dump.rdb" "$DEST/redis.rdb"
 echo "[backup] hashing artifacts …"
 (
     cd "$DEST"
-    sha256sum db.sql files.tar.gz quarantine.tar.gz redis.rdb > manifest.txt
+    sha256sum db.sql redis.rdb files.index quarantine.index > manifest.txt
 )
 
 # 4b. Promote the staged directory. Everything above succeeded and manifest.txt
@@ -272,7 +320,7 @@ fi
 
 echo "[backup] done - $DEST"
 echo "[backup] sizes:"
-du -h "$DEST"/* | sed 's/^/[backup]   /'
+du -sh "$DEST"/* | sed 's/^/[backup]   /'
 if [ "$OFFSITE_OK" != 1 ]; then
     # Exit non-zero so systemd marks the unit failed and OnFailure= alerts. The
     # local backup above is complete; the offsite copy is what is missing.

@@ -10,12 +10,21 @@
 #   2. `FH_TAG` from `.env`.
 #   3. Otherwise pulls `:latest` (alias maintained by the release workflow).
 #
+# A release (`vX.Y.Z`, or `latest`, which names one) is deployed only once
+# every image carries the release workflow's signature for that one release -
+# the in-app updater's policy, lib/release-common.sh - and is then pulled BY
+# THE VERIFIED DIGEST. Anything else exits 4 with nothing pulled or changed.
+# `dev-*` builds are never signed as a release, so they exit 4 too.
+# SHIM_REQUIRE_SIGNATURE=false (in .env: a fork that does not sign) skips the
+# check and pulls by tag, trusting the registry account alone.
+#
 # If the pull fails:
-#   - and every image is already local at that tag, it proceeds with those
-#     and builds nothing (the normal case for retrying a deploy);
-#   - and FH_TAG is a published release (`vX.Y.Z`), it FAILS (exit 3) rather
-#     than building. A source build is not that release, and tagging it as
-#     one would overwrite the image rollback depends on;
+#   - and every image is already local (at the verified digest, or at that
+#     tag with the check off), it proceeds with those and builds nothing (the
+#     normal case for retrying a deploy);
+#   - and FH_TAG is a published tag, it FAILS (exit 3) rather than building.
+#     A source build is not that release, and tagging it as one would
+#     overwrite the image rollback depends on;
 #   - otherwise it falls back to building from source, which is what makes
 #     bootstrapping a host before any release exists possible. Local builds
 #     don't get sticky - the next deploy tries GHCR again.
@@ -79,17 +88,12 @@ elif [ -f .env ] && [ "$FH_TAG" != "$FH_TAG_FROM_DOTENV" ]; then
 fi
 
 # Shared with rollback.sh: REPO_OWNER, SERVICES, IMAGES, service_image,
-# container_name, wait_healthy.
+# container_name, wait_healthy; and with install.sh the signature check
+# (fh_signatures_required, fh_verify_release_images, fh_pull_verified).
 # shellcheck source=lib/release-common.sh
 . "$SCRIPT_DIR/lib/release-common.sh"
 
 echo "[deploy] target tag: $FH_TAG"
-echo "[deploy] pulling images from ghcr.io/$REPO_OWNER/*:$FH_TAG"
-
-PULL_OK=true
-if ! docker compose pull "${SERVICES[@]}" 2>&1; then
-    PULL_OK=false
-fi
 
 # Is this a tag GHCR is expected to serve? That is the whole question, because
 # it decides whether a failed pull is "the registry is having a moment" or
@@ -108,6 +112,52 @@ is_published_tag() {
     [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 }
 
+PULL_OK=true
+if is_published_tag "$FH_TAG" && fh_signatures_required; then
+    # Before this, every scripted deploy ran whatever GHCR served under the tag -
+    # including the updater-shim, which holds the docker socket - so a leaked
+    # registry token, the threat signing exists for, owned it (audit 2026-12).
+    case "$FH_TAG" in
+        dev-*)
+            echo "[deploy] FATAL: $FH_TAG is a development build. It is signed for a branch," >&2
+            echo "[deploy] never for a release tag, so the in-app updater refuses it too." >&2
+            echo "[deploy] To deploy it anyway, trusting the registry account alone:" >&2
+            echo "[deploy]   SHIM_REQUIRE_SIGNATURE=false FH_TAG=$FH_TAG scripts/deploy.sh" >&2
+            exit 4
+            ;;
+    esac
+    REPOS=()
+    for svc in "${SERVICES[@]}"; do REPOS+=("$(service_image "$svc")"); done
+    echo "[deploy] verifying the signatures of ${REPOS[*]} at :$FH_TAG"
+    if ! fh_verify_release_images "$FH_TAG" "${REPOS[@]}"; then
+        echo "[deploy] FATAL: not every image for :$FH_TAG is signed by the release workflow" >&2
+        echo "[deploy] for one release, or the check could not run (reason above)." >&2
+        echo "[deploy] Nothing was pulled or changed. Releases before v2.29.0 carry no" >&2
+        echo "[deploy] signature; a fork that does not sign sets SHIM_REQUIRE_SIGNATURE=false" >&2
+        echo "[deploy] in .env and then trusts its registry account alone." >&2
+        exit 4
+    fi
+    echo "[deploy] signed for $FH_RELEASE by the release workflow; pulling by digest"
+    if ! fh_pull_verified "$FH_TAG"; then
+        echo "[deploy] FATAL: could not pull the verified images for :$FH_TAG, and not" >&2
+        echo "[deploy] every one is present locally at its verified digest. Refusing to" >&2
+        echo "[deploy] build from source: a local build is NOT that release, and tagging" >&2
+        echo "[deploy] it so would overwrite the published image rollback depends on." >&2
+        exit 3
+    fi
+else
+    if is_published_tag "$FH_TAG"; then
+        echo "[deploy] WARNING: image signature verification is OFF (SHIM_REQUIRE_SIGNATURE=${SHIM_REQUIRE_SIGNATURE:-}):"
+        echo "[deploy] this deploy trusts the registry account alone"
+    fi
+    echo "[deploy] pulling images from ghcr.io/$REPO_OWNER/*:$FH_TAG"
+    if ! docker compose pull "${SERVICES[@]}" 2>&1; then
+        PULL_OK=false
+    fi
+fi
+
+# Only the unverified path gets here with a failed pull: the verified one
+# exited above or has every image.
 if [ "$PULL_OK" = "false" ] && is_published_tag "$FH_TAG"; then
     # A published tag must come from GHCR. If every image is already here at it,
     # a transient registry failure needs nothing at all - retrying a deploy of a

@@ -5,10 +5,10 @@ Auth (defense in depth):
 1. HMAC envelope embedded in TUS Upload-Metadata (forwarded by tusd via
    ``-hooks-http-forward-headers=Upload-Metadata``). Validated by
    services.tus_signing on every event. This is the load-bearing check.
-2. Optional source-IP allowlist enforced here. Set
-   ``TUS_HOOK_ALLOWED_IPS`` (CSV of IPs / CIDR-less hosts) to require
-   the request's client to come from an expected source - typically
-   the tusd container's IP. Empty (default) accepts anything; the
+2. Optional source allowlist enforced here. Set ``TUS_HOOK_ALLOWED_IPS``
+   (CSV of host names, addresses and CIDR ranges) to require the request's
+   client to come from an expected source - ``tusd``, the compose service,
+   which is resolved on every hook. Empty (default) accepts anything; the
    HMAC envelope is still required.
 
 **Critical operator note**: ``/api/internal/*`` MUST never be exposed
@@ -31,7 +31,9 @@ Behaviour by hook event:
 
 from __future__ import annotations
 
+import ipaddress
 import logging
+import socket
 
 from fastapi import APIRouter, Body, Depends, Header, Request
 from sqlalchemy.orm import Session
@@ -44,6 +46,7 @@ from ..schemas.upload import TusHookResponse
 from ..services import tus_hooks as hooks_svc
 from ..utils.client_ip import get_client_ip
 from ..utils.net import ip_in_allowlist
+from ..utils.text import split_list
 
 logger = logging.getLogger("fileheron.tus_hooks")
 
@@ -54,24 +57,46 @@ def _allowlist_configured() -> bool:
     return bool((getattr(settings, "TUS_HOOK_ALLOWED_IPS", "") or "").strip())
 
 
-def _ip_allowed(client_ip: str | None) -> bool:
-    """True if `client_ip` matches TUS_HOOK_ALLOWED_IPS (CSV of addresses
-    and/or CIDR ranges). Mirrors routers/metrics.py::_ip_allowed.
+def _resolved_allowlist(raw: str) -> str:
+    """TUS_HOOK_ALLOWED_IPS with each host NAME replaced by the addresses it
+    resolves to now; addresses and CIDR ranges pass through as written.
 
-    CIDR support matters operationally: this allowlist used to accept bare
-    addresses only, and a Docker container's IP is not stable across a
-    recreate, so an operator who set it to tusd's current address would have
-    every upload start failing the next time the container moved. With CIDR you
-    can allow the compose network (e.g. 172.18.0.0/16) and it keeps working.
-    That was the blocker on turning this on at all (audit 2026-07-30), and it
-    is the only control on /api/internal/* that does not depend on the reverse
-    proxy's path handling - a PathPrefix deny in Traefik is bypassable with a
-    percent-encoded slash when the entrypoint permits encoded slashes.
+    Neither an address nor a range stays true on a compose network: a container
+    gets a new address whenever it is recreated (a tusd pin bump through the
+    updater's infra sync is enough), and the unpinned network can come back on
+    another subnet after `docker compose down`. The docs recommended tusd's own
+    address, so every resumable upload answered 403 TUS_HOOK_FORBIDDEN the next
+    time it moved (audit 2026-12, I1-08). The service name, resolved here by
+    Docker's DNS on every hook, follows it. A name that does not resolve allows
+    nothing, so the gate fails closed."""
+    allowed: list[str] = []
+    for part in split_list(raw):
+        try:
+            ipaddress.ip_network(part, strict=False)
+        except ValueError:
+            try:
+                infos = socket.getaddrinfo(part, None, proto=socket.IPPROTO_TCP)
+            except OSError, UnicodeError:
+                logger.warning("TUS_HOOK_ALLOWED_IPS: %s does not resolve; it allows nothing", part)
+                continue
+            allowed.extend(str(info[4][0]) for info in infos)
+        else:
+            allowed.append(part)
+    return ",".join(allowed)
+
+
+def _ip_allowed(client_ip: str | None) -> bool:
+    """True if `client_ip` matches TUS_HOOK_ALLOWED_IPS (CSV of host names,
+    addresses and CIDR ranges; `_resolved_allowlist`).
+
+    It is the only control on /api/internal/* that does not depend on the
+    reverse proxy's path handling - a PathPrefix deny in Traefik is bypassable
+    with a percent-encoded slash when the entrypoint permits encoded slashes.
     """
     raw = (getattr(settings, "TUS_HOOK_ALLOWED_IPS", "") or "").strip()
     if not raw:
         return True  # not configured = no enforcement (HMAC still required)
-    return ip_in_allowlist(client_ip, raw)
+    return ip_in_allowlist(client_ip, _resolved_allowlist(raw))
 
 
 HOOK_PATH = "/api/internal/tus-hooks"

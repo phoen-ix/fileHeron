@@ -7,12 +7,15 @@
 #
 # What it does (with confirmations):
 #   1. Verifies sha256s in manifest.txt, and decides from it what the backup
-#      holds: a FULL backup (backup.sh: db.sql, redis.rdb, files.tar.gz,
-#      quarantine.tar.gz) or a DATABASE backup (the in-app updater's pre-update
-#      backup: db.sql, redis.rdb). Anything else stops here, before any change.
+#      holds: a FULL backup (backup.sh: db.sql, redis.rdb, and the file trees -
+#      files/ + quarantine/ with their .index files, or files.tar.gz +
+#      quarantine.tar.gz from before the incremental layout) or a DATABASE
+#      backup (the in-app updater's pre-update backup: db.sql, redis.rdb). A
+#      full backup's trees are checked against their indexes. Anything else
+#      stops here, before any change.
 #   2. Stops the docker stack
-#   3. Full backup only: wipes ./data/{files,quarantine} and restores
-#      files.tar.gz + quarantine.tar.gz under ./data/ - DESTRUCTIVE
+#   3. Full backup only: wipes ./data/{files,quarantine} and copies the trees
+#      (or extracts the tarballs) back under ./data/ - DESTRUCTIVE
 #   4. Restores redis.rdb into the redis container's volume (removing the AOF
 #      first - see the step itself for why that is load-bearing)
 #   5. Restores DB via mariadb client (drops and re-imports DB_NAME)
@@ -42,6 +45,8 @@ if [ -f .env ]; then
     # shellcheck disable=SC1091
     set -a; source .env; set +a
 fi
+# shellcheck source=lib/backup-tree.sh
+. "$SCRIPT_DIR/lib/backup-tree.sh"
 : "${DB_NAME:=fileheron}"
 : "${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD must be set in .env or environment}"
 
@@ -55,14 +60,29 @@ echo "[restore] verifying manifest …"
 # pipefail, `grep -q` closing the pipe early can SIGPIPE the writer and report a
 # match as a failure.
 listed() { awk -v f="$1" '$2 == f { found = 1 } END { exit !found }' "$BACKUP/manifest.txt"; }
-if listed db.sql && listed redis.rdb && listed files.tar.gz && listed quarantine.tar.gz; then
-    MODE=full
-elif listed db.sql && listed redis.rdb && ! listed files.tar.gz && ! listed quarantine.tar.gz; then
-    MODE=db-redis
+listed_none() { for f in "$@"; do if listed "$f"; then return 1; fi; done; }
+TREES="files.index quarantine.index"
+TARBALLS="files.tar.gz quarantine.tar.gz"
+# shellcheck disable=SC2086 # the two lists are word lists on purpose
+if listed db.sql && listed redis.rdb && listed files.index && listed quarantine.index && listed_none $TARBALLS; then
+    MODE=full LAYOUT=tree
+elif listed db.sql && listed redis.rdb && listed files.tar.gz && listed quarantine.tar.gz && listed_none $TREES; then
+    MODE=full LAYOUT=tarball
+elif listed db.sql && listed redis.rdb && listed_none $TREES $TARBALLS; then
+    MODE=db-redis LAYOUT=
 else
     echo "FATAL: $BACKUP/manifest.txt lists neither a full backup (db.sql, redis.rdb," \
-         "files.tar.gz, quarantine.tar.gz) nor a database backup (db.sql, redis.rdb)" >&2
+         "files.index + quarantine.index, or files.tar.gz + quarantine.tar.gz) nor a" \
+         "database backup (db.sql, redis.rdb)" >&2
     exit 2
+fi
+# The manifest vouches for the indexes; the indexes vouch for every file.
+if [ "$LAYOUT" = tree ]; then
+    echo "[restore] checking files/ and quarantine/ against their indexes …"
+    if ! tree_verify "$BACKUP" files || ! tree_verify "$BACKUP" quarantine; then
+        echo "FATAL: the file trees in $BACKUP do not match their indexes - nothing was changed" >&2
+        exit 2
+    fi
 fi
 if [ -f "$BACKUP/KIND" ]; then
     echo "[restore] backup: $(tr '\n' ' ' < "$BACKUP/KIND")"
@@ -89,9 +109,18 @@ if [ "$MODE" = full ]; then
     rm -rf data/files data/quarantine
     mkdir -p data/files data/quarantine
 
-    echo "[restore] restoring file archives …"
-    tar -C data -xzf "$BACKUP/files.tar.gz"
-    tar -C data -xzf "$BACKUP/quarantine.tar.gz"
+    if [ "$LAYOUT" = tree ]; then
+        # A copy, never hard links: the restored tree is the app's to change,
+        # and a link would let it change the backup too. --reflink=auto makes
+        # it cheap where the filesystem shares blocks.
+        echo "[restore] copying the file trees …"
+        cp -a --reflink=auto "$BACKUP/files/." data/files/
+        cp -a --reflink=auto "$BACKUP/quarantine/." data/quarantine/
+    else
+        echo "[restore] restoring file archives …"
+        tar -C data -xzf "$BACKUP/files.tar.gz"
+        tar -C data -xzf "$BACKUP/quarantine.tar.gz"
+    fi
 
     # The containers run as UID 1000; the dirs above were just recreated as whoever
     # invoked this script. On any host where that is not uid 1000, the backend,
@@ -238,16 +267,28 @@ docker compose up -d redis
 
 echo "[restore] restoring database …"
 docker compose up -d db
-# Wait for db to be reachable. Pass the password via MYSQL_PWD (forwarded
-# by `docker compose exec -e MYSQL_PWD`) instead of `-p"$pwd"` so the
-# secret never lands in the host's `ps aux`.
+# Pass the password via MYSQL_PWD (forwarded by `docker compose exec -e
+# MYSQL_PWD`) instead of `-p"$pwd"` so the secret never lands in the host's
+# `ps aux`.
 export MYSQL_PWD="$DB_ROOT_PASSWORD"
-for _ in $(seq 1 30); do
-    if docker compose exec -T -e MYSQL_PWD db mariadb -uroot -e "SELECT 1" >/dev/null 2>&1; then
-        break
+# Readiness is mariadb's OWN healthcheck, the drill's gate, never a bare
+# SELECT 1. On a fresh datadir (the documented "MariaDB cannot read its datadir"
+# recovery) the entrypoint first runs a TEMPORARY init server that answers and
+# is then shut down, so a loop that broke on the first SELECT could break
+# against it and DROP into the restart gap. And the old loop ran DROP and the
+# import whether or not the server ever answered.
+db_ready=0
+for _ in $(seq 1 60); do
+    if docker compose exec -T -e MYSQL_PWD db healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; then
+        db_ready=1; break
     fi
-    sleep 1
+    sleep 2
 done
+if [ "$db_ready" != "1" ]; then
+    echo "[restore] FATAL: the database did not become ready within 120s - nothing was dropped or imported." >&2
+    echo "[restore] Check 'docker compose logs db', then run this restore again." >&2
+    exit 1
+fi
 docker compose exec -T -e MYSQL_PWD db mariadb -uroot \
     -e "DROP DATABASE IF EXISTS \`$DB_NAME\`; CREATE DATABASE \`$DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 docker compose exec -T -e MYSQL_PWD db mariadb -uroot "$DB_NAME" < "$BACKUP/db.sql"

@@ -36,8 +36,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger("fileheron.rate_limit")
 
 _LOGIN_RATE_WINDOW_S = 15 * 60
-_LOCKOUT_THRESHOLD = 5
-_LOCKOUT_DURATION = timedelta(minutes=15)
 _LOCKOUT_EMAIL_DEDUP = timedelta(hours=6)
 
 

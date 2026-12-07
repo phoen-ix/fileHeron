@@ -172,17 +172,51 @@ def test_alerted_flag_set_on_send(db, make_user, monkeypatch):
 
 def test_capture_4xx_cached_reflects_setting(db):
     error_log.reset_cache()
-    assert error_log.capture_4xx_enabled_cached() is False
+    assert error_log.capture_4xx_cached(429) is False
     settings_svc.set_value(db, key=K.ERROR_LOG_CAPTURE_4XX, value="true", actor=None)
     settings_svc.set_value(db, key=K.ERROR_LOG_4XX_CODES, value="429", actor=None)
     db.commit()
     error_log.reset_cache()
-    assert error_log.capture_4xx_enabled_cached() is True
+    assert error_log.capture_4xx_cached(429) is True
+    # Capture on, but this status is not in the allowlist.
+    assert error_log.capture_4xx_cached(401) is False
     # Capture on but empty allowlist -> still nothing to enqueue.
     settings_svc.set_value(db, key=K.ERROR_LOG_4XX_CODES, value="", actor=None)
     db.commit()
     error_log.reset_cache()
-    assert error_log.capture_4xx_enabled_cached() is False
+    assert error_log.capture_4xx_cached(429) is False
+
+
+def test_the_middleware_enqueues_only_allowlisted_4xx(db, monkeypatch):
+    """Capture on for 404 only (the documented scan-visibility setup). Every
+    401/403/429 used to be enqueued too - spending the shared per-minute 4xx
+    budget and a worker job each - for `should_log` to throw it away."""
+    import types
+
+    from app.middleware import errors
+    from app.services import job_queue, rate_limit
+
+    settings_svc.set_value(db, key=K.ERROR_LOG_CAPTURE_4XX, value="true", actor=None)
+    settings_svc.set_value(db, key=K.ERROR_LOG_4XX_CODES, value="404", actor=None)
+    db.commit()
+    error_log.reset_cache()
+    budget: list[str] = []
+    enqueued: list[int] = []
+    monkeypatch.setattr(rate_limit, "check_ip_allowed", lambda bucket, *a, **kw: budget.append(bucket) or True)
+    monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: enqueued.append(kw["event"]["status_code"]))
+    request = types.SimpleNamespace(
+        method="GET",
+        url=types.SimpleNamespace(path="/api/files/9"),
+        client=types.SimpleNamespace(host="203.0.113.7"),
+        state=types.SimpleNamespace(request_id="rid", user_id=7, auth_via="session"),
+    )
+
+    for status in (401, 403, 429, 404):
+        errors._maybe_enqueue_error_event(request, status_code=status, code=f"X_{status}", exc=Exception("x"))
+
+    assert enqueued == [404]
+    assert budget == ["err_alert_enqueue_4xx"]
+    error_log.reset_cache()
 
 
 def test_capture_rate_per_min_cached_reflects_setting(db):

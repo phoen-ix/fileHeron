@@ -8,7 +8,7 @@ be audited in one place and unit-tested.
   link tokens - Phase 5).
 - normalize_email: lower + strip; use this every time you write or
   query against ``users.email`` / ``invite_tokens.email``.
-- hmac_sign(payload, secret): used for tusd metadata signing (Phase 3a).
+- HMAC signing of the compact tokens is not here: utils/signed_token.py::sign.
 - encrypt_totp_secret / decrypt_totp_secret: Fernet (AES-128 CBC + HMAC) under
   a key HKDF-derived from JWT_SECRET. Rotation: change JWT_SECRET + run
   ``backend/scripts/rotate_jwt_secret.py``, which re-encrypts EVERY Fernet

@@ -53,8 +53,8 @@ class RefreshToken(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
 
     # Self-FK for rotation chain. NULL until this token is rotated (then points
-    # at the successor). When reuse-detection fires, we walk this chain to
-    # revoke the whole family.
+    # at the successor). Set on a revoked row is the reuse signal; reuse then
+    # revokes every refresh token the user has - the chain is not walked.
     replaced_by_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("refresh_tokens.id", ondelete="SET NULL"), nullable=True
     )

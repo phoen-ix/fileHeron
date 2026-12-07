@@ -99,7 +99,9 @@ def own_networks() -> tuple[_Network, ...]:
     (comma-separated) replaces the derivation for a deployment where it is
     wrong, the same escape `HEALTH_DETAIL_TRUSTED_CIDRS` gives health.py.
     """
-    raw = os.environ.get("WEBHOOK_OWN_NETWORK_CIDRS", "").strip()
+    from ..config import settings
+
+    raw = settings.WEBHOOK_OWN_NETWORK_CIDRS.strip()
     if raw:
         configured: list[_Network] = []
         for item in split_list(raw):

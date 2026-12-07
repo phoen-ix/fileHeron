@@ -81,7 +81,6 @@ MIN_ANSWER_LIFETIME_SEC = 60
 # `mail_log._AUTH_LINK_CATEGORIES`, so the log never offers to resend a live link.
 EXTERNAL_TEMPLATE_SLUG = "secret_request_external"
 EXTERNAL_MAIL_CATEGORY = EXTERNAL_TEMPLATE_SLUG
-_ANONYMOUS_KINDS = (SecretRecipientKind.email, SecretRecipientKind.link)
 
 _END_EVENTS = {
     SecretRequestState.cancelled: AuditEventType.secret_request_cancelled,
@@ -136,7 +135,7 @@ def _new_token_target(
 
 def target_by_token(db: Session, token: str) -> SecretRequestTarget:
     target = db.query(SecretRequestTarget).filter(SecretRequestTarget.token_hash == sha256_hex(token)).one_or_none()
-    if target is None or target.kind not in _ANONYMOUS_KINDS:
+    if target is None or target.kind not in secret_svc.ANONYMOUS_KINDS:
         raise AppError(404, "SECRET_REQUEST_NOT_FOUND", "This request does not exist.")
     return target
 
@@ -784,7 +783,7 @@ def links_for_requester(
         for t in db.query(SecretRequestTarget)
         .filter(
             SecretRequestTarget.request_id == req.id,
-            SecretRequestTarget.kind.in_(_ANONYMOUS_KINDS),
+            SecretRequestTarget.kind.in_(secret_svc.ANONYMOUS_KINDS),
         )
         .order_by(SecretRequestTarget.id)
     ]

@@ -1,7 +1,7 @@
 """IMAP config resolution (v1.27.0) - DB-overlay-env, mirrors
 ``services/email.py::resolve_smtp_config``.
 
-The behaviour knobs (enabled / check_mode / post-fetch action / notify mode) are
+The behaviour knobs (enabled / post-fetch action / notify mode) are
 read here too so the worker and admin layers share one source of truth. Read live
 per call - an admin change applies without a redeploy.
 """

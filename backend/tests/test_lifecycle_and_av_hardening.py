@@ -281,9 +281,10 @@ def test_the_operator_network_does_not_swallow_a_home_lan(monkeypatch):
     this check was written to stop trusting."""
     import socket
 
+    from app.config import settings
     from app.routers import health
 
-    monkeypatch.delenv("HEALTH_DETAIL_TRUSTED_CIDRS", raising=False)
+    monkeypatch.setattr(settings, "HEALTH_DETAIL_TRUSTED_CIDRS", "")
     monkeypatch.setattr(socket, "gethostbyname", lambda _h: "192.168.1.10")
     health._trusted_networks.cache_clear()
     try:

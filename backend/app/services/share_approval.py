@@ -17,7 +17,6 @@ approver on an unconfigured deploy, so this module defaults to `admins_only`.
 from __future__ import annotations
 
 import hashlib
-import json
 from collections.abc import Callable
 
 from sqlalchemy import and_, or_
@@ -30,16 +29,10 @@ from ..models.share import Share, ShareKind, ShareState
 from ..models.share_recipient import ShareRecipient
 from ..models.user import User, UserRole
 from . import settings as settings_svc
+from .policy_gate import parse_id_list
 
 APPROVER_MODES = ("admins_only", "employees_admins")
 SCOPES = ("outbound", "all", "outbound_to_clients")
-
-
-def _parse_id_list(raw: str | None) -> list[int]:
-    try:
-        return [int(x) for x in json.loads(raw or "[]")]
-    except ValueError, TypeError:
-        return []
 
 
 def is_enabled(db: Session) -> bool:
@@ -67,8 +60,8 @@ def exempt_approvers(db: Session) -> bool:
 def resolve_approver_policy(db: Session) -> tuple[str, list[int], list[int]]:
     return (
         effective_mode(db),
-        _parse_id_list(settings_svc.get(db, settings_svc.Keys.SHARE_APPROVAL_APPROVER_USERS)),
-        _parse_id_list(settings_svc.get(db, settings_svc.Keys.SHARE_APPROVAL_APPROVER_GROUPS)),
+        parse_id_list(settings_svc.get(db, settings_svc.Keys.SHARE_APPROVAL_APPROVER_USERS)),
+        parse_id_list(settings_svc.get(db, settings_svc.Keys.SHARE_APPROVAL_APPROVER_GROUPS)),
     )
 
 

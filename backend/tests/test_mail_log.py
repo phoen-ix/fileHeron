@@ -70,6 +70,15 @@ def test_mask_bodies_category_forces_masked():
     assert masked is True
 
 
+def test_every_forced_mask_category_is_a_mail_that_is_sent():
+    """Each entry names a mail template, so it is a category some sender passes.
+    `password_reset` sat here for releases while every sender says
+    `reset_password` - a name that matched nothing, which reads like cover."""
+    from app.services.email_placeholders import REGISTRY
+
+    assert set(REGISTRY) >= mail_log._AUTH_LINK_CATEGORIES
+
+
 def test_mask_fails_closed(monkeypatch):
     class _BadRe:
         def subn(self, *_a, **_kw):

@@ -27,7 +27,8 @@ POLICY_MODES = ("everyone", "employees_admins", "admins_only")
 DEFAULT_POLICY_MODE = "employees_admins"
 
 
-def _parse_id_list(raw: str | None) -> list[int]:
+def parse_id_list(raw: str | None) -> list[int]:
+    """A stored JSON list of user or group ids; anything unparseable is empty."""
     try:
         return [int(x) for x in json.loads(raw or "[]")]
     except ValueError, TypeError:
@@ -60,8 +61,8 @@ def resolve_policy(
         mode = "admins_only"
     if mode not in POLICY_MODES:
         mode = default_mode
-    user_ids = _parse_id_list(settings_svc.get(db, users_key))
-    group_ids = _parse_id_list(settings_svc.get(db, groups_key))
+    user_ids = parse_id_list(settings_svc.get(db, users_key))
+    group_ids = parse_id_list(settings_svc.get(db, groups_key))
     return mode, user_ids, group_ids
 
 

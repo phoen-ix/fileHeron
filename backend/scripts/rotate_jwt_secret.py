@@ -26,8 +26,9 @@ passphrase, which this script neither needs nor touches - the bytes inside
 the outer layer are carried over as they are. The content (``ciphertext``)
 is under the secret's own key and is not touched at all.
 
-``tests/test_rotate_jwt_secret_covers_every_column.py`` fails when a model
-gains a ``*_encrypted`` column that this script does not rotate.
+``tests/test_secret_lifecycle.py::test_the_rotation_script_rotates_every_encrypted_column``
+fails when a model gains a ``*_encrypted`` column that this script does not
+rotate.
 
 Every user is signed out, in the same transaction: each live refresh token
 is revoked and ``users.sessions_invalidated_at`` stamped. A new secret alone

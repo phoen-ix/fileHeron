@@ -69,13 +69,35 @@ def test_a_home_lan_address_is_not_an_operator(monkeypatch):
     """The behaviour the old `addr.is_private` gave away. A reverse proxy on a
     192.168/24 LAN forwarding a client address made every visitor an
     "operator"."""
+    from app.config import settings
     from app.routers import health
 
-    monkeypatch.setenv("HEALTH_DETAIL_TRUSTED_CIDRS", "172.19.0.0/16")
+    monkeypatch.setattr(settings, "HEALTH_DETAIL_TRUSTED_CIDRS", "172.19.0.0/16")
     _clear_cache()
     assert health._peer_is_operator(_Req("192.168.1.50")) is False
     assert health._peer_is_operator(_Req("10.4.4.4")) is False
     assert health._peer_is_operator(_Req("172.19.0.7")) is True
+
+
+def test_the_trusted_cidrs_setting_replaces_the_derived_network(monkeypatch):
+    """A Settings field now, so the configuration reference (and its test) can
+    see it; it was a raw os.environ read. It REPLACES the container's own /16,
+    which docs/configuration.md has to say: listing only the monitor's network
+    drops the compose network the updater executor polls from."""
+    import socket
+
+    from app.config import settings
+    from app.routers import health
+
+    monkeypatch.setattr(socket, "gethostbyname", lambda _h: "172.20.0.5")
+    monkeypatch.setattr(settings, "HEALTH_DETAIL_TRUSTED_CIDRS", "")
+    _clear_cache()
+    assert health._peer_is_operator(_Req("172.20.0.9")) is True
+
+    monkeypatch.setattr(settings, "HEALTH_DETAIL_TRUSTED_CIDRS", "198.18.0.0/24")
+    _clear_cache()
+    assert health._peer_is_operator(_Req("198.18.0.5")) is True
+    assert health._peer_is_operator(_Req("172.20.0.9")) is False
 
 
 @pytest.mark.asyncio

@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import ipaddress
 import logging
-import os
 import socket
 from functools import lru_cache
 
@@ -110,10 +109,10 @@ def _trusted_networks() -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, 
     Derived from this container's OWN address, so the two real consumers keep
     working: the compose HEALTHCHECK arrives over loopback, and the updater
     executor arrives from a sibling container on the same compose network.
-    `HEALTH_DETAIL_TRUSTED_CIDRS` (comma-separated) overrides it for a
-    deployment that puts them somewhere else.
+    `settings.HEALTH_DETAIL_TRUSTED_CIDRS` (comma-separated) REPLACES it for a
+    deployment that puts them somewhere else - it does not add to it.
     """
-    raw = os.environ.get("HEALTH_DETAIL_TRUSTED_CIDRS", "").strip()
+    raw = settings.HEALTH_DETAIL_TRUSTED_CIDRS.strip()
     if raw:
         out = []
         for item in split_list(raw):

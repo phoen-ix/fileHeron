@@ -103,25 +103,25 @@ def should_log(db: Session, event: dict[str, Any]) -> bool:
 # enqueue a 4xx (and at what rate) without a DB read per error. ~60s lag is fine.
 _CACHE_TTL_SEC = 60.0
 _cache_expires = 0.0
-_cap4xx = False
+_cap4xx: frozenset[int] = frozenset()
 _rate_per_min = 300
 _log_enabled = True
 
 
 def _refresh_cache() -> None:
     global _cap4xx, _rate_per_min, _log_enabled, _cache_expires
-    cap = False
+    cap: frozenset[int] = frozenset()
     enabled = True
     rate = int(settings_registry.env_default(settings_registry.BY_KEY[K.ERROR_LOG_SCAN_CAPTURE_PER_MIN]))
     db = SessionLocal()
     try:
         enabled = settings_svc.get_bool(db, K.ERROR_LOG_ENABLED, default=True)
         if settings_svc.get_bool(db, K.ERROR_LOG_CAPTURE_4XX, default=False):
-            cap = bool(parse_4xx_codes(settings_svc.get(db, K.ERROR_LOG_4XX_CODES)))
+            cap = frozenset(parse_4xx_codes(settings_svc.get(db, K.ERROR_LOG_4XX_CODES)))
         rate = int(settings_registry.effective(db, K.ERROR_LOG_SCAN_CAPTURE_PER_MIN))
     except Exception:
         logger.warning("error_log: capture cache refresh failed", exc_info=True)
-        cap = False
+        cap = frozenset()
     finally:
         db.close()
     _cap4xx, _rate_per_min, _log_enabled = cap, rate, enabled
@@ -136,7 +136,7 @@ def _ensure_fresh() -> None:
 def log_enabled_cached() -> bool:
     """Cheap, cached mirror of `error_log.enabled` (default ON).
 
-    Distinct from `capture_4xx_enabled_cached`, and the distinction matters for
+    Distinct from `capture_4xx_cached`, and the distinction matters for
     anything that is not an HTTP 4xx. A CSP violation report is not a 4xx: the
     browser is telling us a policy WOULD have blocked something. Gating it on
     the 4xx capture flag - which is off by default - meant the report sink threw
@@ -148,11 +148,14 @@ def log_enabled_cached() -> bool:
     return _log_enabled
 
 
-def capture_4xx_enabled_cached() -> bool:
-    """Cheap, cached: should the middleware enqueue 4xx at all? True only when
-    capture is on AND the allowlist is non-empty. Fail-closed."""
+def capture_4xx_cached(status_code: int) -> bool:
+    """Cheap, cached: should a 4xx with this status be enqueued? True only when
+    capture is on AND the status is in the allowlist (what `should_log` will
+    keep). Gating on "any 4xx" sent every 401/403/429 through the shared enqueue
+    budget to a worker that threw it away, so during a login-failure burst the
+    statuses the admin asked for were the ones dropped. Fail-closed."""
     _ensure_fresh()
-    return _cap4xx
+    return status_code in _cap4xx
 
 
 def capture_rate_per_min_cached() -> int:

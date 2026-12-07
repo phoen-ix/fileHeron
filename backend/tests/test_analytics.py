@@ -132,6 +132,24 @@ def test_compute_analytics_excludes_erased_and_unlimited(make_user, db):
     assert "big@test.local" not in warned
 
 
+def test_top_shares_leave_out_an_erased_senders_share(make_user, db):
+    """Erasure keeps the person's (revoked) share rows, subject line and all, and
+    other people's downloads of them: top_shares listed them for 90 days although
+    the analytics doc says the top lists exclude erased rows."""
+    erased = make_user(email="erased-98@erased.invalid", role=UserRole.client)
+    kept = make_user(email="kept@test.local", role=UserRole.client)
+    gone_sid, kept_sid = _share(db, erased.id), _share(db, kept.id)
+    _file(db, owner_id=erased.id, share_id=gone_sid, fid="g-a", size=1)
+    _file(db, owner_id=kept.id, share_id=kept_sid, fid="k-a", size=1)
+    for fid, sid in (("g-a", gone_sid), ("g-a", gone_sid), ("k-a", kept_sid)):
+        db.add(DownloadLog(file_id=fid, share_id=sid, accessed_by_user_id=kept.id, via=DownloadVia.auth))
+    db.commit()
+
+    out = analytics_svc.compute_analytics(db, days=7)
+
+    assert [s["share_id"] for s in out["top_shares"]] == [kept_sid]
+
+
 @pytest.mark.asyncio
 async def test_analytics_endpoint_admin_only(make_user, db, client, login_as):
     make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")

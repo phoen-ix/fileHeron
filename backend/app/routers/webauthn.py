@@ -336,13 +336,7 @@ async def pending_passkey_begin(
     """Finish a pending sign-in (after SSO) with a passkey instead of a code.
     Shares /api/auth/2fa/complete's per-IP budget: both spend one pending
     token's attempts."""
-    ip = get_client_ip(request) or ""
-    if not rate_limit_svc.check_ip_allowed(
-        "twofa_complete",
-        ip,
-        settings_registry.effective(db, settings_registry.K.RATE_LIMIT_LOGIN),
-    ):
-        raise AppError(429, "RATE_LIMITED", "Too many attempts; try again shortly.")
+    auth_svc.assert_pending_code_ip_allowed(db, request)
     session_key, options = await auth_svc.begin_pending_passkey(
         db, pending_token=payload.pending_token, settings=settings
     )

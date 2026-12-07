@@ -7,6 +7,7 @@ import pytest
 from app.models.inbound_attachment import AttachmentAVState, InboundAttachment
 from app.models.inbound_message import InboundMessage, MessageClass, MessageStatus
 from app.models.user import UserRole
+from app.services import imap_config
 from app.services import settings as s
 from app.utils.timeutil import utc_now
 
@@ -215,3 +216,28 @@ async def test_non_admin_forbidden(make_user, client, login_as):
     t = (await login_as("emp@test.local", PW))[0]
     assert (await client.get("/api/admin/inbox", headers=_h(t))).status_code in (401, 403)
     assert (await client.get("/api/admin/settings/imap", headers=_h(t))).status_code in (401, 403)
+
+
+@pytest.mark.parametrize(
+    "field, values",
+    [
+        ("tls_mode", imap_config.TLS_MODES),
+        ("post_fetch_action", imap_config.POST_FETCH_ACTIONS),
+        ("notify_mode", imap_config.NOTIFY_MODES),
+    ],
+)
+def test_the_save_accepts_exactly_what_the_service_reads(field, values):
+    """The PUT's patterns were a second copy of imap_config's tuples (a third,
+    dead one sat beside them): a value added to one and not the other was a 422
+    on save, or a silent fall back to the default on read."""
+    from pydantic import ValidationError
+
+    from app.schemas.imap_settings import TestImapRequest, UpdateImapSettingsRequest
+
+    base = {"enabled": True, "tls_mode": "implicit", "post_fetch_action": "mark_read", "notify_mode": "off"}
+    for v in values:
+        assert getattr(UpdateImapSettingsRequest(**{**base, field: v}), field) == v
+        if field == "tls_mode":
+            assert TestImapRequest(tls_mode=v).tls_mode == v
+    with pytest.raises(ValidationError):
+        UpdateImapSettingsRequest(**{**base, field: "not-a-" + field})

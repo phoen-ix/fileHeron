@@ -455,6 +455,33 @@ def test_a_repeat_offence_extends_rather_than_duplicates(db):
     assert db.query(IpBlock).filter(IpBlock.subject == PUBLIC_IP).count() == 1
 
 
+def test_the_hit_flush_is_one_statement_for_many_subjects(db, counting, monkeypatch):
+    """It runs on the event loop under the cache lock every refresh. One UPDATE
+    per blocked subject meant hundreds of serial round trips there during a
+    distributed scan; it is one statement per chunk now, and still adds each
+    subject's own count to its live row only."""
+    snap = _snap()
+    subjects = [f"45.148.10.{n}" for n in range(60, 66)]
+    for subject in subjects:
+        sg.apply_block(db, subject=subject, reason="probe_path", snap=snap)
+    db.commit()
+    released = db.query(IpBlock).filter(IpBlock.subject == subjects[-1]).one()
+    sg.release(db, block_id=released.id, actor_id=None)
+    db.commit()
+    pending = {subject: n + 1 for n, subject in enumerate(subjects)}
+    pending["45.148.10.99"] = 7  # no row at all
+    monkeypatch.setattr(sg, "_pending_hits", dict(pending))
+
+    counting.clear()
+    sg._flush_block_hits(db)
+
+    updates = [st for st in counting if st.lstrip().upper().startswith("UPDATE IP_BLOCKS")]
+    assert len(updates) == 1, updates
+    db.expire_all()
+    hits = {b.subject: b.hit_count for b in db.query(IpBlock).filter(IpBlock.subject.in_(subjects))}
+    assert hits == {s: 1 + (pending[s] if s != subjects[-1] else 0) for s in subjects}
+
+
 def test_release_keeps_the_row_as_history(db, make_user):
     from app.models.user import UserRole
 

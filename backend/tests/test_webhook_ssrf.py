@@ -93,7 +93,7 @@ def compose_container(tmp_path, monkeypatch):
     monkeypatch.setattr(net, "_CONTAINER_MARKERS", (str(tmp_path / "dockerenv"),))
     monkeypatch.setattr(net, "_ROUTES_V4", str(tmp_path / "route"))
     monkeypatch.setattr(net, "_ROUTES_V6", str(tmp_path / "ipv6_route"))
-    monkeypatch.delenv("WEBHOOK_OWN_NETWORK_CIDRS", raising=False)
+    monkeypatch.setattr("app.config.settings.WEBHOOK_OWN_NETWORK_CIDRS", "")
     net.own_networks.cache_clear()
     yield tmp_path
     net.own_networks.cache_clear()
@@ -142,7 +142,7 @@ def test_the_operator_can_name_the_own_networks_instead(compose_container, monke
 
     from app.utils import net
 
-    monkeypatch.setenv("WEBHOOK_OWN_NETWORK_CIDRS", "172.30.0.0/16, not-a-cidr")
+    monkeypatch.setattr("app.config.settings.WEBHOOK_OWN_NETWORK_CIDRS", "172.30.0.0/16, not-a-cidr")
     net.own_networks.cache_clear()
     assert net.own_networks() == (ipaddress.ip_network("172.30.0.0/16"),)
 

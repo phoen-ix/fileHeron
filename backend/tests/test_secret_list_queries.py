@@ -87,3 +87,27 @@ async def test_the_request_list_does_not_grow_with_the_page(db, make_user, login
     assert two == eight, f"box={box} grows with the page: {two} vs {eight}"
     assert eight["secret_request_targets"] <= 2, eight
     assert eight["users"] <= 3, eight  # actor lookup + the list and count statements' join
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "url, table",
+    [("/api/admin/secrets", "secret_recipients"), ("/api/admin/secret-requests", "secret_request_targets")],
+)
+async def test_the_admin_lists_do_not_grow_with_the_page(db, make_user, login_as, client, counting, url, table):
+    """The admin copies of both lists kept the per-row lookup the user-facing
+    ones lost on 2026-11-08: up to 200 extra SELECTs a page."""
+    enable(db)
+    make_user(email="adm@test.local", role=UserRole.admin, password=PW)
+    senders = [make_user(email=f"s{i}@test.local", role=UserRole.employee, password=PW) for i in range(8)]
+    reader = make_user(email="reader@test.local", role=UserRole.employee, password=PW)
+    for i, sender in enumerate(senders):
+        send(db, sender, users=(reader,), label=f"s{i}", max_views=3)
+        ask(db, sender, users=(reader,), label=f"r{i}")
+    token, _ = await login_as("adm@test.local", PW)
+
+    two = await _cost(client, counting, f"{url}?page_size=2", h(token))
+    eight = await _cost(client, counting, f"{url}?page_size=8", h(token))
+
+    assert two == eight, f"{url} grows with the page: {two} vs {eight}"
+    assert eight[table] <= 1, eight

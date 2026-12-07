@@ -47,6 +47,7 @@ from ..services import secret as secret_svc
 from ..services import secret_reveal
 from ..utils.client_ip import get_client_ip
 from ..utils.qr import render_qr_svg
+from ..utils.timeutil import in_force
 
 router = APIRouter(prefix="/api/secrets", tags=["secrets"])
 
@@ -131,7 +132,7 @@ def _roster(db: Session, secret: Secret, recipients: list[SecretRecipient]) -> l
             views_used=rec.views_used,
             views_left=None,
             failed_attempts=rec.failed_attempts,
-            locked_until=rec.locked_until,
+            locked_until=in_force(rec.locked_until),
             burned=rec.burned_at is not None,
             revoked=rec.revoked_at is not None,
             emailed_at=rec.notified_at,

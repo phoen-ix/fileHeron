@@ -5,7 +5,7 @@ here - it would need a real Redis subscriber. These tests cover the
 producer-side invariants the dispatcher relies on.
 
 Note: conftest has an autouse `_no_op_sse_publish` that replaces
-`sse.publish` / `sse.publish_many_sync` so other tests don't fire real
+`sse.publish_many` / `sse.publish_many_sync` so other tests don't fire real
 network traffic. We capture references to the *real* implementations
 at module-load time, before any fixture runs, so this file can still
 exercise them against mocked Redis.
@@ -20,8 +20,32 @@ import pytest
 from app.services import sse as sse_svc
 
 # Captured before the conftest autouse monkeypatch swaps these out.
-_REAL_PUBLISH = sse_svc.publish
+_REAL_PUBLISH_MANY = sse_svc.publish_many
 _REAL_PUBLISH_MANY_SYNC = sse_svc.publish_many_sync
+
+
+class _FakeRedis:
+    """One pipeline per client, as `publish_many` uses it."""
+
+    def __init__(self, sent: list[tuple[str, str]], *, fail: bool = False):
+        self.sent, self.fail = sent, fail
+
+    def pipeline(self, transaction=True):
+        redis = self
+
+        class _Pipe:
+            def publish(self, channel, payload):
+                redis.sent.append((channel, payload))
+
+            async def execute(self):
+                if redis.fail:
+                    raise ConnectionError("nope")
+                return [0] * len(redis.sent)  # zero subscribers - pubsub is fire-and-forget
+
+        return _Pipe()
+
+    async def aclose(self):
+        pass
 
 
 def test_channel_naming():
@@ -30,20 +54,11 @@ def test_channel_naming():
 
 
 @pytest.mark.asyncio
-async def test_publish_sends_to_user_channel(monkeypatch):
+async def test_publish_many_sends_to_user_channel(monkeypatch):
     sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(sse_svc, "_redis", lambda: _FakeRedis(sent))
 
-    class _FakeRedis:
-        async def publish(self, channel, payload):
-            sent.append((channel, payload))
-            return 0  # zero subscribers - pubsub is fire-and-forget
-
-        async def aclose(self):
-            pass
-
-    monkeypatch.setattr(sse_svc, "_redis", lambda: _FakeRedis())
-
-    await _REAL_PUBLISH(7, {"event": "test", "data": {"n": 1}})
+    await _REAL_PUBLISH_MANY([(7, {"event": "test", "data": {"n": 1}})])
 
     assert len(sent) == 1
     channel, payload = sent[0]
@@ -52,46 +67,29 @@ async def test_publish_sends_to_user_channel(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_publish_channel_isolation(monkeypatch):
-    sent: list[str] = []
+async def test_publish_many_channel_isolation(monkeypatch):
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(sse_svc, "_redis", lambda: _FakeRedis(sent))
 
-    class _FakeRedis:
-        async def publish(self, channel, _payload):
-            sent.append(channel)
-            return 0
+    await _REAL_PUBLISH_MANY([(1, {"event": "x"}), (2, {"event": "x"}), (1, {"event": "y"})])
 
-        async def aclose(self):
-            pass
-
-    monkeypatch.setattr(sse_svc, "_redis", lambda: _FakeRedis())
-
-    await _REAL_PUBLISH(1, {"event": "x"})
-    await _REAL_PUBLISH(2, {"event": "x"})
-    await _REAL_PUBLISH(1, {"event": "y"})
-
-    # Each publish targets a single user's channel; no cross-user leak.
-    assert sent == ["fh:sse:1", "fh:sse:2", "fh:sse:1"]
+    # Each event targets its own user's channel; no cross-user leak.
+    assert [c for c, _p in sent] == ["fh:sse:1", "fh:sse:2", "fh:sse:1"]
 
 
 def test_publish_many_sync_swallows_redis_down(monkeypatch):
     """SSE is best-effort. The sync publisher must never raise back to the
     caller (notification dispatcher) - the durable in-app row already
     landed by the time we get here."""
-
-    class _Boom:
-        async def publish(self, *_a, **_kw):
-            raise ConnectionError("nope")
-
-        async def aclose(self):
-            pass
-
-    monkeypatch.setattr(sse_svc, "_redis", lambda: _Boom())
-    # Also restore the real publish - the conftest noop would mask the
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(sse_svc, "_redis", lambda: _FakeRedis(sent, fail=True))
+    # Restore the real publish_many - the conftest noop would mask the
     # error-handling we want to exercise.
-    monkeypatch.setattr(sse_svc, "publish", _REAL_PUBLISH)
+    monkeypatch.setattr(sse_svc, "publish_many", _REAL_PUBLISH_MANY)
 
     # No event loop running - the sync publisher uses asyncio.run internally.
     _REAL_PUBLISH_MANY_SYNC([(1, {"event": "x"})])  # must not raise
+    assert sent, "the failing pipeline was never reached"
 
 
 @pytest.mark.asyncio
@@ -99,21 +97,15 @@ async def test_publish_many_sync_inside_running_loop_does_not_raise(monkeypatch)
     """When called from within an event loop, the sync publisher schedules
     the task and returns. We hold a strong reference in
     `_pending_publish_tasks` so the GC doesn't reap mid-flight."""
-
-    class _FakeRedis:
-        async def publish(self, *_a, **_kw):
-            return 0
-
-        async def aclose(self):
-            pass
-
-    monkeypatch.setattr(sse_svc, "_redis", lambda: _FakeRedis())
-    monkeypatch.setattr(sse_svc, "publish", _REAL_PUBLISH)
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(sse_svc, "_redis", lambda: _FakeRedis(sent))
+    monkeypatch.setattr(sse_svc, "publish_many", _REAL_PUBLISH_MANY)
 
     _REAL_PUBLISH_MANY_SYNC([(99, {"event": "in-loop"})])
     # Yield so the scheduled task can run.
     await asyncio.sleep(0)
     await asyncio.sleep(0)
+    assert [c for c, _p in sent] == ["fh:sse:99"]
 
 
 # --- reconnect catch-up -----------------------------------------------------

@@ -167,3 +167,67 @@ async def test_worker_is_idempotent(make_user, db, monkeypatch):
     # Second pass finds nothing left to do.
     assert r2["soft_revoked"] == 0
     assert r1["soft_revoked"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_worker_deletes_dead_reset_verify_and_abandoned_change_links(make_user, db, monkeypatch):
+    """Every forgot-password for a known address writes a reset row, and nothing
+    deleted them (nor verify rows, nor an email change nobody confirmed or
+    cancelled): the tables grew for the life of the instance."""
+    from app.config import settings as cfg
+    from app.models.email_change_token import EmailChangeToken
+    from app.models.email_verify_token import EmailVerifyToken
+    from app.models.password_reset_token import PasswordResetToken
+
+    user = make_user(email="links@test.local", role=UserRole.client)
+    now = _now()
+    old = now - timedelta(days=cfg.REFRESH_TOKEN_RETENTION_DAYS + 1)
+    recent = now - timedelta(days=1)
+
+    db.add_all(
+        [
+            PasswordResetToken(
+                user_id=user.id, token_hash="p" * 64, created_at=old, expires_at=old + timedelta(hours=1)
+            ),
+            PasswordResetToken(
+                user_id=user.id, token_hash="q" * 64, created_at=old, expires_at=old + timedelta(hours=1), used_at=old
+            ),
+            PasswordResetToken(user_id=user.id, token_hash="r" * 64, created_at=recent, expires_at=recent),
+            EmailVerifyToken(
+                user_id=user.id, token_hash="s" * 64, created_at=old, expires_at=old + timedelta(hours=24)
+            ),
+            EmailVerifyToken(user_id=user.id, token_hash="t" * 64, created_at=recent, expires_at=recent),
+            EmailChangeToken(
+                user_id=user.id,
+                new_email="gone@test.local",
+                new_token_hash="u" * 64,
+                created_at=old,
+                expires_at=old + timedelta(hours=24),
+            ),
+            EmailChangeToken(
+                user_id=user.id,
+                new_email="kept@test.local",
+                new_token_hash="v" * 64,
+                created_at=recent,
+                expires_at=recent,
+            ),
+        ]
+    )
+    db.commit()
+
+    from app.workers import cleanup_expired_tokens as worker_mod
+
+    monkeypatch.setattr(worker_mod, "SessionLocal", lambda: db)
+    db.commit = lambda: None
+    db.close = lambda: None
+
+    result = await cleanup_expired_tokens(None)
+
+    assert (result["password_reset_deleted"], result["email_verify_deleted"], result["email_change_deleted"]) == (
+        2,
+        1,
+        1,
+    )
+    assert [t.token_hash for t in db.query(PasswordResetToken)] == ["r" * 64]
+    assert [t.token_hash for t in db.query(EmailVerifyToken)] == ["t" * 64]
+    assert [t.new_email for t in db.query(EmailChangeToken)] == ["kept@test.local"]

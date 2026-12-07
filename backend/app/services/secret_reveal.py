@@ -62,17 +62,18 @@ from ..utils.crypto import (
     unwrap_secret_key,
 )
 from ..utils.dbresult import updated_rows
-from ..utils.timeutil import utc_now
+from ..utils.timeutil import in_force, utc_now
 from . import secret as secret_svc
 from .audit import record_audit_event
+from .public_link import MIN_DISTINCT_IPS_FOR_LOCK
 
 logger = logging.getLogger("fileheron.secret_reveal")
 
 _IP_MAX = declared_width(SecretAccessEvent.__table__.c.ip)
 
 # A link/address is locked for everyone only when the failures come from at
-# least this many sources - the public-link rule (MIN_DISTINCT_IPS_FOR_LOCK).
-MIN_DISTINCT_IPS_FOR_LOCK = 3
+# least MIN_DISTINCT_IPS_FOR_LOCK sources - the public-link rule, imported so the
+# two cannot drift.
 
 
 @dataclass
@@ -532,7 +533,6 @@ def peek(db: Session, token: str) -> PeekResult:
     if left == 0:
         raise _exhausted()
     gated = secret.has_passphrase
-    now = utc_now()
     sender = secret.created_by
     burn_after = secret.burn_after_failures
     return PeekResult(
@@ -541,7 +541,7 @@ def peek(db: Session, token: str) -> PeekResult:
         sender_name=None if gated or sender is None else sender.display_name,
         expires_at=secret.expires_at,
         views_left=left,
-        locked_until=rec.locked_until if rec.locked_until and rec.locked_until > now else None,
+        locked_until=in_force(rec.locked_until),
         attempts_left=max(0, burn_after - rec.failed_attempts) if burn_after and gated else None,
     )
 

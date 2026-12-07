@@ -130,9 +130,10 @@ def _beacon_event(
 @router.post("/page-404", status_code=204)
 def report_page_404(body: Page404Request, request: Request) -> Response:
     try:
-        # Opt-in: do nothing unless an admin enabled 4xx capture (cheap cached check;
-        # DB-free between 60s refreshes, so a flood-when-off costs ~nothing).
-        if not error_log.capture_4xx_enabled_cached():
+        # Opt-in: do nothing unless an admin enabled 4xx capture with 404 in the
+        # allowlist (cheap cached check; DB-free between 60s refreshes, so a
+        # flood-when-off costs ~nothing).
+        if not error_log.capture_4xx_cached(404):
             return Response(status_code=204)
         ip = get_client_ip(request) or ""
         if not rate_limit.check_ip_allowed("client_404", ip, limit=10, window_sec=60):

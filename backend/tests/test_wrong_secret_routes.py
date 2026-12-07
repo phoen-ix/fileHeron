@@ -40,7 +40,6 @@ WRONG_SECRET_CODES = frozenset(
         "INVALID_CREDENTIALS",
         "INVALID_TOTP",
         "INVALID_RECOVERY",
-        "INVALID_RECOVERY_CODE",
     }
 )
 

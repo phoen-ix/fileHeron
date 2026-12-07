@@ -108,8 +108,3 @@ def verify_full(token: str) -> tuple[int, int | None]:
         raise AppError(401, "INVALID_MANAGE_TOKEN", "Bad manage link.")
 
     return user_id, iat
-
-
-def verify(token: str) -> int:
-    """Back-compat wrapper: just the user id, no revocation check possible."""
-    return verify_full(token)[0]

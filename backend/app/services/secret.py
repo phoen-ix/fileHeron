@@ -93,7 +93,9 @@ SEND_DEFAULT_POLICY_MODE = "everyone"
 EXTERNAL_DEFAULT_POLICY_MODE = "employees_admins"
 
 _ACTIVE = SecretState.active
-_ANONYMOUS_KINDS = (SecretRecipientKind.email, SecretRecipientKind.link)
+# Recipient kinds reached without an account (by mail or by link); secret
+# requests target the same two.
+ANONYMOUS_KINDS = (SecretRecipientKind.email, SecretRecipientKind.link)
 
 
 # ---------------------------------------------------------------------------
@@ -208,7 +210,7 @@ def recipient_by_token(db: Session, token: str) -> SecretRecipient:
     # opens it - not even one that exists from before replace_link refused
     # answers. Such a link also could not work: an answer sealed to the request
     # passphrase needs that passphrase, which only the signed-in requester has.
-    if rec is None or rec.kind not in _ANONYMOUS_KINDS or rec.secret.is_answer:
+    if rec is None or rec.kind not in ANONYMOUS_KINDS or rec.secret.is_answer:
         raise AppError(404, "SECRET_NOT_FOUND", "This secret does not exist.")
     return rec
 
@@ -416,7 +418,7 @@ def is_exhausted(db: Session, secret: Secret) -> bool:
         db.query(SecretRecipient)
         .filter(
             SecretRecipient.secret_id == secret.id,
-            SecretRecipient.kind.in_(_ANONYMOUS_KINDS),
+            SecretRecipient.kind.in_(ANONYMOUS_KINDS),
             SecretRecipient.revoked_at.is_(None),
             SecretRecipient.burned_at.is_(None),
         )
@@ -1108,7 +1110,7 @@ def links_for_sender(
         db.query(SecretRecipient)
         .filter(
             SecretRecipient.secret_id == secret.id,
-            SecretRecipient.kind.in_(_ANONYMOUS_KINDS),
+            SecretRecipient.kind.in_(ANONYMOUS_KINDS),
             SecretRecipient.revoked_at.is_(None),
         )
         .order_by(SecretRecipient.id)

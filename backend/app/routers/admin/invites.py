@@ -100,7 +100,7 @@ def regenerate_invite(
     base = site_svc.get_site_url(db).rstrip("/")
     return RegenerateInviteResponse(
         token=plaintext,
-        url=f"{base}/register/{plaintext}",
+        url=email_svc.register_url(base, plaintext),
         expires_at=invite.expires_at,
     )
 

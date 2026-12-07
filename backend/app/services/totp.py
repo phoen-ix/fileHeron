@@ -10,7 +10,8 @@ Flow:
    enabled_at + generate 10 recovery codes (returned plaintext, one-time).
 
 3. verify_at_login(user, code) → at login time. Decrypts secret, validates code
-   with ±1 step window, refuses replay (counter ≤ stored last_used_counter).
+   with a ±2 step window (_TOTP_VALID_WINDOW), refuses replay (counter ≤
+   stored last_used_counter).
 
 4. consume_recovery_code(user, code) → iterates unused recovery codes,
    Argon2-verifies. On match, marks used_at, returns True.

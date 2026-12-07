@@ -291,7 +291,7 @@ def test_middleware_skips_4xx_by_default_enqueues_5xx(monkeypatch):
     calls = []
     monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: calls.append((name, kw)))
     # 4xx capture off (default) -> the cheap cached gate says skip.
-    monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: False)
+    monkeypatch.setattr(error_log, "capture_4xx_cached", lambda _status: False)
 
     errors._maybe_enqueue_error_event(_fake_request(), status_code=404, code="NOT_FOUND", exc=Exception("nope"))
     assert calls == []  # 4xx not captured by default
@@ -311,7 +311,7 @@ def test_middleware_skips_never_capture_codes(monkeypatch):
 
     calls = []
     monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: calls.append((name, kw)))
-    monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
+    monkeypatch.setattr(error_log, "capture_4xx_cached", lambda _status: True)
     monkeypatch.setattr(error_log, "capture_rate_per_min_cached", lambda: 100)
 
     # JOB_NOT_FOUND = the self-update UI polling its own vanished job; never logged.
@@ -337,7 +337,7 @@ def test_expired_access_token_is_not_captured_but_its_siblings_are(monkeypatch):
 
     calls = []
     monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: calls.append((name, kw)))
-    monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
+    monkeypatch.setattr(error_log, "capture_4xx_cached", lambda _status: True)
     monkeypatch.setattr(error_log, "capture_rate_per_min_cached", lambda: 100)
 
     errors._maybe_enqueue_error_event(_fake_request(), status_code=401, code="TOKEN_EXPIRED", exc=Exception("expired"))
@@ -365,7 +365,7 @@ async def test_a_refresh_with_no_cookie_is_not_captured_but_other_auth_required_
 
     calls = []
     monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: calls.append((name, kw)))
-    monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
+    monkeypatch.setattr(error_log, "capture_4xx_cached", lambda _status: True)
     monkeypatch.setattr(error_log, "capture_rate_per_min_cached", lambda: 100)
     monkeypatch.setattr(rate_limit, "check_ip_allowed", lambda *a, **kw: True)
 
@@ -417,7 +417,7 @@ def test_middleware_enqueues_4xx_when_capture_on(monkeypatch):
 
     calls = []
     monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: calls.append((name, kw)))
-    monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
+    monkeypatch.setattr(error_log, "capture_4xx_cached", lambda _status: True)
     monkeypatch.setattr(error_log, "capture_rate_per_min_cached", lambda: 100)
 
     errors._maybe_enqueue_error_event(_fake_request(), status_code=429, code="RATE_LIMITED", exc=Exception("slow down"))

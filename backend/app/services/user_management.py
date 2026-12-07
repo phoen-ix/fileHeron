@@ -247,16 +247,15 @@ def force_password_reset(
     forced, which no admin had done.
 
     Caller commits."""
-    from datetime import timedelta
-
     from ..models.password_reset_token import PasswordResetToken
     from ..utils.crypto import random_token, sha256_hex
+    from .auth import PASSWORD_RESET_TTL
 
     plaintext = random_token(32)
     record = PasswordResetToken(
         user_id=target.id,
         token_hash=sha256_hex(plaintext),
-        expires_at=utc_now() + timedelta(hours=1),
+        expires_at=utc_now() + PASSWORD_RESET_TTL,
     )
     db.add(record)
     db.flush()

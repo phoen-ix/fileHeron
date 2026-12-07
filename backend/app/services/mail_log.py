@@ -78,7 +78,6 @@ _FOOTER_REDACTED_RE = re.compile(r"(/manage-notifications/)<redacted>")
 # on these even if a future template tweak moves the token out of regex reach.
 _AUTH_LINK_CATEGORIES = {
     "reset_password",
-    "password_reset",
     "verify",
     "invite",
     "lockout_warning",

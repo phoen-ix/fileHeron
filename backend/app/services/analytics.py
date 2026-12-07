@@ -194,13 +194,18 @@ def compute_analytics(db: Session, days: int = 30) -> dict:
         )
     ]
 
-    # Top shares by download count.
+    # Top shares by download count (exclude shares of GDPR-erased senders:
+    # erasure keeps the revoked share rows, subject line and all).
     top_shares = [
         {"share_id": sid, "subject": subject, "downloads": int(c or 0)}
         for sid, subject, c in (
             db.query(Share.id, Share.subject, func.count(DownloadLog.id))
             .join(DownloadLog, DownloadLog.share_id == Share.id)
-            .filter(DownloadLog.accessed_at >= start_dt)
+            .join(User, User.id == Share.created_by_id)
+            .filter(
+                DownloadLog.accessed_at >= start_dt,
+                ~User.email.like(ERASED_EMAIL_LIKE),
+            )
             .group_by(Share.id, Share.subject)
             .order_by(func.count(DownloadLog.id).desc(), Share.id)
             .limit(10)

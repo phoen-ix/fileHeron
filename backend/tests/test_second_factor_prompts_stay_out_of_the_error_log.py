@@ -28,7 +28,7 @@ def captured(monkeypatch):
 
     calls: list[str] = []
     monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: calls.append(kw["event"]["code"]))
-    monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
+    monkeypatch.setattr(error_log, "capture_4xx_cached", lambda _status: True)
     monkeypatch.setattr(error_log, "capture_rate_per_min_cached", lambda: 100)
     monkeypatch.setattr(rate_limit, "check_ip_allowed", lambda *a, **kw: True)
     return calls

@@ -578,7 +578,6 @@ def _no_op_sse_publish(monkeypatch):
     async def _noop(*_a, **_kw):
         return None
 
-    monkeypatch.setattr(sse, "publish", _noop)
     monkeypatch.setattr(sse, "publish_many", _noop)
     monkeypatch.setattr(sse, "publish_admin", _noop)
 

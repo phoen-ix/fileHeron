@@ -10,7 +10,7 @@ from app.services import unsubscribe_token as tok
 
 def test_issue_verify_roundtrip():
     t = tok.issue(42)
-    assert tok.verify(t) == 42
+    assert tok.verify_full(t)[0] == 42
 
 
 def test_format_is_four_dotted_parts():
@@ -36,7 +36,7 @@ def test_tampered_signature_rejected():
     user, iat, exp, _sig = t.split(".", 3)
     forged = f"{user}.{iat}.{exp}.deadbeef"
     with pytest.raises(AppError) as ei:
-        tok.verify(forged)
+        tok.verify_full(forged)
     assert ei.value.code == "INVALID_MANAGE_TOKEN"
 
 
@@ -45,7 +45,7 @@ def test_swapped_user_id_rejected():
     t = tok.issue(5)
     _user, iat, exp, sig = t.split(".", 3)
     with pytest.raises(AppError):
-        tok.verify(f"9.{iat}.{exp}.{sig}")
+        tok.verify_full(f"9.{iat}.{exp}.{sig}")
 
 
 def test_forged_issue_time_rejected():
@@ -54,7 +54,7 @@ def test_forged_issue_time_rejected():
     t = tok.issue(5)
     user, iat, exp, sig = t.split(".", 3)
     with pytest.raises(AppError) as ei:
-        tok.verify(f"{user}.{int(iat) - 10_000}.{exp}.{sig}")
+        tok.verify_full(f"{user}.{int(iat) - 10_000}.{exp}.{sig}")
     assert ei.value.code == "INVALID_MANAGE_TOKEN"
 
 
@@ -73,7 +73,7 @@ def _legacy(user_id: int, ttl_sec: int = 3600) -> str:
 
 
 def test_a_legacy_three_part_token_still_verifies():
-    assert tok.verify(_legacy(11)) == 11
+    assert tok.verify_full(_legacy(11))[0] == 11
 
 
 def test_a_legacy_token_reports_no_issue_time():
@@ -90,23 +90,23 @@ def test_a_legacy_signature_is_not_accepted_in_the_new_shape():
     signature cannot be replayed as a four-part token."""
     user, exp, sig = _legacy(11).split(".", 2)
     with pytest.raises(AppError):
-        tok.verify(f"{user}.{tok._now()}.{exp}.{sig}")
+        tok.verify_full(f"{user}.{tok._now()}.{exp}.{sig}")
 
 
 def test_an_expired_legacy_token_is_still_refused():
     with pytest.raises(AppError) as ei:
-        tok.verify(_legacy(11, ttl_sec=-10))
+        tok.verify_full(_legacy(11, ttl_sec=-10))
     assert ei.value.code == "MANAGE_TOKEN_EXPIRED"
 
 
 def test_expired_token_rejected():
     t = tok.issue(1, ttl_sec=-10)
     with pytest.raises(AppError) as ei:
-        tok.verify(t)
+        tok.verify_full(t)
     assert ei.value.code == "MANAGE_TOKEN_EXPIRED"
 
 
 def test_malformed_token_rejected():
     with pytest.raises(AppError) as ei:
-        tok.verify("not-a-token")
+        tok.verify_full("not-a-token")
     assert ei.value.code == "INVALID_MANAGE_TOKEN"

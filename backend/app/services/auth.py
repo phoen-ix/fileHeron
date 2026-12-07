@@ -31,7 +31,7 @@ from ..models.invite_token import InviteToken
 from ..models.known_device import KnownDevice
 from ..models.login_attempt import LoginAttempt, LoginOutcome
 from ..models.password_reset_token import PasswordResetToken
-from ..models.user import Locale, User, UserRole
+from ..models.user import Locale, User
 from ..utils.client_ip import get_client_ip
 from ..utils.columns import declared_width
 from ..utils.crypto import (
@@ -1051,8 +1051,17 @@ async def change_password(
     )
 
 
-# Convenience: re-export user role (kept simple - services have flat exports)
-_ALL_ROLES = (UserRole.admin, UserRole.employee, UserRole.client)
+def assert_pending_code_ip_allowed(db: Session, request: Request) -> None:
+    """The per-IP budget of /2fa/complete and /2fa/passkey/begin: both spend one
+    pending token's attempts, so they share one bucket, sized and timed like a
+    password login."""
+    if not rate_limit_svc.check_ip_allowed(
+        "twofa_complete",
+        get_client_ip(request) or "",
+        settings_registry.effective(db, settings_registry.K.RATE_LIMIT_LOGIN),
+        settings_registry.effective(db, settings_registry.K.LOGIN_RATE_WINDOW_SEC),
+    ):
+        raise AppError(429, "RATE_LIMITED", "Too many attempts; try again shortly.")
 
 
 async def complete_pending_second_factor(
@@ -1137,8 +1146,8 @@ async def complete_pending_second_factor(
         db.commit()
         raise AppError(
             401,
-            "INVALID_RECOVERY_CODE" if recovery_code else "INVALID_TOTP",
-            "Recovery code is invalid." if recovery_code else "Two-factor code is invalid.",
+            "INVALID_RECOVERY" if recovery_code else "INVALID_TOTP",
+            "Recovery code is invalid or already used." if recovery_code else "Two-factor code is invalid.",
         )
 
     # Only NOW is the login complete. record_success clears failed_login_count

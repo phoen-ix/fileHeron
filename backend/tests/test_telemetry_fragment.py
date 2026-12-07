@@ -29,7 +29,7 @@ def events(monkeypatch):
     captured: list[dict] = []
     monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: captured.append(kw.get("event")))
     monkeypatch.setattr(error_log, "log_enabled_cached", lambda: True)
-    monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
+    monkeypatch.setattr(error_log, "capture_4xx_cached", lambda _status: True)
     monkeypatch.setattr(rate_limit, "check_ip_allowed", lambda *a, **kw: True)
     return captured
 

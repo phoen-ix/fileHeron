@@ -18,7 +18,7 @@ from ...schemas.secret_request import (
     SecretRequestResponse,
 )
 from ...services import secret_request as request_svc
-from ..secret_requests import _summary, _targets, to_response
+from ..secret_requests import _summary, to_response
 from ..secrets import _user_ref
 
 router = APIRouter()
@@ -34,6 +34,8 @@ def list_requests(
     db: Session = Depends(get_db),
 ) -> AdminSecretRequestListResponse:
     rows, total = request_svc.list_all(db, states=state or None, q=q, page=page, page_size=page_size)
+    # Per page, not per row, as the user's own list does (audit 2026-11-08).
+    targets_by_id = request_svc.targets_many(db, [req.id for req in rows])
     items = [
         AdminSecretRequestListItem(
             id=req.id,
@@ -46,7 +48,7 @@ def list_requests(
             expires_at=req.expires_at,
             ended_at=req.ended_at,
             has_passphrase=req.public_key is not None,
-            target_summary=_summary(_targets(db, req)),
+            target_summary=_summary(targets_by_id[req.id]),
         )
         for req in rows
     ]

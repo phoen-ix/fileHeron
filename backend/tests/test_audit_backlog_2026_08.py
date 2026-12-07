@@ -174,7 +174,7 @@ async def test_the_404_beacon_has_a_global_ceiling(client, monkeypatch):
     that had lacked one."""
     from app.services import error_log, job_queue, rate_limit
 
-    monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
+    monkeypatch.setattr(error_log, "capture_4xx_cached", lambda _status: True)
     seen: list[str] = []
 
     def _buckets(bucket, ip, limit, window_sec=900):

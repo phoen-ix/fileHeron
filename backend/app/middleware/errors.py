@@ -102,6 +102,12 @@ class AppError(Exception):
 # exactly this reason; the path was not.
 # API paths whose FOURTH segment is a credential: /api/<x>/<token>/...
 _SECRET_PATH_PREFIXES = ("/api/public", "/api/notification-subscriptions")
+# ...except these routers under /api/public, which carry their token in the
+# body. Collapsing them made secret peek and secret-request peek one
+# `/api/public/:token/peek` path and one alert signature, naming a public-link
+# route that does not exist. Pinned against the served routes by
+# tests/test_error_log_path_redaction.py.
+_TOKENLESS_PUBLIC_ROUTERS = frozenset({"secrets", "secret-requests"})
 
 # SPA routes whose next segment is a credential: /<x>/<token>. These arrive
 # from the CSP sink and the SPA 404 beacon as browser-supplied document URIs -
@@ -130,7 +136,7 @@ def _redact_path(path: str) -> str:
         if path == prefix or path.startswith(prefix + "/"):
             parts = path.split("/")
             # ["", "api", "public", "<token>", ...] - the 4th element is the secret.
-            if len(parts) > 3 and parts[3]:
+            if len(parts) > 3 and parts[3] and not (prefix == "/api/public" and parts[3] in _TOKENLESS_PUBLIC_ROUTERS):
                 parts[3] = ":token"
             return "/".join(parts)
     parts = path.split("/")
@@ -189,10 +195,11 @@ def _maybe_enqueue_error_event(request: Request, *, status_code: int, code: str,
     logging is on) and maybe alert. Fully swallowed - this runs on an already-
     failed response and must never add latency or raise a second exception.
 
-    5xx always enqueue. 4xx enqueue only when 4xx capture is switched on (a cheap
-    cached flag), and behind a tighter front guard so high-volume 4xx noise can't
-    starve 5xx or flood the queue; the worker re-checks the allowlist
-    authoritatively. The real cooldown/cap (for alerts) live in the worker."""
+    5xx always enqueue. A 4xx enqueues only when capture is on and its status is
+    in the allowlist (a cheap cached check), and behind a tighter front guard so
+    high-volume 4xx noise can't starve 5xx or flood the queue; the worker
+    re-checks the allowlist authoritatively. The real cooldown/cap (for alerts)
+    live in the worker."""
     if code in _NEVER_CAPTURE_CODES or getattr(exc, "capture", True) is False:
         return
     try:
@@ -201,7 +208,7 @@ def _maybe_enqueue_error_event(request: Request, *, status_code: int, code: str,
 
         if status_code >= 500:
             bucket, limit = "err_alert_enqueue", 30
-        elif 400 <= status_code < 500 and error_log.capture_4xx_enabled_cached():
+        elif 400 <= status_code < 500 and error_log.capture_4xx_cached(status_code):
             # Admin-tunable ceiling (Advanced) so scan capture isn't stuck at a hard
             # default; cached, so no per-error DB read. nginx limit_req sheds the rest.
             bucket, limit = "err_alert_enqueue_4xx", error_log.capture_rate_per_min_cached()

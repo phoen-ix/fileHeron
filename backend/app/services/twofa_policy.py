@@ -27,6 +27,7 @@ from ..models.group_member import GroupMember
 from ..models.user import User, UserRole
 from ..models.user_webauthn_credential import UserWebAuthnCredential
 from . import settings as settings_svc
+from . import totp as totp_svc
 from . import webauthn as webauthn_svc
 
 logger = logging.getLogger("fileheron.twofa_policy")
@@ -90,18 +91,12 @@ def resolve_policy(db: Session) -> tuple[set[str], list[int], bool]:
     return _env_default_roles(), [], False
 
 
-def has_totp_enabled(user: User) -> bool:
-    """Mirrors the boot-time check in the old enforcement code: the
-    user has a UserTOTP row with `enabled_at` set."""
-    return user.totp is not None and user.totp.enabled_at is not None
-
-
 def has_second_factor(db: Session, user: User) -> bool:
     """Whether the user HAS a second factor set up: TOTP, or - only while passkey
     sign-in is switched on - a passkey (v2.27.0). The switch gates the passkey
     half because counting it means a password sign-in must then ask for the
     passkey (services/auth.py::login), which the desktop app cannot do."""
-    if has_totp_enabled(user):
+    if totp_svc.is_enabled(user):
         return True
     return webauthn_svc.passkey_signin_enabled(db) and webauthn_svc.has_passkeys(db, user.id)
 
@@ -126,7 +121,7 @@ def is_2fa_required(db: Session, user: User) -> bool:
     # The policy before the passkey half of has_second_factor: the 2FA gate asks
     # this on every request, and that half costs a settings read and a query
     # that only a user the policy covers needs.
-    if has_totp_enabled(user) or not _policy_covers(db, user):
+    if totp_svc.is_enabled(user) or not _policy_covers(db, user):
         return False
     return not has_second_factor(db, user)
 
@@ -176,7 +171,7 @@ def is_2fa_required_bulk(db: Session, users: list[User]) -> dict[int, bool]:
     with_passkeys = passkey_holders(db, [u.id for u in users])
     out: dict[int, bool] = {}
     for u in users:
-        if has_totp_enabled(u) or u.id in with_passkeys:
+        if totp_svc.is_enabled(u) or u.id in with_passkeys:
             out[u.id] = False
         elif u.role.value in roles:
             out[u.id] = True
@@ -195,10 +190,10 @@ def write_policy(
     """Persist the policy. Caller commits + audits.
 
     `required_roles=[]` and `required_group_ids=[]` together clear
-    enforcement (kv-set, env fallback no longer applies - the kv
-    override wins). To revert to env fallback, delete both keys
-    explicitly via `settings_svc.set_value(... value=None)` - which
-    is what passing empty lists triggers below.
+    enforcement: both keys are stored as "[]", so the kv override wins and the
+    REQUIRE_2FA env fallback no longer applies. Nothing here restores that
+    fallback; only deleting both keys (`settings_svc.set_value(... value=None)`)
+    does.
     """
     role_list = sorted({r for r in required_roles if r in ALLOWED_ROLES})
     group_list = sorted({int(g) for g in required_group_ids})

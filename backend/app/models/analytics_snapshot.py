@@ -23,7 +23,9 @@ class AnalyticsSnapshot(Base):
     __tablename__ = "analytics_snapshots"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    # One row per calendar day (UTC). Unique so the cron can upsert today's row.
+    # One row per calendar day in the SITE timezone (`site.timezone`), like
+    # every series the analytics page draws. Unique so the cron can upsert
+    # today's row.
     snapshot_date: Mapped[date] = mapped_column(Date, nullable=False, unique=True, index=True)
     storage_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     files_clean: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

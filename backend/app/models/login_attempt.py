@@ -1,6 +1,6 @@
 """Login attempts log. One row per /api/auth/login call. Used by the rate
 limiter for forensic queries; the actual rate-limit decision is made via
-Redis sliding-window counters (services/rate_limit.py) for performance.
+Redis fixed-window counters (services/rate_limit.py) for performance.
 
 `email` is NULL when the input email didn't parse. `outcome` is a free
 string enum so new outcomes can be added without column migration; the

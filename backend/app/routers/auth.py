@@ -162,13 +162,7 @@ async def complete_second_factor(
     the pending token names its own subject, so without an IP budget an
     attacker holding one leaked token could grind TOTP codes at line rate.
     """
-    ip = get_client_ip(request) or ""
-    if not rate_limit_svc.check_ip_allowed(
-        "twofa_complete",
-        ip,
-        settings_registry.effective(db, settings_registry.K.RATE_LIMIT_LOGIN),
-    ):
-        raise AppError(429, "RATE_LIMITED", "Too many attempts; try again shortly.")
+    auth_svc.assert_pending_code_ip_allowed(db, request)
 
     _user, access, expires_in, refresh_plain = await auth_svc.complete_pending_second_factor(
         db,

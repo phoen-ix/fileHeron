@@ -708,6 +708,7 @@ def sample_ctx(slug: str, *, app_url: str) -> dict:
     context keys (so it flows through build_substitutions unchanged). Auth links
     use the canonical path with a dummy token so masking is exercised too."""
     from ..utils.timeutil import utc_now
+    from . import email as email_svc
 
     soon = utc_now()
     base = {
@@ -768,11 +769,11 @@ def sample_ctx(slug: str, *, app_url: str) -> dict:
         "login_url": f"{app_url}/login",
         "release_url": f"{app_url}/admin/system",
         # auth links - canonical paths with a dummy token
-        "verify_url": f"{app_url}/verify-email/SAMPLETOKEN",
-        "reset_url": f"{app_url}/reset-password/SAMPLETOKEN",
-        "register_url": f"{app_url}/register/SAMPLETOKEN",
-        "confirm_url": f"{app_url}/confirm-email-change/SAMPLETOKEN",
-        "cancel_url": f"{app_url}/cancel-email-change/SAMPLETOKEN",
+        "verify_url": email_svc.verify_email_url(app_url, "SAMPLETOKEN"),
+        "reset_url": email_svc.password_reset_url(app_url, "SAMPLETOKEN"),
+        "register_url": email_svc.register_url(app_url, "SAMPLETOKEN"),
+        "confirm_url": email_svc.confirm_email_change_url(app_url, "SAMPLETOKEN"),
+        "cancel_url": email_svc.cancel_email_change_url(app_url, "SAMPLETOKEN"),
         # share_link_external: the public link, in its canonical path, and the
         # branch that says a password is needed without ever carrying it.
         "link_url": f"{app_url}{_public_link_base_path()}/SAMPLETOKEN",

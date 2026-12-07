@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from ...dependencies import get_current_admin, get_db
-from ...models.secret import SecretRecipient, SecretState
+from ...models.secret import SecretState
 from ...models.user import User
 from ...schemas.secret import AdminSecretListItem, AdminSecretListResponse
 from ...services import secret as secret_svc
@@ -30,29 +30,27 @@ def list_secrets(
     db: Session = Depends(get_db),
 ) -> AdminSecretListResponse:
     rows, total = secret_svc.list_all(db, states=state or None, q=q, page=page, page_size=page_size)
-    items = []
-    for s in rows:
-        recipients = (
-            db.query(SecretRecipient).filter(SecretRecipient.secret_id == s.id).order_by(SecretRecipient.id).all()
+    # Per page, not per row, as the sent box does (audit 2026-11-08).
+    recipients_by_id = secret_svc.recipients_many(db, [s.id for s in rows])
+    items = [
+        AdminSecretListItem(
+            id=s.id,
+            state=s.state,
+            label=s.label,
+            sender=sender_ref(s),
+            sender_email=s.created_by.email if s.created_by is not None else None,
+            created_at=s.created_at,
+            ended_at=s.ended_at,
+            expires_at=s.expires_at,
+            max_views=s.max_views,
+            view_scope=s.view_scope,
+            views_used=s.views_used,
+            has_passphrase=s.has_passphrase,
+            recipient_summary=summary(recipients_by_id[s.id]),
+            is_answer=s.is_answer,
+            answered_via=answered_via(s),
+            answered_by_email=s.answered_by_email,
         )
-        items.append(
-            AdminSecretListItem(
-                id=s.id,
-                state=s.state,
-                label=s.label,
-                sender=sender_ref(s),
-                sender_email=s.created_by.email if s.created_by is not None else None,
-                created_at=s.created_at,
-                ended_at=s.ended_at,
-                expires_at=s.expires_at,
-                max_views=s.max_views,
-                view_scope=s.view_scope,
-                views_used=s.views_used,
-                has_passphrase=s.has_passphrase,
-                recipient_summary=summary(recipients),
-                is_answer=s.is_answer,
-                answered_via=answered_via(s),
-                answered_by_email=s.answered_by_email,
-            )
-        )
+        for s in rows
+    ]
     return AdminSecretListResponse(items=items, total=total, page=page, page_size=page_size)

@@ -88,6 +88,28 @@ def test_the_spa_prefix_list_covers_every_token_route_the_router_declares():
     assert missing == set(), f"SPA routes carrying a token are not redacted before being stored: {missing}"
 
 
+def test_a_public_route_whose_fourth_segment_is_its_own_name_keeps_it():
+    """/api/public/secrets/* and /api/public/secret-requests/* carry their token
+    in the body. Collapsing their fourth segment made both peeks one
+    `/api/public/:token/peek` path - one alert signature, so one cooldown hid
+    the other - naming a public-link route that does not exist. Read from the
+    routes the app serves, so a new literal router there is covered too."""
+    from app.main import app
+
+    from ._route_helpers import iter_api_routes
+
+    literal = sorted(
+        {
+            r.path
+            for r in iter_api_routes(app)
+            if r.path.startswith("/api/public/") and not r.path.split("/")[3].startswith("{")
+        }
+    )
+    assert {"/api/public/secrets/peek", "/api/public/secret-requests/peek"} <= set(literal), literal
+    for path in literal:
+        assert _redact_path(path) == path
+
+
 # --- bound parameters -------------------------------------------------------
 
 
@@ -158,7 +180,7 @@ def captured_events(monkeypatch, db):
     events: list[dict] = []
     monkeypatch.setattr(job_queue, "enqueue", lambda name, **kw: events.append(kw.get("event")))
     monkeypatch.setattr(error_log, "log_enabled_cached", lambda: True)
-    monkeypatch.setattr(error_log, "capture_4xx_enabled_cached", lambda: True)
+    monkeypatch.setattr(error_log, "capture_4xx_cached", lambda _status: True)
     monkeypatch.setattr(rate_limit, "check_ip_allowed", lambda *a, **kw: True)
     return events
 

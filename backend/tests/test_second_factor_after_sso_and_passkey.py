@@ -269,3 +269,62 @@ async def test_passkey_begin_demands_user_verification_only_when_totp_is_on(
 
     assert r.status_code == 200, r.text
     assert seen == {"user_id": u.id, "require_uv": totp_on}
+
+
+async def _never_matches(db, *, user, code, request=None) -> bool:
+    return False
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_recovery_code_gets_one_code_on_both_routes(db, client, monkeypatch, make_provider, make_user):
+    """/login/recovery and the second step after SSO refuse a wrong recovery code
+    with the SAME code: two codes meant two strings per locale that drifted apart."""
+    from app.services import totp as totp_svc
+
+    p = make_provider()
+    u = make_user(email="rc@example.com", role=UserRole.client, password="Pass12345678!")
+    u.oidc_provider_id, u.oidc_subject = p.id, "sub-rc"
+    db.commit()
+    _enable_totp(db, u.id)
+    monkeypatch.setattr(totp_svc, "aconsume_recovery_code", _never_matches)
+
+    r = await sso_sign_in(client, monkeypatch, p, sub="sub-rc", email="rc@example.com")
+    pending, _methods = pending_from(r.headers["location"])
+    after_sso = await client.post(
+        "/api/auth/2fa/complete", json={"pending_token": pending, "recovery_code": "abcd-efgh"}
+    )
+    with_password = await client.post(
+        "/api/auth/login/recovery",
+        json={"email": "rc@example.com", "password": "Pass12345678!", "recovery_code": "abcd-efgh"},
+    )
+
+    assert after_sso.status_code == with_password.status_code == 401, (after_sso.text, with_password.text)
+    assert after_sso.json()["code"] == with_password.json()["code"]
+
+
+@pytest.mark.asyncio
+async def test_both_pending_code_routes_spend_the_login_window(db, client, monkeypatch):
+    """/2fa/complete and /2fa/passkey/begin share the twofa_complete bucket, and
+    both used to omit LOGIN_RATE_WINDOW_SEC: an admin who lengthened the login
+    window still saw this budget reset every 15 minutes."""
+    from app.services import rate_limit as rate_limit_svc
+    from app.services import settings as settings_svc
+
+    settings_svc.set_value(db, key=settings_svc.Keys.LOGIN_RATE_WINDOW_SEC, value="4321", actor=None)
+    db.commit()
+    seen: list[tuple] = []
+    real = rate_limit_svc.check_ip_allowed
+
+    def _spy(bucket, ip, limit, *args, **kwargs):
+        seen.append((bucket, args, kwargs))
+        return real(bucket, ip, limit, *args, **kwargs)
+
+    monkeypatch.setattr(rate_limit_svc, "check_ip_allowed", _spy)
+
+    await client.post("/api/auth/2fa/complete", json={"pending_token": "x", "totp_code": "000000"})
+    await client.post("/api/auth/2fa/passkey/begin", json={"pending_token": "x"})
+
+    windows = [
+        args[0] if args else kwargs.get("window_sec") for bucket, args, kwargs in seen if bucket == "twofa_complete"
+    ]
+    assert windows == [4321, 4321]

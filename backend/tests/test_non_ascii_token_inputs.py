@@ -56,7 +56,7 @@ def test_sse_token_rejects_non_ascii(value):
     from app.middleware.errors import AppError
 
     with pytest.raises(AppError):
-        sse_token_svc.verify(value)
+        sse_token_svc.verify_full(value)
 
 
 @pytest.mark.parametrize("value", HOSTILE)
@@ -64,4 +64,4 @@ def test_unsubscribe_token_rejects_non_ascii(value):
     from app.middleware.errors import AppError
 
     with pytest.raises(AppError):
-        unsub_svc.verify(value)
+        unsub_svc.verify_full(value)

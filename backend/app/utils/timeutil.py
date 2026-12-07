@@ -41,6 +41,13 @@ def to_naive_utc(dt: datetime | None) -> datetime | None:
     return dt
 
 
+def in_force(until: datetime | None) -> datetime | None:
+    """A stored lock's end while the lock still holds, else None. Nothing clears
+    `locked_until` when a lock lapses, so a page shown it as stored kept saying
+    "locked until <a past time>" for good (audit 2026-12, Tier 3)."""
+    return until if until is not None and until > utc_now() else None
+
+
 def utc_now_aware() -> datetime:
     """Timezone-aware UTC - for JWT iat/exp where epoch math matters."""
     return datetime.now(tz=timezone.utc)

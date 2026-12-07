@@ -258,6 +258,18 @@ class Settings(BaseSettings):
     METRICS_ALLOWED_IPS: str = ""
     METRICS_CACHE_TTL_SEC: int = 60
 
+    # --- Health detail -------------------------------------------------------
+    # Comma-separated CIDRs whose callers get the full /api/health body.
+    # REPLACES the derived own-network /16 (/24 in 192.168/16) - loopback is
+    # always trusted - so list the compose network too, or the updater
+    # executor's running_version poll gets bare liveness.
+    HEALTH_DETAIL_TRUSTED_CIDRS: str = ""
+    # Comma-separated CIDRs outgoing webhooks may never reach (utils/net.py
+    # own_networks). Empty: in a container, the networks it is attached to and
+    # their gateways, from its routing table. A value REPLACES that derivation
+    # (a backend on the host network would otherwise count the LAN as its own).
+    WEBHOOK_OWN_NETWORK_CIDRS: str = ""
+
     # --- Phase 6b - 2FA enforcement (env fallback) ----------------------------
     # `none` = optional (default), `admins` = required for admins, `all` = required
     # for every user. Used as the fallback when `app_settings.twofa.required_*`

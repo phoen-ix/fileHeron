@@ -6,12 +6,14 @@ from datetime import datetime
 
 from pydantic import Field
 
+from ..services.imap_config import NOTIFY_MODES, POST_FETCH_ACTIONS, TLS_MODES
 from .common import APIBaseModel
 
-PostFetchAction = ("mark_read", "untouched", "move", "delete")
-NotifyMode = ("off", "human", "all")
-TlsMode = ("implicit", "starttls", "none")
-CheckMode = ("auto", "manual")
+
+def _one_of(values: tuple[str, ...]) -> str:
+    """The Field pattern for one of `values`: imap_config's tuples are the one
+    list, so a value the service accepts is never a 422 here."""
+    return f"^({'|'.join(values)})$"
 
 
 class ImapSettingsResponse(APIBaseModel):
@@ -42,11 +44,11 @@ class UpdateImapSettingsRequest(APIBaseModel):
     user: str = Field(default="", max_length=320)
     # null = keep existing, "" = clear, other = replace (mirrors SMTP).
     password: str | None = None
-    tls_mode: str = Field(pattern="^(implicit|starttls|none)$")
+    tls_mode: str = Field(pattern=_one_of(TLS_MODES))
     mailbox: str = Field(default="INBOX", max_length=255)
-    post_fetch_action: str = Field(pattern="^(mark_read|untouched|move|delete)$")
+    post_fetch_action: str = Field(pattern=_one_of(POST_FETCH_ACTIONS))
     move_folder: str = Field(default="fileHeron/Processed", max_length=255)
-    notify_mode: str = Field(pattern="^(off|human|all)$")
+    notify_mode: str = Field(pattern=_one_of(NOTIFY_MODES))
     # Refuse mail whose From matches no enabled user. Default true - see
     # services/imap_config.require_known_sender.
     require_known_sender: bool = True
@@ -69,7 +71,7 @@ class TestImapRequest(APIBaseModel):
     port: int = Field(default=993, ge=1, le=65535)
     user: str = Field(default="", max_length=320)
     password: str | None = None
-    tls_mode: str = Field(default="implicit", pattern="^(implicit|starttls|none)$")
+    tls_mode: str = Field(default="implicit", pattern=_one_of(TLS_MODES))
     mailbox: str = Field(default="INBOX", max_length=255)
     # The on-screen "accept any certificate" toggle. None = the stored value, for
     # a client one release behind; the button used to test the STORED toggle

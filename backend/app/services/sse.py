@@ -131,24 +131,15 @@ def _track_publish_task(task: asyncio.Task) -> None:
     task.add_done_callback(_pending_publish_tasks.discard)
 
 
-async def publish(user_id: int, event: dict) -> None:
-    """Fire-and-forget push to a user's channel. No-op if no listener
-    (Redis pubsub doesn't queue)."""
-    payload = json.dumps(event)
-    r = _redis()
-    try:
-        await r.publish(_channel(user_id), payload)
-    finally:
-        await r.aclose()
-
-
 async def publish_many(events: list[tuple[int, dict]]) -> None:
     """Push a whole notification fan-out over ONE connection and one pipeline.
+    No-op for a channel nobody listens on (Redis pubsub doesn't queue).
 
-    `publish` opens and closes a client per event; a share to twenty people
-    published twenty times, each with its own connection (and, from a sync
-    route, its own event loop) - the per-recipient cost `job_queue.enqueue_many`
-    removed for the emails of the same fan-out (audit 2026-07-30, dos-15)."""
+    A per-event publisher opened and closed a client per event; a share to
+    twenty people published twenty times, each with its own connection (and,
+    from a sync route, its own event loop) - the per-recipient cost
+    `job_queue.enqueue_many` removed for the emails of the same fan-out (audit
+    2026-07-30, dos-15)."""
     if not events:
         return
     r = _redis()

@@ -852,6 +852,25 @@ def password_reset_url(base: str, token: str) -> str:
     return f"{base}/reset-password/{token}"
 
 
+def verify_email_url(base: str, token: str) -> str:
+    return f"{base}/verify-email/{token}"
+
+
+def register_url(base: str, token: str) -> str:
+    """The invite page - for the mail and for the link an admin copies."""
+    return f"{base}/register/{token}"
+
+
+def confirm_email_change_url(base: str, token: str) -> str:
+    """The confirm page of an email change - for the mails and for the links an
+    admin is handed out of band."""
+    return f"{base}/confirm-email-change/{token}"
+
+
+def cancel_email_change_url(base: str, token: str) -> str:
+    return f"{base}/cancel-email-change/{token}"
+
+
 async def send_password_reset_email(
     *,
     to: str,
@@ -898,7 +917,7 @@ async def send_verification_email(
     response and no email, forever (audit 2026-07-30)."""
     base = _app_url(app_url)
     tz = _site_tz(site_timezone)
-    ctx = {"display_name": display_name, "verify_url": f"{base}/verify-email/{token}"}
+    ctx = {"display_name": display_name, "verify_url": verify_email_url(base, token)}
     subject, body, html = render_email(
         locale,
         "verify",
@@ -928,7 +947,7 @@ async def send_invite_email(
     ctx = {
         "display_name_hint": display_name_hint,
         "inviter_display_name": inviter_display_name,
-        "register_url": f"{base}/register/{token}",
+        "register_url": register_url(base, token),
     }
     subject, body, html = render_email(
         locale,
@@ -1033,7 +1052,7 @@ async def send_email_change_confirm(
         "display_name": display_name,
         "new_email": new_email,
         "by_admin": by_admin,
-        "confirm_url": f"{base}/confirm-email-change/{token}",
+        "confirm_url": confirm_email_change_url(base, token),
     }
     subject, body, html = render_email(
         locale,
@@ -1068,8 +1087,8 @@ async def send_email_change_verify_old(
         "display_name": display_name,
         "new_email": new_email,
         "by_admin": by_admin,
-        "confirm_url": f"{base}/confirm-email-change/{confirm_token}",
-        "cancel_url": f"{base}/cancel-email-change/{cancel_token}",
+        "confirm_url": confirm_email_change_url(base, confirm_token),
+        "cancel_url": cancel_email_change_url(base, cancel_token),
     }
     subject, body, html = render_email(
         locale,
@@ -1108,7 +1127,7 @@ async def send_email_change_alert(
         "new_email": new_email,
         "by_admin": by_admin,
         "applied": applied,
-        "cancel_url": f"{base}/cancel-email-change/{cancel_token}" if cancel_token else None,
+        "cancel_url": cancel_email_change_url(base, cancel_token) if cancel_token else None,
         "reset_url": f"{base}/forgot-password",
     }
     subject, body, html = render_email(

@@ -52,8 +52,8 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from sqlalchemy import case, func, update
 from sqlalchemy import desc as sa_desc
-from sqlalchemy import func, update
 from sqlalchemy.orm import Session
 
 from ..database import SessionLocal
@@ -186,7 +186,6 @@ _COUNTABLE_AUTH_CODES = frozenset(
         "INVALID_CREDENTIALS",
         "INVALID_TOTP",
         "INVALID_RECOVERY",
-        "INVALID_RECOVERY_CODE",
         "WEBAUTHN_UNKNOWN_CREDENTIAL",
         "WEBAUTHN_VERIFY_FAILED",
         "PASSKEY_SIGNIN_FAILED",
@@ -212,6 +211,8 @@ _allow_nets: tuple = ()
 # the hot path at ZERO I/O (see the module docstring); the flush rides the
 # refresh that already opens a session every _CACHE_TTL_SEC.
 _pending_hits: dict[str, int] = {}
+# Subjects per flush UPDATE - bounds the statement's bind parameters.
+_FLUSH_CHUNK = 500
 
 
 # ---------------------------------------------------------------------------
@@ -379,11 +380,16 @@ def _flush_block_hits(db: Session) -> None:
     if not _pending_hits:
         return
     pending, _pending_hits = _pending_hits, {}
-    for subject, n in pending.items():
+    # One UPDATE per chunk, not per subject: this runs on the event loop under
+    # _cache_lock, and a distributed scan keeps hundreds of blocked sources
+    # probing, so a round trip each froze every request once per refresh.
+    items = list(pending.items())
+    for i in range(0, len(items), _FLUSH_CHUNK):
+        chunk = dict(items[i : i + _FLUSH_CHUNK])
         db.execute(
             update(IpBlock)
-            .where(IpBlock.subject == subject, IpBlock.released_at.is_(None))
-            .values(hit_count=IpBlock.hit_count + n)
+            .where(IpBlock.subject.in_(chunk), IpBlock.released_at.is_(None))
+            .values(hit_count=IpBlock.hit_count + case(chunk, value=IpBlock.subject, else_=0))
         )
     db.commit()
 

@@ -87,11 +87,6 @@ def verify_full(token: str) -> tuple[int, int]:
     return user_id, iat
 
 
-def verify(token: str) -> int:
-    """Back-compat wrapper: just the user id."""
-    return verify_full(token)[0]
-
-
 def resolve_stream_user(request: Request, db: Session, *, token: str | None, authorization: str | None) -> User:
     """The caller of an SSE stream: a signed `?token=` (EventSource) or an
     `Authorization: Bearer` (curl/CI). The ONE resolver for both streams - they

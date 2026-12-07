@@ -10,7 +10,7 @@ from app.services import sse_token as t
 
 def test_issue_verify_roundtrip():
     tok = t.issue(42)
-    assert t.verify(tok) == 42
+    assert t.verify_full(tok)[0] == 42
 
 
 def test_verify_full_reports_the_issue_time():
@@ -34,7 +34,7 @@ def test_default_ttl_is_five_minutes():
 def test_expired_token_rejected():
     tok = t.issue(1, ttl_sec=-1)
     with pytest.raises(AppError) as exc:
-        t.verify(tok)
+        t.verify_full(tok)
     assert exc.value.status_code == 401
 
 
@@ -42,7 +42,7 @@ def test_tampered_signature_rejected():
     tok = t.issue(1)
     user, iat, exp, _sig = tok.split(".", 3)
     with pytest.raises(AppError):
-        t.verify(f"{user}.{iat}.{exp}.deadbeef")
+        t.verify_full(f"{user}.{iat}.{exp}.deadbeef")
 
 
 def test_a_forged_issue_time_is_rejected():
@@ -51,7 +51,7 @@ def test_a_forged_issue_time_is_rejected():
     tok = t.issue(1)
     user, iat, exp, sig = tok.split(".", 3)
     with pytest.raises(AppError):
-        t.verify(f"{user}.{int(iat) - 3600}.{exp}.{sig}")
+        t.verify_full(f"{user}.{int(iat) - 3600}.{exp}.{sig}")
 
 
 def test_the_old_three_part_format_is_refused():
@@ -59,4 +59,4 @@ def test_the_old_three_part_format_is_refused():
     the revocation mark. They 401 and the SPA re-mints; the whole population is
     at most one TTL old."""
     with pytest.raises(AppError):
-        t.verify(f"1.{t._now() + 300}.whatever")
+        t.verify_full(f"1.{t._now() + 300}.whatever")

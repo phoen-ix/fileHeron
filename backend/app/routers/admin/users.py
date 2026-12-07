@@ -244,13 +244,14 @@ async def change_user_email(
     await email_change_svc.dispatch_request_emails(db, outcome)
 
     confirm_url = old_confirm_url = None
-    if not outcome.applied:
+    if not outcome.applied and outcome.new_token:  # a pending change always mints one
+        from ...services import email as email_svc
         from ...services import site as site_svc
 
         base = site_svc.get_site_url(db)
-        confirm_url = f"{base}/confirm-email-change/{outcome.new_token}"
+        confirm_url = email_svc.confirm_email_change_url(base, outcome.new_token)
         if outcome.old_token:
-            old_confirm_url = f"{base}/confirm-email-change/{outcome.old_token}"
+            old_confirm_url = email_svc.confirm_email_change_url(base, outcome.old_token)
     db.refresh(target)
     return AdminChangeEmailResponse(
         applied=outcome.applied,

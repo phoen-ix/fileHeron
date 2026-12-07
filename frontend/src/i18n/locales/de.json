@@ -105,7 +105,7 @@
     "FILE_INFECTED": "Diese Datei wurde vom Virenscanner blockiert und kann nicht heruntergeladen werden.",
     "FILE_NOT_FOUND": "Diese Datei existiert nicht mehr.",
     "FILE_NOT_INFECTED": "Diese Aktion ist nur für aktuell quarantänierte Dateien möglich.",
-    "FILE_NOT_SCANNED": "Diese Datei war zu groß für die Virenprüfung und kann daher nicht im Browser angezeigt werden. Laden Sie sie herunter und prüfen Sie sie lokal.",
+    "FILE_NOT_SCANNED": "Der Virenscanner konnte diese Datei nicht prüfen (zu groß, verschlüsselt oder jenseits seiner Grenzen), daher kann sie nicht im Browser angezeigt werden. Laden Sie sie herunter und prüfen Sie sie lokal.",
     "FILE_PENDING_APPROVAL": "Diese Datei wurde nach der Genehmigung der Freigabe hinzugefügt und wartet auf Prüfung.",
     "FILE_QUARANTINED": "Diese Datei befindet sich in Quarantäne. Bitte über die Quarantäne-Seite freigeben oder endgültig löschen statt hier zu löschen.",
     "FILE_UNREADABLE": "Diese Datei kann nicht gelesen werden. Ein Administrator wurde benachrichtigt.",
@@ -2203,7 +2203,7 @@
       "delete_confirm": "Diese Datei löschen? Das kann nicht rückgängig gemacht werden."
     },
     "av_unscanned": "ungeprüft",
-    "av_unscanned_hint": "Diese Datei ist größer, als der Virenscanner verarbeiten kann, und wurde daher nie geprüft. Öffnen Sie sie nur, wenn Sie dem Absender vertrauen."
+    "av_unscanned_hint": "Der Virenscanner konnte diese Datei nicht prüfen: Sie ist zu groß, verschlüsselt oder passwortgeschützt, oder ein Archiv jenseits der Grenzen des Scanners. Öffnen Sie sie nur, wenn Sie dem Absender vertrauen."
   },
   "api_tokens": {
     "password_help": "API-Token funktionieren auch nach einem Passwort-Reset oder dem Abmelden anderer Sitzungen weiter - deshalb wird die Erstellung mit Ihrem Passwort bestätigt.",

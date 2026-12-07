@@ -146,8 +146,9 @@ def assert_state_previewable(file: File) -> None:
         raise AppError(
             409,
             "FILE_NOT_SCANNED",
-            "This file was too large to scan for viruses, so it can't be "
-            "previewed in the browser. Download it and check it locally.",
+            "The virus scanner could not check this file (too large, encrypted "
+            "or beyond its limits), so it can't be previewed in the browser. "
+            "Download it and check it locally.",
         )
 
 

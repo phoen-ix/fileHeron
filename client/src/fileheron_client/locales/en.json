@@ -647,7 +647,7 @@
     "FILE_QUARANTINED": "This file is in quarantine and can only be released or purged by an administrator.",
     "FILE_UNREADABLE": "This file cannot be read.",
     "FILE_NOT_INFECTED": "Only files currently in quarantine support this action.",
-    "FILE_NOT_SCANNED": "This file was too large to scan for viruses, so it can't be previewed in the browser. Download it and check it locally.",
+    "FILE_NOT_SCANNED": "The virus scanner could not check this file (too large, encrypted or beyond its limits), so it can't be previewed in the browser. Download it and check it locally.",
     "FILE_PENDING_APPROVAL": "This file is still awaiting approval and can't be downloaded yet.",
     "FILE_QUARANTINED_ADMIN_ONLY": "This file was flagged by antivirus. Only an administrator can act on it via Quarantine.",
     "FILE_RECORD_MISSING": "That upload is no longer registered. Please start it again.",

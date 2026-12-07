@@ -105,7 +105,7 @@
     "FILE_INFECTED": "This file was quarantined by antivirus and can’t be downloaded.",
     "FILE_NOT_FOUND": "That file no longer exists.",
     "FILE_NOT_INFECTED": "Only files currently in quarantine support this action.",
-    "FILE_NOT_SCANNED": "This file was too large to scan for viruses, so it can't be previewed in the browser. Download it and check it locally.",
+    "FILE_NOT_SCANNED": "The virus scanner could not check this file (too large, encrypted or beyond its limits), so it can't be previewed in the browser. Download it and check it locally.",
     "FILE_PENDING_APPROVAL": "This file was added after the share was approved and is awaiting review.",
     "FILE_QUARANTINED": "This file is in quarantine. Release or purge it from the Quarantine page instead of deleting it here.",
     "FILE_UNREADABLE": "This file cannot be read. An administrator has been notified.",
@@ -2203,7 +2203,7 @@
       "delete_confirm": "Delete this file? This cannot be undone."
     },
     "av_unscanned": "unscanned",
-    "av_unscanned_hint": "This file is larger than the virus scanner can process, so it was never scanned. Open it only if you trust the sender."
+    "av_unscanned_hint": "The virus scanner could not check this file: it is too large, encrypted or password-protected, or an archive beyond the scanner's limits. Open it only if you trust the sender."
   },
   "api_tokens": {
     "password_help": "API tokens keep working after a password reset or signing out other sessions, so creating one is confirmed with your password.",

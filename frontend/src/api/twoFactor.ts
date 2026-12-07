@@ -9,7 +9,9 @@ export function beginSetup() {
   return api.post<TotpSetupResponse>('/account/2fa/setup');
 }
 
-export function enable(payload: { code: string }) {
+/** Step-up gated: the first code from the new authenticator AND the current
+ *  password (403 INVALID_PASSWORD on a wrong one). */
+export function enable(payload: { code: string; password: string }) {
   return api.post<RecoveryCodesResponse>('/account/2fa/enable', payload);
 }
 

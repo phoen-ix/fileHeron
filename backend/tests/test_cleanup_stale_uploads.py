@@ -275,3 +275,77 @@ async def test_a_stuck_row_whose_bytes_all_landed_is_completed_not_reaped(make_u
     assert db.query(Share).filter(Share.id == share.id).one().state == ShareState.active
     finalized = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_finalized.value).one()
     assert (finalized.target_id, finalized.extra["completed_by"]) == (done.id, "cleanup_stale_uploads")
+
+
+# --- a share nothing ever arrived in (audit 2026-12, F2-05) -------------------
+
+
+@pytest.mark.asyncio
+async def test_a_share_whose_every_upload_was_refused_is_failed_after_the_window(
+    make_user, db, client, login_as, monkeypatch
+):
+    """A refused direct upload writes no row, so nothing stuck in `uploading`
+    ever brought its share to this sweep: with a preset expiry (clock starts at
+    the announcement, which needs a clean file) it stayed Active and empty in
+    the recipient's list for good."""
+    from app.models.audit_log import AuditEventType, AuditLog
+    from app.routers import uploads as uploads_router
+    from app.services import share as share_svc
+    from app.workers import cleanup_stale_uploads as mod
+
+    sender = make_user(email="up@test.local", role=UserRole.admin, password="Pass12345678!")
+    sender.quota_bytes = 1000
+    recipient = make_user(email="cli@test.local", role=UserRole.client)
+    share = share_svc.create_share(
+        db,
+        created_by=sender,
+        kind=ShareKind.outbound,
+        recipient_user_ids=[recipient.id],
+        expires_at=None,
+        expires_in_sec=7 * 86400,
+    )
+    db.commit()
+    assert share.expires_at is None, "a preset expiry starts at the announcement"
+    token, _ = await login_as("up@test.local", "Pass12345678!")
+    monkeypatch.setattr(uploads_router.quota_svc, "used_bytes", lambda *, user_id: 1000)
+    refused = await client.post(
+        "/api/uploads/direct",
+        data={"share_id": share.id},
+        files={"file": ("hello.txt", b"hello world", "text/plain")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert refused.json()["code"] == "QUOTA_EXCEEDED"
+
+    monkeypatch.setattr(mod, "SessionLocal", lambda: db)
+    # Inside the window it is left alone: an upload may still be on its way.
+    assert (await cleanup_stale_uploads(None))["shares_failed"] == 0
+    assert db.get(Share, share.id).state == ShareState.active
+
+    # The sweep closes its session; backdate through a fresh one.
+    db.query(Share).filter(Share.id == share.id).update({Share.created_at: _now_naive() - timedelta(days=30)})
+    db.commit()
+    result = await cleanup_stale_uploads(None)
+    assert result["shares_failed"] == 1
+    after = db.get(Share, share.id)
+    assert after.state == ShareState.failed
+    assert after.terminated_at is not None
+    row = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.share_failed.value).one()
+    assert (row.target_id, row.extra) == (share.id, {"reason": "no_files"})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", [FileState.deleted, FileState.clean])
+async def test_an_old_share_that_received_a_file_is_not_failed_as_empty(make_user, db, monkeypatch, state):
+    """A share whose owner deleted every file keeps its (deleted) rows: that is
+    a choice, not a failed send. One with a file is plainly not empty."""
+    from app.workers import cleanup_stale_uploads as mod
+
+    sender = make_user(email="hr@test.local", role=UserRole.admin)
+    share = _make_active_share(db, sender)
+    share.created_at = _now_naive() - timedelta(days=30)
+    _add_file(db, share, sender, state=state, age_hours=24 * 30)
+    db.commit()
+    monkeypatch.setattr(mod, "SessionLocal", lambda: db)
+
+    assert (await cleanup_stale_uploads(None))["shares_failed"] == 0
+    assert db.get(Share, share.id).state == ShareState.active

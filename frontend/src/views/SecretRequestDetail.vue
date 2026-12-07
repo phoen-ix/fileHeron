@@ -21,6 +21,7 @@ import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
 import { useUiStore } from '@/stores/ui';
 import type { SecretRequestLinkItem, SecretRequestResponse } from '@/types/api';
+import { answerLifetimeLabel } from '@/utils/duration';
 import { secretRequestPill, secretRequestStateKey } from '@/utils/statePill';
 
 const route = useRoute();
@@ -70,14 +71,7 @@ const termsText = computed(() => {
   const parts: string[] = [];
   if (r.answer_max_views != null)
     parts.push(t('secret_requests.terms.views', { n: r.answer_max_views }, r.answer_max_views));
-  if (r.answer_expires_in_sec != null)
-    parts.push(
-      t(
-        'secret_requests.terms.lifetime',
-        { n: Math.max(1, Math.round(r.answer_expires_in_sec / 86400)) },
-        Math.max(1, Math.round(r.answer_expires_in_sec / 86400)),
-      ),
-    );
+  if (r.answer_expires_in_sec != null) parts.push(answerLifetimeLabel(r.answer_expires_in_sec, t));
   return parts.join(' · ');
 });
 

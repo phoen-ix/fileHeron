@@ -5,6 +5,7 @@ import { setActivePinia, createPinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useNotificationsStore } from '@/stores/notifications';
+import type { NotificationItem } from '@/types/api';
 
 vi.mock('@/api/notifications', () => ({
   listNotifications: vi.fn(async () => ({
@@ -31,6 +32,8 @@ function fakeNotif(id: number): any {
     read_at: null,
   };
 }
+
+const typedNotif = (id: number) => fakeNotif(id) as NotificationItem;
 
 describe('notifications store', () => {
   it('pushFromSSE prepends and bumps the count', () => {
@@ -59,6 +62,39 @@ describe('notifications store', () => {
     expect(s.items.find((i) => i.id === 1)).toBeUndefined();
     expect(s.items.length).toBe(1);
     expect(s.unreadCount).toBe(0); // mock returns 0
+  });
+
+  it('remove keeps an item the server already deleted gone, and re-reads the bell', async () => {
+    const api = vi.mocked(await import('@/api/notifications'));
+    api.deleteNotification.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 404, data: { code: 'NOTIFICATION_NOT_FOUND', error: 'gone' } },
+    });
+    const s = useNotificationsStore();
+    s.pushFromSSE(typedNotif(1));
+    s.pushFromSSE(typedNotif(2));
+    await s.remove(1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(s.items.find((i) => i.id === 1)).toBeUndefined();
+    expect(api.listNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed remove puts back only that item, keeping one pushed meanwhile', async () => {
+    const api = vi.mocked(await import('@/api/notifications'));
+    const s = useNotificationsStore();
+    s.pushFromSSE(typedNotif(1));
+    let fail: (e: unknown) => void = () => undefined;
+    api.deleteNotification.mockReturnValueOnce(
+      new Promise<never>((_r, rej) => {
+        fail = rej;
+      }),
+    );
+    const pending = s.remove(1);
+    s.pushFromSSE(typedNotif(2));
+    fail({ isAxiosError: true, response: { status: 500, data: { code: 'INTERNAL_ERROR', error: 'x' } } });
+    await pending;
+    expect(s.items.map((i) => i.id)).toEqual([2, 1]);
+    expect(s.unreadCount).toBe(2);
   });
 
   it('remove is a no-op for an unknown id', async () => {

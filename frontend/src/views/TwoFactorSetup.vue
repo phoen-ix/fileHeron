@@ -3,7 +3,9 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
+import { asEnvelope } from '@/api/client';
 import * as twoFaApi from '@/api/twoFactor';
+import StepUpDialog from '@/components/StepUpDialog.vue';
 import { useApiError } from '@/composables/useApiError';
 import { effectiveLandingPath } from '@/composables/useEffectiveLanding';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
@@ -82,16 +84,36 @@ async function startSetup() {
   }
 }
 
-async function confirmEnable() {
+// Turning two-factor on is step-up gated: an authenticator someone else put on
+// the account locks its owner out. The code is typed on the page, the password
+// in the dialog; the request carries both.
+const stepUpOpen = ref(false);
+const stepUpError = ref<string | null>(null);
+
+function confirmEnable() {
   error.value = null;
+  stepUpError.value = null;
+  stepUpOpen.value = true;
+}
+
+async function onStepUpConfirm(password: string) {
+  stepUpError.value = null;
   submitting.value = true;
   try {
-    const r = await twoFaApi.enable({ code: code.value });
+    const r = await twoFaApi.enable({ code: code.value, password });
+    stepUpOpen.value = false;
     codes.value = r.data.recovery_codes;
     stage.value = 'codes';
     code.value = '';
   } catch (e) {
-    error.value = describe(e);
+    // A wrong code belongs to the field on the page; a wrong password, a
+    // throttle or anything else stays in the dialog.
+    if (asEnvelope(e)?.code === 'INVALID_TOTP') {
+      stepUpOpen.value = false;
+      error.value = describe(e);
+    } else {
+      stepUpError.value = describe(e);
+    }
   } finally {
     submitting.value = false;
   }
@@ -106,6 +128,9 @@ async function copyCodes() {
 
 async function finishCodes() {
   if (!codesAcknowledged.value) return;
+  // Read before the refresh: once /me says requires_2fa=false, `forced` is
+  // false too, and a forced user without ?redirect stayed on this page.
+  const wasForced = forced.value;
   // Refresh /me so requires_2fa flips false in the auth store; the
   // route guard will then let the user navigate freely.
   await auth.refreshMe();
@@ -118,7 +143,7 @@ async function finishCodes() {
     await router.replace(redirect);
     return;
   }
-  if (auth.user?.requires_2fa === false && forced.value === false) {
+  if (!wasForced) {
     // Wasn't forced - this is a normal voluntary enrolment from
     // /account; settle into the active-management view.
     await refreshStatus();
@@ -364,6 +389,16 @@ async function disable() {
       </button>
     </div>
     <p v-else class="fh-field-help">{{ $t('common.loading') }}</p>
+
+    <StepUpDialog
+      :open="stepUpOpen"
+      :message="$t('twofa.enable_password_help')"
+      :confirm-label="$t('twofa.enable_submit')"
+      :busy="submitting"
+      :error="stepUpError"
+      @confirm="onStepUpConfirm"
+      @cancel="stepUpOpen = false"
+    />
   </div>
 </template>
 

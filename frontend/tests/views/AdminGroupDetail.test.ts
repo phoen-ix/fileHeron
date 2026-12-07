@@ -144,3 +144,53 @@ describe('AdminGroupDetail member add', () => {
     expect(w.findAll('.add-result')).toHaveLength(0);
   });
 });
+
+// Cancel only hid the form: the drafts were refilled by load() alone, so an
+// abandoned edit (a ticked "company inbox" box) came back on the next Edit and
+// the next Save wrote it (audit 2026-12, F3-10).
+describe('AdminGroupDetail edit', () => {
+  function one<T>(items: T[], pick: (item: T) => boolean): T {
+    const found = items.find(pick);
+    if (found === undefined) throw new Error('not on the page');
+    return found;
+  }
+  const editButton = (w: Awaited<ReturnType<typeof mountPage>>) =>
+    one(w.findAll('button'), (b) => b.text() === en.admin_group_detail.edit);
+  const cancelButton = (w: Awaited<ReturnType<typeof mountPage>>) =>
+    one(w.find('.edit-form').findAll('button'), (b) => b.text() === en.common.cancel);
+
+  it('Cancel drops the abandoned edit; the next Save sends only the new one', async () => {
+    api.updateGroup.mockResolvedValue({ data: {} });
+    const w = await mountPage();
+
+    await click(editButton(w));
+    await w.find('.edit-form input[type="checkbox"]').setValue(true);
+    await w.find('.edit-form textarea').setValue('abandoned');
+    await click(cancelButton(w));
+
+    await click(editButton(w));
+    expect((w.find('.edit-form input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false);
+    expect((w.find('.edit-form textarea').element as HTMLTextAreaElement).value).toBe('');
+    await w.find('.edit-form textarea').setValue('the real one');
+    await w.find('.edit-form').trigger('submit');
+    await flushPromises();
+
+    expect(api.updateGroup.mock.calls).toEqual([
+      [3, { name: 'Design', description: 'the real one', is_company_inbox: false }],
+    ]);
+  });
+
+  it('a member added while the form is open keeps what is being typed', async () => {
+    const w = await mountPage();
+    await click(editButton(w));
+    await w.find('.edit-form textarea').setValue('half-typed');
+
+    await type(w.find('.add-member input').element, 'anna');
+    await settle();
+    await click(one(w.findAll('.add-result'), (r) => r.text().includes('Anna Client')).find('button'));
+    await flushPromises();
+
+    expect(api.getGroup).toHaveBeenCalledTimes(2);
+    expect((w.find('.edit-form textarea').element as HTMLTextAreaElement).value).toBe('half-typed');
+  });
+});

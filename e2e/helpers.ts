@@ -122,7 +122,7 @@ export async function enroll2FA(email: string, password: string): Promise<string
   const secret = (await s.json()).secret_b32 as string;
   const e = await apiFetch(token, '/api/account/2fa/enable', {
     method: 'POST',
-    body: JSON.stringify({ code: totpCode(secret) }),
+    body: JSON.stringify({ code: totpCode(secret), password }),
   });
   if (!e.ok) throw new Error(`[e2e] 2fa enable failed: ${e.status} ${await e.text()}`);
   return secret;

@@ -173,6 +173,9 @@ def _to_share_response(db: Session, share, *, viewer: User) -> ShareResponse:
         rejection_reason=share.rejection_reason,
         approval_decided_at=share.approval_decided_at,
         viewer_can_approve=(share_approval_svc.can_decide(db, viewer, share) if viewer is not None else False),
+        viewer_can_fetch_files=(
+            share_svc.can_fetch_files(db, user=viewer, share=share) if viewer is not None else False
+        ),
         public_link_summary=_public_link_summary(db, share, viewer, roster),
         # Also populated for an ACTIVE share carrying appended files that are
         # still awaiting review - that decision echoes the digest back too, so

@@ -457,4 +457,7 @@ def download_inbox_attachment(
         ttl_sec=300,
         disposition="attachment",
         extra_headers={"X-Content-Type-Options": "nosniff"},
+        # The SPA fetches this through axios: a 307 to the bucket fails there
+        # (serve_response, audit 2026-12 F1-08's sibling).
+        redirect=False,
     )

@@ -11,7 +11,7 @@ const { t } = useI18n();
 const auth = useAuthStore();
 
 const notifyDefault = ref(true);
-const { loading, saving, errorMsg, onSave } = useSettingsSection({
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
   load: getShareDefaults,
   save: () => updateShareDefaults({ notify_recipients_default: notifyDefault.value }),
   apply: (data) => {
@@ -30,6 +30,7 @@ const { loading, saving, errorMsg, onSave } = useSettingsSection({
     :loading="loading"
     :saving="saving"
     :error-msg="errorMsg"
+    :load-error="loadError"
     @save="onSave"
   >
     <label class="toggle-row">

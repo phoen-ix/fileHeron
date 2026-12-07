@@ -20,6 +20,7 @@ const saving = ref(false);
 const testing = ref(false);
 const fetching = ref(false);
 const errorMsg = ref<string | null>(null);
+const loadError = ref<string | null>(null);
 const testResult = ref<ImapTestResponse | null>(null);
 // The step-up dialog for a test against a server other than the saved one
 // (see useTestStepUp). `onTest` is a hoisted function declaration below.
@@ -80,11 +81,12 @@ function hydrate(s: ImapSettingsResponse) {
 
 async function load() {
   loading.value = true;
+  loadError.value = null;
   try {
     const { data } = await getImapSettings();
     hydrate(data);
   } catch (err) {
-    errorMsg.value = describe(err);
+    loadError.value = describe(err);
   } finally {
     loading.value = false;
   }
@@ -174,6 +176,7 @@ onMounted(load);
     <p class="fh-field-help intro">{{ t('admin_imap.intro') }}</p>
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
+    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
     <form v-else class="policy-form" @submit.prevent="onSave">
       <label class="toggle-row">

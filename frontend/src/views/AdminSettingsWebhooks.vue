@@ -44,6 +44,7 @@ function toggleAllEvents() {
 const openDeliveries = ref<number | null>(null);
 const deliveries = ref<WebhookDeliveryItem[]>([]);
 const deliveriesLoading = ref(false);
+let deliveriesSeq = 0;
 
 async function load() {
   loading.value = true;
@@ -139,15 +140,19 @@ async function toggleDeliveries(w: WebhookItem) {
     return;
   }
   openDeliveries.value = w.id;
+  // One panel, one list: an answer for a webhook whose panel is no longer the
+  // open one (another opened, or this one closed) is dropped, or the slower
+  // list would show under the other webhook's name.
+  const seq = ++deliveriesSeq;
   deliveriesLoading.value = true;
   deliveries.value = [];
   try {
     const { data } = await listWebhookDeliveries(w.id);
-    deliveries.value = data;
+    if (seq === deliveriesSeq && openDeliveries.value === w.id) deliveries.value = data;
   } catch (err) {
-    ui.pushToast(describe(err), 'error');
+    if (seq === deliveriesSeq) ui.pushToast(describe(err), 'error');
   } finally {
-    deliveriesLoading.value = false;
+    if (seq === deliveriesSeq) deliveriesLoading.value = false;
   }
 }
 

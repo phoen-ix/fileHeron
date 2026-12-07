@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import de from '@/i18n/locales/de.json';
 import en from '@/i18n/locales/en.json';
-import { afterReadyLabel, durationLabel } from '@/utils/duration';
+import { afterReadyLabel, answerLifetimeLabel, durationLabel } from '@/utils/duration';
 
 function tFor(locale: 'en' | 'de') {
   const i = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages: { en, de } });
@@ -29,5 +29,13 @@ describe('durationLabel', () => {
   it('says it counts from ready, in both languages', () => {
     expect(afterReadyLabel(3600, tFor('en'))).toBe('1 hour after the files are ready');
     expect(afterReadyLabel(86400, tFor('de'))).toContain(de.expiry.presets['1d']);
+  });
+});
+
+describe('answerLifetimeLabel', () => {
+  it('says hours below a day and days from a day, in both languages', () => {
+    expect(answerLifetimeLabel(3600, tFor('en'))).toBe('for 1 hour after it arrives');
+    expect(answerLifetimeLabel(7 * 86400, tFor('en'))).toBe('for 7 days after it arrives');
+    expect(answerLifetimeLabel(3600, tFor('de'))).toBe(`${de.expiry.presets['1h']} nach Eingang`);
   });
 });

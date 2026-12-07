@@ -49,9 +49,6 @@ async function load() {
   try {
     const { data } = await getGroup(id);
     group.value = data;
-    editName.value = data.name;
-    editDescription.value = data.description || '';
-    editIsInbox.value = data.is_company_inbox;
   } catch (err) {
     // A failed RELOAD keeps the page the admin is working on.
     if (group.value) ui.pushToast(describe(err), 'error');
@@ -59,6 +56,19 @@ async function load() {
   } finally {
     loading.value = false;
   }
+}
+
+// The drafts are filled from the group each time Edit OPENS. They were filled
+// only by load(), so Cancel kept an abandoned edit (a ticked "company inbox"
+// box included) and the next Save wrote it; and a member added while the form
+// was open reloaded the group over what was being typed.
+function startEdit() {
+  const g = group.value;
+  if (!g) return;
+  editName.value = g.name;
+  editDescription.value = g.description || '';
+  editIsInbox.value = g.is_company_inbox;
+  editingName.value = true;
 }
 
 async function onSaveEdit() {
@@ -145,7 +155,7 @@ onMounted(load);
 
       <p v-if="group.description" class="description">{{ group.description }}</p>
 
-      <button v-if="!editingName" type="button" class="fh-btn-text" @click="editingName = true">
+      <button v-if="!editingName" type="button" class="fh-btn-text" @click="startEdit">
         {{ t('admin_group_detail.edit') }}
       </button>
 

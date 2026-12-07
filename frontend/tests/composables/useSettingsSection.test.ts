@@ -34,6 +34,7 @@ function mountWith(load: () => Promise<{ data: { enabled: boolean } }>, save = l
         h('div', [
           h('span', { 'data-testid': 'state' }, section.loading.value ? 'loading' : 'ready'),
           h('span', { 'data-testid': 'error' }, section.errorMsg.value ?? ''),
+          h('span', { 'data-testid': 'load-error' }, section.loadError.value ?? ''),
           h('button', { 'data-testid': 'save', onClick: section.onSave }, 'save'),
         ]);
     },
@@ -66,16 +67,33 @@ describe('useSettingsSection', () => {
     expect(w.get('[data-testid="error"]').text()).toBe('');
   });
 
-  it('a failing load or save lands in errorMsg and never toasts', async () => {
-    const boom = async () => {
+  // A failed GET is not data: the form's defaults were saveable, and a Save
+  // wrote them over the real settings (audit 2026-12, F3-04).
+  it('a failing load lands in loadError, and Save sends nothing', async () => {
+    const save = vi.fn(() => Promise.resolve({ data: { enabled: false } }));
+    const { w } = mountWith(async () => {
       throw new Error('nope');
-    };
-    const { w } = mountWith(boom);
+    }, save);
     await flushPromises();
     expect(w.get('[data-testid="state"]').text()).toBe('ready');
-    expect(w.get('[data-testid="error"]').text()).not.toBe('');
+    expect(w.get('[data-testid="load-error"]').text()).not.toBe('');
+    expect(w.get('[data-testid="error"]').text()).toBe('');
     await w.get('[data-testid="save"]').trigger('click');
     await flushPromises();
+    expect(save).not.toHaveBeenCalled();
+    expect(pushToast).not.toHaveBeenCalled();
+  });
+
+  it('a failing save lands in errorMsg and never toasts', async () => {
+    const { w } = mountWith(
+      () => Promise.resolve({ data: { enabled: true } }),
+      () => Promise.reject(new Error('nope')),
+    );
+    await flushPromises();
+    await w.get('[data-testid="save"]').trigger('click');
+    await flushPromises();
+    expect(w.get('[data-testid="error"]').text()).not.toBe('');
+    expect(w.get('[data-testid="load-error"]').text()).toBe('');
     expect(pushToast).not.toHaveBeenCalled();
   });
 });

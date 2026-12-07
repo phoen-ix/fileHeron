@@ -59,6 +59,24 @@ beforeEach(() => {
 });
 
 describe('PublicSecretRequest', () => {
+  it('says a 1-hour answer lifetime in hours, not "1 day"', async () => {
+    api.peekSecretRequest.mockResolvedValue({
+      data: {
+        requester_name: 'Ann',
+        label: 'x',
+        note: null,
+        expires_at: '2030-01-01T10:00:00',
+        answer_max_views: null,
+        answer_expires_in_sec: 3600,
+        has_passphrase: false,
+      },
+    });
+    const w = mountView();
+    await flushPromises();
+    expect(w.text()).toContain('for 1 hour after it arrives');
+    expect(w.text()).not.toContain('1 day');
+  });
+
   it('peeks with the fragment token and answers nothing on load', async () => {
     const w = mountView();
     await flushPromises();

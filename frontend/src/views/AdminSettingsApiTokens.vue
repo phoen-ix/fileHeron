@@ -17,6 +17,7 @@ const ui = useUiStore();
 const loading = ref(true);
 const saving = ref(false);
 const errorMsg = ref<string | null>(null);
+const loadError = ref<string | null>(null);
 
 const gate = ref<PolicyGateValue<TokenPolicyMode>>({ mode: 'everyone', users: [], groups: [] });
 const availableGroups = ref<GroupResponse[]>([]);
@@ -28,12 +29,13 @@ function applyResponse(data: TokenPolicyResponse) {
 async function load() {
   loading.value = true;
   errorMsg.value = null;
+  loadError.value = null;
   try {
     const [{ data: policy }, { data: groups }] = await Promise.all([getTokenPolicy(), listGroups()]);
     applyResponse(policy);
     availableGroups.value = groups.items;
   } catch (err) {
-    errorMsg.value = describe(err);
+    loadError.value = describe(err);
   } finally {
     loading.value = false;
   }
@@ -93,6 +95,7 @@ onMounted(load);
     <p class="fh-field-help intro">{{ t('admin_token_policy.intro') }}</p>
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
+    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
     <form v-else class="policy-form" @submit.prevent="onSave">
       <PolicyGate v-model="gate" :modes="modes" :labels="labels" :groups="availableGroups" />

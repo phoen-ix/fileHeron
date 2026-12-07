@@ -185,9 +185,13 @@ test('two-factor: enrol, sign in with a code and a recovery code, regenerate, tu
   const secret = (await page.locator('.secret-mono').innerText()).replace(/\s+/g, '');
   await page.getByLabel('Verify').fill('000000');
   await page.getByRole('button', { name: 'Enable two-factor' }).click();
+  await page.getByTestId('step-up-password').fill(p.password);
+  await page.getByTestId('step-up-confirm').click();
   await expect(page.getByRole('alert')).toBeVisible();
   await page.getByLabel('Verify').fill(code(secret));
   await page.getByRole('button', { name: 'Enable two-factor' }).click();
+  await page.getByTestId('step-up-password').fill(p.password);
+  await page.getByTestId('step-up-confirm').click();
   await expect(page.getByRole('heading', { name: 'Save these recovery codes.' })).toBeVisible();
   const codes = await page.locator('.code-cell').allInnerTexts();
   expect(codes).toHaveLength(10);

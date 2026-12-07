@@ -133,29 +133,45 @@ describe('ShareDetail - the people it was sent to', () => {
 });
 
 describe('ShareDetail - recipients without an account', () => {
-  it('lists the addresses the link was mailed to, beside the groups and message', async () => {
+  it('says per address whether its link mail went out, beside the groups and message', async () => {
     const w = await mountPage(
       share({
         external_recipients: ['ext@example.com', 'two@example.com'],
         external_recipients_emailed: true,
+        external_recipient_status: [
+          { email: 'ext@example.com', link_status: 'emailed', emailed_at: '2026-12-01T10:00:00' },
+          { email: 'two@example.com', link_status: 'pending', emailed_at: null },
+        ],
       }),
     );
 
     const block = w.find('[data-testid="external-recipients"]');
     expect(block.exists()).toBe(true);
     expect(block.text()).toContain(en.share_detail.external_recipients);
-    expect(block.text()).toContain('ext@example.com');
-    expect(block.text()).toContain('two@example.com');
-    expect(block.text()).toContain(en.share_detail.external_emailed);
+    const chips = block.findAll('.group-chip').map((c) => c.text().replace(/\s+/g, ' '));
+    expect(chips).toEqual([
+      `↗ ext@example.com ${en.share_detail.external_link_emailed}`,
+      `↗ two@example.com ${en.share_detail.external_link_pending}`,
+    ]);
     // The neighbouring blocks still render - the new v-if did not capture them.
     expect(w.text()).toContain('Finance');
     expect(w.find('.message').text()).toBe('See attached.');
   });
 
-  it('says when the sender chose to send the link themselves', async () => {
-    const w = await mountPage(share({ external_recipients: ['ext@example.com'], external_recipients_emailed: false }));
+  it.each([
+    ['not_sent', en.share_detail.external_link_not_sent],
+    ['not_requested', en.share_detail.external_link_not_requested],
+  ] as const)('names a link that was not mailed (%s)', async (status, words) => {
+    const w = await mountPage(
+      share({
+        external_recipients: ['ext@example.com'],
+        external_recipients_emailed: status === 'not_sent',
+        external_recipient_status: [{ email: 'ext@example.com', link_status: status, emailed_at: null }],
+      }),
+    );
     const block = w.find('[data-testid="external-recipients"]');
-    expect(block.text()).toContain(en.share_detail.external_not_emailed);
+    expect(block.text()).toContain(words);
+    expect(block.text()).not.toContain(en.share_detail.external_link_emailed);
   });
 
   it('renders nothing when there are none, or the viewer is not shown them', async () => {
@@ -404,5 +420,40 @@ describe('ShareDetail - the public link panel', () => {
     const panel = w.findComponent({ name: 'PublicLinkPanel' });
     expect(panel.exists()).toBe(shown);
     if (shown) expect(panel.props('notOwner')).toBe(user.id !== OWNER.id);
+  });
+});
+
+// Download, Preview and "Download all (ZIP)" were offered to whoever could see
+// the page; the byte routes refused an approver while "approvers may open
+// files" is off, and everyone once the download budget was spent - the ZIP
+// button went, the per-file buttons stayed and answered 410 (F2-14).
+describe('ShareDetail - offers only the bytes the server will hand over', () => {
+  const CLEAN = {
+    id: 'f1',
+    original_filename: 'a.txt',
+    mime_type: 'text/plain',
+    size_bytes: 3,
+    state: 'clean' as const,
+    created_at: '2026-09-28T08:00:00',
+    finalized_at: '2026-09-28T08:00:00',
+    sha256_hex: null,
+  };
+
+  function offered(w: Page) {
+    const row = w.findComponent({ name: 'FileRow' });
+    return {
+      zip: w.findAll('button').some((b) => b.text() === en.share_detail.download_all_zip),
+      files: row.props('noFetch') !== true,
+    };
+  }
+
+  it.each([
+    ['a viewer the server serves', { viewer_can_fetch_files: true }, true],
+    ['an older answer without the flag', {}, true],
+    ['an approver without content review', { viewer_can_fetch_files: false }, false],
+    ['anyone once the budget is spent', { download_limit: 2, downloads_remaining: 0 }, false],
+  ] as const)('%s', async (_who, over, served) => {
+    const w = await mountPage(share({ files: [CLEAN], ...over }));
+    expect(offered(w)).toEqual({ zip: served, files: served });
   });
 });

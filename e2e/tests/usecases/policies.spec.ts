@@ -14,6 +14,7 @@ import {
   receivedUnderAnyState,
   signIn,
   signOut,
+  stepUp,
   test,
   toast,
   tryToSignIn,
@@ -66,6 +67,7 @@ test('U17 two-factor required for a role: the person is sent to enrol, finishes,
     const secret = (await page.locator('.secret-mono').innerText()).replace(/\s+/g, '');
     await page.getByLabel('Verify').fill(authenticatorCode(secret));
     await page.getByRole('button', { name: 'Enable two-factor' }).click();
+    await stepUp(page, person.password);
     await expect(page.getByRole('heading', { name: 'Save these recovery codes.' })).toBeVisible();
     await page.getByLabel("I've saved them").check();
     await page.getByRole('button', { name: 'Continue' }).click();

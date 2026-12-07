@@ -3,6 +3,7 @@ import { createRouter, createWebHistory, type RouteLocationNormalized, type Rout
 import { effectiveLandingPath } from '@/composables/useEffectiveLanding';
 import { i18n } from '@/i18n';
 import { takePostLoginRedirect } from '@/router/postLoginRedirect';
+import { scrollToHash } from '@/router/scrollToHash';
 import { useAuthStore } from '@/stores/auth';
 import { useSiteStore } from '@/stores/site';
 import type { MeResponse } from '@/types/api';
@@ -26,9 +27,10 @@ const router = createRouter({
   history: createWebHistory(),
   // Hash links from the Overview's setting search (`…/general#motd`,
   // `…/advanced#tunable-<key>`) land on the section, clear of the sticky app
-  // header. Nothing else scrolls: hash-less navigations keep today's behaviour.
+  // header, once the page has rendered it (scrollToHash). Nothing else
+  // scrolls: hash-less navigations keep today's behaviour.
   scrollBehavior(to) {
-    if (to.hash) return { el: to.hash, top: 80 };
+    scrollToHash(to.hash);
     return undefined;
   },
   routes: [
@@ -720,7 +722,9 @@ export function navigationGuard(to: RouteLocationNormalized, auth: GuardAuthStat
   // fe-auth-7).
   if (to.name === 'home' && auth.isAuthenticated) {
     const stashed = takePostLoginRedirect();
-    if (stashed && stashed !== to.fullPath) return { path: stashed };
+    // The string itself: a `{ path }` object keeps only the path part, so
+    // `/secrets?box=requests` or `...#motd` lost its query or hash.
+    if (stashed && stashed !== to.fullPath) return stashed;
   }
 
   // Logged-in users hitting /login → bounce to their effective landing

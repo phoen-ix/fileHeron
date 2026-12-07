@@ -16,6 +16,7 @@ const auth = useAuthStore();
 const loading = ref(true);
 const saving = ref(false);
 const errorMsg = ref<string | null>(null);
+const loadError = ref<string | null>(null);
 
 const verificationMode = ref<EmailChangeVerificationMode>('verify_new');
 const selfService = ref(false);
@@ -33,11 +34,12 @@ function applyResponse(data: EmailChangePolicyResponse) {
 async function load() {
   loading.value = true;
   errorMsg.value = null;
+  loadError.value = null;
   try {
     const { data } = await getEmailChangePolicy();
     applyResponse(data);
   } catch (err) {
-    errorMsg.value = describe(err);
+    loadError.value = describe(err);
   } finally {
     loading.value = false;
   }
@@ -73,6 +75,7 @@ onMounted(load);
     <p class="fh-field-help intro">{{ t('admin_settings_email_change.intro') }}</p>
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
+    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
     <form v-else class="policy-form" @submit.prevent="onSave">
       <!-- Verification mode -->

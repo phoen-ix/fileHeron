@@ -209,3 +209,42 @@ describe('useShareListState group filter', () => {
     expect(listGroups).not.toHaveBeenCalled();
   });
 });
+
+describe('useShareListState selection and order', () => {
+  const row = (id: string) => ({ id, state: 'active', recipients: [] });
+
+  it.each([
+    ['a subject search', (state: ReturnType<typeof setup>['state']) => (state.subjectQuery.value = 'q4')],
+    [
+      'a re-sort',
+      (state: ReturnType<typeof setup>['state']) => {
+        state.sort.toggle('subject');
+      },
+    ],
+  ])('%s drops the selection, so no ghost rows are counted', async (_what, change) => {
+    listSharesMock.mockResolvedValue({ data: { items: [row('a'), row('b'), row('c')], total: 3 } } as never);
+    const { state } = setup();
+    await state.load();
+    await settle();
+    state.selectAllActive();
+    expect(state.selectedCount.value).toBe(3);
+
+    listSharesMock.mockResolvedValue({ data: { items: [row('a')], total: 1 } } as never);
+    change(state);
+    await settle();
+    expect(state.selectedCount.value).toBe(0);
+  });
+
+  it('a re-sort starts again at page 1', async () => {
+    listSharesMock.mockResolvedValue({ data: { items: [], total: 500 } } as never);
+    const { state } = setup();
+    state.page.value = 3;
+    await settle();
+    listSharesMock.mockClear();
+
+    state.sort.toggle('subject');
+    await settle();
+    expect(state.page.value).toBe(1);
+    expect(listSharesMock.mock.calls.at(-1)?.[0]).toMatchObject({ page: 1, sort: 'subject' });
+  });
+});

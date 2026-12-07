@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router';
 
 import { disconnectOIDC, getOIDCLink, startConnect, type OIDCLinkItem } from '@/api/oidcConnect';
 import { getPublicConfig, type PublicProvider } from '@/api/oidc';
+import StepUpDialog from '@/components/StepUpDialog.vue';
 import { useApiError } from '@/composables/useApiError';
 import { useUiStore } from '@/stores/ui';
 
@@ -47,11 +48,25 @@ function isHttpUrl(raw: string): boolean {
   }
 }
 
-async function onConnect(p: PublicProvider) {
-  connectingId.value = p.id;
+// Connecting is step-up gated: a linked identity signs in without the
+// password, so a borrowed session could otherwise attach its own.
+const stepUpFor = ref<PublicProvider | null>(null);
+const stepUpError = ref<string | null>(null);
+
+function onConnect(p: PublicProvider) {
   errorMsg.value = null;
+  stepUpError.value = null;
+  stepUpFor.value = p;
+}
+
+async function onStepUpConfirm(password: string) {
+  const p = stepUpFor.value;
+  if (!p) return;
+  connectingId.value = p.id;
+  stepUpError.value = null;
   try {
-    const { data } = await startConnect(p.id);
+    const { data } = await startConnect(p.id, password);
+    stepUpFor.value = null;
     if (!isHttpUrl(data.redirect_url)) {
       errorMsg.value = t('errors.OIDC_BAD_DISCOVERY');
       connectingId.value = null;
@@ -59,7 +74,7 @@ async function onConnect(p: PublicProvider) {
     }
     window.location.href = data.redirect_url;
   } catch (err) {
-    errorMsg.value = describe(err);
+    stepUpError.value = describe(err);
     connectingId.value = null;
   }
 }
@@ -144,6 +159,16 @@ onMounted(async () => {
         </div>
       </li>
     </ul>
+
+    <StepUpDialog
+      :open="stepUpFor !== null"
+      :message="t('account_oidc.connect_password_help')"
+      :confirm-label="t('account_oidc.connect')"
+      :busy="connectingId !== null"
+      :error="stepUpError"
+      @confirm="onStepUpConfirm"
+      @cancel="stepUpFor = null"
+    />
   </section>
 </template>
 

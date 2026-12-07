@@ -15,6 +15,7 @@ const ui = useUiStore();
 const loading = ref(true);
 const saving = ref(false);
 const errorMsg = ref<string | null>(null);
+const loadError = ref<string | null>(null);
 const notifyAdmins = ref(false);
 
 // v1.1.6 - AV engine status
@@ -25,11 +26,12 @@ const avReloading = ref(false);
 async function load() {
   loading.value = true;
   errorMsg.value = null;
+  loadError.value = null;
   try {
     const { data } = await getQuarantineSettings();
     notifyAdmins.value = data.notify_admins;
   } catch (err) {
-    errorMsg.value = describe(err);
+    loadError.value = describe(err);
   } finally {
     loading.value = false;
   }
@@ -103,6 +105,7 @@ onMounted(() => {
     <p class="fh-field-help intro">{{ t('admin_settings_quarantine.intro') }}</p>
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
+    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
     <form v-else class="policy-form" @submit.prevent="onSave">
       <fieldset class="toggle-fieldset">

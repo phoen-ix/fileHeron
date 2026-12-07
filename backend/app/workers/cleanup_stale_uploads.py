@@ -21,6 +21,15 @@ left a whole upload - one tusd had already reported as done - in `uploading`,
 and this job deleted it and failed its share (audit 2026-12, B2-07). A partial
 copy still reaps.
 
+An ACTIVE share that has not received a single file row for the stale window
+is failed too (`reason: no_files`): every upload to it was refused before it
+made a row (quota, maintenance, storage low, too large for a direct upload),
+so no stuck `uploading` row ever brought it here. With a preset expiry its
+clock starts only at the announcement, which needs a clean file, so it stayed
+Active and empty in its recipients' lists for good (audit 2026-12, F2-05). A
+share whose owner deleted every file keeps its (deleted) rows and is left
+alone - that is a choice, not a failed send.
+
 Quota: we intentionally do NOT release_bytes here. Some abandoned rows never
 reserved any (no tus_upload_id / no bytes on disk), so releasing would
 over-credit; the hourly `quota_reconcile` recomputes used-bytes from disk and
@@ -35,6 +44,8 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 from pathlib import Path
+
+from sqlalchemy import exists
 
 from ..config import settings
 from ..database import SessionLocal
@@ -196,6 +207,29 @@ async def cleanup_stale_uploads(_ctx) -> dict:
                 target_type="share",
                 target_id=share.id,
                 metadata={"reason": "upload_abandoned"},
+            )
+            shares_failed += 1
+
+        # A share nothing ever arrived in (see the module docstring).
+        never_received = (
+            db.query(Share)
+            .filter(
+                Share.state == ShareState.active,
+                Share.created_at < cutoff,
+                ~exists().where(File.share_id == Share.id),
+            )
+            .all()
+        )
+        for share in never_received:
+            share.state = ShareState.failed
+            share.terminated_at = now
+            record_audit_event(
+                db,
+                event_type=AuditEventType.share_failed,
+                actor_user_id=None,
+                target_type="share",
+                target_id=share.id,
+                metadata={"reason": "no_files"},
             )
             shares_failed += 1
 

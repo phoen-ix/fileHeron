@@ -111,6 +111,8 @@ test('SSO is connected and disconnected from the account page', async ({ page })
   await page.goto('/account');
   const row = page.locator('.oidc-row', { hasText: provider.name });
   await row.getByRole('button', { name: 'Connect' }).click();
+  await page.getByTestId('step-up-password').fill(p.password);
+  await page.getByTestId('step-up-confirm').click();
   await page.getByLabel('Email').fill(p.email);
   await page.getByRole('button', { name: 'Sign in at the IdP' }).click();
   await expect(page).toHaveURL(/\/account/);

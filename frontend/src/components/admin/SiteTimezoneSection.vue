@@ -16,6 +16,7 @@ const site = useSiteStore();
 const loading = ref(true);
 const saving = ref(false);
 const errorMsg = ref<string | null>(null);
+const loadError = ref<string | null>(null);
 const data = ref<SiteSettingsResponse | null>(null);
 const draft = ref('');
 
@@ -62,12 +63,13 @@ const dirty = computed(() => data.value !== null && draft.value.trim() !== data.
 async function load() {
   loading.value = true;
   errorMsg.value = null;
+  loadError.value = null;
   try {
     const { data: resp } = await getSiteSettings();
     data.value = resp;
     draft.value = resp.site_timezone;
   } catch (err) {
-    errorMsg.value = describe(err);
+    loadError.value = describe(err);
   } finally {
     loading.value = false;
   }
@@ -109,6 +111,7 @@ onMounted(load);
     <p class="fh-field-help intro">{{ t('admin_site_timezone.intro') }}</p>
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
+    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
     <form v-else-if="data" @submit.prevent="onSave">
       <label class="fh-field">

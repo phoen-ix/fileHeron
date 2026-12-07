@@ -213,4 +213,44 @@ describe('AdminSettingsEmailTemplates', () => {
     expect(confirm).toHaveBeenCalled();
     expect(resetEmailTemplate).toHaveBeenCalledWith('reset_password', 'en');
   });
+
+  // Click Password reset, then back on Share created before the first answer
+  // is in: the slower answer must not become Share created's saved text, or a
+  // Save writes it into the wrong template (audit 2026-12, F3-05).
+  it('a slower answer for the previous pick never lands in the editor', async () => {
+    const w = makeWrapper();
+    await flushPromises();
+    let releaseReset!: () => void;
+    getEmailTemplate.mockImplementationOnce(
+      (slug: string, locale: string) =>
+        new Promise((res) => {
+          releaseReset = () => {
+            res({ data: { ...detail(slug, locale, true).data, subject: 'RESET SUBJECT' } });
+          };
+        }),
+    );
+    await btnByText(w, 'Password reset').trigger('click');
+    await btnByText(w, 'Share created').trigger('click');
+    await flushPromises();
+    releaseReset();
+    await flushPromises();
+
+    expect((w.find('input[type="text"]').element as HTMLInputElement).value).toBe('Built-in subject');
+    await w.find('input[type="text"]').setValue('Edited subject');
+    await btnByText(w, 'Save').trigger('click');
+    await flushPromises();
+    expect(updateEmailTemplate.mock.calls).toEqual([['share_created', 'en']]);
+  });
+
+  it('a failed detail load leaves no editor holding the previous template', async () => {
+    const w = makeWrapper();
+    await flushPromises();
+    getEmailTemplate.mockRejectedValueOnce(new Error('boom'));
+    await btnByText(w, 'Password reset').trigger('click');
+    await flushPromises();
+
+    expect(w.find('[role="alert"]').exists()).toBe(true);
+    expect(w.find('input[type="text"]').exists()).toBe(false);
+    expect(btnByText(w, 'Save')).toBeUndefined();
+  });
 });

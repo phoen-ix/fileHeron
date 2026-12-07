@@ -18,6 +18,7 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push, back: vi.fn() }) }));
 
 import { useAuthStore } from '@/stores/auth';
 import type { MeResponse } from '@/types/api';
+import { siteNowPlusIso } from '@/utils/datetime';
 import SecretRequestCreate from '@/views/SecretRequestCreate.vue';
 
 const RecipientPickerStub = defineComponent({
@@ -26,12 +27,13 @@ const RecipientPickerStub = defineComponent({
   emits: ['update:modelValue', 'update:pending'],
   setup: () => () => h('div', { class: 'recipient-picker-stub' }),
 });
+let stubExpiry = '2030-01-01T10:00:00';
 const ExpiryPickerStub = defineComponent({
   name: 'ExpiryPicker',
   props: ['modelValue', 'presets', 'disabled'],
   emits: ['update:modelValue'],
   mounted() {
-    this.$emit('update:modelValue', '2030-01-01T10:00:00');
+    this.$emit('update:modelValue', stubExpiry);
   },
   render: () => h('div'),
 });
@@ -77,6 +79,7 @@ beforeEach(() => {
   setActivePinia(createPinia());
   api.createSecretRequest.mockReset();
   push.mockReset();
+  stubExpiry = '2030-01-01T10:00:00';
 });
 
 describe('SecretRequestCreate', () => {
@@ -129,6 +132,38 @@ describe('SecretRequestCreate', () => {
     });
     expect(payload.expires_at).toMatch(/^2030-01-01T/);
     expect(push).toHaveBeenCalledWith({ name: 'secret-request-detail', params: { id: 'r1' } });
+  });
+
+  it('under an admin maximum below a week, opens on an answer lifetime the server accepts', async () => {
+    api.createSecretRequest.mockResolvedValue({ data: { id: 'r1', link_url: null } });
+    const limits = { max_views: 100, max_expiry_days: 3, max_lifetime_days: 3, passphrase_failure_mode: 'lock' };
+    stubExpiry = siteNowPlusIso(24 * 3600 * 1000);
+    const w = mountView({ secret_limits: limits as MeResponse['secret_limits'] });
+    await flushPromises();
+    const select = w.find('[data-testid="request-lifetime"]').element as HTMLSelectElement;
+    expect(select.selectedOptions[0].text).toBe(en.secret_requests.create.lifetime['1d']);
+    await w.find('[data-testid="request-label"]').setValue('Router password');
+    await w.find('[data-testid="request-create-link"]').setValue(true);
+    expect(blockers(w)).toBe('');
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    expect(api.createSecretRequest.mock.calls[0][0]).toMatchObject({ answer_expires_in_sec: 86400 });
+  });
+
+  it('names a lifetime above the maximum as a blocker', async () => {
+    const w = mountView();
+    await flushPromises();
+    await w.find('[data-testid="request-label"]').setValue('Router password');
+    await w.find('[data-testid="request-create-link"]').setValue(true);
+    expect(blockers(w)).toBe('');
+    // The admin lowers the maximum while the form is open (the next /me).
+    const auth = useAuthStore();
+    const shown = auth.user?.secret_limits;
+    if (!shown) throw new Error('mountView sets secret_limits');
+    auth.user = { ...auth.user, secret_limits: { ...shown, max_expiry_days: 3 } } as MeResponse;
+    await flushPromises();
+    expect(blockers(w)).toContain(en.secret_requests.create.blockers.lifetime_too_long.replace('{days}', '3'));
+    expect(submit(w).attributes('disabled')).toBeDefined();
   });
 
   it('offers a client no link', async () => {

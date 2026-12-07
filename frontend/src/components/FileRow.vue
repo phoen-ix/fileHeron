@@ -28,7 +28,7 @@
         {{ t('file_preview.open') }}
       </button>
       <button
-        v-if="canDownload(file.state)"
+        v-if="!noFetch && canDownload(file.state)"
         type="button"
         class="fh-btn-text"
         :disabled="downloading"
@@ -58,6 +58,10 @@ import { formatBytes } from '@/utils/bytes';
 const props = defineProps<{
   file: FileInShareResponse;
   canDelete?: boolean;
+  /** The server will not hand this viewer the bytes (a spent download budget,
+   *  an approver without content review): offer no Download or Preview. A
+   *  negative flag, so a caller that passes nothing keeps them. */
+  noFetch?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -76,6 +80,7 @@ const downloading = ref(false);
 // admin global switch is on. previewKind mirrors the backend allowlist.
 const canPreview = computed(
   () =>
+    !props.noFetch &&
     auth.user?.file_preview_enabled !== false &&
     props.file.state === 'clean' &&
     previewKind(props.file.mime_type) !== null,

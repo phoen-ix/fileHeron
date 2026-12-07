@@ -36,6 +36,7 @@ const testing = ref(false);
 const deleting = ref(false);
 const testResult = ref<TestConnectionResponse | null>(null);
 const errorMsg = ref<string | null>(null);
+const loadError = ref<string | null>(null);
 const current = ref<OIDCProviderItem | null>(null);
 
 interface FormState {
@@ -134,6 +135,7 @@ async function loadProvider() {
 async function init() {
   loading.value = true;
   errorMsg.value = null;
+  loadError.value = null;
   try {
     await loadPresets();
     if (isEdit.value) {
@@ -142,7 +144,7 @@ async function init() {
       applyPresetDefaults();
     }
   } catch (err) {
-    errorMsg.value = describe(err);
+    loadError.value = describe(err);
   } finally {
     loading.value = false;
   }
@@ -237,6 +239,7 @@ onMounted(init);
     />
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
+    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
     <form v-else class="sso-form" @submit.prevent="onSave">
       <label class="fh-field">

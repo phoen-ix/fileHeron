@@ -49,24 +49,35 @@ def admin_quarantine_download(
 ) -> Response:
     """Stream the quarantined bytes for forensic inspection. The
     ``.quarantined`` suffix is a belt-and-braces hint not to double-click
-    the resulting download - the admin's own AV should also flag it."""
+    the resulting download - the admin's own AV should also flag it.
+
+    Always answered with the bytes, never with a redirect. The SPA fetches
+    this through axios (the bearer lives in memory, so no `<a href>`), and
+    `serve_response` answers an unencrypted object-store file with a 307 to
+    a presigned bucket URL: a cross-origin XHR that needs a bucket CORS rule
+    nobody is told to set and that `connect-src 'self'` refuses once the CSP
+    is enforced. So on S3 the download failed (audit 2026-12, F1-08)."""
     from ...services import settings_registry
     from ...services.storage_backend import get_storage_backend, serve_response
 
     file = _get_infected_file_or_404(db, file_id)
     backend = get_storage_backend()
-    if not file.storage_path:
+    locator = file.storage_path
+    if not locator:
         raise AppError(404, "QUARANTINE_BYTES_MISSING", "Bytes already purged for this file.")
-    if not backend.exists(file.storage_path):
+    if not backend.exists(locator):
         raise AppError(404, "QUARANTINE_BYTES_MISSING", "Quarantine bytes are missing.")
+    filename = f"{file.original_filename}.quarantined"
+    cipher = file_encryption.cipher_for_file(file)
     ttl = settings_registry.effective(db, settings_registry.K.DOWNLOAD_SIGNED_URL_TTL_SEC)
     return serve_response(
         backend,
-        locator=file.storage_path,
-        cipher=file_encryption.cipher_for_file(file),
-        filename=f"{file.original_filename}.quarantined",
+        locator=locator,
+        cipher=cipher,
+        filename=filename,
         mime_type="application/octet-stream",
         ttl_sec=ttl,
+        redirect=False,
     )
 
 

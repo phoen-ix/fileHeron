@@ -129,3 +129,40 @@ describe('ShareUploadProgress', () => {
     expect(w.find('.progress-title').text()).toBe('2 files failed');
   });
 });
+
+describe('ShareUploadProgress - a long log', () => {
+  it('renders only the newest 200 lines and counts the rest', () => {
+    const log = Array.from({ length: 1500 }, (_, i) =>
+      logEntry({ id: `l${String(i)}`, fileName: `f${String(i)}.txt` }),
+    );
+    const w = makeWrapper({ log, isActive: true });
+    const lines = w.findAll('.log-entry:not(.log-earlier)');
+    expect(lines).toHaveLength(200);
+    expect(lines[199].text()).toContain('f1499.txt');
+    expect(lines[0].text()).toContain('f1300.txt');
+    expect(w.find('[data-testid="log-earlier"]').text()).toBe('1300 earlier entries not shown');
+  });
+
+  it('shows no count while everything fits', () => {
+    const w = makeWrapper({ log: [logEntry()] });
+    expect(w.find('[data-testid="log-earlier"]').exists()).toBe(false);
+  });
+});
+
+describe('ShareUploadProgress - nothing arrived', () => {
+  it('offers to discard the empty share once settled', async () => {
+    const w = makeWrapper({ isActive: false, errorCount: 1, nothingArrived: true });
+    expect(w.find('[data-testid="nothing-arrived"]').text()).toBe(en.share_create.progress.nothing_arrived);
+    await w.find('[data-testid="discard-empty-share"]').trigger('click');
+    expect(w.emitted('discard')).toHaveLength(1);
+  });
+
+  it.each([
+    ['while uploads still run', { isActive: true, nothingArrived: true }],
+    ['when something arrived', { isActive: false, nothingArrived: false }],
+  ])('offers nothing %s', (_when, props) => {
+    const w = makeWrapper(props);
+    expect(w.find('[data-testid="discard-empty-share"]').exists()).toBe(false);
+    expect(w.find('[data-testid="nothing-arrived"]').exists()).toBe(false);
+  });
+});

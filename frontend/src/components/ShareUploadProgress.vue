@@ -23,12 +23,16 @@ const props = defineProps<{
   errorCount: number;
   /** Held for approval: its link opens nothing, and its page shows none, until then. */
   pendingApproval?: boolean;
+  /** Not one file arrived (each upload was refused or failed): the share is
+   *  live and empty, so offer to discard it. */
+  nothingArrived?: boolean;
 }>();
 
 defineEmits<{
   retry: [uid: string];
   'view-share': [];
   'create-another': [];
+  discard: [];
 }>();
 
 const { t, locale } = useI18n();
@@ -44,12 +48,19 @@ function copyPublicLink() {
   if (props.publicLink) void copy(props.publicLink.url);
 }
 
+// A folder drop of thousands of files pushes several entries per file, and
+// every push re-rendered the whole log - each line through Intl and vue-i18n -
+// while the next upload waited: quadratic. Only the newest LOG_SHOWN lines are
+// rendered, with a count of the rest, and one formatter serves them all.
+const LOG_SHOWN = 200;
+const shownLog = computed(() => (props.log.length > LOG_SHOWN ? props.log.slice(-LOG_SHOWN) : props.log));
+const hiddenLogCount = computed(() => props.log.length - shownLog.value.length);
+const timeFormat = computed(
+  () => new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+);
+
 function formatLogTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString(locale.value, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+  return timeFormat.value.format(ts);
 }
 </script>
 
@@ -90,7 +101,10 @@ function formatLogTime(ts: number): string {
     <section class="log-section">
       <span class="fh-eyebrow">{{ t('share_create.progress.log_heading') }}</span>
       <ol class="log-panel fh-mono">
-        <li v-for="entry in log" :key="entry.id" class="log-entry" :data-kind="entry.kind">
+        <li v-if="hiddenLogCount > 0" class="log-entry log-earlier" data-testid="log-earlier">
+          {{ t('share_create.progress.log_earlier', { n: hiddenLogCount }, hiddenLogCount) }}
+        </li>
+        <li v-for="entry in shownLog" :key="entry.id" class="log-entry" :data-kind="entry.kind">
           <time class="log-time">{{ formatLogTime(entry.ts) }}</time>
           <span class="log-file">{{ entry.fileName }}</span>
           <span class="log-msg">{{ t(entry.messageKey, entry.params ?? {}) }}</span>
@@ -98,7 +112,20 @@ function formatLogTime(ts: number): string {
       </ol>
     </section>
 
+    <div v-if="!isActive && nothingArrived" class="fh-notice" data-tone="warn" data-testid="nothing-arrived">
+      {{ t('share_create.progress.nothing_arrived') }}
+    </div>
+
     <div v-if="!isActive" class="actions">
+      <button
+        v-if="nothingArrived"
+        type="button"
+        class="fh-btn-danger fh-btn"
+        data-testid="discard-empty-share"
+        @click="$emit('discard')"
+      >
+        {{ t('share_create.progress.discard') }}
+      </button>
       <button type="button" class="fh-btn-text" @click="$emit('create-another')">
         {{ t('share_create.progress.create_another') }}
       </button>
@@ -228,6 +255,10 @@ function formatLogTime(ts: number): string {
 
 .log-entry[data-kind='error'] .log-msg {
   color: var(--fh-danger);
+}
+
+.log-earlier {
+  color: var(--fh-subtle);
 }
 
 .actions {

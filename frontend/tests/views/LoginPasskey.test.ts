@@ -38,11 +38,13 @@ vi.mock('@/composables/useWebAuthn', () => ({
 
 const replace = vi.fn(async () => {});
 const push = vi.fn(async () => {});
+let routeQuery: Record<string, string> = {};
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: {}, path: '/login' }),
+  useRoute: () => ({ query: routeQuery, path: '/login' }),
   useRouter: () => ({ replace, push }),
 }));
 
+import { POST_LOGIN_REDIRECT_KEY } from '@/router/postLoginRedirect';
 import Login from '@/views/Login.vue';
 
 function envelope(code: string) {
@@ -183,6 +185,27 @@ describe('Login with passkey sign-in', () => {
 
     expect(loginWithPasskey).toHaveBeenCalledWith('pk@example.com', 'pw');
     expect(push).toHaveBeenCalledWith('/');
+  });
+
+  it('keeps ?redirect for the second-factor page a passkey without verification hands over to', async () => {
+    routeQuery = { redirect: '/secrets?box=requests' };
+    window.sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
+    login.mockRejectedValueOnce(envelope('WEBAUTHN_REQUIRED'));
+    loginWithPasskey.mockResolvedValueOnce({ status: 'pending_2fa', pendingToken: 'pt' });
+    const w = makeWrapper(true);
+    await flushPromises();
+
+    await w.find('#login-email').setValue('pk@example.com');
+    await w.find('#login-password').setValue('pw');
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    await w.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(push).toHaveBeenCalledWith({ name: 'login-2fa', query: { pending: 'pt' } });
+    expect(window.sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY)).toBe('/secrets?box=requests');
+    routeQuery = {};
+    window.sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
   });
 
   it('explains a passkey step this browser cannot take', async () => {

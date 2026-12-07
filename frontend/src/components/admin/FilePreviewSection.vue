@@ -11,7 +11,7 @@ const { t } = useI18n();
 const auth = useAuthStore();
 
 const enabled = ref(true);
-const { loading, saving, errorMsg, onSave } = useSettingsSection({
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
   load: getFilePreviewSettings,
   save: () => updateFilePreviewSettings({ enabled: enabled.value }),
   apply: (data) => {
@@ -30,6 +30,7 @@ const { loading, saving, errorMsg, onSave } = useSettingsSection({
     :loading="loading"
     :saving="saving"
     :error-msg="errorMsg"
+    :load-error="loadError"
     @save="onSave"
   >
     <label class="toggle-row">

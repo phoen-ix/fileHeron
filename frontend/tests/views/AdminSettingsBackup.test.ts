@@ -134,6 +134,40 @@ describe('AdminSettingsBackup asks for the password in a dialog', () => {
   });
 });
 
+// Preview backup A, then pick B while that preview is still out: A's summary
+// arrived after the reset and the import dialog quoted A while Import sent B,
+// irreversibly (audit 2026-12, F3-05).
+describe('AdminSettingsBackup preview belongs to the picked file', () => {
+  it('a preview that lands after another file was picked is dropped', async () => {
+    let releaseA!: () => void;
+    previewBackupImport.mockReset();
+    previewBackupImport.mockImplementationOnce(
+      () =>
+        new Promise((res) => {
+          releaseA = () => {
+            res({ data: summary({ shares_to_invalidate: 99 }) });
+          };
+        }),
+    );
+    const w = mountIt();
+    const input = w.find<HTMLInputElement>('input[type="file"]');
+    const files: File[] = [];
+    Object.defineProperty(input.element, 'files', { get: () => files });
+    files.push(new File(['{}'], 'a.fhbackup.json'));
+    await input.trigger('change');
+    const previewCta = w.findAll('button').filter((b) => b.text() === en.admin_backup.preview_cta);
+    expect(previewCta).toHaveLength(1);
+    await previewCta[0].trigger('click');
+    files.splice(0, 1, new File(['{}'], 'b.fhbackup.json'));
+    await input.trigger('change');
+    releaseA();
+    await flushPromises();
+
+    expect(w.find('.summary').exists()).toBe(false);
+    expect(w.find('[data-testid="backup-import"]').exists()).toBe(false);
+  });
+});
+
 // B6-08: the preview named the admins, SSO providers and webhooks an import
 // installs, but not where it sends all mail, error alerts and update checks,
 // nor that it switches encryption at rest.

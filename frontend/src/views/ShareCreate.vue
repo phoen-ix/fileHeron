@@ -14,7 +14,7 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import { inviteUser } from '@/api/account';
-import { createShare, registerFilesAdded } from '@/api/shares';
+import { createShare, deleteShare, registerFilesAdded } from '@/api/shares';
 import ExpiryPicker from '@/components/ExpiryPicker.vue';
 import FileUploadArea from '@/components/FileUploadArea.vue';
 import RecipientPicker from '@/components/RecipientPicker.vue';
@@ -113,6 +113,12 @@ const shareDownloadLimit = ref<number | null>(null);
 const plResult = ref<InlinePublicLinkResult | null>(null);
 
 const errorCount = computed(() => upload.items.value.filter((i) => i.state === 'error').length);
+// Every upload was refused or failed (quota, maintenance, too large): the share
+// exists, live and empty, in its recipients' lists - and with a preset expiry
+// its clock never starts. The progress screen offers to discard it.
+const nothingArrived = computed(
+  () => upload.items.value.length > 0 && upload.items.value.every((i) => i.state === 'error'),
+);
 
 /** Why the form cannot be sent yet, in words. `canSubmit` is DERIVED from
  *  this list, so the button can never be disabled for a reason the list does
@@ -282,6 +288,23 @@ async function onRetry(uid: string) {
 function onViewShare() {
   if (!shareId.value) return;
   router.push({ name: 'share-detail', params: { id: shareId.value } });
+}
+
+async function onDiscardEmpty() {
+  if (!shareId.value) return;
+  if (!(await ui.confirm({ message: t('share_create.progress.discard_confirm'), danger: true }))) return;
+  try {
+    await deleteShare(shareId.value);
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+    return;
+  }
+  ui.pushToast(t('share_create.progress.discarded_toast'), 'success');
+  // Back to the form as it was filled in, so the files can be picked again.
+  upload.reset();
+  shareId.value = null;
+  plResult.value = null;
+  phase.value = 'compose';
 }
 
 function onCreateAnother() {
@@ -528,9 +551,11 @@ function onCreateAnother() {
       :all-done="allUploadsDone"
       :error-count="errorCount"
       :pending-approval="createdPending"
+      :nothing-arrived="nothingArrived"
       @retry="onRetry"
       @view-share="onViewShare"
       @create-another="onCreateAnother"
+      @discard="onDiscardEmpty"
     />
   </div>
 </template>

@@ -16,6 +16,7 @@ const site = useSiteStore();
 const loading = ref(true);
 const saving = ref(false);
 const errorMsg = ref<string | null>(null);
+const loadError = ref<string | null>(null);
 const enabled = ref(false);
 const message = ref('');
 const activity = ref<{ uploads: number; downloads: number }>({ uploads: 0, downloads: 0 });
@@ -29,11 +30,12 @@ function apply(data: MaintenanceSettingsResponse) {
 async function load() {
   loading.value = true;
   errorMsg.value = null;
+  loadError.value = null;
   try {
     const { data } = await getMaintenanceSettings();
     apply(data);
   } catch (err) {
-    errorMsg.value = describe(err);
+    loadError.value = describe(err);
   } finally {
     loading.value = false;
   }
@@ -67,6 +69,7 @@ onMounted(() => void load());
     <p class="fh-field-help intro">{{ t('admin_maintenance.intro') }}</p>
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
+    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
     <form v-else class="policy-form" @submit.prevent="onSave">
       <fieldset class="toggle-fieldset">

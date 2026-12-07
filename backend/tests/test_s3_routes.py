@@ -275,3 +275,80 @@ def test_the_s3_redirect_does_not_register_a_drain_entry(monkeypatch):
         file_id="file-abc",
     )
     assert started == []
+
+
+@pytest.mark.asyncio
+async def test_a_quarantined_file_is_served_not_redirected(client, login_as, make_user, s3_file, db):
+    """The admin quarantine download is an axios fetch (the bearer lives in
+    memory). A 307 to the bucket is a cross-origin XHR that needs a bucket CORS
+    rule no doc asks for and that `connect-src 'self'` refuses, so on S3 the
+    evidence could not be downloaded at all (audit 2026-12, F1-08). The bytes
+    come through this process instead, under the `.quarantined` name."""
+    make_user(email="admin@test.local", role=UserRole.admin, password=PW)
+    s3_file.state = FileState.infected
+    db.commit()
+
+    token, _ = await login_as("admin@test.local", PW)
+    resp = await client.get(
+        f"/api/admin/files/{s3_file.id}/quarantine/download",
+        headers={"Authorization": f"Bearer {token}"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 200, resp.headers.get("location")
+    assert resp.content == b"s3 payload"
+    assert resp.headers["content-length"] == str(len(b"s3 payload"))
+    assert resp.headers["content-type"] == "application/octet-stream"
+    assert resp.headers["content-disposition"].startswith("attachment;")
+    assert "up.txt.quarantined" in resp.headers["content-disposition"]
+
+
+@pytest.mark.asyncio
+async def test_an_inbox_attachment_is_served_not_redirected(client, login_as, make_user, s3_routes, db, tmp_path):
+    """The quarantine download's sibling: the admin inbox fetches an attachment
+    through axios too, so a 307 to the bucket failed on S3 the same way. The
+    bytes come through this process, still marked nosniff."""
+    from app.models.inbound_attachment import AttachmentAVState, InboundAttachment
+    from app.models.inbound_message import InboundMessage, MessageClass, MessageStatus
+    from app.services.storage_backend import get_storage_backend
+    from app.utils.timeutil import utc_now
+
+    make_user(email="admin@test.local", role=UserRole.admin, password=PW)
+    src = tmp_path / "att.part"
+    src.write_bytes(b"attachment bytes")
+    locator = get_storage_backend().generate_locator("inbox-att-s3")
+    get_storage_backend().finalize(str(src), locator)
+    msg = InboundMessage(
+        sender_email="x@example.com",
+        subject="Hello",
+        imap_uid=1,
+        uidvalidity=1,
+        classification=MessageClass.normal,
+        status=MessageStatus.new,
+        has_attachments=True,
+        created_at=utc_now(),
+    )
+    db.add(msg)
+    db.flush()
+    att = InboundAttachment(
+        message_id=msg.id,
+        filename="report.pdf",
+        content_type="application/pdf",
+        size_bytes=16,
+        storage_key=locator,
+        av_state=AttachmentAVState.clean,
+    )
+    db.add(att)
+    db.commit()
+
+    token, _ = await login_as("admin@test.local", PW)
+    resp = await client.get(
+        f"/api/admin/inbox/{msg.id}/attachments/{att.id}/download",
+        headers={"Authorization": f"Bearer {token}"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 200, resp.headers.get("location")
+    assert resp.content == b"attachment bytes"
+    assert resp.headers["content-length"] == "16"
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    assert resp.headers["content-disposition"].startswith("attachment;")
+    assert "report.pdf" in resp.headers["content-disposition"]

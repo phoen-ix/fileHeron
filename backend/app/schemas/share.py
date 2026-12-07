@@ -271,6 +271,11 @@ class ShareResponse(APIBaseModel):
     rejection_reason: str | None = None
     approval_decided_at: datetime | None = None
     viewer_can_approve: bool = False
+    # Whether this viewer may fetch the share's bytes at all (the gate of the
+    # download / preview / zip routes, `share.can_fetch_files`). The page hides
+    # Download / Preview / ZIP when False: an approver with content review off
+    # was offered every button and refused on each click.
+    viewer_can_fetch_files: bool = True
     # Set for the owner, admins and approvers when a public link is attached.
     public_link_summary: PublicLinkSummary | None = None
     # Digest of the file set + attached link, populated while pending. Echoed

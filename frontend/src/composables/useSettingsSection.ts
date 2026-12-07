@@ -37,21 +37,31 @@ export function useSettingsSection<T>(opts: SettingsSectionOptions<T>) {
   const loading = ref(true);
   const saving = ref(false);
   const errorMsg = ref<string | null>(null);
+  // A failed GET is not data. The form used to render with its defaults and
+  // a live Save under a generic error, and a Save then wrote those defaults
+  // over the real settings (audit 2026-12, F3-04). `loadError` takes the form's
+  // place (SettingsSectionForm), and nothing is saved until a load succeeded.
+  const loadError = ref<string | null>(null);
+  let loaded = false;
 
   async function load() {
     loading.value = true;
     errorMsg.value = null;
+    loadError.value = null;
+    loaded = false;
     try {
       const { data } = await opts.load();
       opts.apply(data);
+      loaded = true;
     } catch (err) {
-      errorMsg.value = describe(err);
+      loadError.value = describe(err);
     } finally {
       loading.value = false;
     }
   }
 
   async function onSave() {
+    if (!loaded) return;
     saving.value = true;
     errorMsg.value = null;
     try {
@@ -68,5 +78,5 @@ export function useSettingsSection<T>(opts: SettingsSectionOptions<T>) {
 
   if (opts.immediate !== false) onMounted(load);
 
-  return { loading, saving, errorMsg, load, onSave };
+  return { loading, saving, errorMsg, loadError, load, onSave };
 }

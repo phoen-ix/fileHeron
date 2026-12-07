@@ -30,7 +30,7 @@ import { createSettledRegistrar } from '@/composables/settledRegistrar';
 import { useAuthStore } from '@/stores/auth';
 import { useSiteStore } from '@/stores/site';
 import { useUiStore } from '@/stores/ui';
-import type { FileInShareResponse, ShareResponse } from '@/types/api';
+import type { ExternalRecipientStatus, FileInShareResponse, ShareResponse } from '@/types/api';
 import { formatBytes } from '@/utils/bytes';
 import { afterReadyLabel } from '@/utils/duration';
 import { siteLocalIsoToUtcIso } from '@/utils/datetime';
@@ -45,6 +45,16 @@ const { formatDate, formatExpiry } = useSiteDateFormat();
 const { describe } = useApiError();
 
 const share = ref<ShareResponse | null>(null);
+
+// Per outside address, whether its link mail went out. One "link emailed"
+// for the whole block said so for a share still held, scanning or rejected,
+// or whose link was revoked - nothing had been sent.
+const LINK_STATUS_KEY: Record<ExternalRecipientStatus['link_status'], string> = {
+  emailed: 'share_detail.external_link_emailed',
+  pending: 'share_detail.external_link_pending',
+  not_sent: 'share_detail.external_link_not_sent',
+  not_requested: 'share_detail.external_link_not_requested',
+};
 const fileGroups = computed(() => groupByFolder(share.value?.files ?? []));
 const loading = ref(true);
 const errorMsg = ref<string | null>(null);
@@ -199,14 +209,22 @@ async function onDiscard() {
   }
 }
 
-// Bulk-ZIP download of every clean file. Hidden when nothing is downloadable
-// or the share's download budget is spent.
-const downloadingZip = ref(false);
-const canDownloadZip = computed(
+// Whether the byte routes will serve this viewer: the server says (an
+// approver while "approvers may open files" is off is refused), and a spent
+// download budget refuses every mint - the per-file Download and Preview too,
+// which stayed offered after the ZIP button had gone.
+const canFetchFiles = computed(
   () =>
     !!share.value &&
-    share.value.files.some((f) => f.state === 'clean') &&
+    share.value.viewer_can_fetch_files !== false &&
     (share.value.download_limit === null || (share.value.downloads_remaining ?? 0) > 0),
+);
+
+// Bulk-ZIP download of every clean file. Hidden when nothing is downloadable
+// or the bytes are not this viewer's to fetch.
+const downloadingZip = ref(false);
+const canDownloadZip = computed(
+  () => canFetchFiles.value && !!share.value && share.value.files.some((f) => f.state === 'clean'),
 );
 async function onDownloadZip() {
   if (!share.value) return;
@@ -590,12 +608,10 @@ onMounted(load);
         data-testid="external-recipients"
       >
         <span class="group-eyebrow">{{ t('share_detail.external_recipients') }}</span>
-        <span v-for="email in share.external_recipients" :key="email" class="group-chip"> ↗ {{ email }} </span>
-        <span class="inbox-flag fh-mono">{{
-          share.external_recipients_emailed
-            ? t('share_detail.external_emailed')
-            : t('share_detail.external_not_emailed')
-        }}</span>
+        <span v-for="r in share.external_recipient_status ?? []" :key="r.email" class="group-chip">
+          ↗ {{ r.email }}
+          <span class="inbox-flag fh-mono">{{ t(LINK_STATUS_KEY[r.link_status]) }}</span>
+        </span>
       </div>
 
       <div v-if="share.message" class="message">{{ share.message }}</div>
@@ -810,6 +826,7 @@ onMounted(load);
             :key="f.id"
             :file="f"
             :can-delete="isOwner && f.state !== 'infected'"
+            :no-fetch="!canFetchFiles"
             @deleted="onFileDeleted"
             @preview="openPreview"
           />

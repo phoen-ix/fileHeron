@@ -197,8 +197,11 @@ export function useShareListState(box: ComputedRef<'outbox' | 'inbox'>) {
     void load();
   });
 
+  // A new order starts at page 1, like every usePaginatedList list: page 3 of
+  // the new order skipped rows the user never saw on pages 1-2.
   watch([sort.sortBy, sort.sortDir], () => {
     if (resetting) return;
+    page.value = 1;
     void load();
   });
 
@@ -279,9 +282,11 @@ export function useShareListState(box: ComputedRef<'outbox' | 'inbox'>) {
     void load();
   });
 
-  watch([page, stateFilter, partyKind, partyUser, partyGroup], () => {
+  watch([page, stateFilter, partyKind, partyUser, partyGroup, subjectQuery, sort.sortBy, sort.sortDir], () => {
     // Selection IDs from a different page / filter would survive into
-    // the new view as ghosts. Reset on any boundary change.
+    // the new view as ghosts. Reset on any boundary change - the subject
+    // search and a re-sort too: the bar said "3 selected" with one row
+    // visible, and the bulk action ended only the visible one.
     clearSelection();
   });
 

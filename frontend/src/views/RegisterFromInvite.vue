@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import AuthCanvas from '@/components/AuthCanvas.vue';
@@ -16,7 +17,10 @@ const { describe } = useApiError();
 const token = String(route.params.token ?? '');
 const displayName = ref('');
 const password = ref('');
-const locale = ref<Locale>('en');
+// Preselect the language the page is shown in: a fixed 'en' saved English for
+// an invitee reading the form in German, and every later mail followed it.
+const { locale: shown } = useI18n();
+const locale = ref<Locale>(shown.value === 'de' ? 'de' : 'en');
 const error = ref<string | null>(null);
 const submitting = ref(false);
 

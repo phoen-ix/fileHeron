@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { navigationGuard, type GuardAuthState } from '@/router';
+import router, { navigationGuard, type GuardAuthState } from '@/router';
+import { POST_LOGIN_REDIRECT_KEY } from '@/router/postLoginRedirect';
 import type { MeResponse } from '@/types/api';
 import type { RouteLocationNormalized } from 'vue-router';
 
@@ -88,5 +89,13 @@ describe('navigationGuard', () => {
       authed({ home_page_enabled: true }),
     );
     expect(r).toEqual({ path: '/' });
+  });
+
+  it('restores a deep link stashed across SSO with its query and hash', () => {
+    window.sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, '/secrets?box=requests#motd');
+    const r = navigationGuard(route({ name: 'home', path: '/' }), authed({ home_page_enabled: true }));
+    expect(typeof r === 'string' && router.resolve(r).fullPath).toBe('/secrets?box=requests#motd');
+    // Once: the next arrival at home stays there.
+    expect(navigationGuard(route({ name: 'home', path: '/' }), authed({ home_page_enabled: true }))).toBeUndefined();
   });
 });

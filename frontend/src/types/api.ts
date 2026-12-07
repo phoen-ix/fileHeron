@@ -343,6 +343,10 @@ export interface ShareResponse {
   rejection_reason?: string | null;
   approval_decided_at?: string | null;
   viewer_can_approve?: boolean;
+  /** Whether the byte routes serve this viewer at all (`share.can_fetch_files`):
+   *  false for an approver while "approvers may open files" is off. Gates the
+   *  page's Download / Preview / ZIP. */
+  viewer_can_fetch_files?: boolean;
   /** Set for the owner, admins and approvers when a public link is attached.
    *  Never carries the URL - it exists so an approver can see that approving
    *  this share also publishes a world-readable link. */
@@ -1410,6 +1414,8 @@ export interface CronScheduleItem {
   next_run_at: string | null;
   last_24h: CronCounts;
   alert_on_failure: boolean;
+  /** Set when the task runs more often than its own schedule (the release check on the testing channel). */
+  runs_every_minutes?: number | null;
 }
 
 export interface CronListResponse {

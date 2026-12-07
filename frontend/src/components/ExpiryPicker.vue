@@ -91,15 +91,23 @@ const presets: Preset[] = (props.presets ?? DEFAULT_PRESET_IDS).map((id) => ({
 // means a "7 days" pick lands exactly 7 days out and shows the time the user
 // picked, even when the viewer's browser tz differs from the site tz.
 // ShareCreate converts this string back to UTC with siteLocalIsoToUtcIso.
+//
+// An unset value opens on the longest timed preset up to 7 days. It was always
+// 7 days, so a secret form whose admin maximum is 3 days opened on a date past
+// its own buttons and already blocked.
+const seedPreset: (Preset & { ms: number }) | undefined = presets
+  .filter((p): p is Preset & { ms: number } => p.ms !== null && p.ms <= 7 * DAY)
+  .sort((a, b) => b.ms - a.ms)
+  .at(0);
 const dt = ref<string | null>(
-  props.modelValue === undefined ? siteNowPlusIso(7 * 24 * 60 * 60 * 1000) : props.modelValue,
+  props.modelValue === undefined ? siteNowPlusIso(seedPreset?.ms ?? 7 * DAY) : props.modelValue,
 );
 /** Which preset button the initial value corresponds to, if any. This was a
  *  hard-coded '7d' for every non-null value, so a picker seeded with the token
  *  forms' 90-day default highlighted "7 days" next to a date three months out. */
 function presetFor(value: string | null | undefined): PresetId | null {
   if (value === null) return 'never';
-  if (value === undefined) return '7d'; // the default seeded into `dt` above
+  if (value === undefined) return seedPreset?.id ?? null; // the default seeded into `dt` above
   const ahead = siteLocalIsoToEpochMs(value) - Date.now();
   const hit = presets.find((p) => p.ms !== null && Math.abs(ahead - p.ms) <= 60_000);
   return hit?.id ?? null;

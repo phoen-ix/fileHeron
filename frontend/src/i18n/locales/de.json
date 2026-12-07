@@ -622,7 +622,8 @@
     "saved": "Zeitplan gespeichert",
     "run_queued": "{name} eingereiht",
     "disabled": "deaktiviert",
-    "alert_on_failure": "Admins bei Fehler benachrichtigen"
+    "alert_on_failure": "Admins bei Fehler benachrichtigen",
+    "testing_cap": "Im Testing-Kanal läuft diese Prüfung mindestens alle {n} Minuten; auf Stable gilt wieder der Zeitplan oben."
   },
   "admin_system": {
     "sub": "Live-Status, letzte Cron-Läufe und Betriebs-Alarme.",
@@ -992,7 +993,8 @@
     "override_active": "Override aktiv",
     "security_note": "Zwei Bereiche bleiben auf dem Env-Wert und werden NICHT durch dieses Feld geändert: WebAuthn-Passkey-RP-Origin (Änderung würde alle registrierten Passkeys still invalidieren) und OIDC-Redirect-URI (IdPs akzeptieren nur die vorregistrierte URI exakt).",
     "revert_to_env": "Auf Env zurücksetzen",
-    "saved_toast": "Site-URL gespeichert."
+    "saved_toast": "Site-URL gespeichert.",
+    "refused": "Nicht gespeichert: Das ist mehr als die Adresse der Seite. Gib nur Schema und Host an, optional einen Port (z. B. https://files.example.com) - keinen Pfad, keine ?Abfrage oder #Sprungmarke, keinen Benutzernamen und kein Passwort."
   },
   "admin_site_timezone": {
     "title": "Site-Zeitzone",
@@ -1048,7 +1050,7 @@
       "stable": "Stabil",
       "testing": "Test (auch Vorabversionen)"
     },
-    "channel_help": "Bestimmt, welche Releases dieser Instanz angeboten werden, für Update und für automatische Updates. Test erhält jedes neue Release zuerst, als Vorabversion, bevor es zu Stabil hochgestuft wird. Wechselst du zurück auf Stabil, bleibt die laufende Version installiert, bis ein neueres stabiles Release erscheint.",
+    "channel_help": "Bestimmt, welche Releases dieser Instanz angeboten werden, für Update und für automatische Updates. Test erhält jedes neue Release zuerst, als Vorabversion, bevor es zu Stabil hochgestuft wird, und sucht mindestens stündlich nach neuen Releases. Wechselst du zurück auf Stabil, bleibt die laufende Version installiert, bis ein neueres stabiles Release erscheint.",
     "scope_label": "Welche Releases",
     "scope": {
       "patch": "Nur Patch-Releases (z. B. v2.19.1 → v2.19.2)",
@@ -1456,7 +1458,8 @@
     "other_linked": "Du bist mit einem anderen Provider verbunden - bitte zuerst trennen, um zu wechseln.",
     "connected_toast": "SSO-Provider verbunden.",
     "disconnected_toast": "SSO-Provider getrennt.",
-    "disconnect_confirm": "Diesen SSO-Provider trennen? Bis zur erneuten Verknüpfung musst du dich mit Passwort anmelden."
+    "disconnect_confirm": "Diesen SSO-Provider trennen? Bis zur erneuten Verknüpfung musst du dich mit Passwort anmelden.",
+    "connect_password_help": "Ein verbundener Provider meldet dich ohne Passwort an, deshalb wird es beim Verbinden abgefragt. Noch kein Passwort? Lege zuerst über „Passwort vergessen“ eines fest."
   },
   "webauthn": {
     "title": "Passkeys & Sicherheitsschlüssel",
@@ -1555,7 +1558,10 @@
       "share_approved": "Freigabe genehmigt",
       "share_files_added": "Dateien zu einer Freigabe hinzugefügt",
       "share_pending_approval": "Freigabe wartet auf Genehmigung",
-      "share_rejected": "Freigabe abgelehnt",
+      "share_rejected": {
+        "generic": "Freigabe abgelehnt",
+        "added_files_discarded": "Von dir hinzugefügte Dateien wurden verworfen"
+      },
       "secret_received": "{sender_name} hat dir ein Geheimnis gesendet",
       "secret_viewed": {
         "user": "{viewer} hat dein Geheimnis angesehen",
@@ -2084,7 +2090,8 @@
     "code_or_recovery_label": "Sechsstelliger Code oder Wiederherstellungscode",
     "danger_section": "Deaktivieren",
     "recovery_codes_copied": "Wiederherstellungscodes kopiert.",
-    "disabled_toast": "Zwei-Faktor deaktiviert."
+    "disabled_toast": "Zwei-Faktor deaktiviert.",
+    "enable_password_help": "Zum Einschalten der Zwei-Faktor-Anmeldung wird dein Passwort abgefragt - wie beim Hinzufügen eines Passkeys. Noch kein Passwort? Lege zuerst über „Passwort vergessen“ eines fest."
   },
   "password_strength": {
     "weak": "Schwach",
@@ -2405,8 +2412,13 @@
       "done_title": "Alle Dateien gesendet",
       "partial_title": "{n} Datei fehlgeschlagen | {n} Dateien fehlgeschlagen",
       "log_heading": "Aktivität",
+      "log_earlier": "{n} früherer Eintrag ausgeblendet | {n} frühere Einträge ausgeblendet",
       "view_share": "Freigabe ansehen",
       "create_another": "Weitere erstellen",
+      "nothing_arrived": "Keine der Dateien ist angekommen, die Freigabe ist also leer - ihre Empfänger sehen sie trotzdem. Versuche die Dateien erneut oder verwirf die Freigabe.",
+      "discard": "Freigabe verwerfen",
+      "discard_confirm": "Diese leere Freigabe verwerfen? Ihre Empfänger sehen sie dann nicht mehr.",
+      "discarded_toast": "Freigabe verworfen.",
       "log": {
         "queued": "in Warteschlange",
         "started": "Upload gestartet",
@@ -2430,8 +2442,10 @@
     "targeted_people": "Personen",
     "targeted_groups": "Gruppen",
     "external_recipients": "Gesendet an (ohne Konto)",
-    "external_emailed": "Link per E-Mail gesendet",
-    "external_not_emailed": "nicht per E-Mail gesendet - sende den Link selbst",
+    "external_link_emailed": "Link per E-Mail gesendet",
+    "external_link_pending": "Link wird per E-Mail gesendet, sobald die Dateien bereit sind",
+    "external_link_not_sent": "Link nicht per E-Mail gesendet - sende ihn selbst",
+    "external_link_not_requested": "nicht per E-Mail gesendet - sende den Link selbst",
     "empty": "Diese Freigabe enthält keine Dateien.",
     "end_share_cta": "Freigabe beenden",
     "end_share_confirm": "Diese Freigabe jetzt beenden und alle hochgeladenen Dateien löschen? Kann nicht rückgängig gemacht werden.",
@@ -3435,7 +3449,7 @@
     },
     "terms": {
       "views": "{n} Aufruf | {n} Aufrufe",
-      "lifetime": "{n} Tag nach Eingang | {n} Tage nach Eingang"
+      "lifetime": "{duration} nach Eingang"
     },
     "via": {
       "email": "eine Adresse",
@@ -3488,7 +3502,8 @@
         "no_label": "Gib an, was du brauchst.",
         "no_target": "Wähle jemanden, den du fragen möchtest.",
         "no_target_or_link": "Wähle jemanden, den du fragen möchtest, oder erstelle einen Link.",
-        "no_limit": "Lege ein Aufruflimit, eine Lebensdauer oder beides fest."
+        "no_limit": "Lege ein Aufruflimit, eine Lebensdauer oder beides fest.",
+        "lifetime_too_long": "Die Antwort darf höchstens {days} Tage bestehen."
       },
       "sent_toast": "Anfrage gesendet.",
       "sent_title": "Anfrage gesendet",

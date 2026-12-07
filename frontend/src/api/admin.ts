@@ -80,6 +80,13 @@ import type {
   UserRole,
 } from '@/types/api';
 
+/** Every admin download that hands back a file. The instance's 30 s timeout is
+ *  an XHR timeout, which covers the whole response BODY, so a quarantined
+ *  archive, a mailed-in attachment, a backup or a long CSV export that took
+ *  longer to arrive was aborted mid-transfer, every time, on every retry
+ *  (audit 2026-12, F1-08). `directUpload` lifts it the same way. */
+const FILE_DOWNLOAD = { responseType: 'blob', timeout: 0 } as const;
+
 export function listUsers(
   params: {
     q?: string;
@@ -530,7 +537,7 @@ export function erasePreflight(id: number) {
 /** The verifiable receipt PDF for a completed erasure, addressed by the audit
  *  row the erase response now returns. */
 export function erasureReceiptPdf(auditId: number) {
-  return api.get(`/admin/erasure-receipts/${auditId}/pdf`, { responseType: 'blob' });
+  return api.get(`/admin/erasure-receipts/${auditId}/pdf`, FILE_DOWNLOAD);
 }
 
 /** The highest `page` the audit, mail and error log routes accept
@@ -599,16 +606,13 @@ export function getAnalytics(days: number) {
 }
 
 export function exportAnalyticsCsv(days: number) {
-  return api.get('/admin/analytics/export.csv', {
-    params: { days },
-    responseType: 'blob',
-  });
+  return api.get('/admin/analytics/export.csv', { ...FILE_DOWNLOAD, params: { days } });
 }
 
 // CSV export goes through axios (responseType blob) so the in-memory bearer is
 // attached - a plain <a href> can't authenticate a bearer-gated admin GET.
 export function exportAuditCsv(params: Record<string, string> = {}) {
-  return api.get('/admin/audit-log/export.csv', { params, responseType: 'blob' });
+  return api.get('/admin/audit-log/export.csv', { ...FILE_DOWNLOAD, params });
 }
 
 // Mail log (v1.11.0)
@@ -639,7 +643,7 @@ export function resendMailLog(id: number) {
 }
 
 export function exportMailCsv(params: Record<string, string> = {}) {
-  return api.get('/admin/mail-log/export.csv', { params, responseType: 'blob' });
+  return api.get('/admin/mail-log/export.csv', { ...FILE_DOWNLOAD, params });
 }
 
 export function listErrorLog(
@@ -658,7 +662,7 @@ export function listErrorLog(
 }
 
 export function exportErrorCsv(params: Record<string, string> = {}) {
-  return api.get('/admin/error-log/export.csv', { params, responseType: 'blob' });
+  return api.get('/admin/error-log/export.csv', { ...FILE_DOWNLOAD, params });
 }
 
 // API token policy + admin inventory (post-Phase 10)
@@ -911,7 +915,7 @@ export function adminQuarantineRelease(fileId: string, payload: QuarantineAction
 
 /** The quarantined bytes, for analysis. A Blob: the caller saves it. */
 export function adminQuarantineDownload(fileId: string) {
-  return api.get<Blob>(`/admin/files/${fileId}/quarantine/download`, { responseType: 'blob' });
+  return api.get<Blob>(`/admin/files/${fileId}/quarantine/download`, FILE_DOWNLOAD);
 }
 
 export function adminQuarantinePurge(fileId: string) {
@@ -1040,9 +1044,7 @@ export function deleteInboxMessage(id: number) {
 }
 
 export function downloadInboxAttachment(msgId: number, attId: number) {
-  return api.get(`/admin/inbox/${msgId}/attachments/${attId}/download`, {
-    responseType: 'blob',
-  });
+  return api.get(`/admin/inbox/${msgId}/attachments/${attId}/download`, FILE_DOWNLOAD);
 }
 
 // --- Scheduled tasks / crons (v1.28.0) -----------------------------------
@@ -1103,7 +1105,7 @@ export interface BackupImportSummary {
 // Export goes through axios (responseType blob) so the in-memory bearer is
 // attached - a plain <a href> can't authenticate a bearer-gated admin POST.
 export function exportConfigBackup(payload: BackupExportRequest) {
-  return api.post('/admin/backup/export', payload, { responseType: 'blob' });
+  return api.post('/admin/backup/export', payload, FILE_DOWNLOAD);
 }
 
 export function previewBackupImport(file: File, passphrase?: string) {

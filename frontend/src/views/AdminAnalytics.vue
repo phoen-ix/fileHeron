@@ -25,16 +25,20 @@ const RANGES = [7, 30, 90];
 const CHART_W = 600;
 const CHART_H = 120;
 
+// Only the newest range's answer is shown: switching 7 -> 90 days while the
+// 7-day request was still out let it land last and sit under the 90 tab.
+let loadSeq = 0;
 async function load() {
+  const seq = ++loadSeq;
   loading.value = true;
   errorMsg.value = null;
   try {
     const { data: body } = await getAnalytics(days.value);
-    data.value = body;
+    if (seq === loadSeq) data.value = body;
   } catch (err) {
-    errorMsg.value = describe(err);
+    if (seq === loadSeq) errorMsg.value = describe(err);
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 }
 

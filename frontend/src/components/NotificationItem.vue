@@ -23,6 +23,9 @@ const SUB_TEMPLATE_FIELD: Partial<Record<string, string>> = {
   secret_viewed: 'via',
   secret_ended: 'reason',
   secret_request_update: 'outcome',
+  // A discard of files added to a live share (outcome=added_files_discarded)
+  // rides the share_rejected category; a share-level rejection has no outcome.
+  share_rejected: 'outcome',
 };
 
 const headline = computed(() => {

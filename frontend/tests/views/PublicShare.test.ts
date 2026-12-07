@@ -7,6 +7,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import de from '@/i18n/locales/de.json';
 import en from '@/i18n/locales/en.json';
 
 const api = vi.hoisted(() => ({
@@ -52,8 +53,8 @@ function share(over: Record<string, unknown> = {}) {
 
 const nav = { href: '' };
 
-function mountView() {
-  const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } });
+function mountView(locale: 'en' | 'de' = 'en') {
+  const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages: { en, de } });
   return mount(PublicShare, {
     global: { plugins: [i18n], stubs: { BrandLogo: true, BrandMark: true } },
   });
@@ -118,6 +119,43 @@ describe('PublicShare downloads', () => {
     await w.find('.file-row button').trigger('click');
     await flushPromises();
     expect(nav.href).toBe('');
-    expect(w.find('[role="alert"]').text()).toContain('Still scanning.');
+    expect(w.find('[role="alert"]').text()).toBe(en.errors.SCAN_IN_PROGRESS);
+  });
+});
+
+function refusal(status: number, code: string, error: string) {
+  return { isAxiosError: true, response: { status, data: { error, code, details: {}, request_id: 'r' } } };
+}
+
+describe('PublicShare speaks the page language for every refusal', () => {
+  it('a throttled unlock reads in German, not the server English', async () => {
+    api.fetchPublicShare.mockResolvedValue({ data: share({ requires_password: true, unlocked: false, files: [] }) });
+    api.unlockPublicShare
+      .mockReset()
+      .mockRejectedValue(
+        refusal(429, 'PUBLIC_LINK_RATE_LIMITED', 'Too many failed attempts from your address; try again later.'),
+      );
+    const w = mountView('de');
+    await flushPromises();
+    await w.find('.unlock-form input').setValue('wrong');
+    await w.find('.unlock-form').trigger('submit');
+    await flushPromises();
+    expect(w.find('[role="alert"]').text()).toBe(de.errors.PUBLIC_LINK_RATE_LIMITED);
+  });
+
+  it('an ended link says so in the heading, without the server sentence under it', async () => {
+    api.fetchPublicShare.mockRejectedValue(refusal(410, 'SHARE_EXPIRED', 'The underlying share has expired.'));
+    const w = mountView('de');
+    await flushPromises();
+    expect(w.find('.error-state h1').text()).toBe(de.public_share.errors.SHARE_EXPIRED);
+    expect(w.find('.error-state').text()).not.toContain('The underlying share has expired.');
+  });
+
+  it('a code this page has no words for gets the generic heading and the reason under it', async () => {
+    api.fetchPublicShare.mockRejectedValue(refusal(429, 'PUBLIC_LINK_RATE_LIMITED', 'Too many.'));
+    const w = mountView('de');
+    await flushPromises();
+    expect(w.find('.error-state h1').text()).toBe(de.public_share.errors.generic);
+    expect(w.find('.error-state .fh-field-help').text()).toBe(de.errors.PUBLIC_LINK_RATE_LIMITED);
   });
 });

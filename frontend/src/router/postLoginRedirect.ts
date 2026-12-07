@@ -22,3 +22,15 @@ export function takePostLoginRedirect(): string | null {
     return null;
   }
 }
+
+/** Remember `target` (the guard's `?redirect=`) for the sign-in that finishes
+ *  away from this page: the SSO round-trip, and the second-factor interstitial
+ *  a passkey without user verification hands over to. Same-origin paths only. */
+export function stashPostLoginRedirect(target: unknown): void {
+  if (typeof target !== 'string' || !target.startsWith('/') || target.startsWith('//')) return;
+  try {
+    window.sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, target);
+  } catch {
+    /* storage unavailable - fall back to landing on the default page */
+  }
+}

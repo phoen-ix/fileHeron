@@ -18,6 +18,7 @@ import { useApiError } from '@/composables/useApiError';
 import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
 import { useSiteStore } from '@/stores/site';
 import type { PublicSecretRequestPeekResponse } from '@/types/api';
+import { answerLifetimeLabel } from '@/utils/duration';
 
 const route = useRoute();
 const site = useSiteStore();
@@ -69,10 +70,7 @@ const termsText = computed(() => {
   const parts: string[] = [];
   if (p.answer_max_views != null)
     parts.push(t('secret_requests.terms.views', { n: p.answer_max_views }, p.answer_max_views));
-  if (p.answer_expires_in_sec != null) {
-    const days = Math.max(1, Math.round(p.answer_expires_in_sec / 86400));
-    parts.push(t('secret_requests.terms.lifetime', { n: days }, days));
-  }
+  if (p.answer_expires_in_sec != null) parts.push(answerLifetimeLabel(p.answer_expires_in_sec, t));
   return parts.join(' · ');
 });
 

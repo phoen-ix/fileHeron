@@ -11,6 +11,7 @@ import en from '@/i18n/locales/en.json';
 
 import { clickAway, type } from '../helpers/user';
 import ExpiryPicker from '@/components/ExpiryPicker.vue';
+import { siteLocalIsoToEpochMs } from '@/utils/datetime';
 
 function mountPicker(modelValue: string | null) {
   setActivePinia(createPinia());
@@ -73,5 +74,19 @@ describe('ExpiryPicker', () => {
     await hour.trigger('click');
     expect((w.emitted('update:relative') ?? []).every((e) => e[0] === null)).toBe(true);
     expect(w.find('.hint').text()).toMatch(/^in /);
+  });
+
+  it('opens on the longest offered preset up to a week, not a date past its own buttons', () => {
+    setActivePinia(createPinia());
+    const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } });
+    const w = mount(ExpiryPicker, {
+      props: { modelValue: undefined, presets: ['1h', '1d', 'never'] as const },
+      global: { plugins: [i18n] },
+    });
+    const active = w.findAll('button').filter((b) => b.classes().includes('active'));
+    expect(active.map((b) => b.text())).toEqual([en.expiry.presets['1d']]);
+    const seeded = w.emitted<[string]>('update:modelValue')?.at(-1)?.[0] ?? '';
+    const ahead = siteLocalIsoToEpochMs(seeded) - Date.now();
+    expect(Math.abs(ahead - 24 * 3600 * 1000)).toBeLessThan(120_000);
   });
 });

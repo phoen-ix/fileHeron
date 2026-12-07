@@ -44,7 +44,14 @@ const { items, total, page, pageSize, loading, errorMsg, load, resetAndLoad } = 
 
 useDebouncedSearch(q, resetAndLoad);
 
+// A large quarantined archive takes a while to arrive, and the browser shows
+// nothing until the whole Blob is in: the button says so, and a second click
+// does not start a second copy.
+const downloading = ref(new Set<string>());
+
 async function onDownload(file: AdminFileItem) {
+  if (downloading.value.has(file.file_id)) return;
+  downloading.value = new Set(downloading.value).add(file.file_id);
   try {
     // Through api/admin.ts and utils/downloadBlob like every other admin
     // download; this was the one view calling the axios client itself.
@@ -57,6 +64,10 @@ async function onDownload(file: AdminFileItem) {
     // admin CSV/backup downloads that were all showing the generic message
     // (audit 2026-07-30, fe-correct-12).
     ui.pushToast(await describeBlob(err), 'error');
+  } finally {
+    const next = new Set(downloading.value);
+    next.delete(file.file_id);
+    downloading.value = next;
   }
 }
 
@@ -155,8 +166,13 @@ onMounted(load);
             <td class="fh-mono">{{ formatDate(it.uploaded_at) }}</td>
             <td>
               <div class="actions-cell">
-                <button type="button" class="fh-btn-text" @click="onDownload(it)">
-                  {{ t('admin_quarantine.btn.download') }}
+                <button
+                  type="button"
+                  class="fh-btn-text"
+                  :disabled="downloading.has(it.file_id)"
+                  @click="onDownload(it)"
+                >
+                  {{ downloading.has(it.file_id) ? t('common.loading') : t('admin_quarantine.btn.download') }}
                 </button>
                 <button type="button" class="fh-btn-text" @click="openConfirm('release', it)">
                   {{ t('admin_quarantine.btn.release') }}

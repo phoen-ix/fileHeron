@@ -4,6 +4,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 
+import { asEnvelope } from '@/api/client';
 import {
   deleteAllNotifications as apiDeleteAll,
   deleteNotification as apiDeleteOne,
@@ -54,18 +55,28 @@ export const useNotificationsStore = defineStore('notifications', () => {
   async function remove(id: number) {
     const target = items.value.find((i) => i.id === id);
     if (!target) return;
-    const before = unreadCount.value;
-    const snapshot = items.value;
+    const lowered = unreadCount.value > 0 ? 1 : 0;
     // Delete → drop it from the bell immediately (optimistic).
     items.value = items.value.filter((i) => i.id !== id);
-    unreadCount.value = Math.max(0, before - 1);
+    unreadCount.value -= lowered;
     try {
       const { data } = await apiDeleteOne(id);
       unreadCount.value = data.unread_count;
-    } catch {
-      // Restore truth from the server (the item still exists there).
-      items.value = snapshot;
-      unreadCount.value = before;
+    } catch (err) {
+      // Already gone on the server - dismissed in another tab or device, or
+      // aged out - so it stays gone here; the list and count are re-read, as
+      // the stream never reports deletions. Putting it back made every click
+      // on it bring it and the badge back.
+      if (asEnvelope(err)?.code === 'NOTIFICATION_NOT_FOUND') {
+        void refresh();
+        return;
+      }
+      // Otherwise put back only this one. Restoring the whole list as it was
+      // before the request dropped anything the stream pushed meanwhile.
+      if (!items.value.some((i) => i.id === id)) {
+        items.value = [...items.value, target].sort((a, b) => b.id - a.id);
+      }
+      unreadCount.value += lowered;
     }
   }
 

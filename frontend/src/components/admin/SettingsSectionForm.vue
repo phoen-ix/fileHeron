@@ -11,10 +11,12 @@ withDefaults(
     loading: boolean;
     saving: boolean;
     errorMsg: string | null;
+    /** The GET failed: shown in the form's place, so defaults are never saved. */
+    loadError?: string | null;
     /** Extra condition for the Save button (e.g. a required field). */
     canSave?: boolean;
   }>(),
-  { canSave: true },
+  { canSave: true, loadError: null },
 );
 const emit = defineEmits<{ save: [] }>();
 const { t } = useI18n();
@@ -25,6 +27,7 @@ const { t } = useI18n();
     <p class="fh-field-help intro">{{ intro }}</p>
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
+    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
     <form v-else class="form" @submit.prevent="emit('save')">
       <slot />

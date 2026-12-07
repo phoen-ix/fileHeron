@@ -11,6 +11,14 @@
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
 
+    <!-- Only PUBLIC_LINK_NOT_FOUND means "no link": a 502 or a timeout used to
+         render the create form over a live link, whose create then answered
+         PUBLIC_LINK_EXISTS with nothing to copy or revoke. -->
+    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error" data-testid="public-link-load-error">
+      {{ loadError }}
+      <button type="button" class="fh-btn-text" @click="load">{{ t('common.retry') }}</button>
+    </div>
+
     <!-- The URL is shown here for as long as the link lives: the token is
          stored encrypted precisely so its owner can copy it again. A link is
          not a one-time secret like an API token, so there is no "copy it now,
@@ -183,6 +191,7 @@ const loading = ref(true);
 const creating = ref(false);
 const revoking = ref(false);
 const errorMsg = ref<string | null>(null);
+const loadError = ref<string | null>(null);
 const newPassword = ref('');
 const newLimit = ref<number | null>(null);
 const newNotify = ref(false);
@@ -190,11 +199,13 @@ const { copy, copied } = useCopyToClipboard();
 
 async function load() {
   loading.value = true;
+  loadError.value = null;
   try {
     const { data } = await getPublicLink(props.shareId);
     active.value = data;
-  } catch {
+  } catch (err) {
     active.value = null;
+    if (asEnvelope(err)?.code !== 'PUBLIC_LINK_NOT_FOUND') loadError.value = describe(err);
   } finally {
     loading.value = false;
   }

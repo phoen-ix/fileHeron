@@ -140,37 +140,37 @@ async function onDeleteAll() {
 
 function onItemClick(item: NItem) {
   // Single click dismisses the notification (hard delete) - navigate to its
-  // target first, then delete. Deletion is optimistic in the store.
+  // target first, then delete. Deletion is optimistic in the store. A link the
+  // bell refuses keeps the notification: it was deleted anyway, so the only
+  // pointer to the share vanished without a word.
   open.value = false;
-  navigateToLink(item);
+  if (item.link_url && !navigateToLink(item.link_url)) return;
   void store.remove(item.id);
 }
 
-function navigateToLink(item: NItem) {
-  if (!item.link_url) return;
-
-  // Defense-in-depth: only follow same-origin app paths. The
-  // backend currently never emits external URLs in notification
-  // payloads, but if a future bug ever did, refusing here prevents
-  // an open-redirect / XSS-via-navigation. We require:
-  // - relative path starting with "/" (not "//" which is
-  //   protocol-relative), OR
-  // - an absolute URL whose origin matches our own.
+/** Follow a notification's link inside the app; false when it is refused.
+ *
+ * Share, secret and account notices carry ABSOLUTE links built on `site.url`,
+ * whose origin is not the page's when staff reach the instance at its LAN
+ * address, a second hostname or over http - and an origin check made every
+ * such click do nothing. Only the PATH is followed: `router.push` never leaves
+ * the SPA, so no link can navigate anywhere else (no open redirect). A
+ * protocol-relative, non-http(s) or malformed link is refused. */
+function navigateToLink(raw: string): boolean {
+  if (raw.startsWith('/') && !raw.startsWith('//')) {
+    void router.push(raw);
+    return true;
+  }
   try {
-    const raw = item.link_url;
-    if (raw.startsWith('/') && !raw.startsWith('//')) {
-      void router.push(raw);
-      return;
-    }
-    const u = new URL(raw, window.location.origin);
-    if (u.origin === window.location.origin) {
+    const u = new URL(raw);
+    if (u.protocol === 'https:' || u.protocol === 'http:') {
       void router.push(u.pathname + u.search + u.hash);
-      return;
+      return true;
     }
   } catch {
-    /* malformed URL - refuse to follow */
+    /* not an absolute URL - refuse to follow */
   }
-  // External / suspicious URL → silently ignore (don't navigate).
+  return false;
 }
 </script>
 

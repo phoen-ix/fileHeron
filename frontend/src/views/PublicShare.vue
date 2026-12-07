@@ -11,6 +11,7 @@ import { fetchPublicShare, getPublicDownloadUrl, publicPreviewUrl, unlockPublicS
 import BrandLogo from '@/components/BrandLogo.vue';
 import BrandMark from '@/components/BrandMark.vue';
 import FilePreviewModal from '@/components/FilePreviewModal.vue';
+import { useApiError } from '@/composables/useApiError';
 import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
 import { useSiteStore } from '@/stores/site';
 import type { PublicShareFile, PublicShareResponse } from '@/types/api';
@@ -21,7 +22,9 @@ import { previewKind } from '@/utils/preview';
 import { asEnvelope } from '@/api/client';
 
 const route = useRoute();
-const { t } = useI18n();
+const i18n = useI18n();
+const { t } = i18n;
+const { describe } = useApiError();
 const site = useSiteStore();
 
 const showBrand = computed(() => site.branding.show_public);
@@ -31,7 +34,7 @@ const share = ref<PublicShareResponse | null>(null);
 const fileGroups = computed(() => groupByFolder(share.value?.files ?? []));
 const loading = ref(true);
 const errorMsg = ref<string | null>(null);
-const errorCode = ref<string | null>(null);
+const errorDetail = ref<string | null>(null);
 
 const password = ref('');
 const unlocking = ref(false);
@@ -39,17 +42,37 @@ const unlockError = ref<string | null>(null);
 
 const token = computed(() => String(route.params.token));
 
+/** This page's own wording for a refusal (public_share.errors), else the
+ *  app-wide one (errors.*), else the server's text. Looking up only the first
+ *  showed the server's English sentence on a German page for a code errors.*
+ *  already translates (PUBLIC_LINK_RATE_LIMITED, SCAN_IN_PROGRESS, ...). */
+function ownMessage(err: unknown): string | null {
+  const code = asEnvelope(err)?.code;
+  if (!code) return null;
+  const key = `public_share.errors.${code}`;
+  return i18n.te(key) ? t(key) : null;
+}
+
+function explain(err: unknown, fallbackKey: string): string {
+  if (!asEnvelope(err)) return t(fallbackKey);
+  return ownMessage(err) ?? describe(err);
+}
+
 async function load() {
   loading.value = true;
   errorMsg.value = null;
-  errorCode.value = null;
+  errorDetail.value = null;
   try {
     const { data } = await fetchPublicShare(token.value);
     share.value = data;
   } catch (err: unknown) {
-    const env = asEnvelope(err);
-    errorCode.value = env?.code ?? null;
-    errorMsg.value = env?.error ?? t('public_share.errors.generic');
+    // The heading says it when this page has words for the code; otherwise it
+    // is the generic heading and the line under it gives the reason. The
+    // server's own sentence under a translated heading was English on a
+    // German page.
+    const own = ownMessage(err);
+    errorMsg.value = own ?? t('public_share.errors.generic');
+    errorDetail.value = own || !asEnvelope(err) ? null : describe(err);
   } finally {
     loading.value = false;
   }
@@ -63,12 +86,7 @@ async function onUnlock() {
     password.value = '';
     await load();
   } catch (err: unknown) {
-    const env = asEnvelope(err);
-    // Translate by code (INVALID_PUBLIC_PASSWORD / PUBLIC_LINK_LOCKED /
-    // PUBLIC_LINK_EXHAUSTED) so the localized strings are actually used,
-    // falling back to the server text then the generic message.
-    const fallback = env?.error ?? t('public_share.errors.unlock_failed');
-    unlockError.value = env ? t(`public_share.errors.${env.code}`, fallback) : fallback;
+    unlockError.value = explain(err, 'public_share.errors.unlock_failed');
   } finally {
     unlocking.value = false;
   }
@@ -129,10 +147,8 @@ async function startDownload(fileId: string | null) {
     window.location.href = data.url;
     void refreshAfterDownload();
   } catch (err: unknown) {
-    const env = asEnvelope(err);
-    const fallback = env?.error ?? t('public_share.errors.generic');
     await load();
-    downloadError.value = env ? t(`public_share.errors.${env.code}`, fallback) : fallback;
+    downloadError.value = explain(err, 'public_share.errors.generic');
   } finally {
     downloading.value = null;
   }
@@ -181,10 +197,8 @@ onMounted(load);
 
     <div v-else-if="errorMsg" class="error-state">
       <span class="fh-eyebrow">{{ t('public_share.eyebrow') }}</span>
-      <h1 class="fh-display-md">
-        {{ t(`public_share.errors.${errorCode}`, t('public_share.errors.generic')) }}
-      </h1>
-      <p class="fh-field-help">{{ errorMsg }}</p>
+      <h1 class="fh-display-md">{{ errorMsg }}</h1>
+      <p v-if="errorDetail" class="fh-field-help">{{ errorDetail }}</p>
     </div>
 
     <template v-else-if="share">

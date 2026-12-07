@@ -21,8 +21,9 @@ export function getOIDCLink() {
   return api.get<OIDCLinkResponse>('/account/oidc/links');
 }
 
-export function startConnect(providerId: string) {
-  return api.post<ConnectStartResponse>(`/account/oidc/connect/start/${providerId}`, {});
+/** Step-up gated: 403 INVALID_PASSWORD on a wrong password. */
+export function startConnect(providerId: string, password: string) {
+  return api.post<ConnectStartResponse>(`/account/oidc/connect/start/${providerId}`, { password });
 }
 
 export function disconnectOIDC() {

@@ -105,15 +105,19 @@ function onPickFile(e: Event) {
 }
 
 async function onPreview() {
-  if (!importFile.value) return;
+  const file = importFile.value;
+  if (!file) return;
   previewing.value = true;
   importError.value = null;
   preview.value = null;
   try {
-    const { data } = await previewBackupImport(importFile.value, importPassphrase.value || undefined);
-    preview.value = data;
+    const { data } = await previewBackupImport(file, importPassphrase.value || undefined);
+    // The summary is what the import dialog quotes, so it must be THIS file's:
+    // a preview of A landing after B was picked described A while Import sent
+    // B, irreversibly.
+    if (importFile.value === file) preview.value = data;
   } catch (err) {
-    importError.value = describe(err);
+    if (importFile.value === file) importError.value = describe(err);
   } finally {
     previewing.value = false;
   }

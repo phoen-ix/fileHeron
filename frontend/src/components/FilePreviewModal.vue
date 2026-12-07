@@ -11,6 +11,7 @@ import axios from 'axios';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useEscapeToClose } from '@/composables/useEscapeToClose';
 import { previewKind, TEXT_PREVIEW_MAX_BYTES, type PreviewKind } from '@/utils/preview';
 
 interface PreviewFile {
@@ -29,6 +30,17 @@ const emit = defineEmits<{ close: []; download: [] }>();
 
 const { t } = useI18n();
 const closeBtn = ref<HTMLButtonElement | null>(null);
+
+// On the document, like ModalShell: a backdrop key handler fired only while
+// focus sat inside the box, so after a click on the image or the text (focus
+// drops to <body>) Escape did nothing. A key pressed inside the PDF iframe
+// still reaches neither - it is the viewer's own document.
+useEscapeToClose(
+  computed(() => props.open && !!props.file),
+  () => {
+    emit('close');
+  },
+);
 
 const kind = computed<PreviewKind | null>(() => (props.file ? previewKind(props.file.mime_type) : null));
 
@@ -85,7 +97,7 @@ watch(
 </script>
 
 <template>
-  <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -- modal backdrop: click-outside is a convenience, Escape is the keyboard path; revisited with the modal focus work -->
+  <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -- modal backdrop: click-outside is a convenience, Escape (bound on the document) is the keyboard path -->
   <div
     v-if="open && file"
     class="preview-backdrop"
@@ -93,7 +105,6 @@ watch(
     aria-modal="true"
     :aria-label="file.original_filename"
     @click.self="emit('close')"
-    @keydown.esc="emit('close')"
   >
     <div class="preview-modal">
       <header class="preview-head">

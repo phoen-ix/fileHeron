@@ -786,6 +786,22 @@ def assert_share_file_access(db: Session, *, user: User, share: Share, file=None
         assert_file_approved(db, user=user, share=share, file=file)
 
 
+def can_fetch_files(db: Session, *, user: User, share: Share) -> bool:
+    """Whether `assert_share_file_access` admits this viewer to the share's
+    bytes at all - the share page's `viewer_can_fetch_files`, so it offers
+    Download / Preview / ZIP only to someone the routes will serve. Asked of the
+    gate itself rather than re-derived: an approver with content review off saw
+    every button and was refused on each click.
+
+    Per-file approval, the download budget and maintenance stay the routes'
+    (the page reads those from the file rows and `downloads_remaining`)."""
+    try:
+        assert_share_file_access(db, user=user, share=share)
+    except AppError:
+        return False
+    return True
+
+
 def is_review_access(db: Session, *, user: User, share: Share) -> bool:
     """True when this actor reaches the bytes as an APPROVER rather than as a
     recipient - the only case that must not spend the recipients' budget.

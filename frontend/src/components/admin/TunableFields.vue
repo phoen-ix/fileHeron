@@ -11,6 +11,7 @@
 <template>
   <div class="tunable-fields">
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
+    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
     <form v-else @submit.prevent="onSave">
       <p v-if="!visible.length" class="fh-field-help">{{ t('admin_advanced.none_here') }}</p>
@@ -115,6 +116,7 @@ const ui = useUiStore();
 const loading = ref(true);
 const saving = ref(false);
 const errorMsg = ref<string | null>(null);
+const loadError = ref<string | null>(null);
 
 const items = ref<AdvancedSettingItem[]>([]);
 // Working copy of each value, keyed by setting key.
@@ -180,12 +182,13 @@ function syncDraft() {
 async function load() {
   loading.value = true;
   errorMsg.value = null;
+  loadError.value = null;
   try {
     const { data } = await getAdvancedSettings();
     items.value = data.items;
     syncDraft();
   } catch (err) {
-    errorMsg.value = describe(err);
+    loadError.value = describe(err);
   } finally {
     loading.value = false;
   }

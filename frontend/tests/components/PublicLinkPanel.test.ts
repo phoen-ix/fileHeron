@@ -44,6 +44,10 @@ function stored(over: Record<string, unknown> = {}) {
   };
 }
 
+const envelope = (status: number, code: string) =>
+  Object.assign(new Error(code), { isAxiosError: true, response: { status, data: { code, error: code } } });
+const noLink = envelope(404, 'PUBLIC_LINK_NOT_FOUND');
+
 async function mountPanel(props: { notOwner?: boolean } = {}) {
   const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } });
   const w = mount(PublicLinkPanel, { props: { shareId: 's1', ...props }, global: { plugins: [i18n] } });
@@ -68,7 +72,7 @@ describe('PublicLinkPanel', () => {
   });
 
   it('shows the new link on the normal card right after creating it', async () => {
-    api.getPublicLink.mockRejectedValue(new Error('404'));
+    api.getPublicLink.mockRejectedValue(noLink);
     const { url: _u, locked_until: _l, revoked_at: _r, ...created } = stored();
     api.createPublicLink.mockResolvedValue({ data: { ...created, url: URL_ } });
     const w = await mountPanel();
@@ -161,10 +165,34 @@ describe('PublicLinkPanel', () => {
     [false, en.public_link.notify_label, en.public_link.notify_help],
     [true, en.public_link.notify_label_owner, en.public_link.notify_help_owner],
   ])('names who is emailed on a download (not the owner: %s)', async (notOwner, label, help) => {
-    api.getPublicLink.mockRejectedValue(new Error('404'));
+    api.getPublicLink.mockRejectedValue(noLink);
     const w = await mountPanel({ notOwner });
 
     expect(w.find('form.create-form .cb-label').text()).toBe(label);
     expect(w.find('form.create-form .cb-help').text()).toBe(help);
+  });
+});
+
+describe('PublicLinkPanel load failure', () => {
+  it('offers a retry, not the create form, when the link could not be read', async () => {
+    // A proxy's 502 during a backend restart: an HTML body, no envelope.
+    api.getPublicLink.mockRejectedValueOnce(
+      Object.assign(new Error('502'), { isAxiosError: true, response: { status: 502, data: '<html>' } }),
+    );
+    api.getPublicLink.mockResolvedValueOnce({ data: stored() });
+    const w = await mountPanel();
+    expect(w.find('form.create-form').exists()).toBe(false);
+    const alert = w.find('[data-testid="public-link-load-error"]');
+    expect(alert.text()).toContain(en.errors.generic);
+    await alert.find('button').trigger('click');
+    await flushPromises();
+    expect(w.find('pre.url').text()).toBe(URL_);
+  });
+
+  it('offers the create form when there is no link', async () => {
+    api.getPublicLink.mockRejectedValue(noLink);
+    const w = await mountPanel();
+    expect(w.find('form.create-form').exists()).toBe(true);
+    expect(w.find('[data-testid="public-link-load-error"]').exists()).toBe(false);
   });
 });

@@ -622,7 +622,8 @@
     "saved": "Schedule saved",
     "run_queued": "{name} queued",
     "disabled": "disabled",
-    "alert_on_failure": "Email admins on failure"
+    "alert_on_failure": "Email admins on failure",
+    "testing_cap": "On the testing channel this check runs at least every {n} minutes; the schedule above applies again on stable."
   },
   "admin_system": {
     "sub": "Live status, recent cron runs, and operational alerts.",
@@ -992,7 +993,8 @@
     "override_active": "Override active",
     "security_note": "Two surfaces stay on the env value and are NOT changed by this field: WebAuthn passkey RP origin (changing it silently invalidates every registered passkey) and OIDC redirect URI (IdPs reject mismatches against their pre-registered URI).",
     "revert_to_env": "Revert to env",
-    "saved_toast": "Site URL saved."
+    "saved_toast": "Site URL saved.",
+    "refused": "Not saved: this is more than the address of the site. Enter only the scheme and host, optionally a port (e.g. https://files.example.com) - no path, no ?query or #fragment, no user name or password."
   },
   "admin_site_timezone": {
     "title": "Site timezone",
@@ -1048,7 +1050,7 @@
       "stable": "Stable",
       "testing": "Testing (pre-releases too)"
     },
-    "channel_help": "Decides which releases this instance is offered, for Update and for automatic updates. Testing gets each new release first, as a pre-release, before it is promoted to Stable. Switching back to Stable keeps the running version until a newer stable release is out.",
+    "channel_help": "Decides which releases this instance is offered, for Update and for automatic updates. Testing gets each new release first, as a pre-release, before it is promoted to Stable, and checks for releases at least hourly. Switching back to Stable keeps the running version until a newer stable release is out.",
     "scope_label": "Which releases",
     "scope": {
       "patch": "Patch releases only (e.g. v2.19.1 → v2.19.2)",
@@ -1456,7 +1458,8 @@
     "other_linked": "You're linked to another provider - disconnect first to switch.",
     "connected_toast": "SSO provider connected.",
     "disconnected_toast": "SSO provider disconnected.",
-    "disconnect_confirm": "Disconnect from this SSO provider? You'll need to sign in with your password until you reconnect."
+    "disconnect_confirm": "Disconnect from this SSO provider? You'll need to sign in with your password until you reconnect.",
+    "connect_password_help": "A connected provider signs you in without your password, so connecting one asks for it. No password yet? Set one with Forgot password first."
   },
   "webauthn": {
     "title": "Passkeys & security keys",
@@ -1555,7 +1558,10 @@
       "share_approved": "Share approved",
       "share_files_added": "Files added to a share",
       "share_pending_approval": "Share awaiting approval",
-      "share_rejected": "Share rejected",
+      "share_rejected": {
+        "generic": "Share rejected",
+        "added_files_discarded": "Files you added to a share were discarded"
+      },
       "secret_received": "{sender_name} sent you a secret",
       "secret_viewed": {
         "user": "{viewer} viewed your secret",
@@ -2084,7 +2090,8 @@
     "code_or_recovery_label": "Six-digit code or recovery code",
     "danger_section": "Disable",
     "recovery_codes_copied": "Recovery codes copied.",
-    "disabled_toast": "Two-factor disabled."
+    "disabled_toast": "Two-factor disabled.",
+    "enable_password_help": "Turning two-factor on asks for your password, like adding a passkey does. No password yet? Set one with Forgot password first."
   },
   "password_strength": {
     "weak": "Weak",
@@ -2405,8 +2412,13 @@
       "done_title": "All files sent",
       "partial_title": "{n} file failed | {n} files failed",
       "log_heading": "Activity",
+      "log_earlier": "{n} earlier entry not shown | {n} earlier entries not shown",
       "view_share": "View share",
       "create_another": "Create another",
+      "nothing_arrived": "None of the files arrived, so the share is empty - its recipients see it anyway. Retry the files, or discard the share.",
+      "discard": "Discard share",
+      "discard_confirm": "Discard this empty share? Its recipients will no longer see it.",
+      "discarded_toast": "Share discarded.",
       "log": {
         "queued": "queued",
         "started": "upload started",
@@ -2430,8 +2442,10 @@
     "targeted_people": "People",
     "targeted_groups": "Groups",
     "external_recipients": "Sent to (no account)",
-    "external_emailed": "link emailed",
-    "external_not_emailed": "not emailed - send the link yourself",
+    "external_link_emailed": "link emailed",
+    "external_link_pending": "link will be emailed when the files are ready",
+    "external_link_not_sent": "link not emailed - send it yourself",
+    "external_link_not_requested": "not emailed - send the link yourself",
     "empty": "No files in this share.",
     "end_share_cta": "End share",
     "end_share_confirm": "End this share now and delete all uploaded files? This cannot be undone.",
@@ -3435,7 +3449,7 @@
     },
     "terms": {
       "views": "{n} view | {n} views",
-      "lifetime": "for {n} day after it arrives | for {n} days after it arrives"
+      "lifetime": "for {duration} after it arrives"
     },
     "via": {
       "email": "an address",
@@ -3488,7 +3502,8 @@
         "no_label": "Say what you need.",
         "no_target": "Pick someone to ask.",
         "no_target_or_link": "Pick someone to ask, or create a link.",
-        "no_limit": "Set a view limit, a lifetime, or both."
+        "no_limit": "Set a view limit, a lifetime, or both.",
+        "lifetime_too_long": "The answer may live at most {days} days."
       },
       "sent_toast": "Request sent.",
       "sent_title": "Request sent",

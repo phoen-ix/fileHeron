@@ -85,21 +85,31 @@ async function confirmDiscardIfDirty(): Promise<boolean> {
   return ui.confirm({ message: t('admin_email_templates.discard_confirm') });
 }
 
+// Only the answer for the template + language selected NOW is applied. A
+// slower answer for the previous pick landed in the editor as the new pick's
+// saved text, and a Save wrote it into the wrong template. A failed load
+// leaves no editor up: what it would show is the previous template's text.
+let detailSeq = 0;
+const detailLoaded = ref(false);
 async function loadDetail() {
   if (!activeSlug.value || !activeLocale.value) return;
+  const seq = ++detailSeq;
   detailLoading.value = true;
+  detailLoaded.value = false;
   errorMsg.value = null;
   preview.value = null;
   try {
     const { data } = await getEmailTemplate(activeSlug.value, activeLocale.value);
+    if (seq !== detailSeq) return;
     subject.value = data.subject;
     body.value = data.has_override ? data.body_html : data.default_body;
     baseline.value = { subject: subject.value, body: body.value };
     customized.value = data.has_override;
+    detailLoaded.value = true;
   } catch (err) {
-    errorMsg.value = describe(err);
+    if (seq === detailSeq) errorMsg.value = describe(err);
   } finally {
-    detailLoading.value = false;
+    if (seq === detailSeq) detailLoading.value = false;
   }
 }
 
@@ -287,7 +297,7 @@ onBeforeRouteLeave(async () => {
 
         <div v-if="detailLoading" class="loading">{{ t('common.loading') }}</div>
 
-        <template v-else>
+        <template v-else-if="detailLoaded">
           <label class="fh-field">
             <span class="fh-field-label">{{ t('admin_email_templates.subject_label') }}</span>
             <input v-model="subject" type="text" class="fh-field-input" :disabled="saving" />

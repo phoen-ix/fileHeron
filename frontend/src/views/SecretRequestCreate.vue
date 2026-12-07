@@ -47,8 +47,6 @@ const openUntilLocal = ref<string | null | undefined>(undefined);
 
 const limitViews = ref(true);
 const maxViews = ref<number | null>(1);
-// Seconds the answer lives after it arrives; null = no lifetime limit.
-const lifetime = ref<number | null>(7 * DAY_S);
 
 const passphrase = ref('');
 const passphraseRepeat = ref('');
@@ -74,6 +72,11 @@ const lifetimeOptions = computed(() => {
   ];
   return opts.filter((o) => o.value <= limits.value.max_expiry_days * DAY_S);
 });
+
+// Seconds the answer lives after it arrives; null = no lifetime limit. Opens
+// on the longest allowed option up to 7 days: a fixed 7 days was no option
+// (a blank select) under an admin maximum below a week, and the server refused it.
+const lifetime = ref<number | null>(lifetimeOptions.value.filter((o) => o.value <= 7 * DAY_S).at(-1)?.value ?? null);
 
 const effectiveMaxViews = computed(() => (limitViews.value ? maxViews.value : null));
 
@@ -109,6 +112,8 @@ const blockers = computed<string[]>(() => {
   }
   if (effectiveMaxViews.value === null && lifetime.value === null)
     out.push(t('secret_requests.create.blockers.no_limit'));
+  if (lifetime.value !== null && lifetime.value > limits.value.max_expiry_days * DAY_S)
+    out.push(t('secret_requests.create.blockers.lifetime_too_long', { days: limits.value.max_expiry_days }));
   if (limitViews.value) {
     const v = maxViews.value;
     if (!v || v < 1 || !Number.isInteger(v)) out.push(t('secrets.create.blockers.views_invalid'));

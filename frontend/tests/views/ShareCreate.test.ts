@@ -6,17 +6,20 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { defineComponent, h } from 'vue';
+import type { ComponentPublicInstance } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '@/i18n/locales/en.json';
 
 const api = vi.hoisted(() => ({
   createShare: vi.fn(),
+  deleteShare: vi.fn<(id: string) => Promise<unknown>>(),
   registerFilesAdded: vi.fn(),
   inviteUser: vi.fn(),
 }));
 vi.mock('@/api/shares', () => ({
   createShare: (p: unknown) => api.createShare(p),
+  deleteShare: (id: string) => api.deleteShare(id),
   registerFilesAdded: (...a: unknown[]) => api.registerFilesAdded(...a),
 }));
 vi.mock('@/api/account', () => ({ inviteUser: (p: unknown) => api.inviteUser(p) }));
@@ -43,6 +46,7 @@ vi.mock('@/composables/useUpload', async () => {
 import * as uploadModule from '@/composables/useUpload';
 import { useAuthStore } from '@/stores/auth';
 import { useSiteStore } from '@/stores/site';
+import { useUiStore } from '@/stores/ui';
 import type { MeResponse } from '@/types/api';
 import ShareCreate from '@/views/ShareCreate.vue';
 
@@ -323,5 +327,43 @@ describe('ShareCreate - the progress screen of a held share', () => {
     const progress = w.findComponent({ name: 'ShareUploadProgress' });
     expect(progress.props('publicLink')).toEqual(link);
     expect(progress.props('pendingApproval')).toBe(held);
+  });
+});
+
+// Every upload refused (quota, maintenance, too large): the share was live and
+// empty in its recipients' lists, with a preset expiry that never started, and
+// the progress screen offered only "View share" / "Create another" (F2-05).
+describe('ShareCreate - nothing arrived', () => {
+  async function sendAndFail(states: string[]) {
+    const w = mountView();
+    await flushPromises();
+    queueOneFile();
+    picker(w).vm.$emit('update:modelValue', { user_ids: [5], group_ids: [], emails: [] });
+    await flushPromises();
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    uploadItems.value = states.map((state, i) => ({ uid: `u${String(i)}`, file: { name: 'a.bin', size: 1 }, state }));
+    await flushPromises();
+    return w;
+  }
+
+  it('offers to discard the empty share, and discards it after a confirm', async () => {
+    api.deleteShare.mockReset().mockResolvedValue({});
+    const w = await sendAndFail(['error', 'error']);
+    const progress = w.findComponent({ name: 'ShareUploadProgress' });
+    expect(progress.props('nothingArrived')).toBe(true);
+
+    const ui = useUiStore();
+    vi.spyOn(ui, 'confirm').mockResolvedValue(true);
+    (progress.vm as ComponentPublicInstance).$emit('discard');
+    await flushPromises();
+    expect(api.deleteShare).toHaveBeenCalledWith('s1');
+    expect(ui.toasts.map((m) => m.text)).toContain(en.share_create.progress.discarded_toast);
+    expect(w.find('form').exists()).toBe(true);
+  });
+
+  it('does not offer it once any file arrived', async () => {
+    const w = await sendAndFail(['error', 'done']);
+    expect(w.findComponent({ name: 'ShareUploadProgress' }).props('nothingArrived')).toBe(false);
   });
 });

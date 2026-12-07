@@ -13,7 +13,7 @@ const text = ref('');
 
 const MAX_LEN = 500;
 
-const { loading, saving, errorMsg, onSave } = useSettingsSection({
+const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
   load: getMotdSettings,
   save: () => updateMotdSettings({ enabled: enabled.value, text: text.value }),
   apply: (data) => {
@@ -30,6 +30,7 @@ const { loading, saving, errorMsg, onSave } = useSettingsSection({
     :loading="loading"
     :saving="saving"
     :error-msg="errorMsg"
+    :load-error="loadError"
     @save="onSave"
   >
     <label class="toggle-row">

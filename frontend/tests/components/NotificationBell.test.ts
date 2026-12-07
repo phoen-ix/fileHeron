@@ -11,18 +11,23 @@ import { ref } from 'vue';
 
 import en from '@/i18n/locales/en.json';
 
-const api = vi.hoisted(() => ({ listNotifications: vi.fn(), getStreamToken: vi.fn() }));
+const api = vi.hoisted(() => ({
+  listNotifications: vi.fn(),
+  getStreamToken: vi.fn(),
+  deleteNotification: vi.fn<(id: number) => Promise<unknown>>(),
+}));
 vi.mock('@/api/notifications', () => ({
   listNotifications: (p: unknown) => api.listNotifications(p),
   getStreamToken: () => api.getStreamToken(),
-  deleteNotification: vi.fn(),
+  deleteNotification: (id: number) => api.deleteNotification(id),
   deleteAllNotifications: vi.fn(),
 }));
 const sse = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
 vi.mock('@/composables/useSSE', () => ({
   useSSE: () => ({ start: sse.start, stop: sse.stop, connected: ref(false), givenUp: ref(false) }),
 }));
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }));
 
 import NotificationBell from '@/components/NotificationBell.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -62,4 +67,43 @@ describe('NotificationBell', () => {
     expect(api.listNotifications).toHaveBeenCalledTimes(1);
     expect(sse.start).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('NotificationBell - following a notification', () => {
+  function notif(link_url: string | null) {
+    return {
+      id: 7,
+      category: 'share_created',
+      payload: { sender_name: 'Ann', file_count: 1 },
+      link_url,
+      created_at: '2026-12-01T10:00:00',
+      read_at: null,
+    };
+  }
+
+  async function clickItem(link_url: string | null) {
+    push.mockReset();
+    api.deleteNotification.mockReset().mockResolvedValue({ data: { ok: true, unread_count: 0 } });
+    api.listNotifications.mockResolvedValue({ data: { items: [notif(link_url)], unread_count: 1 } });
+    const { w } = mountBell({ requires_2fa: false });
+    await flushPromises();
+    await w.find('.bell-trigger').trigger('click');
+    await w.find('.notif-row').trigger('click');
+    await flushPromises();
+  }
+
+  it('follows a link built on another origin (site.url) by its path, then dismisses it', async () => {
+    await clickItem('https://files.example.test/share/abc?x=1#f');
+    expect(push).toHaveBeenCalledWith('/share/abc?x=1#f');
+    expect(api.deleteNotification).toHaveBeenCalledWith(7);
+  });
+
+  it.each(['javascript:alert(1)', '//evil.example/share/abc', 'not a url'])(
+    'neither follows nor dismisses a link it refuses (%s)',
+    async (link) => {
+      await clickItem(link);
+      expect(push).not.toHaveBeenCalled();
+      expect(api.deleteNotification).not.toHaveBeenCalled();
+    },
+  );
 });

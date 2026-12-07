@@ -500,7 +500,7 @@
   },
   "src/views/Login.vue": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/unbound-method": {
       "count": 1
@@ -573,11 +573,6 @@
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 1
-    }
-  },
-  "src/views/TwoFactorSetup.vue": {
-    "@typescript-eslint/no-unnecessary-boolean-literal-compare": {
       "count": 1
     }
   },

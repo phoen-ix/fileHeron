@@ -28,6 +28,7 @@ vi.mock('@/api/secrets', () => ({
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: 'sec1' } }) }));
 
 import { useAuthStore } from '@/stores/auth';
+import { useUiStore } from '@/stores/ui';
 import type { MeResponse, SecretResponse } from '@/types/api';
 import SecretDetail from '@/views/SecretDetail.vue';
 
@@ -87,6 +88,23 @@ describe('SecretDetail', () => {
     expect(w.find('[data-testid="secret-content"]').text()).toBe('hunter2');
     expect(w.find('[data-testid="reveal-gone"]').exists()).toBe(true);
     expect(w.find('[data-testid="not-revealable"]').exists()).toBe(false);
+  });
+
+  it('keeps the revealed text when the reload after the reveal fails', async () => {
+    api.getSecret
+      .mockResolvedValueOnce({ data: secret() })
+      .mockRejectedValue(
+        Object.assign(new Error('502'), { isAxiosError: true, response: { status: 502, data: '<html>' } }),
+      );
+    api.revealSecret.mockResolvedValue({ data: { content: 'hunter2', views_left: 0, ended: true } });
+    const w = mountView();
+    await flushPromises();
+    await w.find('[data-testid="reveal-button"]').trigger('submit');
+    await flushPromises();
+
+    expect(api.getSecret).toHaveBeenCalledTimes(2);
+    expect(w.find('[data-testid="secret-content"]').text()).toBe('hunter2');
+    expect(useUiStore().toasts.map((m) => m.text)).toContain(en.errors.generic);
   });
 
   it('says why when it cannot be revealed', async () => {

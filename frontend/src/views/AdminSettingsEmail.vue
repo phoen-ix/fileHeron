@@ -19,6 +19,7 @@ const loading = ref(true);
 const saving = ref(false);
 const testing = ref(false);
 const errorMsg = ref<string | null>(null);
+const loadError = ref<string | null>(null);
 const current = ref<EmailSettingsResponse | null>(null);
 const testResult = ref<TestEmailResponse | null>(null);
 const testTo = ref('');
@@ -89,6 +90,7 @@ const authBlocked = computed(() => !allowAnonymous.value && !authConfigured.valu
 async function load() {
   loading.value = true;
   errorMsg.value = null;
+  loadError.value = null;
   try {
     const { data } = await getEmailSettings();
     current.value = data;
@@ -105,7 +107,7 @@ async function load() {
     // block it. Fresh/unconfigured setups stay unchecked → creds required.
     allowAnonymous.value = data.is_configured && data.user.trim() === '';
   } catch (err) {
-    errorMsg.value = describe(err);
+    loadError.value = describe(err);
   } finally {
     loading.value = false;
   }
@@ -201,6 +203,7 @@ onMounted(load);
     <p class="fh-field-help intro">{{ t('admin_email.intro') }}</p>
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
+    <div v-else-if="loadError" class="fh-notice" role="alert" data-tone="error">{{ loadError }}</div>
 
     <template v-else-if="current">
       <div class="status-row">

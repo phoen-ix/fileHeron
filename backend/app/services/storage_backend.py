@@ -19,6 +19,7 @@ import logging
 import re
 import shutil
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO, cast
@@ -605,6 +606,7 @@ def serve_response(
     extra_headers: dict[str, str] | None = None,
     count: bool = False,
     file_id: str | None = None,
+    redirect: bool = True,
 ):
     """The HTTP response for a file. Local backend → FileResponse (kernel
     sendfile, Range-capable); object backend → 307 redirect to a presigned URL
@@ -627,7 +629,14 @@ def serve_response(
     `count=True` registers this as an in-flight download (services/transfer_activity)
     so the maintenance-mode drain knows when transfers finish. Only the local
     FileResponse can be tracked - an S3 redirect streams bytes the backend never
-    sees, so it is not counted."""
+    sees, so it is not counted.
+
+    `redirect=False` streams an object-store file through this process instead
+    of the 307. For routes the SPA fetches through axios with the bearer in
+    memory (the admin quarantine and inbox-attachment downloads): a redirect to
+    the bucket is a cross-origin XHR that needs a bucket CORS rule no doc asks
+    for and that `connect-src 'self'` refuses once the CSP is enforced, so on S3
+    those downloads failed (audit 2026-12, F1-08). Not counted (admin-only)."""
     from fastapi.responses import RedirectResponse
 
     mime_type = safe_media_type(mime_type)
@@ -666,6 +675,19 @@ def serve_response(
             extra_headers=extra_headers,
             dl_id=enc_dl_id,
             ref=file_id or locator,
+        )
+
+    if not redirect and backend.local_path(locator) is None:
+        from fastapi.responses import StreamingResponse
+
+        return StreamingResponse(
+            _chunks(backend.open(locator)),
+            media_type=mime_type,
+            headers={
+                **(extra_headers or {}),
+                "Content-Disposition": _content_disposition(disposition, filename),
+                "Content-Length": str(backend.size(locator)),
+            },
         )
 
     url = backend.download_url(
@@ -708,6 +730,14 @@ def serve_response(
         headers=extra_headers or None,
         dl_id=dl_id,
     )
+
+
+def _chunks(body: BinaryIO) -> Iterator[bytes]:
+    try:
+        while chunk := body.read(1024 * 1024):
+            yield chunk
+    finally:
+        body.close()
 
 
 _backend: StorageBackend | None = None

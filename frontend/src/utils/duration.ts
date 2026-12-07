@@ -34,3 +34,10 @@ export function durationLabel(seconds: number, t: Translate): string {
 export function afterReadyLabel(seconds: number, t: Translate): string {
   return t('expiry.after_ready', { duration: durationLabel(seconds, t) });
 }
+
+/** "for 1 hour after it arrives" - how long a secret request's answer lives.
+ *  The request page and the anonymous /r page each rounded to whole days with
+ *  a floor of one, so a 1-hour lifetime read "for 1 day". */
+export function answerLifetimeLabel(seconds: number, t: Translate): string {
+  return t('secret_requests.terms.lifetime', { duration: durationLabel(seconds, t) });
+}

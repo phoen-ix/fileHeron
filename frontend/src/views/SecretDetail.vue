@@ -55,7 +55,11 @@ async function load() {
     const { data } = await getSecret(id.value);
     secret.value = data;
   } catch (err) {
-    errorMsg.value = describe(err);
+    // Once the secret is on screen a failed RE-load only says so: the error
+    // branch replaced the section holding the reveal card, which unmounted and
+    // dropped text that a spent view cannot show again.
+    if (secret.value) ui.pushToast(describe(err), 'error');
+    else errorMsg.value = describe(err);
   } finally {
     loading.value = false;
   }

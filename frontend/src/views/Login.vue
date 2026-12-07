@@ -8,7 +8,7 @@ import { asEnvelope } from '@/api/client';
 import { oidcStartUrl, type PublicProvider } from '@/api/oidc';
 import { useApiError } from '@/composables/useApiError';
 import { effectiveLandingPath } from '@/composables/useEffectiveLanding';
-import { POST_LOGIN_REDIRECT_KEY } from '@/router/postLoginRedirect';
+import { stashPostLoginRedirect } from '@/router/postLoginRedirect';
 import { isConditionalMediationAvailable, isWebAuthnSupported } from '@/composables/useWebAuthn';
 import { useAuthStore } from '@/stores/auth';
 import { useSiteStore } from '@/stores/site';
@@ -140,14 +140,7 @@ function onProviderClick(p: PublicProvider) {
   // arrived at the dashboard with no idea what they had been trying to open -
   // while the password form honoured the same parameter (audit 2026-07-30,
   // fe-auth-7). sessionStorage, not localStorage: it must not outlive the tab.
-  const target = route.query.redirect;
-  if (typeof target === 'string' && target.startsWith('/') && !target.startsWith('//')) {
-    try {
-      window.sessionStorage?.setItem(POST_LOGIN_REDIRECT_KEY, target);
-    } catch {
-      /* storage unavailable - fall back to landing on the default page */
-    }
-  }
+  stashPostLoginRedirect(route.query.redirect);
   window.location.href = oidcStartUrl(p.id);
 }
 
@@ -260,7 +253,9 @@ async function tryPasskey() {
     if (result.status === 'pending_2fa') {
       // The assertion carried no user verification, so the passkey does not
       // count as the second factor: hand the pending token to the same
-      // interstitial the SSO flow uses. It strips the token from the URL.
+      // interstitial the SSO flow uses. It strips the token from the URL and
+      // ends on `home`, where the guard picks the deep link up again.
+      stashPostLoginRedirect(route.query.redirect);
       await router.push({ name: 'login-2fa', query: { pending: result.pendingToken } });
       return;
     }

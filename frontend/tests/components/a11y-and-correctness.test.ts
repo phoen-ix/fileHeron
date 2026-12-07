@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import { defineComponent, h, nextTick, ref } from 'vue';
 
+import FilePreviewModal from '@/components/FilePreviewModal.vue';
 import de from '@/i18n/locales/de.json';
 import en from '@/i18n/locales/en.json';
 
@@ -124,6 +125,26 @@ describe('useEscapeToClose', () => {
     wrapper.unmount();
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(closed).not.toHaveBeenCalled();
+  });
+});
+
+describe('FilePreviewModal', () => {
+  it('closes on Escape when focus has left the box (a click on the image)', async () => {
+    const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } });
+    const w = mount(FilePreviewModal, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        file: { original_filename: 'a.png', mime_type: 'image/png', size_bytes: 10 },
+        url: '/p/a.png',
+      },
+      global: { plugins: [i18n] },
+    });
+    await nextTick();
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(w.emitted('close')).toHaveLength(1);
+    w.unmount();
   });
 });
 

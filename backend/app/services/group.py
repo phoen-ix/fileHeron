@@ -107,33 +107,52 @@ def update_group(
     return group
 
 
+# Share states in which a group recipient row still matters. `rejected` too:
+# the owner can resubmit, and an approval then publishes the share to an
+# audience that no longer exists.
+_LIVE_SHARE_STATES = (ShareState.active, ShareState.pending_approval, ShareState.rejected)
+
+
 def delete_group(db: Session, *, actor: User, group: Group, request=None) -> None:
-    """Block deletion if the group is currently a recipient of a live share -
-    admin must revoke those first. Default per Phase 4 policy."""
-    # pending_approval counts as live. share_recipients.recipient_group_id
-    # carries no foreign key, so nothing at the DB level stops the delete
-    # either: the recipient row survives pointing at a group id that no longer
-    # resolves, and when the approver later approves the share it flips to
-    # active, reports success and shows a healthy share with an expiry - while
-    # the recipient resolution joins an empty membership set, so it notifies
-    # nobody and nobody but the creator and admins can download it. Silent on
-    # both sides.
-    blocking_shares = (
-        db.query(Share.id)
+    """Block deletion while the group is the audience of something still live -
+    a share (active, held for approval, or rejected and resubmittable), an
+    active secret, an open secret request. The admin ends those first.
+
+    Every one of those rows references the group by a foreign key ON DELETE
+    CASCADE (share_recipients, secret_recipients - with the view events hung
+    off it - and secret_request_targets), so the delete itself would succeed
+    and silently drop the group from them. For a share that is the failure
+    nobody sees: approved or resubmitted later, it goes live with no audience,
+    notifies nobody, and only the creator and admins can open it. (This
+    comment used to say the column carried no foreign key; it has one since
+    migration 202605020916.)"""
+    from ..models.secret import Secret, SecretRecipient, SecretState
+    from ..models.secret_request import SecretRequest, SecretRequestState, SecretRequestTarget
+
+    in_use = {
+        "shares": db.query(Share.id)
         .join(ShareRecipient, ShareRecipient.share_id == Share.id)
-        .filter(
-            ShareRecipient.recipient_group_id == group.id,
-            Share.state.in_((ShareState.active, ShareState.pending_approval)),
-        )
-        .limit(1)
-        .all()
-    )
-    if blocking_shares:
+        .filter(ShareRecipient.recipient_group_id == group.id, Share.state.in_(_LIVE_SHARE_STATES))
+        .distinct()
+        .count(),
+        "secrets": db.query(Secret.id)
+        .join(SecretRecipient, SecretRecipient.secret_id == Secret.id)
+        .filter(SecretRecipient.recipient_group_id == group.id, Secret.state == SecretState.active)
+        .distinct()
+        .count(),
+        "secret_requests": db.query(SecretRequest.id)
+        .join(SecretRequestTarget, SecretRequestTarget.request_id == SecretRequest.id)
+        .filter(SecretRequestTarget.target_group_id == group.id, SecretRequest.state == SecretRequestState.open)
+        .distinct()
+        .count(),
+    }
+    if any(in_use.values()):
         raise AppError(
             409,
             "GROUP_IN_USE",
-            "This group is the recipient of one or more active or "
-            "pending-approval shares. Revoke or expire those first.",
+            "This group is still the audience of a live share (active, awaiting approval or rejected), "
+            "an active secret or an open secret request. End those first.",
+            details=in_use,
         )
 
     # Capture members so we can recompute their connections after delete.

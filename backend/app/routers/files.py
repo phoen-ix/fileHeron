@@ -267,8 +267,10 @@ def preview_file(
     # narrow exemption the public preview route uses (`routers/public.py`): a
     # ranged continuation of a preview this approver has already been recorded
     # for, and only the recorded request marks, so a continuation cannot
-    # extend its own exemption (audit 2026-11-08).
-    if share.state == ShareState.pending_approval:
+    # extend its own exemption (audit 2026-11-08). The same predicate as the
+    # two download routes: a non-recipient approver also reaches an ACTIVE
+    # share's files while added files await review (audit 2026-12).
+    if share_svc.is_review_access(db, user=user, share=share):
         trace_key = f"user:{user.id}:review-preview:{file.id}"
         already_traced = transfer_activity.was_download_paid(trace_key)
         if not (is_partial_continuation(request) and already_traced):

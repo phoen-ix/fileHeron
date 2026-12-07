@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import or_, update
@@ -171,6 +171,11 @@ def create_pending(
     the share is still `pending_approval` the pending decision covers it, so it
     arrives `approved` and the share-level gate does the work.
     """
+    # Read under the share's row lock, which `share.approve_share` takes before
+    # reading the files: an upload created while the share was being approved
+    # was written `approved` (it still looked pending) and shipped unreviewed
+    # after the flip (audit 2026-12, B3-07).
+    db.refresh(share, with_for_update=True)
     needs_review = share.approval_was_required and share.state == ShareState.active
     record = File(
         share_id=share.id,
@@ -206,6 +211,14 @@ def finalize_to_disk(db: Session, *, file: File, tus_upload_id: str, request=Non
     """
     src = Path(settings.TUS_UPLOAD_DIR) / tus_upload_id
     if not src.is_file():
+        # tusd's retry of this upload's own hook after the move went through
+        # and the commit that followed was lost: the working file is consumed,
+        # the bytes sit whole at the locator this upload claimed. Finish the
+        # file - answering UPLOAD_MISSING left it `uploading` for the stale
+        # sweep while the uploader had been told it succeeded (B2-07).
+        if file.tus_upload_id == tus_upload_id and stored_whole(file):
+            mark_finalized(db, file=file, when=utc_now(), request=request)
+            return Path(file.storage_path or "")
         # tusd may store metadata as `<id>.info`. The data file is just <id>.
         # If neither exists, the upload didn't actually land - bail out.
         raise AppError(500, "UPLOAD_MISSING", f"tusd upload {tus_upload_id} not found on disk.")
@@ -290,7 +303,8 @@ def finalize_to_disk(db: Session, *, file: File, tus_upload_id: str, request=Non
     # file, the only other way to find them, had already been consumed by the
     # move (audit #2). Committed, the row names the locator, so
     # `cleanup_stale_uploads` finds an `uploading` row past its retention
-    # window and deletes the bytes it points at.
+    # window: it completes the upload when the locator holds all of its bytes
+    # (a commit lost after the move), and deletes a partial copy.
     #
     # Safe to commit here: the caller (tus_hooks.handle_post_finish) has
     # nothing else pending - `tus_upload_id` was committed by the pre-finish
@@ -316,22 +330,43 @@ def finalize_to_disk(db: Session, *, file: File, tus_upload_id: str, request=Non
         except OSError:
             pass
 
+    mark_finalized(db, file=file, when=when, request=request)
+    return Path(locator)
+
+
+def stored_whole(file: File) -> bool:
+    """True when the row's committed locator holds exactly the bytes it was
+    authorised for: finalize's move finished, whatever came after it did not."""
+    if not file.storage_path:
+        return False
+    backend = get_storage_backend()
+    try:
+        return backend.exists(file.storage_path) and backend.size(file.storage_path) == file.size_bytes
+    except Exception:
+        logger.warning("could not size %s for file %s", file.storage_path, file.id, exc_info=True)
+        return False
+
+
+def mark_finalized(db: Session, *, file: File, when: datetime, request=None, completed_by: str | None = None) -> None:
+    """The flip that ends an upload: `ready_unscanned` + the audit row. Flushes,
+    never commits; the caller commits and enqueues the scan."""
     file.finalized_at = when
     file.state = FileState.ready_unscanned
     file.tus_upload_id = None
     db.flush()
-
+    metadata: dict = {"size_bytes": file.size_bytes, "filename": file.original_filename}
+    if completed_by:
+        metadata["completed_by"] = completed_by
     record_audit_event(
         db,
         event_type=AuditEventType.file_finalized,
         actor_user_id=file.uploaded_by_id,
         target_type="file",
         target_id=file.id,
-        metadata={"size_bytes": file.size_bytes, "filename": file.original_filename},
+        metadata=metadata,
         request=request,
     )
-    logger.info("file finalized id=%s locator=%s size=%d", file.id, locator, file.size_bytes)
-    return Path(locator)
+    logger.info("file finalized id=%s locator=%s size=%d", file.id, file.storage_path, file.size_bytes)
 
 
 def hard_delete(

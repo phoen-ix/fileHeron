@@ -179,3 +179,40 @@ async def test_a_public_link_does_not_know_a_file_awaiting_review(world):
     minted = await w.post(None, f"/api/public/{token}/download-ticket", json={"file_id": added.id})
     assert await _refusal(minted) == (404, "FILE_NOT_FOUND")
     assert zip_names((await w.get(None, ticketed(w.db, token))).content) == ["approved.txt"]
+
+
+@pytest.mark.asyncio
+async def test_an_approvers_preview_on_a_live_share_is_recorded_as_a_review(world):
+    """A non-recipient approver reaches every file of an ACTIVE share while an
+    added file awaits their decision. Downloading wrote a `review` row; the
+    preview route keyed its trace on `pending_approval` and served the same
+    bytes inline with no row at all (audit 2026-12, B2-04)."""
+    from app.models.audit_log import AuditLog
+
+    w = world
+    share, added = _added_after_approval(w, content_review=True)
+    approved = next(f for f in share.files if f.id != added.id)
+
+    def review_rows(file_id: str) -> int:
+        return sum(
+            1
+            for r in w.db.query(AuditLog).filter(
+                AuditLog.target_id == file_id, AuditLog.event_type == "file_downloaded"
+            )
+            if (r.extra or {}).get("review") is True
+        )
+
+    table = [
+        # (who, file, review rows the preview writes)
+        ("reviewer", added, 1),
+        ("reviewer", approved, 1),
+        # An admin reaches every share as an admin, not through review rights:
+        # `is_review_access` is the one definition, and download agrees.
+        ("admin", added, 0),
+        ("recipient", approved, 0),
+        ("sender", added, 0),
+    ]
+    for who, f, expected in table:
+        before = review_rows(f.id)
+        assert (await w.get(who, f"/api/files/{f.id}/preview")).status_code == 200, (who, f.original_filename)
+        assert review_rows(f.id) - before == expected, (who, f.original_filename)

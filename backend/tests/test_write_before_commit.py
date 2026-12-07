@@ -51,8 +51,11 @@ def test_the_state_flip_still_happens_after_the_move():
     before its bytes are actually there."""
     src = inspect.getsource(file_svc.finalize_to_disk)
     move_at = src.index("backend.finalize(str(src), locator)")
-    ready_at = src.index("file.state = FileState.ready_unscanned")
+    # The flip lives in mark_finalized. The one call before the move is the
+    # lost-commit retry, which first checks the bytes are whole at the locator.
+    ready_at = src.index("mark_finalized(db, file=file, when=when")
     assert move_at < ready_at
+    assert "file.state = FileState.ready_unscanned" in inspect.getsource(file_svc.mark_finalized)
 
 
 # --- data-10 / flow-inbound-9 ------------------------------------------------

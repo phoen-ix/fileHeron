@@ -6,10 +6,13 @@ via the admin UI. In practice many incidents don't get touched and
 the bytes accumulate.
 
 This cron walks `files` rows in `state=infected` that were QUARANTINED longer
-ago than `QUARANTINE_PURGE_AFTER_DAYS`, unlinks the bytes, and
-leaves the row at `state=infected` with `storage_path=None` as a
-historical marker - same semantics as the existing admin "purge"
-action in services/quarantine_admin.py.
+ago than `QUARANTINE_PURGE_AFTER_DAYS`, unlinks the bytes, and ends the row
+the way the admin "purge" action (services/quarantine_admin.py) does:
+`state=deleted`, `storage_path=None`, a `file_quarantine_purged` audit row
+for the history. Until 2026-12 it left the row `infected` with no bytes, so
+every purged file stayed on the Quarantine page and in the overview's tile
+for good, with a Download that 404'd and a Release that 409'd; each run now
+also ends any such row left by those releases.
 
 Set `QUARANTINE_PURGE_AFTER_DAYS=0` to disable.
 """
@@ -78,6 +81,16 @@ async def purge_old_quarantine(_ctx) -> dict:
             )
             .all()
         )
+        # Rows an older release purged and left `infected`: their bytes are
+        # gone and their uploader was told, so only the state is owed. Nothing
+        # else leaves an infected row without a locator (a failed quarantine
+        # move keeps the original one).
+        ended = (
+            db.query(File)
+            .filter(File.state == FileState.infected, File.storage_path.is_(None))
+            .update({File.state: FileState.deleted}, synchronize_session=False)
+        )
+        db.commit()
         from ..services.storage_backend import get_storage_backend
 
         backend = get_storage_backend()
@@ -88,6 +101,7 @@ async def purge_old_quarantine(_ctx) -> dict:
             try:
                 backend.delete(loc)
                 f.storage_path = None
+                f.state = FileState.deleted
                 record_audit_event(
                     db,
                     event_type=AuditEventType.file_quarantine_purged,
@@ -114,14 +128,17 @@ async def purge_old_quarantine(_ctx) -> dict:
                     f.storage_path,
                 )
 
-        if purged or failed:
+        if purged or failed or ended:
             logger.info(
-                "purge_old_quarantine: purged=%d failed=%d (cutoff=%dd)",
+                "purge_old_quarantine: purged=%d failed=%d ended=%d (cutoff=%dd)",
                 purged,
                 failed,
+                ended,
                 days,
             )
         out = {"purged": purged, "failed": failed, "cutoff_days": days}
+        if ended:
+            out["ended_without_bytes"] = ended
         if failed:
             return mark_failed(out, f"{failed} quarantined file(s) not purged: {first_error}")
         return out

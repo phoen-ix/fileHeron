@@ -16,6 +16,7 @@ from app.models.audit_log import AuditEventType, AuditLog
 from app.models.file import File, FileState
 from app.models.share import Share, ShareKind, ShareState
 from app.models.user import UserRole
+from app.services import file as file_svc
 from app.services import quarantine as q_svc
 from app.services import quarantine_admin as qadmin_svc
 
@@ -166,8 +167,10 @@ def test_purge_transitions_to_deleted_and_unlinks_bytes(make_user, db, tmp_path,
     on_disk = Path(file.storage_path)
     assert on_disk.is_file()
 
-    qadmin_svc.purge(db, admin=admin, file=file)
+    locator = qadmin_svc.purge(db, admin=admin, file=file)
+    assert on_disk.is_file(), "the bytes went before the commit"
     db.commit()
+    assert file_svc.purge_locators(db, [locator], reason="quarantine_purge") == []
     db.refresh(file)
 
     # Row drops out of /admin/quarantine (which filters state=infected)
@@ -317,3 +320,33 @@ async def test_releasing_a_file_announces_the_share_it_restores(make_user, db, c
     assert len(told) == 1, "the recipient of a restored share was never told it exists"
     assert told[0].payload_json["file_count"] == 1
     assert db.get(Share, share.id).notify_on_activation is None
+
+
+@pytest.mark.asyncio
+async def test_a_purge_whose_unlink_fails_leaves_a_record(make_user, db, client, login_as, tmp_path, monkeypatch):
+    """The purge unlinked before the router committed and downgraded a failed
+    delete to a warning: the row went `deleted` with no locator, so the
+    infected bytes stayed in QUARANTINE_DIR with nothing naming them (no
+    sweeper walks a deleted row). Now the state flip commits first and the
+    unlink goes through `purge_locators`, which writes `file_purge_failed`
+    (audit 2026-12, B2-05/F3-08)."""
+    from app.services.storage_backend import LocalFilesystemBackend
+
+    make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
+    sender = make_user(email="up@test.local", role=UserRole.employee)
+    share, file = _seed_share_with_quarantined_file(db, sender, tmp_path, monkeypatch=monkeypatch)
+    locator = file.storage_path
+
+    def refuse(self, loc):
+        raise PermissionError(13, "Permission denied", loc)
+
+    monkeypatch.setattr(LocalFilesystemBackend, "delete", refuse)
+    token, _ = await login_as("admin@test.local", "Pass12345678!")
+    resp = await client.delete(f"/api/admin/files/{file.id}/quarantine", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 204, resp.text
+
+    db.expire_all()
+    assert db.get(File, file.id).state == FileState.deleted
+    assert Path(locator).is_file()
+    failed = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_purge_failed.value).all()
+    assert [(r.extra["locator"], r.extra["reason"]) for r in failed] == [(locator, "quarantine_purge")]

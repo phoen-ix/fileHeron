@@ -62,7 +62,7 @@ async def test_stale_upload_reaped_and_share_failed(make_user, db, tmp_path, mon
     sender = make_user(email="hr@test.local", role=UserRole.admin)
     share = _make_active_share(db, sender)
     on_disk = tmp_path / "partial.bin"
-    on_disk.write_bytes(b"x" * 1024)
+    on_disk.write_bytes(b"x" * 1000)  # short of the 1024 the row was authorised for
     f = _add_file(
         db,
         share,
@@ -232,3 +232,46 @@ async def test_row_without_progress_falls_back_to_created_at(make_user, db, monk
     monkeypatch.setattr(mod, "SessionLocal", lambda: db)
 
     assert (await cleanup_stale_uploads(None))["files_reaped"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_stuck_row_whose_bytes_all_landed_is_completed_not_reaped(make_user, db, tmp_path, monkeypatch):
+    """Finalize commits the locator, moves the bytes, and only then flips the
+    state; a commit lost after the move left a whole upload - reported done to
+    the uploader - in `uploading`, and this sweep deleted it and failed the
+    share (audit 2026-12, B2-07). It now finishes what finalize started; a
+    partial copy beside it is still reaped."""
+    from app.models.audit_log import AuditEventType, AuditLog
+    from app.workers import cleanup_stale_uploads as mod
+
+    sender = make_user(email="hr@test.local", role=UserRole.admin)
+    share = _make_active_share(db, sender)
+    whole, partial = tmp_path / "whole.bin", tmp_path / "partial.bin"
+    whole.write_bytes(b"x" * 1024)
+    partial.write_bytes(b"x" * 10)
+    done = _add_file(db, share, sender, state=FileState.uploading, age_hours=5, storage_path=str(whole))
+    done.tus_upload_id = "tus-done"
+    cut = _add_file(db, share, sender, state=FileState.uploading, age_hours=5, storage_path=str(partial))
+    db.commit()
+    queued: list = []
+
+    async def _enqueue_many(jobs):
+        queued.extend(jobs)
+
+    monkeypatch.setattr(mod, "SessionLocal", lambda: db)
+    monkeypatch.setattr(mod.job_queue, "aenqueue_many", _enqueue_many)
+
+    result = await cleanup_stale_uploads(None)
+
+    db.expire_all()
+    got = {f.id: (f.state, f.tus_upload_id, f.finalized_at is not None) for f in db.query(File)}
+    assert got == {
+        done.id: (FileState.ready_unscanned, None, True),
+        cut.id: (FileState.deleted, None, False),
+    }
+    assert whole.is_file() and not partial.exists()
+    assert ("av_scan_file", (done.id,), {}) in queued
+    assert (result["files_completed"], result["files_reaped"], result["shares_failed"]) == (1, 1, 0)
+    assert db.query(Share).filter(Share.id == share.id).one().state == ShareState.active
+    finalized = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.file_finalized.value).one()
+    assert (finalized.target_id, finalized.extra["completed_by"]) == (done.id, "cleanup_stale_uploads")

@@ -177,3 +177,72 @@ async def test_member_idempotent_re_add(make_user, db):
     group_svc.add_member(db, actor=admin, group=g, user=user)  # no-op
     db.commit()
     assert db.query(GroupMember).filter(GroupMember.group_id == g.id, GroupMember.user_id == user.id).count() == 1
+
+
+# --- B3-09: every audience a delete would silently cascade out of -------------
+
+
+def _group_audience(db, admin, g, what: str, state: str) -> None:
+    from datetime import timedelta
+
+    from app.models.secret import Secret, SecretRecipient, SecretState
+    from app.models.secret_request import SecretRequest, SecretRequestState, SecretRequestTarget
+    from app.models.share import Share, ShareKind, ShareState
+    from app.models.share_recipient import ShareRecipient
+    from app.utils.timeutil import utc_now
+
+    if what == "share":
+        share = Share(created_by_id=admin.id, kind=ShareKind.outbound, state=ShareState(state))
+        db.add(share)
+        db.flush()
+        db.add(ShareRecipient(share_id=share.id, recipient_group_id=g.id))
+    elif what == "secret":
+        secret = Secret(created_by_id=admin.id, state=SecretState(state))
+        db.add(secret)
+        db.flush()
+        db.add(SecretRecipient(secret_id=secret.id, kind="group", recipient_group_id=g.id))
+    else:
+        req = SecretRequest(
+            requester_id=admin.id,
+            label="vpn password",
+            state=SecretRequestState(state),
+            expires_at=utc_now() + timedelta(days=1),
+        )
+        db.add(req)
+        db.flush()
+        db.add(SecretRequestTarget(request_id=req.id, kind="group", target_group_id=g.id))
+    db.commit()
+
+
+@pytest.mark.parametrize(
+    ("what", "state", "blocks"),
+    [
+        ("share", "active", True),
+        ("share", "pending_approval", True),
+        # Resubmittable: approved later it would go live with no audience.
+        ("share", "rejected", True),
+        ("share", "revoked", False),
+        ("share", "expired", False),
+        ("secret", "active", True),
+        ("secret", "burned", False),
+        ("secret", "revoked", False),
+        ("request", "open", True),
+        ("request", "fulfilled", False),
+        ("request", "cancelled", False),
+    ],
+)
+def test_a_group_is_not_deleted_out_from_under_a_live_audience(make_user, db, what, state, blocks):
+    admin = make_user(email="admin@test.local", role=UserRole.admin)
+    g = group_svc.create_group(db, actor=admin, name="ops", description=None, is_company_inbox=False)
+    db.commit()
+    _group_audience(db, admin, g, what, state)
+
+    if blocks:
+        with pytest.raises(AppError) as exc:
+            group_svc.delete_group(db, actor=admin, group=g)
+        assert exc.value.code == "GROUP_IN_USE"
+        key = {"share": "shares", "secret": "secrets", "request": "secret_requests"}[what]
+        assert exc.value.details[key] == 1
+    else:
+        group_svc.delete_group(db, actor=admin, group=g)
+        db.commit()

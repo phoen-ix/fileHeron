@@ -25,6 +25,9 @@ written before the column existed - behaves exactly as it did before.
 
 from __future__ import annotations
 
+import logging
+import time
+import uuid
 from datetime import datetime, timedelta
 
 from sqlalchemy import func
@@ -32,7 +35,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from ..models.file import File
+from ..redis_client import get_redis, sync
 from ..utils.timeutil import utc_now
+
+logger = logging.getLogger("fileheron.upload_liveness")
 
 
 def stale_after_hours(db: Session) -> int:
@@ -56,3 +62,77 @@ def last_activity() -> ColumnElement[datetime]:
     the sweeper and invisible to the drain.
     """
     return func.coalesce(File.last_progress_at, File.created_at)
+
+
+# --- direct uploads in flight -------------------------------------------------
+#
+# A direct upload (POST /api/uploads/direct) has no `files` row until its whole
+# body has been read - FastAPI parses the multipart form before any dependency
+# or handler runs - so nothing in the database says it is in flight. The
+# announce sweep's "nothing uploading, nothing new for 90 s" was then true for
+# a share whose second file was still arriving: the recipients were told about
+# the first file, and the late one was never announced (audit 2026-12, C2-04).
+# A tus upload holds the announcement through its row, which exists from /init.
+#
+# So the route marks its uploader while the body arrives: a Redis sorted set
+# per user, member = one upload, score = when the mark lapses. Refreshed as
+# bytes arrive, so a mark left by a crashed process lapses on its own. Per
+# uploader, not per share - the share id is inside the body - which holds only
+# that user's other unannounced shares, and only while they are uploading.
+#
+# Best effort in both directions: without Redis the mark is simply absent and
+# the sweep decides as it did before.
+DIRECT_MARK_TTL_SEC = 120
+DIRECT_MARK_REFRESH_SEC = 30
+
+
+def _direct_key(user_id: int) -> str:
+    return f"fh:upload:direct:{user_id}"
+
+
+def _touch_direct(user_id: int, mark: str) -> None:
+    r = get_redis()
+    key = _direct_key(user_id)
+    r.zadd(key, {mark: time.time() + DIRECT_MARK_TTL_SEC})
+    r.expire(key, DIRECT_MARK_TTL_SEC)
+
+
+def direct_upload_started(user_id: int) -> str | None:
+    """Mark a direct upload of `user_id`'s as in flight. Returns the mark to
+    pass on, or None when Redis is unavailable."""
+    mark = uuid.uuid4().hex
+    try:
+        _touch_direct(user_id, mark)
+    except Exception:
+        logger.warning("upload_liveness: could not mark a direct upload in flight (redis)")
+        return None
+    return mark
+
+
+def direct_upload_alive(user_id: int, mark: str) -> None:
+    """Bytes are still arriving: push the mark's lapse out again."""
+    try:
+        _touch_direct(user_id, mark)
+    except Exception:
+        logger.warning("upload_liveness: could not refresh a direct-upload mark (redis)")
+
+
+def direct_upload_finished(user_id: int, mark: str | None) -> None:
+    if not mark:
+        return
+    try:
+        get_redis().zrem(_direct_key(user_id), mark)
+    except Exception:
+        logger.warning("upload_liveness: could not clear a direct-upload mark (redis)")
+
+
+def direct_upload_in_flight(user_id: int) -> bool:
+    """True while `user_id` has a direct upload whose body is still arriving."""
+    try:
+        r = get_redis()
+        key = _direct_key(user_id)
+        r.zremrangebyscore(key, 0, time.time())
+        return int(sync(r.zcard(key))) > 0
+    except Exception:
+        logger.warning("upload_liveness: could not read direct-upload marks (redis)")
+        return False

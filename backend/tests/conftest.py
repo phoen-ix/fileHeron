@@ -331,7 +331,7 @@ def _disable_ip_rate_limit(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _isolated_transfer_marks(monkeypatch):
-    """Give transfer_activity a per-test in-memory Redis.
+    """Give transfer_activity and upload_liveness a per-test in-memory Redis.
 
     Its paid/serving marks go through a bare `get_redis()`, and the suite runs
     inside the compose network - so without this the marks are written to the
@@ -339,7 +339,7 @@ def _isolated_transfer_marks(monkeypatch):
     keys embed user and file ids, which restart at 1 for every test against the
     in-memory DB, so one test's payment silently credits the next one's.
     """
-    from app.services import transfer_activity
+    from app.services import transfer_activity, upload_liveness
 
     store: dict[str, str] = {}
 
@@ -376,7 +376,12 @@ def _isolated_transfer_marks(monkeypatch):
         def zscore(self, key, member):
             return store.get(key, {}).get(member)
 
+        def expire(self, key, ttl):
+            return True
+
     monkeypatch.setattr(transfer_activity, "get_redis", lambda: _Fake())
+    # The direct-upload in-flight marks (C2-04) go through a bare get_redis() too.
+    monkeypatch.setattr(upload_liveness, "get_redis", lambda: _Fake())
     yield
     store.clear()
 

@@ -28,7 +28,7 @@ from __future__ import annotations
 import logging
 import secrets
 from collections.abc import Callable, Iterable
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import and_, false, func, or_, update
@@ -45,7 +45,7 @@ from ..models.user import User, UserRole
 from ..utils.columns import declared_width
 from ..utils.dbresult import updated_rows
 from ..utils.like import LIKE_ESCAPE, contains
-from ..utils.timeutil import utc_now
+from ..utils.timeutil import to_naive_utc, utc_now
 from .audit import record_audit_event
 
 if TYPE_CHECKING:
@@ -248,15 +248,21 @@ def _start_expiry_clock(share: Share) -> None:
 def _dispatch_share_created(db: Session, share: Share, *, notify_recipients: bool) -> None:
     """Fan a share_created notification to the share's recipients. Used by the
     active-on-create path AND the approval path (deferred until approve)."""
-    from ..models.file import FileState
+    from ..models.file import FileApprovalState, FileState
     from ..models.notification import NotificationCategory
     from . import notification as notif_svc
+    from . import share_approval as approval_svc
     from . import site as site_svc
 
     # Cleared either way: the announcement for this share has now been made (or
     # has been established to go to nobody), and `notify_on_activation` is what
     # `announce_if_ready` reads to decide whether one is still owed.
     share.notify_on_activation = None
+    # The announcement counts every released file, so an owed "files added"
+    # notice is spent - unless files still await review: those are not in this
+    # count, and their notice waits for the release.
+    if share.pending_added_notice is not None and not approval_svc.files_awaiting_review(db, share):
+        share.pending_added_notice = None
     _start_expiry_clock(share)
     if share.kind == ShareKind.outbound:
         # Before the early return below: a share whose only recipients have no
@@ -277,7 +283,9 @@ def _dispatch_share_created(db: Session, share: Share, *, notify_recipients: boo
         "subject": share.subject,
         "message": share.message,
         "expires_at": share.expires_at,
-        "file_count": sum(1 for f in share.files if f.state != FileState.deleted),
+        "file_count": sum(
+            1 for f in share.files if f.state != FileState.deleted and f.approval_state == FileApprovalState.approved
+        ),
         "share_url": share_url,
     }
     recipients = db.query(User).filter(User.id.in_(notify_user_ids)).all()
@@ -327,7 +335,15 @@ def notify_approvers_pending(db: Session, share: Share) -> None:
         )
 
 
-def _notify_share_decision(db: Session, share: Share, *, category, reason: str | None) -> None:
+def _notify_share_decision(
+    db: Session,
+    share: Share,
+    *,
+    category,
+    reason: str | None,
+    template_slug: str | None = None,
+    outcome: str | None = None,
+) -> None:
     """Tell the creator their share was approved / rejected."""
     from . import notification as notif_svc
     from . import site as site_svc
@@ -343,12 +359,15 @@ def _notify_share_decision(db: Session, share: Share, *, category, reason: str |
     }
     if reason:
         payload["reason"] = reason
+    if outcome:
+        payload["outcome"] = outcome
     notif_svc.dispatch(
         db,
         user=creator,
         category=category,
         payload=payload,
         link_url=payload["share_url"],
+        template_slug=template_slug,
         email_to=creator.email,
     )
 
@@ -379,8 +398,7 @@ def create_share(
     # convention every other write site follows. See update_expiry()
     # below for the same guard at the PATCH boundary.
     if expires_at is not None:
-        if expires_at.tzinfo is not None:
-            expires_at = expires_at.astimezone(timezone.utc).replace(tzinfo=None)
+        expires_at = to_naive_utc(expires_at)
         if expires_at < utc_now():
             raise AppError(400, "EXPIRY_IN_PAST", "Expiry must be in the future.")
 
@@ -531,10 +549,21 @@ def _awaiting_scan(db: Session, share: Share) -> bool:
 
 
 def _has_downloadable_file(db: Session, share: Share) -> bool:
-    """`clean` - scanned, or released unscanned above clamd's ceiling."""
-    from ..models.file import File, FileState
+    """`clean` - scanned, or released unscanned above clamd's ceiling - and
+    released: a file awaiting its own review is withheld from the recipients,
+    so it cannot make a share ready to announce to them (audit 2026-12)."""
+    from ..models.file import File, FileApprovalState, FileState
 
-    return db.query(File.id).filter(File.share_id == share.id, File.state == FileState.clean).first() is not None
+    return (
+        db.query(File.id)
+        .filter(
+            File.share_id == share.id,
+            File.state == FileState.clean,
+            File.approval_state == FileApprovalState.approved,
+        )
+        .first()
+        is not None
+    )
 
 
 def _ready_to_announce(db: Session, share: Share) -> bool:
@@ -586,6 +615,13 @@ def announce_if_ready(db: Session, share_id: str, *, require_quiet: bool = False
     if require_quiet:
         newest = db.query(func.max(File.created_at)).filter(File.share_id == share.id).scalar()
         if newest is not None and newest > utc_now() - timedelta(seconds=ANNOUNCE_QUIET_SECONDS):
+            return False
+        # A direct upload has no row until its body is in, so "nothing
+        # uploading" missed it: a share was announced with the files that had
+        # landed and the one still arriving was never announced (C2-04).
+        from . import upload_liveness
+
+        if upload_liveness.direct_upload_in_flight(share.created_by_id):
             return False
 
     notify = bool(share.notify_on_activation)
@@ -1012,6 +1048,16 @@ def approve_share(
     from ..models.notification import NotificationCategory
     from . import share_approval as approval_svc
 
+    # Lock the share FIRST, in a transaction of its own, before reading what
+    # it holds (the shape `notify_if_downloadable` uses). `create_pending`
+    # takes the same lock to decide whether a new file needs its own review,
+    # so an upload either lands before this reads the files (and is seen, or
+    # refused below while uploading) or waits and sees the share `active` -
+    # never written `approved` against a share that is being approved, which
+    # shipped it unreviewed after the flip (audit 2026-12, B3-07).
+    if db.in_transaction():
+        db.commit()
+    db.refresh(share, with_for_update=True)
     _assert_can_decide(db, user, share)
     # Nothing may be mid-flight: `create_pending` writes a row before any byte
     # lands, so approving now would sign off on a filename and a promised size.
@@ -1124,34 +1170,31 @@ def reject_share(db: Session, *, user: User, share: Share, reason: str | None = 
     return share
 
 
-def _dispatch_files_added_after_approval(db: Session, share: Share, *, file_ids: list[str]) -> None:
-    """Files added to an approved share just became reachable - send the
-    recipients the same `share_files_added` notice `register_files_added` sends
-    for an ungated share. It was suppressed at upload time because the files
-    were not downloadable yet."""
-    if share.state != ShareState.active:
-        return
-    owner = share.created_by or db.get(User, share.created_by_id)
-    if owner is None:
-        return
-    notify = share.notify_on_activation if share.notify_on_activation is not None else True
-    if not notify:
-        return
-    _notify_recipients_files_added(db, share, actor=owner, added_count=len(file_ids))
+# The mail an owner gets when an approver discards the files they added to a
+# live share: sent under the `share_rejected` category (the owner's preference
+# for it applies), but in its own words - the share-level mail says the share
+# was not approved and its files are kept for a resubmit, and here neither is
+# true: the share stays as it was and the added files are deleted.
+ADDED_FILES_DISCARDED_SLUG = "share_files_discarded"
+# What the bell keys its headline on (`notif_bell.headline.share_rejected.<outcome>`).
+ADDED_FILES_DISCARDED_OUTCOME = "added_files_discarded"
 
 
 def _notify_added_files_decision(db: Session, share: Share, *, approved: bool, reason: str | None) -> None:
-    """Tell the owner what happened to the files they appended. Reuses the
-    share-level approved/rejected categories: from the sender's point of view it
-    is the same event ("your content was reviewed"), and inventing a second
-    template pair for it would add two locales of copy for no new information."""
+    """Tell the owner what happened to the files they appended. A release reuses
+    the share-level approved mail; a discard has a mail of its own (above)."""
     from ..models.notification import NotificationCategory
 
+    if approved:
+        _notify_share_decision(db, share, category=NotificationCategory.share_approved, reason=None)
+        return
     _notify_share_decision(
         db,
         share,
-        category=(NotificationCategory.share_approved if approved else NotificationCategory.share_rejected),
+        category=NotificationCategory.share_rejected,
         reason=reason,
+        template_slug=ADDED_FILES_DISCARDED_SLUG,
+        outcome=ADDED_FILES_DISCARDED_OUTCOME,
     )
 
 
@@ -1224,13 +1267,20 @@ def decide_added_files(
     # type and Python lists are invariant, so the narrower annotation would not
     # be assignable at the call site.
     to_purge: list[str | None] = []
+    # What is owed the recipients once these are released (`register_files_added`
+    # recorded the owner's "notify"), and spent if they are discarded.
+    owed = share.pending_added_notice or 0
     if approve:
         # Conditional UPDATE, mirroring approve_share's atomic flip: two
-        # approvers clicking at once must not both count as the decider.
+        # approvers clicking at once must not both count as the decider. Bound
+        # to the files the approver's fingerprint covered: an UPDATE is a
+        # CURRENT read, so a file the owner added after `pending` was read -
+        # even one still uploading - was released unreviewed (audit 2026-12).
         result = db.execute(
             update(File)
             .where(
                 File.share_id == share.id,
+                File.id.in_(pending),
                 File.approval_state == FileApprovalState.pending_review,
             )
             .values(approval_state=FileApprovalState.approved)
@@ -1247,13 +1297,20 @@ def decide_added_files(
             metadata={"creator_id": share.created_by_id, "file_ids": pending, "decided_at": now.isoformat()},
             request=request,
         )
-        _dispatch_files_added_after_approval(db, share, file_ids=pending)
+        # The recipients are told through the owed notice, which waits for
+        # anything still being scanned and for the share's own announcement
+        # (the route runs `notify_after_commit`). Mailing from here ignored the
+        # owner's "notify" choice and linked to a scan still in progress.
+        if owed:
+            share.pending_added_notice = max(owed, len(pending))
+            db.flush()
     else:
         reason = (reason or "").strip()[:_REJECTION_REASON_MAX] or None
         for f in (
             db.query(File)
             .filter(
                 File.share_id == share.id,
+                File.id.in_(pending),
                 File.approval_state == FileApprovalState.pending_review,
                 # A quarantined file stays where the AV put it: its locator is
                 # the quarantine copy, and hard_delete refuses to unlink that.
@@ -1272,6 +1329,8 @@ def decide_added_files(
             )
             if locator:
                 to_purge.append(locator)
+        if owed:
+            share.pending_added_notice = owed - len(pending) if owed > len(pending) else None
         db.flush()
         record_audit_event(
             db,
@@ -1422,6 +1481,10 @@ def update_share_limit(
     """
     if share.created_by_id != user.id and user.role != UserRole.admin:
         raise AppError(403, "FORBIDDEN", "You cannot edit this share.")
+    # Locked, as `public_link.update_limit` is: a download decrementing between
+    # this read and the write below would otherwise be handed back (audit
+    # 2026-12, B3-08).
+    db.refresh(share, with_for_update=True)
     if share.state != ShareState.active:
         raise AppError(
             409,
@@ -1491,8 +1554,7 @@ def update_share_expiry(
         )
     if new_expires_at is not None:
         # Normalise to naive UTC (matches DB convention).
-        if new_expires_at.tzinfo is not None:
-            new_expires_at = new_expires_at.astimezone(timezone.utc).replace(tzinfo=None)
+        new_expires_at = to_naive_utc(new_expires_at)
         if new_expires_at < utc_now():
             raise AppError(
                 400,
@@ -1639,7 +1701,27 @@ def register_files_added(
     # first batch, since files attach at upload time - this IS the announcement,
     # not a "files were added" follow-up. Sending both would tell the recipient
     # about a share and then immediately about an addition to it.
-    if announce_if_ready(db, share.id):
+    announced = announce_if_ready(db, share.id)
+
+    # A file added to an ALREADY-approved share is held for its own decision, so
+    # the recipients must not hear about it - they would be told about content
+    # they get 409 on. Ping the approvers, whether or not the share's own
+    # announcement is still owed: that return came first, and a share approved
+    # before its files landed left its added files with nobody told to decide
+    # (audit 2026-12, B3-05). The owner's "notify" choice is kept as an owed
+    # notice, delivered by `notify_if_downloadable` once the files are released
+    # and scanned - or spent by the share's own announcement, which then counts
+    # them (B3-06).
+    from . import share_approval as approval_svc
+
+    if added_count > 0 and approval_svc.files_awaiting_review(db, share):
+        notify_approvers_pending(db, share)
+        if notify and share.state == ShareState.active:
+            share.pending_added_notice = (share.pending_added_notice or 0) + added_count
+        db.flush()
+        return share
+
+    if announced:
         return share
     # Still owed but not ready (the scan has not finished): the announcement
     # fires later, from the scan trigger or the sweep, and counts these files.
@@ -1650,16 +1732,7 @@ def register_files_added(
     # Never for a share still awaiting approval: the recipients cannot see it
     # yet, and telling them files were added to something they have no access
     # to is both confusing and a disclosure of the share's existence.
-    #
-    # A file added to an ALREADY-approved share is held for its own decision, so
-    # the recipients must not hear about it either - they would be told about
-    # content they get 409 on. Ping the approvers instead; the recipient notice
-    # fires from `decide_added_files` once the file is released.
-    from . import share_approval as approval_svc
-
-    if added_count > 0 and approval_svc.files_awaiting_review(db, share):
-        notify_approvers_pending(db, share)
-    elif notify and added_count > 0 and share.state == ShareState.active:
+    if notify and added_count > 0 and share.state == ShareState.active:
         if _ready_to_announce(db, share):
             _notify_recipients_files_added(db, share, actor=user, added_count=added_count)
         else:
@@ -1676,10 +1749,14 @@ def _deliver_pending_added_notice(db: Session, share: Share) -> bool:
     """Send an owed "files added" notice once everything on the share can be
     downloaded. Claimed by a conditional UPDATE, so of two callers racing
     exactly one sends. Returns True if this call sent it."""
+    from . import share_approval as approval_svc
+
     count = share.pending_added_notice
     if not count or share.state != ShareState.active:
         return False
-    if not _ready_to_announce(db, share):
+    # Files still awaiting review are part of what is owed: their notice goes
+    # out once an approver has released them (B3-06).
+    if not _ready_to_announce(db, share) or approval_svc.files_awaiting_review(db, share):
         return False
     claimed = updated_rows(
         db.execute(

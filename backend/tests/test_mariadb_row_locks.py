@@ -480,3 +480,110 @@ def test_the_decision_locks_the_share_before_it_reads(mariadb, owed_share):
         assert "FROM shares" in first and "FOR UPDATE" in first.upper(), statements
     finally:
         conn.close()
+
+
+# ---- The scan-guard allowlist: one CSV row, many admins ---------------------
+# Every add/remove is a read-modify-write of `app_settings['scan_guard.allowlist']`
+# under `SELECT ... FOR UPDATE`. On the app's engine (`innodb_snapshot_isolation`
+# OFF, as in production), so a lock on a row changed after the first read is
+# granted rather than refused with 1020.
+
+_ALLOWLIST = "scan_guard.allowlist"
+
+
+@pytest.fixture
+def no_allowlist(mariadb, monkeypatch):
+    """No allowlist row before or after; Redis (`clear_counters`) stubbed."""
+
+    class _Inert:
+        def __getattr__(self, _name):
+            return lambda *_a, **_kw: None
+
+        def pipeline(self):
+            return self
+
+        def execute(self):
+            return [0]
+
+    monkeypatch.setattr("app.redis_client.get_redis", lambda: _Inert())
+    _drop_allowlist(mariadb)
+    yield
+    _drop_allowlist(mariadb)
+
+
+def _drop_allowlist(mariadb) -> None:
+    with mariadb.begin() as c:
+        c.execute(sa.text("DELETE FROM app_settings WHERE `key` = :k"), {"k": _ALLOWLIST})
+        c.execute(sa.text("DELETE FROM audit_log WHERE event_type = 'ip_allowlisted' AND target_id = 'scan_guard'"))
+
+
+@_SKIP
+def test_an_allowlist_add_keeps_the_entry_committed_before_its_lock(mariadb, no_allowlist):
+    """Admin B's request read the settings table first (the 2FA gate loads the
+    request cache), admin A then committed an entry, and B's add took the row
+    lock and rebuilt the CSV from the CACHED value - erasing A's entry although
+    A got a 200 and an `ip_allowlisted` audit row. Under REPEATABLE READ only
+    the locking read sees A's commit, so the write must be built from it."""
+    from app.database import engine
+    from app.services import scan_guard as sg
+    from app.services import settings as settings_svc
+
+    with Session(bind=engine) as setup:
+        sg.allowlist_add(setup, entry="198.51.100.1", actor=None)
+        setup.commit()
+
+    with Session(bind=engine) as a, Session(bind=engine) as b:
+        settings_svc.enable_request_cache(b)
+        assert sg.allowlist_entries(b)["entries"] == ["198.51.100.1/32"]
+        sg.allowlist_add(a, entry="198.51.100.2", actor=None)
+        a.commit()
+        sg.allowlist_add(b, entry="198.51.100.3", actor=None)
+        b.commit()
+
+    with Session(bind=engine) as check:
+        assert sg.allowlist_entries(check)["entries"] == ["198.51.100.1/32", "198.51.100.2/32", "198.51.100.3/32"]
+
+
+@_SKIP
+def test_a_concurrent_first_allowlist_insert_answers_conflict_retry(mariadb, no_allowlist):
+    """With no row yet, both `FOR UPDATE`s take the same gap lock and both
+    INSERTs wait on the other's: InnoDB aborts one with 1213, an
+    OperationalError, which answered 500 where the docs promise 409
+    CONFLICT_RETRY (the unique key only decides it under READ COMMITTED).
+    Deterministic without sleeps: whichever INSERT comes second completes the
+    cycle, so exactly one of the two fails, whatever the interleaving."""
+    import threading
+
+    from app.database import engine
+    from app.middleware.errors import AppError
+    from app.routers.admin.scan_guard import _allowlist_race_is_a_conflict
+    from app.services import scan_guard as sg
+
+    outcomes: dict[str, tuple] = {}
+
+    def _write(name: str, db: Session, entry: str) -> None:
+        try:
+            with _allowlist_race_is_a_conflict(db):
+                sg._allowlist_write(db, [entry], actor=None)
+                db.commit()
+            outcomes[name] = ("ok",)
+        except AppError as e:
+            outcomes[name] = (e.code, getattr(getattr(e.__context__, "orig", None), "args", (None,))[0])
+        except Exception as e:  # reported in the assertion below
+            outcomes[name] = ("raised", repr(e))
+
+    a, b = Session(bind=engine), Session(bind=engine)
+    try:
+        for db in (a, b):
+            db.execute(sa.text("SET SESSION innodb_lock_wait_timeout = 10"))
+        assert sg._lock_allowlist_row(a) is None
+        assert sg._lock_allowlist_row(b) is None
+        thread = threading.Thread(target=_write, args=("a", a, "198.51.100.1/32"))
+        thread.start()
+        _write("b", b, "198.51.100.2/32")
+        thread.join(timeout=30)
+    finally:
+        a.close()
+        b.close()
+
+    assert sorted(outcomes.values()) == [("CONFLICT_RETRY", 1213), ("ok",)], outcomes

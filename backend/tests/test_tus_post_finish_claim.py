@@ -233,3 +233,92 @@ def test_another_upload_cannot_take_over_a_claimed_file(make_user, db, monkeypat
     assert Path(row.storage_path).read_bytes() == b"GOOD"
     assert (tus_dir / "uploadB").read_bytes() == b"EVIL"
     assert scans == [("av_scan_file", _FILE_ID)]
+
+
+def test_terminating_the_other_upload_mid_finalize_leaves_the_file_alone(
+    make_user, db, session_factory, monkeypatch, tmp_path
+):
+    """Left over from B2-02: the client abandons upload B while upload A of the
+    same file is mid-copy. post-terminate read `state == uploading`, marked the
+    row `deleted` and released its quota; A's flip then set it back to
+    `ready_unscanned` - a stored file charged to nobody."""
+    from app.services import quota as quota_svc
+
+    owner, share, _tus_dir, scans = _uploading(db, make_user, monkeypatch, tmp_path)
+    released: list[int] = []
+    monkeypatch.setattr(quota_svc, "release_bytes", lambda *, user_id, bytes_to_free: released.append(bytes_to_free))
+    backend = sb.get_storage_backend()
+    real_finalize = backend.finalize
+
+    def b_is_terminated_during_as_copy(src: str, locator: str) -> None:
+        monkeypatch.setattr(backend, "finalize", real_finalize)
+        other = session_factory()
+        try:
+            tus_hooks.handle_post_terminate(other, _post_finish(owner.id, share.id, "uploadB", 4, "post-terminate"))
+        finally:
+            other.close()
+        real_finalize(src, locator)
+
+    monkeypatch.setattr(backend, "finalize", b_is_terminated_during_as_copy)
+
+    tus_hooks.handle_post_finish(db, _post_finish(owner.id, share.id, "uploadA", 4))
+
+    db.expire_all()
+    row = db.get(File, _FILE_ID)
+    assert (row.state, Path(row.storage_path).read_bytes()) == (FileState.ready_unscanned, b"GOOD")
+    assert released == [], "the quota of a file that was being stored was released"
+    assert scans == [("av_scan_file", _FILE_ID)]
+
+
+def test_terminating_an_unclaimed_upload_still_ends_the_row(make_user, db, monkeypatch, tmp_path):
+    """The control: nothing claimed the row, so the terminate is the end of it."""
+    from app.services import quota as quota_svc
+
+    owner, share, _tus_dir, _scans = _uploading(db, make_user, monkeypatch, tmp_path)
+    released: list[int] = []
+    monkeypatch.setattr(quota_svc, "release_bytes", lambda *, user_id, bytes_to_free: released.append(bytes_to_free))
+
+    tus_hooks.handle_post_terminate(db, _post_finish(owner.id, share.id, "uploadA", 4, "post-terminate"))
+    tus_hooks.handle_post_terminate(db, _post_finish(owner.id, share.id, "uploadA", 4, "post-terminate"))
+
+    db.expire_all()
+    assert db.get(File, _FILE_ID).state == FileState.deleted
+    assert released == [4]
+
+
+def test_tusds_retry_after_the_commit_was_lost_finishes_the_file(make_user, db, monkeypatch, tmp_path):
+    """B2-07: the move went through, the commit after it did not. The working
+    file is consumed, so the retry answered UPLOAD_MISSING and the row stayed
+    `uploading` - for the stale sweep to delete - while tusd had told the
+    uploader the upload succeeded."""
+    owner, share, tus_dir, scans = _uploading(db, make_user, monkeypatch, tmp_path)
+    tus_hooks.handle_pre_finish(db, _post_finish(owner.id, share.id, "uploadA", 4, "pre-finish"))
+    real_commit, calls = db.commit, []
+
+    def commit_fails_after_the_claim():
+        calls.append(1)
+        if len(calls) == 2:  # 1: finalize's claim; 2: post-finish's own
+            raise RuntimeError("lost connection")
+        real_commit()
+
+    monkeypatch.setattr(db, "commit", commit_fails_after_the_claim)
+    with pytest.raises(RuntimeError):
+        tus_hooks.handle_post_finish(db, _post_finish(owner.id, share.id, "uploadA", 4))
+    db.rollback()
+    monkeypatch.setattr(db, "commit", real_commit)
+    db.expire_all()
+    assert db.get(File, _FILE_ID).state == FileState.uploading and not (tus_dir / "uploadA").exists()
+
+    # Another upload's hook may not finish it in the claiming upload's stead.
+    with pytest.raises(AppError) as other:
+        tus_hooks.handle_post_finish(db, _post_finish(owner.id, share.id, "uploadC", 4))
+    db.rollback()
+    assert other.value.code == "UPLOAD_MISSING"
+    assert db.get(File, _FILE_ID).state == FileState.uploading
+
+    tus_hooks.handle_post_finish(db, _post_finish(owner.id, share.id, "uploadA", 4))
+
+    db.expire_all()
+    row = db.get(File, _FILE_ID)
+    assert (row.state, Path(row.storage_path).read_bytes()) == (FileState.ready_unscanned, b"GOOD")
+    assert scans == [("av_scan_file", _FILE_ID)]

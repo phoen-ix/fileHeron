@@ -5,7 +5,8 @@ Both actions require an `infected` file. Both audit with the admin as
 actor and a free-text reason that the admin types into the SPA confirm
 dialog (10-500 chars, validated at the schema layer).
 
-Caller commits in both operations.
+Caller commits in both operations; after a purge's commit it unlinks the
+returned locator through `file.purge_locators`.
 """
 
 from __future__ import annotations
@@ -220,19 +221,19 @@ def _state_before_the_flag(share: Share, revoke: dict) -> ShareState:
     return ShareState.pending_approval if recorded == ShareState.pending_approval.value else ShareState.active
 
 
-def purge(db: Session, *, admin: User, file: File, request=None) -> None:
-    """Unlink the quarantined bytes from disk and transition the file
-    row to ``state=deleted`` so it disappears from /admin/quarantine
-    (which filters to ``state=infected``). The ``file_quarantine_purged``
-    audit row preserves the history; /admin/file-history still surfaces
-    the row under state=deleted."""
+def purge(db: Session, *, admin: User, file: File, request=None) -> str | None:
+    """Transition the file row to ``state=deleted`` so it disappears from
+    /admin/quarantine (which filters to ``state=infected``), and RETURN the
+    quarantined bytes' locator for the caller to unlink after its commit via
+    ``file.purge_locators``, which records a failed unlink as
+    ``file_purge_failed``. Unlinking here, before the commit, with a failure
+    downgraded to a warning left infected bytes no row and no sweeper
+    names (audit 2026-12). The ``file_quarantine_purged`` audit row preserves
+    the history; /admin/file-history still surfaces the row under
+    state=deleted."""
     _refuse_unless_infected(file)
 
-    if file.storage_path:
-        try:
-            get_storage_backend().delete(file.storage_path)
-        except Exception as e:
-            logger.warning("purge: could not delete %s: %s", file.storage_path, e)
+    locator = file.storage_path
     file.storage_path = None
     file.state = FileState.deleted
     db.flush()
@@ -251,3 +252,4 @@ def purge(db: Session, *, admin: User, file: File, request=None) -> None:
         request=request,
     )
     tell_uploader(db, file=file, category=NotificationCategory.file_quarantine_purged, actor=admin)
+    return locator

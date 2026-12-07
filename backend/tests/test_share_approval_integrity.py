@@ -755,6 +755,29 @@ def test_the_fingerprint_moves_when_the_bytes_land(db, make_user):
     assert approval_svc.content_fingerprint(db, share) != before
 
 
+@pytest.mark.parametrize(("verdict", "moves"), [(FileState.clean, False), (FileState.infected, True)])
+def test_a_scan_verdict_moves_the_fingerprint_only_when_it_finds_something(db, make_user, verdict, moves):
+    """approve_share decides on a fresh view under the share lock (B3-07), so a
+    file whose scan finished while the approver looked made every approval 409
+    CONTENT_CHANGED - for the very bytes they had reviewed. A clean verdict is
+    not a content change; an infected one is."""
+    creator = make_user(email="emp@test.local", role=UserRole.employee, password=PW)
+    rec = make_user(email="rec@test.local", role=UserRole.employee, password=PW)
+    _enable(db)
+    share = _make_share(db, creator, rec)
+    f = _attach_file(db, share, creator.id, file_id=9101)
+    f.state = FileState.ready_unscanned
+    db.commit()
+    db.refresh(share)
+    before = approval_svc.content_fingerprint(db, share)
+
+    f.state = verdict
+    db.commit()
+    db.refresh(share)
+
+    assert (approval_svc.content_fingerprint(db, share) != before) is moves
+
+
 # --- outbound_to_clients must see group recipients ---------------------------
 
 

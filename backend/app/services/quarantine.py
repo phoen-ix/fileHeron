@@ -2,7 +2,7 @@
 
 Steps:
 1. Move the on-disk file from STORAGE_ROOT/.../{file_id}.bin to
-   QUARANTINE_DIR/{share-uuid}/{original_filename}.
+   QUARANTINE_DIR/{share-uuid}/{file_id}__{original_filename}.
 2. Update files row → state=infected (storage_path stays so admins can
    inspect / re-scan).
 3. Revoke the parent share + every public link on it.
@@ -58,11 +58,13 @@ def quarantine_file(db: Session, *, file: File, signature: str | None = None) ->
     src_loc = file.storage_path if (file.storage_path and backend.exists(file.storage_path)) else None
     dest_loc: str | None = None
     if src_loc is not None:
-        dest_loc = backend.quarantine_locator(file.share_id, _safe_filename(file.original_filename))
-        # If a stale name collision exists (re-quarantine of same name),
-        # append the file id to disambiguate. Not a hot path; readability wins.
-        if backend.exists(dest_loc):
-            dest_loc = backend.quarantine_locator(file.share_id, f"{file.id}__{_safe_filename(file.original_filename)}")
+        # Named by the file id, always. This was the bare filename with the id
+        # added only when that name was taken - a check-then-move that was safe
+        # only while every quarantine ran on the worker's one event loop. It
+        # runs in a thread now (the move is a full copy), so two files of the
+        # same name on one share could both find the name free and the second
+        # move would overwrite the first's quarantined bytes.
+        dest_loc = backend.quarantine_locator(file.share_id, f"{file.id}__{_safe_filename(file.original_filename)}")
 
     # Phase 1: mark infected + revoke the share + audit, and COMMIT FIRST - with
     # storage_path still at the original location. This is the security-critical

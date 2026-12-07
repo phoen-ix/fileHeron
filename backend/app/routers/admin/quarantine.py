@@ -21,6 +21,7 @@ from ...schemas.quarantine import (
     QuarantineActionRequest,
 )
 from ...services import av_scan as av_scan_svc
+from ...services import file as file_svc
 from ...services import file_encryption
 from ...services import quarantine_admin as quarantine_admin_svc
 from ...services import share as share_svc
@@ -104,8 +105,9 @@ def admin_quarantine_purge(
     file_quarantine_purged audit row records the actor + file
     metadata; that's enough provenance."""
     file = _get_infected_file_or_404(db, file_id)
-    quarantine_admin_svc.purge(db, admin=admin, file=file, request=request)
+    locator = quarantine_admin_svc.purge(db, admin=admin, file=file, request=request)
     db.commit()
+    file_svc.purge_locators(db, [locator], reason="quarantine_purge")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

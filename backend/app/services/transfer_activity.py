@@ -10,8 +10,10 @@ Drives the postpone-update drain decision + the admin dialog. Two signals:
   the local-filesystem backend; an S3 backend serves bytes via a 307 redirect the
   backend never sees (documented caveat).
 
-- **Uploads**: the DB is the source - `files.state == uploading` (TUS). Direct
-  uploads are synchronous and never linger in that state.
+- **Uploads**: the DB is the source - `files.state == uploading` (TUS). A direct
+  upload's row is `uploading` while its bytes are moved into storage (seconds);
+  while its body is still arriving it has no row -
+  `upload_liveness.direct_upload_in_flight` is the signal for that window.
 
 Redis access is best-effort, but "best-effort" is not one posture here - the two
 marks answer different questions and fail in opposite directions:

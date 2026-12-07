@@ -1,0 +1,12 @@
+{% extends "layout.html.j2" %}
+{% import "_components.html.j2" as ui %}
+{% block subject %}Files you added to a share were not approved{% endblock %}
+{% block content %}
+  {% set title = subject if subject else "Files you added were not approved" %}
+  {{ ui.eyebrow("Added files removed") }}
+  {{ ui.headline(title, size="lg") }}
+  {% call ui.para() %}The files you added to this share were reviewed, not approved, and removed.{% endcall %}
+  {% if reason %}{% call ui.quote() %}<strong>Reason:</strong> {{ reason }}{% endcall %}{% endif %}
+  {% call ui.note(gap=24) %}The rest of the share is unchanged and stays available to its recipients.{% endcall %}
+  {{ ui.button(share_url, "Open the share") }}
+{% endblock %}

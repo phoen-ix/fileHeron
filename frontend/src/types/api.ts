@@ -359,6 +359,16 @@ export interface ShareResponse {
   external_recipients?: string[];
   /** Whether those addresses are mailed the link - the sender's choice. */
   external_recipients_emailed?: boolean;
+  /** Per address, whether the link mail went out (B3-10): `emailed`, `pending`
+   *  (goes out with the announcement), `not_sent` (it did not, and will not by
+   *  itself) or `not_requested` (the sender sends the link themselves). */
+  external_recipient_status?: ExternalRecipientStatus[];
+}
+
+export interface ExternalRecipientStatus {
+  email: string;
+  link_status: 'emailed' | 'pending' | 'not_sent' | 'not_requested';
+  emailed_at?: string | null;
 }
 
 export interface PublicLinkSummary {

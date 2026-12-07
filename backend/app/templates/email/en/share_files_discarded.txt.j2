@@ -1,0 +1,9 @@
+Hi {{ recipient_name|default("there") }},
+
+The files you added to your share{% if subject %} "{{ subject }}"{% endif %} were not approved and have been removed.
+{% if reason %}
+Reason: {{ reason }}
+{% endif %}
+The rest of the share is unchanged and stays available to its recipients: {{ share_url }}
+
+- {{ app_name }}

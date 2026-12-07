@@ -180,7 +180,9 @@ def test_the_locator_survives_a_failed_commit(db, make_user, tmp_path, monkeypat
 
 @pytest.mark.asyncio
 async def test_the_stale_upload_sweeper_can_act_on_that_row(db, make_user, tmp_path):
-    """The recovery the durable locator exists to enable, end to end."""
+    """The recovery the durable locator exists to enable, end to end: a copy
+    cut short is found and deleted (a whole one is completed instead -
+    test_cleanup_stale_uploads.py)."""
     from datetime import timedelta
 
     from app.utils.timeutil import utc_now
@@ -191,7 +193,7 @@ async def test_the_stale_upload_sweeper_can_act_on_that_row(db, make_user, tmp_p
     db.add(sh)
     db.flush()
     blob = tmp_path / "orphan.bin"
-    blob.write_bytes(b"x" * 50)
+    blob.write_bytes(b"x" * 30)  # the move was cut short of the 50 bytes
     db.add(
         File(
             id="00000000-0000-0000-0000-00000000fin2",

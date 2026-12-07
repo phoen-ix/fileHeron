@@ -14,6 +14,13 @@ job is the DB-side reaper: it finds `files` rows stuck in `uploading` past
 `deleted`, and - when the share has no usable file left - flips the share to
 `failed` so it drops out of the active sent folder.
 
+A stuck row whose locator already holds ALL of its bytes is completed instead
+(`ready_unscanned`, then scanned): finalize commits the locator before the
+move and flips the state only after it, so a commit that failed after the move
+left a whole upload - one tusd had already reported as done - in `uploading`,
+and this job deleted it and failed its share (audit 2026-12, B2-07). A partial
+copy still reaps.
+
 Quota: we intentionally do NOT release_bytes here. Some abandoned rows never
 reserved any (no tus_upload_id / no bytes on disk), so releasing would
 over-credit; the hourly `quota_reconcile` recomputes used-bytes from disk and
@@ -34,6 +41,7 @@ from ..database import SessionLocal
 from ..models.audit_log import AuditEventType
 from ..models.file import File, FileState
 from ..models.share import Share, ShareState
+from ..services import file as file_svc
 from ..services import job_queue
 from ..services.audit import record_audit_event
 from ..services.cron_tracker import exc_summary, mark_failed, track_cron
@@ -129,7 +137,13 @@ async def cleanup_stale_uploads(_ctx) -> dict:
         # once, after reaping its stale files.
         share_ids = {f.share_id for f in stale}
 
+        now = utc_now()
+        completed: list[str] = []
         for f in stale:
+            if file_svc.stored_whole(f):
+                file_svc.mark_finalized(db, file=f, when=now, completed_by="cleanup_stale_uploads")
+                completed.append(f.id)
+                continue
             unlink_failures.extend(_unlink_partial_bytes(f))
             f.state = FileState.deleted
             record_audit_event(
@@ -148,7 +162,6 @@ async def cleanup_stale_uploads(_ctx) -> dict:
 
         db.flush()
 
-        now = utc_now()
         for share_id in share_ids:
             share = db.query(Share).filter(Share.id == share_id).first()
             if share is None or share.state != ShareState.active:
@@ -187,6 +200,8 @@ async def cleanup_stale_uploads(_ctx) -> dict:
             shares_failed += 1
 
         db.commit()
+        if completed:
+            await job_queue.aenqueue_many([("av_scan_file", (fid,), {}) for fid in completed])
 
         # Recover scans that never completed: re-enqueue ready_unscanned files
         # stuck past _RESCAN_STUCK_AFTER_MIN.
@@ -248,17 +263,20 @@ async def cleanup_stale_uploads(_ctx) -> dict:
         given_up_cutoff = utc_now() - timedelta(hours=_SCAN_GIVEN_UP_AFTER_H)
         persistently_failing = [f.id for f in stuck if f.finalized_at is not None and f.finalized_at < given_up_cutoff]
 
-        if files_reaped or shares_failed or rescans_requeued:
+        if files_reaped or shares_failed or rescans_requeued or completed:
             logger.info(
-                "cleanup_stale_uploads: scanned=%d files_reaped=%d shares_failed=%d rescans_requeued=%d",
+                "cleanup_stale_uploads: scanned=%d files_reaped=%d files_completed=%d shares_failed=%d "
+                "rescans_requeued=%d",
                 scanned,
                 files_reaped,
+                len(completed),
                 shares_failed,
                 rescans_requeued,
             )
         out = {
             "scanned": scanned,
             "files_reaped": files_reaped,
+            "files_completed": len(completed),
             "shares_failed": shares_failed,
             "rescans_requeued": rescans_requeued,
         }

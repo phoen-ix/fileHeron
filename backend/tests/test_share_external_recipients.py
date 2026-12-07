@@ -538,3 +538,80 @@ def test_the_link_mail_waits_for_the_scan(db, make_user, sent):
     share_svc.announce_if_ready(db, share.id)
     db.commit()
     assert [m["to"] for m in _link_mails(sent)] == ["ext@example.com"]
+
+
+# ---- B3-10 / F2-15: what the share page says about each address ------------
+
+
+async def _page(client, login_as, share_id):
+    token, _ = await login_as("emp@test.local", PW)
+    resp = await client.get(f"/api/shares/{share_id}", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+@pytest.mark.asyncio
+async def test_the_page_says_pending_until_the_link_goes_out_then_emailed(db, make_user, client, login_as, sent):
+    """It said "link emailed" from the moment the share was created - while
+    the files were still arriving, being scanned or held for approval."""
+    sender, share, _token = _external_share(db, make_user)
+
+    before = await _page(client, login_as, share.id)
+    land_file(db, share, sender)
+    share_svc.announce_if_ready(db, share.id)
+    db.commit()
+    after = await _page(client, login_as, share.id)
+
+    assert [(s["email"], s["link_status"], s["emailed_at"]) for s in before["external_recipient_status"]] == [
+        ("ext@example.com", "pending", None)
+    ]
+    ((email, status, emailed_at),) = [
+        (s["email"], s["link_status"], s["emailed_at"]) for s in after["external_recipient_status"]
+    ]
+    assert (email, status) == ("ext@example.com", "emailed") and emailed_at is not None
+    assert after["external_recipients"] == ["ext@example.com"]
+
+
+@pytest.mark.asyncio
+async def test_a_send_skipped_for_want_of_a_link_reads_not_sent_and_is_audited(db, make_user, client, login_as, sent):
+    from app.models.audit_log import AuditEventType, AuditLog
+
+    sender, share, _token = _external_share(db, make_user)
+    link = public_link_svc.get_active_link_for_share(db, share.id)
+    public_link_svc.revoke(db, actor=sender, link=link)
+    db.commit()
+    land_file(db, share, sender)
+    share_svc.announce_if_ready(db, share.id)
+    db.commit()
+
+    page = await _page(client, login_as, share.id)
+
+    assert [s["link_status"] for s in page["external_recipient_status"]] == ["not_sent"]
+    assert page["external_recipients_emailed"] is True, "the flag stays the sender's choice"
+    row = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.share_external_link_not_sent.value).one()
+    assert (row.target_id, row.extra) == (share.id, {"addresses": 1, "reason": "no_public_link"})
+
+
+@pytest.mark.asyncio
+async def test_a_declined_link_mail_reads_not_requested(db, make_user, client, login_as, sent):
+    share = _share_with(db, make_user, notify_recipients=True, email_external_link=False)
+
+    page = await _page(client, login_as, share.id)
+
+    assert [s["link_status"] for s in page["external_recipient_status"]] == ["not_requested"]
+    assert page["external_recipients_emailed"] is False
+
+
+def test_the_status_names_match_the_api_schema():
+    import typing
+
+    from app.schemas.share import ExternalRecipientStatus
+
+    declared = set(typing.get_args(ExternalRecipientStatus.model_fields["link_status"].annotation))
+    produced = {
+        external_svc.LINK_EMAILED,
+        external_svc.LINK_PENDING,
+        external_svc.LINK_NOT_SENT,
+        external_svc.LINK_NOT_REQUESTED,
+    }
+    assert declared == produced

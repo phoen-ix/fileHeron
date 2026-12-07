@@ -308,7 +308,8 @@ def handle_post_finish(db: Session, body: dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 # post-terminate - upload was abandoned. Release the quota reservation, mark
 # the file row deleted (not finalized). The bytes that did land in tusd's
-# working dir are cleaned up by tusd itself.
+# working dir are cleaned up by tusd itself. Not once an upload has claimed
+# the row (finalize_to_disk committed its locator).
 # ---------------------------------------------------------------------------
 
 
@@ -321,17 +322,34 @@ def handle_post_terminate(db: Session, body: dict[str, Any]) -> None:
         logger.warning("post-terminate with invalid envelope; cannot reconcile quota")
         return
 
-    file_row = db.query(File).filter(File.id == envelope["file_id"]).one_or_none()
-    if file_row is None:
+    # Conditional on nobody having claimed the row. Pre-create is idempotent
+    # (accepted residual #1), so one file can have two tus uploads: the one the
+    # client abandons can be terminated while the other is mid-finalize. A
+    # plain `state == uploading` read let that terminate mark the row
+    # `deleted` and release its quota while the bytes were being moved in -
+    # and finalize's flip then set it back to `ready_unscanned`, a stored file
+    # charged to nobody until quota_reconcile ran (left over from B2-02). A
+    # claimed row is finalize's to finish; if that fails, cleanup_stale_uploads
+    # completes or reaps it.
+    ended = db.execute(
+        update(File)
+        .where(
+            File.id == envelope["file_id"],
+            File.state == FileState.uploading,
+            File.storage_path.is_(None),
+        )
+        .values(state=FileState.deleted)
+        .execution_options(synchronize_session=False)
+    )
+    if not updated_rows(ended):
+        db.rollback()
         return
-    if file_row.state == FileState.uploading:
-        # Release exactly what pre-create reserved (the authorised max_size), never
-        # the client-reported Size (attacker-controllable and unbounded).
-        quota_svc.release_bytes(user_id=envelope["owner_user_id"], bytes_to_free=envelope["max_size"])
-        # Let a genuine retry of this file reserve again.
-        quota_svc.clear_reserve_marker(envelope["file_id"])
-        file_row.state = FileState.deleted
-        db.commit()
+    db.commit()
+    # Release exactly what pre-create reserved (the authorised max_size), never
+    # the client-reported Size (attacker-controllable and unbounded).
+    quota_svc.release_bytes(user_id=envelope["owner_user_id"], bytes_to_free=envelope["max_size"])
+    # Let a genuine retry of this file reserve again.
+    quota_svc.clear_reserve_marker(envelope["file_id"])
 
 
 # ---------------------------------------------------------------------------

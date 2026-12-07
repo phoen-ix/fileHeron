@@ -239,6 +239,11 @@ def is_inert(db: Session) -> bool:
     return policy_is_inert(effective_mode(db), effective_scope(db), exempt_approvers(db))
 
 
+def _content_stage(state: FileState) -> str:
+    """The part of a file's state that says something about its bytes."""
+    return "stored" if state in (FileState.ready_unscanned, FileState.clean) else state.value
+
+
 def content_fingerprint(db: Session, share: Share) -> str:
     """Digest of what an approver is actually signing off on: the live file set
     plus whether a public link is attached.
@@ -253,9 +258,16 @@ def content_fingerprint(db: Session, share: Share) -> str:
     a row with a client-declared name and size before a single byte lands, so an
     approver could echo a perfectly matching fingerprint and still sign off on
     bytes that did not exist when they looked. Size, digest and state all move
-    when the upload completes, so now it moves too."""
+    when the upload completes, so now it moves too.
+
+    A scan verdict on the same bytes is NOT a content change: `ready_unscanned`
+    and `clean` read as one stage. Since approve_share decides on a fresh view
+    under the share lock (B3-07), keying on the raw state refused every approval
+    whose file finished its scan while the approver was looking (409
+    CONTENT_CHANGED for bytes they had already seen). An infected verdict still
+    moves it."""
     parts = [
-        f"{f.id}:{f.size_bytes}:{f.sha256_hex or ''}:{f.state.value}:{f.approval_state.value}"
+        f"{f.id}:{f.size_bytes}:{f.sha256_hex or ''}:{_content_stage(f.state)}:{f.approval_state.value}"
         for f in sorted((f for f in share.files if f.state != FileState.deleted), key=lambda f: f.id)
     ]
     link_id = db.query(PublicLink.id).filter(PublicLink.share_id == share.id, PublicLink.revoked_at.is_(None)).scalar()

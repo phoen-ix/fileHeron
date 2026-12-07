@@ -447,5 +447,6 @@ def test_the_share_is_re_checked_after_the_upload():
 
     src = inspect.getsource(uploads.direct_upload)
     assert src.count("get_share_or_404") == 2
-    assert src.count("SHARE_NOT_ACTIVE") == 2
+    # Two re-checks of the share; a third answers a row ended while its bytes moved.
+    assert src.count("SHARE_NOT_ACTIVE") == 3
     assert src.count("Only the share owner can upload to it.") == 2

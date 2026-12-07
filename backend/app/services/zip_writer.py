@@ -219,16 +219,21 @@ class SizedZipStream:
     def signature(self) -> str:
         """A hex digest over everything that determines the archive's bytes.
 
-        Used as a strong ETag. A member added, removed, renamed, resized or
-        reordered changes it, and so does a change to the layout itself - which
-        is exactly what an `If-Range` needs to detect, since resuming across such
-        a change would produce a corrupt file rather than a failed download."""
+        Used as a strong ETag. A member added, removed, renamed, resized,
+        reordered or REPLACED changes it, and so does a change to the layout
+        itself - which is exactly what an `If-Range` needs to detect, since
+        resuming across such a change would produce a corrupt file rather than a
+        failed download. Replaced means another file under the same name and
+        size: the member's `cache_key` (the file id) is in the digest, or a
+        corrected same-size upload in the deleted member's slot spliced its
+        bytes onto the old archive's prefix (audit 2026-12)."""
         h = hashlib.sha256()
         h.update(f"v{LAYOUT_VERSION}|{int(self._mtime)}|".encode())
         for e in self._entries:
+            key = e.cache_key or ""
             h.update(f"{len(e.name_bytes)}:".encode())
             h.update(e.name_bytes)
-            h.update(f"|{e.size}|".encode())
+            h.update(f"|{e.size}|{len(key)}:{key}|".encode())
         return h.hexdigest()[:32]
 
     # -- layout -------------------------------------------------------------

@@ -22,9 +22,9 @@ import logging
 from sqlalchemy.orm import Session
 
 from ..middleware.errors import AppError
-from ..models.file import FileState
+from ..models.file import FileApprovalState, FileState
 from ..models.public_link import PublicLink
-from ..models.share import Share, ShareKind
+from ..models.share import Share, ShareKind, ShareState
 from ..models.share_external_recipient import ShareExternalRecipient
 from ..models.user import User, UserRole
 from ..utils.timeutil import utc_now
@@ -102,28 +102,42 @@ def add_to_share(
     return rows
 
 
-def addresses(db: Session, share_id: str) -> list[str]:
-    return [
-        email
-        for (email,) in db.query(ShareExternalRecipient.email)
-        .filter(ShareExternalRecipient.share_id == share_id)
+# One address's link mail, as the share page states it.
+LINK_EMAILED = "emailed"  # it went out (`emailed_at`)
+LINK_PENDING = "pending"  # it goes out with the share's announcement, once the files are ready
+LINK_NOT_SENT = "not_sent"  # it did not go out and will not by itself - send the link yourself
+LINK_NOT_REQUESTED = "not_requested"  # the sender chose to send the link themselves
+
+
+def statuses(db: Session, share: Share) -> list[dict]:
+    """Per address: `email`, `link_status` (above) and `emailed_at`.
+
+    The share page used to have only the sender's choice (`send_link`), which
+    it showed as "link emailed" for a share held for approval, still scanning,
+    rejected, or whose link was revoked before the announcement (B3-10).
+
+    Pending only while the announcement is still owed on a share that can
+    still make it (active, or held for approval). Anything else unstamped was
+    passed over - announced without a usable link (audited as
+    `share_external_link_not_sent`), or rejected/ended first."""
+    owed = share.notify_on_activation is not None and share.state in (ShareState.active, ShareState.pending_approval)
+    out = []
+    for row in (
+        db.query(ShareExternalRecipient)
+        .filter(ShareExternalRecipient.share_id == share.id)
         .order_by(ShareExternalRecipient.id)
         .all()
-    ]
-
-
-def any_emailed(db: Session, share_id: str) -> bool:
-    """True when the share's addresses are (to be) mailed the link - the
-    sender's per-share choice, surfaced on the share page."""
-    return (
-        db.query(ShareExternalRecipient.id)
-        .filter(
-            ShareExternalRecipient.share_id == share_id,
-            ShareExternalRecipient.send_link.is_(True),
-        )
-        .first()
-        is not None
-    )
+    ):
+        if not row.send_link:
+            status = LINK_NOT_REQUESTED
+        elif row.notified_at is not None:
+            status = LINK_EMAILED
+        elif owed:
+            status = LINK_PENDING
+        else:
+            status = LINK_NOT_SENT
+        out.append({"email": row.email, "link_status": status, "emailed_at": row.notified_at})
+    return out
 
 
 def has_any(db: Session, share_id: str) -> bool:
@@ -138,7 +152,9 @@ def send_links(db: Session, share: Share) -> int:
     Called from the share announcement, so the share is active and its files
     have landed. Nothing is sent - and the rows stay unstamped - when the link
     is gone or its URL cannot be rebuilt: a mail without a working link is
-    worse than none, and the sender can see who was never told.
+    worse than none. The skip is audited (`share_external_link_not_sent`), and
+    the share page shows those addresses as not emailed (`statuses`) - it used
+    to say "link emailed" for them, and only a log line knew (B3-10).
     """
     pending = (
         db.query(ShareExternalRecipient)
@@ -162,6 +178,20 @@ def send_links(db: Session, share: Share) -> int:
             share.id,
             len(pending),
         )
+        from ..models.audit_log import AuditEventType
+        from .audit import record_audit_event
+
+        record_audit_event(
+            db,
+            event_type=AuditEventType.share_external_link_not_sent,
+            actor_user_id=None,
+            target_type="share",
+            target_id=share.id,
+            metadata={
+                "addresses": len(pending),
+                "reason": "no_public_link" if link is None else "link_url_unavailable",
+            },
+        )
         return 0
 
     from . import email as email_svc
@@ -175,7 +205,9 @@ def send_links(db: Session, share: Share) -> int:
         "subject": share.subject,
         "message": share.message,
         "expires_at": share.expires_at,
-        "file_count": sum(1 for f in share.files if f.state != FileState.deleted),
+        "file_count": sum(
+            1 for f in share.files if f.state != FileState.deleted and f.approval_state == FileApprovalState.approved
+        ),
         "link_url": url,
         "has_password": link.password_hash is not None,
     }

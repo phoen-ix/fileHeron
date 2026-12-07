@@ -63,7 +63,7 @@ async def _release_unscanned(db, *, file_id: str, file: File, reason: str) -> di
     """Release a file without a trusted verdict: `clean` state,
     `av_unscanned = True`, and a durable audit row saying which threshold did it.
 
-    Two distinct reasons reach here, and keeping them distinct is the point:
+    Four distinct reasons reach here, and keeping them distinct is the point:
 
     - `exceeds_clamd_max_file_size` - past `CLAMD_MAX_FILE_SIZE`, the ceiling
       clamd clamps itself to whatever clamd.conf says. No verdict is obtainable,
@@ -71,6 +71,9 @@ async def _release_unscanned(db, *, file_id: str, file: File, reason: str) -> di
     - `exceeds_av_max_scan_bytes` - clamd WAS asked and answered clean, but the
       operator's trust threshold says not to record that as a verdict. The scan
       still happened, so an infected reply would have been quarantined.
+    - `encrypted_content` / `exceeds_clamd_limits` - clamd answered with one of
+      its "could not look inside" heuristics (`av_scan.UNSCANNED_VERDICT_PREFIXES`):
+      a password-protected archive or document, or an archive past its limits.
 
     fileHeron deliberately accepts uploads far larger than anything clamd will
     read, so the choice is between serving the file with an honest label and
@@ -297,6 +300,13 @@ async def _scan_file(db, _ctx, file_id: str) -> dict:
         share_svc.notify_after_commit(db, share_id)
         return {"file_id": file_id, "state": "clean"}
 
+    if result.state == "infected" and (reason := av_scan_svc.unscanned_reason(result.signature)):
+        # clamd could not read the content (an encrypted archive or document,
+        # an archive past its limits): no verdict, so served flagged
+        # `av_unscanned` rather than quarantined or called clean.
+        logger.warning("av_scan: %s could not be scanned by clamd (%s)", file_id, result.signature)
+        return await _release_unscanned(db, file_id=file_id, file=file, reason=reason)
+
     if result.state == "infected":
         # Same guard as the clean path: if the row left ready_unscanned
         # mid-scan (share expiry committed `deleted` and freed the bytes),
@@ -315,7 +325,11 @@ async def _scan_file(db, _ctx, file_id: str) -> dict:
             db.rollback()
             logger.info("av_scan: %s left ready_unscanned mid-scan; not quarantining", file_id)
             return {"file_id": file_id, "state": "superseded"}
-        quarantine_file(db, file=file, signature=result.signature)
+        # In a thread, like the scan: the move into quarantine is a full copy
+        # (the worker mounts data/files and data/quarantine separately, so
+        # the rename fails EXDEV and shutil.move copies), and on the loop it
+        # froze every other job in the process for as long as that took.
+        await asyncio.to_thread(quarantine_file, db, file=file, signature=result.signature)
         db.commit()
         logger.warning("av_scan: %s INFECTED (%s) - quarantined", file_id, result.signature)
         return {

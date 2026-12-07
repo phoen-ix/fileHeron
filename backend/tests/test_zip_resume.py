@@ -242,6 +242,20 @@ def test_the_signature_changes_when_the_member_list_does():
     assert _build(resized).signature() != base
 
 
+def test_the_signature_changes_when_a_member_is_another_file_of_the_same_name_and_size():
+    """A corrected report.pdf of the same size, uploaded after the old one was
+    deleted, takes its slot: names and sizes alone kept the ETag, so a resume
+    spliced the new file onto the old archive's prefix (audit 2026-12)."""
+
+    def build(key: str) -> SizedZipStream:
+        zs = SizedZipStream(mtime=1_700_000_000.0)
+        zs.add_stream(lambda: io.BytesIO(b"x" * 10), "report.pdf", 10, cache_key=key)
+        return zs
+
+    assert build("file-1").signature() == build("file-1").signature()
+    assert build("file-1").signature() != build("file-2").signature()
+
+
 def test_the_signature_covers_the_timestamp_and_the_layout_version():
     assert _build(mtime=1.0).signature() != _build(mtime=2.0).signature()
     from app.services import zip_writer

@@ -6,6 +6,7 @@ and group_ids. A share must have at least one of either."""
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -227,6 +228,12 @@ class PublicLinkSummary(APIBaseModel):
     created_at: datetime
 
 
+class ExternalRecipientStatus(APIBaseModel):
+    email: str
+    link_status: Literal["emailed", "pending", "not_sent", "not_requested"]
+    emailed_at: datetime | None = None
+
+
 class ShareResponse(APIBaseModel):
     id: str
     kind: ShareKind
@@ -278,9 +285,17 @@ class ShareResponse(APIBaseModel):
     # approver must see that it leaves the organisation); empty for everyone
     # else, like the co-recipients the RosterVisibility projection hides.
     external_recipients: list[str] = []
-    # Whether those addresses are (to be) mailed the link - the sender's choice
-    # at create time. Same visibility as `external_recipients`; False otherwise.
+    # Whether the sender ASKED for the link to be mailed to those addresses -
+    # the choice at create time, not whether it went out (that is
+    # `external_recipient_status`). Same visibility as `external_recipients`;
+    # False otherwise.
     external_recipients_emailed: bool = False
+    # Per address, whether the link mail went out: `link_status` is `emailed`,
+    # `pending` (goes out with the announcement, once the files are ready),
+    # `not_sent` (it did not, and will not by itself) or `not_requested` (the
+    # sender sends the link themselves). Same visibility as
+    # `external_recipients`.
+    external_recipient_status: list[ExternalRecipientStatus] = []
 
 
 class ApproveShareRequest(APIBaseModel):

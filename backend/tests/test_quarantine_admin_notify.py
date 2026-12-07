@@ -239,3 +239,44 @@ def test_the_retention_task_tells_the_uploader_too(make_user, db, tmp_path, monk
     db.expire_all()
     assert db.get(File, f.id).storage_path is None, "the task did not purge - the test proves nothing"
     assert len(_rows(db, sender.id, NotificationCategory.file_quarantine_purged)) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_retention_task_ends_the_row_like_the_admin_purge(
+    make_user, db, client, login_as, tmp_path, monkeypatch
+):
+    """The task unlinked the bytes and left the row `infected`, so it stayed on
+    the Quarantine page (and in the overview's tile, the same query) for good,
+    with a Download that 404'd and a Release that 409'd. It now ends the row as
+    the admin's purge does, and ends the rows an older release left behind
+    (audit 2026-12, B2-06/F3-07)."""
+    from app.workers import purge_old_quarantine as pq
+
+    make_user(email="ad@test.local", role=UserRole.admin, password="Pass12345678!")
+    sender = make_user(email="up@test.local", role=UserRole.employee)
+    aged = _seed_and_quarantine(db, sender, tmp_path, monkeypatch)
+    db.query(AuditLog).filter(
+        AuditLog.event_type == AuditEventType.file_quarantined.value, AuditLog.target_id == aged.id
+    ).update({"created_at": _now_naive() - timedelta(days=365)})
+    left_behind = _seed_and_quarantine(db, sender, tmp_path, monkeypatch, file_id="qn-uuid-2")
+    left_behind.storage_path = None  # what the task used to leave
+    fresh = _seed_and_quarantine(db, sender, tmp_path, monkeypatch, file_id="qn-uuid-3")
+    db.commit()
+
+    out = await pq.purge_old_quarantine(None)
+
+    db.expire_all()
+    states = {f.id: (f.state, f.storage_path is None) for f in db.query(File)}
+    assert states == {
+        aged.id: (FileState.deleted, True),
+        left_behind.id: (FileState.deleted, True),
+        fresh.id: (FileState.infected, False),
+    }
+    assert (out["purged"], out.get("ended_without_bytes")) == (1, 1)
+    token, _ = await login_as("ad@test.local", "Pass12345678!")
+    listed = await client.get(
+        "/api/admin/files", params={"state": "infected"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    assert [r["file_id"] for r in listed.json()["items"]] == [fresh.id]
+    # The row left behind was told when its bytes went; it is not told twice.
+    assert len(_rows(db, sender.id, NotificationCategory.file_quarantine_purged)) == 1

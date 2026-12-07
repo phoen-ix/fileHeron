@@ -60,6 +60,35 @@ class ScanResult:
     raw: str  # full clamd reply line for the audit log
 
 
+# clamd's "could not look inside" verdicts. `docker/clamav/clamd.conf` turns
+# them on (AlertEncryptedArchive, AlertEncryptedDoc, AlertExceedsMax): with
+# clamd's defaults a password-protected archive or document, an archive member
+# past MaxFileSize, an archive nested past MaxRecursion or holding more than
+# MaxFiles all came back "OK" - content clamd never read, stored as `clean`
+# (audit 2026-12, B2-14). They name what clamd could not scan, not malware it
+# found, so such a file is released as UNSCANNED (`av_unscanned`), never
+# quarantined. The names, read from libclamav 1.5's strings:
+# Heuristics.Encrypted.{Zip,RAR,7Zip,EGG,PDF,OLE2} and
+# Heuristics.Limits.Exceeded.{MaxFileSize,MaxScanSize,MaxFiles,MaxRecursion,
+# MaxScanTime,Email*}. Matched by prefix, so a new member of either family
+# is covered; real malware in the same archive still wins, because clamd
+# reports heuristics only when nothing else matched (HeuristicScanPrecedence
+# stays off).
+UNSCANNED_VERDICT_PREFIXES: dict[str, str] = {
+    "Heuristics.Encrypted.": "encrypted_content",
+    "Heuristics.Limits.Exceeded.": "exceeds_clamd_limits",
+}
+
+
+def unscanned_reason(signature: str | None) -> str | None:
+    """The `av_unscanned` reason for a verdict that says clamd could not read
+    the content, or None for a real detection."""
+    for prefix, reason in UNSCANNED_VERDICT_PREFIXES.items():
+        if signature and signature.startswith(prefix):
+            return reason
+    return None
+
+
 class AVUnavailableError(Exception):
     """Raised when clamd is unreachable. Caller decides whether to retry
     (worker does) or to fall through to a permissive default."""

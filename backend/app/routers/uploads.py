@@ -5,15 +5,21 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Callable, Coroutine
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
+from fastapi.routing import APIRoute
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..dependencies import get_db, require_scope
+from ..dependencies import get_actor, get_db, require_scope
 from ..middleware.errors import AppError
+from ..models.file import File as FileRow
 from ..models.file import FileState
 from ..models.share import ShareState
 from ..models.user import User
@@ -21,10 +27,11 @@ from ..schemas.upload import DirectUploadResponse, UploadInitRequest, UploadInit
 from ..services import file as file_svc
 from ..services import quota as quota_svc
 from ..services import share as share_svc
-from ..services import storage_guard
+from ..services import storage_guard, upload_liveness
 from ..services import tus_signing as ts_svc
 from ..services.storage_backend import get_storage_backend
 from ..services.tus_signing import UploadEnvelope
+from ..utils.dbresult import updated_rows
 from ..utils.timeutil import utc_now
 
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
@@ -102,7 +109,94 @@ def _absorb(sha, out, chunk: bytes) -> None:
     out.write(chunk)
 
 
-@router.post("/direct", response_model=DirectUploadResponse, status_code=status.HTTP_201_CREATED)
+def _uploader_id(request: Request) -> int | None:
+    """Who is sending this body, resolved the way the route's own dependency
+    will (`get_actor`) - None when that would refuse, and the route answers."""
+    from ..database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        return get_actor(request, request.headers.get("authorization"), db).id
+    except Exception:
+        return None
+    finally:
+        db.close()
+
+
+class _MarksUploadInFlight(APIRoute):
+    """Marks the uploader's direct upload as in flight while its body arrives.
+
+    The handler cannot do it: FastAPI reads the whole multipart body before any
+    dependency or handler runs, so by the time they do the transfer is over -
+    and until then nothing said a file was coming, and the share's announcement
+    went out without it (upload_liveness, C2-04). The mark is refreshed as
+    chunks arrive and cleared once the handler is done (its row is committed or
+    the upload failed)."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+
+        async def _handler(request: Request) -> Response:
+            user_id = await run_in_threadpool(_uploader_id, request)
+            mark = await run_in_threadpool(upload_liveness.direct_upload_started, user_id) if user_id else None
+            if user_id is None or mark is None:
+                return await handler(request)
+            inner = request.receive
+            refreshed = time.monotonic()
+
+            async def receive():
+                nonlocal refreshed
+                message = await inner()
+                if time.monotonic() - refreshed >= upload_liveness.DIRECT_MARK_REFRESH_SEC:
+                    refreshed = time.monotonic()
+                    await run_in_threadpool(upload_liveness.direct_upload_alive, user_id, mark)
+                return message
+
+            try:
+                return await handler(Request(request.scope, receive))
+            finally:
+                await run_in_threadpool(upload_liveness.direct_upload_finished, user_id, mark)
+
+        return _handler
+
+
+# Its own router, only to give the one route its route class; included into
+# `router` below, so the path is unchanged.
+_direct_router = APIRouter(route_class=_MarksUploadInFlight)
+
+
+def _abandon(db: Session, *, file_id: str, locator: str | None, user_id: int, reserved: int) -> None:
+    """End a direct upload that failed after its row was committed: the row
+    goes `deleted`, whatever reached the locator is removed, the reservation is
+    given back. Best effort - the caller is already raising. A row this cannot
+    end is left `uploading` for cleanup_stale_uploads, which reaps it: the bytes
+    are gone, so it is not whole."""
+    try:
+        db.rollback()
+        db.execute(
+            update(FileRow)
+            .where(FileRow.id == file_id, FileRow.state == FileState.uploading)
+            .values(state=FileState.deleted)
+            .execution_options(synchronize_session=False)
+        )
+        db.commit()
+    except Exception:
+        logger.warning("direct upload: could not end row %s", file_id, exc_info=True)
+        db.rollback()
+    if locator:
+        file_svc.purge_locators(db, [locator], reason="direct_upload_failed")
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+    if reserved:
+        try:
+            quota_svc.release_bytes(user_id=user_id, bytes_to_free=reserved)
+        except Exception:
+            logger.warning("direct upload: could not release reservation")
+
+
+@_direct_router.post("/direct", response_model=DirectUploadResponse, status_code=status.HTTP_201_CREATED)
 async def direct_upload(
     share_id: str = Form(...),
     file: UploadFile = File(...),
@@ -156,7 +250,7 @@ async def direct_upload(
     fd, tmp_path = tempfile.mkstemp(dir=settings.TUS_UPLOAD_DIR, suffix=".part")
     finalized = False
     locator = None
-    file_row = None
+    file_id: str | None = None
 
     # Give the pooled DB connection back before reading the body. A client
     # trickling 100 MB up a slow link held a connection out of a 10+20 pool for
@@ -211,9 +305,21 @@ async def direct_upload(
             size_bytes=received,
             relative_dir=relative_dir,
         )
-        db.flush()
-
         locator = backend.generate_locator(file_row.id, when)
+        # The row, naming its locator, is COMMITTED before the bytes move, as
+        # tus's finalize does. `create_pending` holds the share's row lock
+        # (approve_share takes it too, B3-07), and held across the move below -
+        # a full copy, or an object-store upload - it queued this uploader's
+        # parallel uploads to the share, and any approval of it, behind the
+        # copy. Committed, the `uploading` row also holds the share's
+        # announcement and its expiry while the copy runs, as a tus upload's
+        # row does. A failure below ends the row (`_abandon`); a process that
+        # dies leaves it to cleanup_stale_uploads, which finds it by the
+        # locator.
+        file_row.storage_path = locator
+        file_id = file_row.id
+        db.commit()
+
         # finalize() is the expensive one. The comment above claimed staging in
         # TUS_UPLOAD_DIR makes this a same-filesystem rename, but compose mounts
         # ./data/uploads and ./data/files as SEPARATE bind mounts - the
@@ -224,38 +330,39 @@ async def direct_upload(
         finalized = True
     except Exception:
         # Release any reservation so a finalize/persist failure can't leak quota
-        # against the user (audit L5); the DB row is rolled back by get_db.
-        if reserved:
+        # against the user (audit L5). Before the commit above the DB row is
+        # rolled back by get_db; after it, `_abandon` ends the row.
+        if file_id is not None:
+            _abandon(db, file_id=file_id, locator=locator, user_id=user_id, reserved=reserved)
+        elif reserved:
             quota_svc.release_bytes(user_id=user_id, bytes_to_free=reserved)
         raise
     finally:
         if not finalized and os.path.exists(tmp_path):
             os.unlink(tmp_path)
 
-    file_row.storage_path = locator
-    file_row.state = FileState.ready_unscanned
-    file_row.sha256_hex = sha.hexdigest()
-    file_row.finalized_at = when
-    # The bytes are already on the storage backend and cannot roll back with the
-    # transaction. If the commit below fails, the row never exists, no sweeper
-    # can find the blob (they all walk `files` rows), and the Redis reservation
-    # stays charged to the uploader until the hourly reconcile - the same shape
-    # `inbound_mail._store_attachment` compensates for (audit #2).
-    from ..database import run_after_rollback
-
-    def _compensate(loc: str = locator, n: int = reserved or 0) -> None:
-        try:
-            backend.delete(loc)
-        except Exception:
-            logger.warning("direct upload: could not drop orphaned blob %s", loc)
-        if n:
-            try:
-                quota_svc.release_bytes(user_id=user_id, bytes_to_free=n)
-            except Exception:
-                logger.warning("direct upload: could not release reservation")
-
-    run_after_rollback(db, _compensate)
-    db.commit()
+    assert file_id is not None  # set before the move, which is the only way here
+    # Conditional, like every flip out of `uploading`: the row was committed
+    # before the move, so something else may have ended it meanwhile.
+    sha256_hex = sha.hexdigest()
+    try:
+        flipped = updated_rows(
+            db.execute(
+                update(FileRow)
+                .where(FileRow.id == file_id, FileRow.state == FileState.uploading)
+                .values(state=FileState.ready_unscanned, sha256_hex=sha256_hex, finalized_at=when)
+                .execution_options(synchronize_session=False)
+            )
+        )
+        if not flipped:
+            raise AppError(409, "SHARE_NOT_ACTIVE", "The share changed while the file was being stored.")
+        db.commit()
+    except Exception:
+        # The bytes are on the storage backend and cannot roll back with the
+        # transaction: end the row, drop them, give the reservation back
+        # (audit #2) - the uploader is told the upload failed.
+        _abandon(db, file_id=file_id, locator=locator, user_id=user_id, reserved=reserved)
+        raise
 
     # Enqueue AV scan (Phase 5). Same path as the tusd post-finish hook.
     # `await` the async variant: this route is `async def`, and the
@@ -264,11 +371,14 @@ async def direct_upload(
     from ..services import job_queue
 
     try:
-        await job_queue.aenqueue("av_scan_file", file_row.id)
+        await job_queue.aenqueue("av_scan_file", file_id)
     except Exception:
         # The file is already committed; a Redis blip must not 500 a successful
         # upload. cleanup_stale_uploads re-enqueues scans for rows left in
         # ready_unscanned (mirrors the tus post-finish hook's swallow-and-log).
-        logger.warning("av scan enqueue failed for %s; stale-upload cron will recover", file_row.id)
+        logger.warning("av scan enqueue failed for %s; stale-upload cron will recover", file_id)
 
-    return DirectUploadResponse(file_id=file_row.id, size_bytes=received, sha256_hex=file_row.sha256_hex)
+    return DirectUploadResponse(file_id=file_id, size_bytes=received, sha256_hex=sha256_hex)
+
+
+router.include_router(_direct_router)

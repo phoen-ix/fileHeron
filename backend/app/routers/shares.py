@@ -21,6 +21,7 @@ from ..schemas.share import (
     BulkExpireResponse,
     CreateShareRequest,
     DecideAddedFilesRequest,
+    ExternalRecipientStatus,
     FileInShareResponse,
     FilesAddedRequest,
     GroupRecipientRef,
@@ -104,6 +105,9 @@ def _to_share_response(db: Session, share, *, viewer: User) -> ShareResponse:
             (ShareRecipientRef(kind="user", id=u.id, label=u.display_name, role=u.role.value) for u in people),
             key=lambda ref: (ref.label.casefold(), ref.id),
         )
+    # Outside addresses and whether each was mailed the link - one read, for
+    # the viewers who may see the full roster.
+    external = external_svc.statuses(db, share) if roster.may_see_full(share.id) else []
     all_files = list(share.files)
     files = [f for f in all_files if f.state != FileState.deleted]
     files_pending = [f.id for f in files if f.approval_state == FileApprovalState.pending_review]
@@ -179,8 +183,11 @@ def _to_share_response(db: Session, share, *, viewer: User) -> ShareResponse:
             else None
         ),
         files_awaiting_review=files_pending if knows_of_pending else [],
-        external_recipients=(external_svc.addresses(db, share.id) if roster.may_see_full(share.id) else []),
-        external_recipients_emailed=(roster.may_see_full(share.id) and external_svc.any_emailed(db, share.id)),
+        external_recipients=[e["email"] for e in external],
+        # The sender's choice to have the link mailed, NOT whether it went out:
+        # that is `external_recipient_status` (B3-10).
+        external_recipients_emailed=any(e["link_status"] != external_svc.LINK_NOT_REQUESTED for e in external),
+        external_recipient_status=[ExternalRecipientStatus(**e) for e in external],
     )
 
 
@@ -599,6 +606,10 @@ def decide_added_files_route(
     # Bytes go after the commit - the ordering v2.5.0 established.
     if to_purge:
         file_svc.purge_locators(db, to_purge, reason="approval_rejected")
+    # A release can complete what the recipients are owed: the share's own
+    # announcement (approved before its files landed) or a "files added"
+    # notice, each once nothing is still being scanned.
+    share_svc.notify_after_commit(db, share.id)
     db.refresh(share)
     return _to_share_response(db, share, viewer=user)
 

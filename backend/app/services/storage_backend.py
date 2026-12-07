@@ -178,8 +178,13 @@ class LocalFilesystemBackend(StorageBackend):
     def move(self, src_locator: str, dst_locator: str) -> None:
         dest = Path(dst_locator)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        # STORAGE_ROOT and QUARANTINE_DIR are same-fs by config requirement, so
-        # this is an atomic rename; shutil.move keeps a copy fallback regardless.
+        # NOT an atomic rename in the shipped deployment: docker-compose mounts
+        # data/files and data/quarantine into the containers as separate bind
+        # mounts, a rename between two mounts fails EXDEV even on one
+        # filesystem, and shutil.move falls back to copy-then-unlink. So it
+        # takes as long as copying the file (call it off the event loop), and
+        # an interruption can leave a partial copy at `dest` with the source
+        # intact - callers record the new locator only after this returns.
         shutil.move(str(src_locator), str(dest))
 
     def quarantine_locator(self, share_id: str, filename: str) -> str:

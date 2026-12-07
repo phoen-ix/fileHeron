@@ -81,13 +81,7 @@ def get_imap_settings(db: Session = Depends(get_db), _admin: User = Depends(get_
     return _settings_response(db)
 
 
-@router.put("/settings/imap", response_model=ImapSettingsResponse)
-def update_imap_settings(
-    payload: UpdateImapSettingsRequest,
-    request: Request,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
-) -> ImapSettingsResponse:
+def _write_settings(db: Session, payload: UpdateImapSettingsRequest, admin: User) -> None:
     pairs: list[tuple[str, str | None]] = [
         (K.IMAP_ENABLED, "true" if payload.enabled else "false"),
         (K.IMAP_USE_SMTP_CREDENTIALS, "true" if payload.use_smtp_credentials else "false"),
@@ -114,19 +108,75 @@ def update_imap_settings(
                 value=payload.password or None,
                 actor=admin,
             )
+
+
+@router.put("/settings/imap", response_model=ImapSettingsResponse)
+def update_imap_settings(
+    payload: UpdateImapSettingsRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> ImapSettingsResponse:
+    """A save that would send a kept password somewhere new
+    (`mail_test_gate.needs_password_again`) needs that password typed again:
+    422 MAIL_PASSWORD_REQUIRED. Under "use my outgoing email login" the form
+    cannot carry it - the SMTP password is not stored here - so the admin
+    confirms with their own instead (`confirm_password`,
+    `mail_test_gate.require_step_up`). Every refusal leaves an audit row naming
+    the target; a save that moves it records the new target."""
+    saved = imap_config.resolve_imap_config(db)
+    _write_settings(db, payload, admin)
+    # Compared on the config these writes resolve to (env fallbacks included).
+    target = imap_config.resolve_imap_config(db)
+    stepped_up = False
+    if mail_test_gate.needs_password_again(
+        saved, target, carried=not payload.use_smtp_credentials and bool(payload.password)
+    ):
+        # Roll the writes back first: a refusal commits its audit row before it
+        # raises (the AppError's rollback took the trace otherwise), and the
+        # refused save must not ride that commit.
+        db.rollback()
+        if not payload.use_smtp_credentials:
+            mail_test_gate.record(
+                db,
+                admin=admin,
+                request=request,
+                event_type=AuditEventType.imap_config_changed,
+                target_id="imap",
+                target=target,
+                outcome="refused_password_required",
+            )
+            db.commit()
+            raise AppError(422, "MAIL_PASSWORD_REQUIRED", mail_test_gate.PASSWORD_AGAIN)
+        mail_test_gate.require_step_up(
+            db,
+            admin=admin,
+            request=request,
+            event_type=AuditEventType.imap_config_changed,
+            target_id="imap",
+            target=target,
+            confirm_password=payload.confirm_password,
+        )
+        _write_settings(db, payload, admin)
+        stepped_up = True
+    metadata: dict = {
+        "enabled": payload.enabled,
+        "post_fetch_action": payload.post_fetch_action,
+        "notify_mode": payload.notify_mode,
+        "require_known_sender": payload.require_known_sender,
+        "tls_insecure": payload.tls_insecure,
+    }
+    if stepped_up or mail_test_gate.reaches_new_target(saved, target):
+        metadata |= mail_test_gate.describe(target)
+    if stepped_up:
+        metadata["outcome"] = "allowed_after_step_up"
     record_audit_event(
         db,
         event_type=AuditEventType.imap_config_changed,
         actor_user_id=admin.id,
         target_type="settings",
         target_id="imap",
-        metadata={
-            "enabled": payload.enabled,
-            "post_fetch_action": payload.post_fetch_action,
-            "notify_mode": payload.notify_mode,
-            "require_known_sender": payload.require_known_sender,
-            "tls_insecure": payload.tls_insecure,
-        },
+        metadata=metadata,
         request=request,
     )
     db.commit()
@@ -157,7 +207,15 @@ async def test_imap(
         # credentials" is on, and `''` means "the stored user" - comparing the
         # raw payload would make every test on such an install look like a
         # foreign target and prompt for a password each time.
-        eff_user = payload.user or stored.user
+        override = imap_config.ImapConfig(
+            host=payload.host,
+            port=payload.port,
+            user=payload.user or stored.user,
+            password=payload.password or stored.password,
+            tls_mode=payload.tls_mode,
+            mailbox=payload.mailbox or "INBOX",
+            tls_insecure=(stored.tls_insecure if payload.tls_insecure is None else payload.tls_insecure),
+        )
 
         # A blank password means "keep the stored one", which combined with a
         # freely chosen host would hand the stored mail credential to any server
@@ -173,12 +231,8 @@ async def test_imap(
             target_id="imap",
             confirm_password=payload.confirm_password,
             reuses_stored_secret=not payload.password,
-            target_matches_persisted=(
-                payload.host == stored.host and payload.port == stored.port and eff_user == stored.user
-            ),
-            host=payload.host,
-            port=payload.port,
-            tls_mode=payload.tls_mode,
+            saved=stored,
+            target=override,
         )
 
         # Same reasoning as the SMTP test route: an inline host override that
@@ -188,16 +242,6 @@ async def test_imap(
         from ...utils.net import assert_safe_host
 
         assert_safe_host(payload.host, payload.port)
-
-        override = imap_config.ImapConfig(
-            host=payload.host,
-            port=payload.port,
-            user=eff_user,
-            password=payload.password or stored.password,
-            tls_mode=payload.tls_mode,
-            mailbox=payload.mailbox or "INBOX",
-            tls_insecure=(stored.tls_insecure if payload.tls_insecure is None else payload.tls_insecure),
-        )
     result = await asyncio.to_thread(imap_poll_svc.test_connection, db, override=override)
     return ImapTestResponse(**result)
 

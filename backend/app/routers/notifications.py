@@ -17,7 +17,6 @@ from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from ..config import settings
 from ..dependencies import get_current_user, get_db
 from ..middleware.errors import AppError
 from ..models.notification import Notification
@@ -31,7 +30,7 @@ from ..schemas.notification import (
     PreferencesResponse,
     UpdatePreferencesRequest,
 )
-from ..services import jwt_session, notification_prefs, rate_limit
+from ..services import notification_prefs, rate_limit
 from ..services import sse as sse_svc
 from ..services import sse_token as sse_token_svc
 from ..utils.client_ip import get_client_ip
@@ -173,56 +172,6 @@ def get_stream_token(request: Request, user: User = Depends(get_current_user)) -
     return {"token": sse_token_svc.issue(user.id)}
 
 
-def _resolve_stream_user(
-    request: Request,
-    db: Session,
-    token: str | None,
-    authorization: str | None,
-) -> User:
-    """SSE auth: signed `?token=` (browser) or Authorization: Bearer
-    (curl/CI). Mirrors `_resolve_download_user` in routers/files.py."""
-    if token:
-        user_id, issued_at = sse_token_svc.verify_full(token)
-        user = db.query(User).filter(User.id == user_id, User.is_disabled.is_(False)).one_or_none()
-        if user is None:
-            raise AppError(401, "INVALID_SSE_TOKEN", "Bad SSE token.")
-        # This token is a second bearer credential for the session, so it has to
-        # honour the same revocation mark the access token does. It did not, so
-        # "sign out all other sessions" left the revoked device reading the
-        # event stream for the rest of the token's life.
-        if jwt_session.was_issued_before_revocation(user, issued_at):
-            raise AppError(401, "SESSION_REVOKED", "This session was revoked.")
-        request.state.user_id = user.id
-        request.state.auth_via = "sse_token"
-        return user
-
-    # Bearer fallback for curl / API clients.
-    if not authorization or not authorization.lower().startswith("bearer "):
-        raise AppError(401, "AUTH_REQUIRED", "Authentication required.")
-    from ..services.auth import resolve_user_from_access_token
-
-    jwt = authorization.split(" ", 1)[1].strip()
-    user = resolve_user_from_access_token(db, jwt, settings)
-    request.state.user_id = user.id
-    request.state.auth_via = "session"
-    # Mirror the global require_2fa_complete gate, the same way
-    # files.py::_resolve_download_user does. These stream routes resolve the
-    # user themselves rather than going through get_actor, so the gate that is
-    # applied to every other session-authenticated route was simply absent
-    # here: a user under a mandatory-2FA policy who had not yet enrolled could
-    # still open the SSE stream and read their notification payloads
-    # (audit 2026-07-30).
-    from ..services.twofa_policy import is_2fa_required
-
-    if is_2fa_required(db, user):
-        raise AppError(
-            403,
-            "TWOFA_SETUP_REQUIRED",
-            "Two-factor authentication is required. Set it up to continue.",
-        )
-    return user
-
-
 @stream_router.get("/stream")
 async def stream(
     request: Request,
@@ -234,14 +183,14 @@ async def stream(
     """Long-lived SSE connection. Per-user Redis pubsub channel; the
     server closes after 60s and the client is expected to reconnect.
 
-    Two auth paths (see `_resolve_stream_user`):
+    Two auth paths (see `sse_token.resolve_stream_user`):
     - `?token=<sse>` - short-lived HMAC, used by EventSource since it
       can't send Authorization headers.
     - `Authorization: Bearer <jwt>` - for curl/CI.
 
     Important Traefik / reverse-proxy headers below - see docs/engineering/mail.md
     for the labels operators must NOT add (no buffering middleware)."""
-    user = _resolve_stream_user(request, db, token, authorization)
+    user = sse_token_svc.resolve_stream_user(request, db, token=token, authorization=authorization)
     user_id = user.id
     # The stream does no DB work after auth; release the pooled connection now
     # instead of pinning it for the whole ~60s stream (a handful of open bell

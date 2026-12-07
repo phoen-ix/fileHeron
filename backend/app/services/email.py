@@ -407,7 +407,11 @@ def render_override(
     url_toks = ep.url_tokens(slug)
 
     raw_subject = override.subject or resolve_subject(locale_code, slug, ctx, app_name)
-    subject = _sub(raw_subject, text_values)
+    # A one-time link stays a placeholder in the subject: the editor refuses it
+    # there now, and a row saved before that would put a live token into the mail
+    # log, audit rows and logs, which keep subjects unmasked.
+    auth_links = ep.auth_link_tokens(slug)
+    subject = _sub(raw_subject, {t: v for t, v in text_values.items() if t not in auth_links})
 
     body_html = override.body_html or ""
 

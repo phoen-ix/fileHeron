@@ -52,6 +52,20 @@ def test_no_token_bearing_path_keeps_its_token(path):
     assert ":token" in out
 
 
+def _spa_prefixes():
+    from app.middleware.errors import _SECRET_SPA_PREFIXES
+
+    return _SECRET_SPA_PREFIXES
+
+
+@pytest.mark.parametrize("prefix", _spa_prefixes())
+def test_a_token_route_behind_a_site_path_keeps_no_token(prefix):
+    """A site URL saved with a path puts every mailed link under it
+    (`/files/d/<token>`). The SPA, served at the root, matches none of them, and
+    its 404 beacon reports the whole path (audit 2026-12-06, B5-02)."""
+    assert _redact_path(f"/files{prefix}/{LIVE_TOKEN}/typo") == f"/files{prefix}/:token"
+
+
 def test_ordinary_paths_are_untouched():
     """The route shape is the whole point of storing the path - triage and the
     `signature` grouping both read it."""

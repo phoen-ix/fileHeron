@@ -184,6 +184,7 @@ def system_status(
 
 @stream_router.get("/system/stream")
 async def system_stream(
+    request: Request,
     db: Session = Depends(get_db),
     token: str | None = None,
     authorization: str | None = Header(default=None),
@@ -192,29 +193,15 @@ async def system_stream(
     `sse_token` minted at /api/notifications/stream-token (browser
     can't send Authorization headers from EventSource) and checks the
     bearer is admin server-side. Per-stream auth, no per-event auth.
+    The caller is resolved exactly as the notifications stream resolves it
+    (`sse_token.resolve_stream_user`: revocation, disabled accounts, the
+    mandatory-2FA gate); only the role check is this route's own.
     """
     from ...services import sse as sse_svc
     from ...services import sse_token as sse_token_svc
 
-    if token:
-        user_id, issued_at = sse_token_svc.verify_full(token)
-        user = db.query(User).filter(User.id == user_id, User.is_disabled.is_(False)).one_or_none()
-        # Same rule as the notifications stream: this token stands in for the
-        # session, so a revoked session must not keep reading it.
-        if user is not None:
-            from ...services import jwt_session
-
-            if jwt_session.was_issued_before_revocation(user, issued_at):
-                raise AppError(401, "SESSION_REVOKED", "This session was revoked.")
-    elif authorization and authorization.lower().startswith("bearer "):
-        from ...services.auth import resolve_user_from_access_token
-
-        jwt_str = authorization.split(" ", 1)[1].strip()
-        user = resolve_user_from_access_token(db, jwt_str, settings)
-    else:
-        raise AppError(401, "AUTH_REQUIRED", "Authentication required.")
-
-    if user is None or user.role != UserRole.admin:
+    user = sse_token_svc.resolve_stream_user(request, db, token=token, authorization=authorization)
+    if user.role != UserRole.admin:
         raise AppError(403, "FORBIDDEN", "Admin role required.")
 
     # The stream does no DB work after this point, so release the pooled connection

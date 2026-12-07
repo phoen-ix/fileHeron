@@ -28,6 +28,7 @@ BLOCKING = frozenset(
         "verify_password_or_403",
         "_verify_password_or_403",
         "guard_and_audit",
+        "require_step_up",
         "_step_up_with_second_factor",
         "_match_recovery_hash",
     }

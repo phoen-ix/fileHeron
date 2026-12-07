@@ -137,6 +137,9 @@ class AuditEventType(str, enum.Enum):
     smtp_config_changed = "smtp_config_changed"  # post-Phase 10
     imap_config_changed = "imap_config_changed"  # v1.27.0 (inbound mailbox)
     inbound_message_deleted = "inbound_message_deleted"  # admin purged a received mail + its bytes
+    inbound_message_skipped = (
+        "inbound_message_skipped"  # the IMAP poll passed a message that dropped the session three times
+    )
     home_page_toggled = "home_page_toggled"  # post-Phase 10
     file_preview_toggled = "file_preview_toggled"  # v1.23.0 (in-browser preview on/off)
     motd_changed = "motd_changed"  # login-page banner

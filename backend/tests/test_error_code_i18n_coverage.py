@@ -23,6 +23,9 @@ from pathlib import Path
 
 import pytest
 
+from app.main import BODY_LIMIT_DEFAULT
+from app.middleware.errors import _HTTP_STATUS_CODES
+
 REPO = Path(__file__).resolve().parents[2]
 BACKEND_APP = REPO / "backend" / "app"
 LOCALES = REPO / "frontend" / "src" / "i18n" / "locales"
@@ -131,9 +134,29 @@ def test_no_translations_for_codes_the_backend_cannot_emit():
         # Codes set via a `code=` kwarg (the error middleware's INTERNAL_ERROR,
         # bulk-operation per-item failures) never appear as AppError literals.
         emitted |= set(re.findall(r'code\s*=\s*"([A-Z][A-Z_0-9]+)"', s))
+    # And the codes the error middleware gives a framework HTTPException - the
+    # body limit's 413 among them.
+    emitted |= set(_HTTP_STATUS_CODES.values())
     keys = set(_locale("en")["errors"]) - {"generic"} - _CLIENT_ONLY_CODES
     stale = sorted(keys - emitted)
     assert not stale, f"errors.* keys for codes the backend never emits: {stale}"
+
+
+@pytest.mark.asyncio
+async def test_an_oversized_body_is_refused_in_the_users_language(client):
+    """The body limit answers every route a person uses - an oversized backup
+    import got its own translated BACKUP_TOO_LARGE before it - so the code it
+    answers with must be one both locales translate."""
+    resp = await client.post(
+        "/api/auth/login",
+        content=b" " * (BODY_LIMIT_DEFAULT + 1),
+        headers={"content-type": "application/json"},
+    )
+
+    assert resp.status_code == 413, resp.text
+    code = resp.json()["code"]
+    for loc in ("en", "de"):
+        assert code in _locale(loc)["errors"], f"{loc}.json has no errors.{code}"
 
 
 def test_every_client_only_code_is_actually_used_by_the_spa():

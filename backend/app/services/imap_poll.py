@@ -21,10 +21,12 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from ..database import SessionLocal
-from ..redis_client import get_redis
+from ..models.audit_log import AuditEventType
+from ..redis_client import get_redis, sync
 from ..utils.timeutil import to_naive_utc, utc_now
 from . import imap_config, inbound_mail, inbound_parse
 from . import settings as settings_svc
+from .audit import record_audit_event
 from .imap_client import open_session
 
 logger = logging.getLogger("fileheron.imap")
@@ -126,6 +128,63 @@ def _release_poll_lock(token: str) -> None:
         pass
 
 
+# A message whose FETCH drops the session every time - a server BYE on a corrupt
+# mail, a fetch that always runs into the timeout - ends every run at its UID,
+# and inbound mail stops until someone deletes it on the server: the wedge the
+# per-message boundary closes for a parse failure. So the UID a run's session
+# dropped on is counted, and the third consecutive drop on the same one skips it
+# like a parse failure. Kept in Redis beside the poll lock: without Redis
+# nothing is counted, and such a message holds the queue until it is back.
+_SESSION_DROP_KEY = "fh:imap:poll:session-drop"
+_SESSION_DROPS_BEFORE_SKIP = 3
+_SESSION_DROP_TTL_SEC = 24 * 3600
+
+
+def _count_session_drop(uidvalidity: int, uid: int) -> int:
+    """Consecutive runs whose session dropped on this UID, this one included;
+    0 when the count cannot be kept."""
+    marker = f"{uidvalidity}:{uid}"
+    try:
+        r = get_redis()
+        held, _, count = (sync(r.get(_SESSION_DROP_KEY)) or "").rpartition("|")
+        drops = int(count) + 1 if held == marker and count.isdigit() else 1
+        r.set(_SESSION_DROP_KEY, f"{marker}|{drops}", ex=_SESSION_DROP_TTL_SEC)
+        return drops
+    except Exception:
+        logger.warning("imap: session-drop count unavailable (redis)")
+        return 0
+
+
+def _skip_after_session_drops(
+    db: Session, *, uid: int, highwater: int, uidvalidity: int, mailbox: str, exc: BaseException
+) -> None:
+    """Move the highwater past `uid` as a parse failure is skipped: the message
+    stays on the server, no post-fetch action runs. The UIDVALIDITY is stored
+    with it, or a first poll's skip is undone by the next run starting over from
+    UID 0 - and that one drops again."""
+    settings_svc.set_value(db, key=K.IMAP_LAST_UID, value=str(highwater), actor=None)
+    if uidvalidity:
+        settings_svc.set_value(db, key=K.IMAP_UIDVALIDITY, value=str(uidvalidity), actor=None)
+    record_audit_event(
+        db,
+        event_type=AuditEventType.inbound_message_skipped,
+        target_type="imap_message",
+        target_id=uid,
+        metadata={
+            "mailbox": mailbox,
+            "uidvalidity": uidvalidity,
+            "reason": "session_dropped",
+            "error": f"{type(exc).__name__}: {str(exc)[:200]}",
+        },
+    )
+    db.commit()
+    logger.warning(
+        "imap poll: uid %s dropped the session %d runs running; skipped (message left on the server)",
+        uid,
+        _SESSION_DROPS_BEFORE_SKIP,
+    )
+
+
 # Failing to REACH the server is retried by the next cycle; a refused login, a
 # TLS fault or a bad mailbox name is not going to fix itself. EAI_AGAIN is the
 # resolver's "temporary failure"; a name that does not exist (EAI_NONAME) is a
@@ -213,6 +272,7 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
     own = db is None
     db = db or SessionLocal()
     lock_token: str | None = None
+    dropped_on: int | None = None
     try:
         # Feature guard only. Cadence/enable is owned by the cron scheduler
         # (services/cron_schedule.py 'imap_poll') as of v1.28.0; this no longer
@@ -385,8 +445,26 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
                     if msg is not None:
                         ingested += 1
                     db.commit()
-                except Exception:
+                except Exception as exc:
                     db.rollback()
+                    # A dead connection is not this message's fault, and every UID
+                    # after it would fail the same way: skipping them moved the
+                    # highwater past mail never fetched, for good (audit
+                    # 2026-12-06). End the run; the next one resumes here -
+                    # past this UID once it has dropped the session three runs
+                    # running (`_SESSION_DROP_KEY`).
+                    if isinstance(exc, (imaplib.IMAP4.abort, OSError)):
+                        dropped_on = uid
+                        if _count_session_drop(uidvalidity, uid) >= _SESSION_DROPS_BEFORE_SKIP:
+                            _skip_after_session_drops(
+                                db,
+                                uid=uid,
+                                highwater=max(last_uid, uid),
+                                uidvalidity=uidvalidity,
+                                mailbox=cfg.mailbox,
+                                exc=exc,
+                            )
+                        raise
                     skipped += 1
                     logger.exception(
                         "imap poll: uid %s could not be ingested; skipping it so the "
@@ -471,12 +549,15 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
         with contextlib.suppress(Exception):
             settings_svc.set_value(db, key=K.IMAP_LAST_POLL_AT, value=utc_now().isoformat(), actor=None)
             db.commit()
-        logger.exception("imap poll failed")
-        return {
+        failed = {
             "ok": False,
             "error": f"{type(exc).__name__}: {str(exc)[:200]}",
             "transient": is_transient(exc),
         }
+        if dropped_on is not None:
+            failed["error"] = f"{failed['error']} (session dropped on uid {dropped_on})"
+        logger.exception("imap poll failed: %s", failed["error"])
+        return failed
     finally:
         if lock_token is not None:
             _release_poll_lock(lock_token)

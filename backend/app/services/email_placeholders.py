@@ -600,6 +600,13 @@ def url_tokens(slug: str) -> set[str]:
     return {p.token for p in spec.placeholders if p.kind == "url"} if spec else set()
 
 
+def auth_link_tokens(slug: str) -> set[str]:
+    """Tokens whose value is a one-time credential link. Never in a subject: the
+    mail log, audit rows and logs keep subjects, and only bodies are masked."""
+    spec = REGISTRY.get(slug)
+    return {p.token for p in spec.placeholders if p.auth_link} if spec else set()
+
+
 def tokens_in(text: str | None) -> set[str]:
     return set(TOKEN_RE.findall(text or ""))
 

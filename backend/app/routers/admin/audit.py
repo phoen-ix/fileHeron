@@ -84,7 +84,8 @@ def _hydrate_rows(db: Session, rows: list[AuditLog]) -> list[AdminAuditRow]:
 # changes are written as target_type="settings" (pinned by
 # test_settings_change_links_pin.py); the two mail-test events share that
 # target type without changing anything, and a task's schedule is a setting
-# filed under target_type="cron".
+# filed under target_type="cron". A refused mail save (outcome refused_*)
+# changed nothing either: it stays in the audit log, not in this panel.
 _NOT_A_SETTINGS_CHANGE = (
     AuditEventType.smtp_test_foreign_target.value,
     AuditEventType.imap_test_foreign_target.value,
@@ -108,6 +109,10 @@ def list_settings_changes(
                 and_(
                     AuditLog.target_type == "settings",
                     AuditLog.event_type.notin_(_NOT_A_SETTINGS_CHANGE),
+                    or_(
+                        AuditLog.extra["outcome"].as_string().is_(None),
+                        ~AuditLog.extra["outcome"].as_string().startswith("refused_", autoescape=True),
+                    ),
                 ),
                 AuditLog.event_type.in_(_ALSO_A_SETTINGS_CHANGE),
             )

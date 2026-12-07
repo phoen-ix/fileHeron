@@ -82,3 +82,40 @@ async def test_admins_only(make_user, login_as, client):
     token, _ = await login_as("emp@test.local", PW)
     r = await client.get("/api/admin/audit-log/settings-changes", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_a_refused_mail_save_is_not_listed_as_a_change(db, make_user, login_as, client):
+    # A mail settings PUT that was refused (the password or the step-up was
+    # missing) is audited so the attempt is on record, but it changed nothing.
+    _admin_user, h = await _admin(make_user, login_as)
+    now = utc_now().replace(microsecond=0)
+    _row(db, AuditEventType.smtp_config_changed, target_id="smtp", at=now - timedelta(minutes=3))
+    allowed = _row(
+        db,
+        AuditEventType.imap_config_changed,
+        target_id="imap",
+        at=now - timedelta(minutes=2),
+        extra={"outcome": "allowed_after_step_up", "host": "imap.example.test"},
+    )
+    _row(
+        db,
+        AuditEventType.smtp_config_changed,
+        target_id="smtp",
+        at=now - timedelta(minutes=1),
+        extra={"outcome": "refused_password_required", "host": "mx.attacker.test"},
+    )
+    _row(
+        db,
+        AuditEventType.imap_config_changed,
+        target_id="imap",
+        at=now,
+        extra={"outcome": "refused_step_up_required"},
+    )
+    db.commit()
+
+    r = await client.get("/api/admin/audit-log/settings-changes", headers=h)
+    assert r.status_code == 200, r.text
+    items = r.json()["items"]
+    assert [i["event_type"] for i in items] == ["imap_config_changed", "smtp_config_changed"]
+    assert items[0]["id"] == allowed.id

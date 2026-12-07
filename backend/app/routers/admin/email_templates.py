@@ -118,7 +118,8 @@ def _item(db: Session, slug: str, locale: str) -> EmailTemplateItem:
 
 
 def _validate_content(slug: str, subject: str | None, body: str) -> None:
-    """Reject unknown placeholders + missing required auth links. ``body`` is
+    """Reject unknown placeholders, a one-time link in the subject (subjects are
+    logged and audited unmasked) and missing required auth links. ``body`` is
     HTML; the renderer sanitises it, so there's no parse step to fail."""
     used = ep.tokens_in(body) | ep.tokens_in(subject or "")
     unknown = sorted(used - ep.known_tokens(slug))
@@ -128,6 +129,14 @@ def _validate_content(slug: str, subject: str | None, body: str) -> None:
             "UNKNOWN_PLACEHOLDER",
             "The template uses unknown placeholders.",
             details={"unknown": unknown},
+        )
+    in_subject = sorted(ep.tokens_in(subject) & ep.auth_link_tokens(slug))
+    if in_subject:
+        raise AppError(
+            400,
+            "LINK_PLACEHOLDER_IN_SUBJECT",
+            "A one-time link cannot go in the subject; put it in the body.",
+            details={"placeholders": in_subject},
         )
     missing = sorted(ep.required_tokens(slug) - ep.tokens_in(body))
     if missing:

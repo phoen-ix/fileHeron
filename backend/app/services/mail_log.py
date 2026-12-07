@@ -117,6 +117,14 @@ def mask_bodies(
     return t, h, masked
 
 
+def _mask_subject(subject: str) -> tuple[str, bool]:
+    """The subject through the same fail-closed mask as the bodies, then clipped.
+    It is listed, searched and exported; an override subject could carry a live
+    one-time link until the template editor refused it there (audit 2026-12-06)."""
+    s, redacted = mask_sensitive(subject)
+    return (s or "")[:_SUBJECT_MAX], redacted
+
+
 def _mask_footer(text: str | None) -> str | None:
     if not text:
         return text
@@ -166,6 +174,7 @@ def record_queued(
     failure (the email still sends)."""
     try:
         t, h, masked = mask_bodies(text_body, html_body, category)
+        s, s_masked = _mask_subject(subject)
         row = EmailLog(
             recipient_email=recipient_email,
             recipient_user_id=recipient_user_id,
@@ -173,10 +182,10 @@ def record_queued(
             template_slug=template_slug,
             via=EmailVia.queued,
             status=EmailStatus.queued,
-            subject=subject[:_SUBJECT_MAX],
+            subject=s,
             body_text=t,
             body_html=h,
-            masked=masked,
+            masked=masked or s_masked,
             attempts=0,
         )
         db.add(row)
@@ -241,6 +250,7 @@ def record_direct(
     admin test-send, dev logs-fallback)."""
     try:
         t, h, masked = mask_bodies(text_body, html_body, category)
+        s, s_masked = _mask_subject(subject)
         row = EmailLog(
             recipient_email=recipient_email,
             recipient_user_id=recipient_user_id,
@@ -248,10 +258,10 @@ def record_direct(
             template_slug=template_slug,
             via=via,
             status=status,
-            subject=subject[:_SUBJECT_MAX],
+            subject=s,
             body_text=t,
             body_html=h,
-            masked=masked,
+            masked=masked or s_masked,
             attempts=0 if via == EmailVia.dev_fallback else 1,
             smtp_code=smtp_code,
             error_class=error_class[:_ERROR_CLASS_MAX] if error_class else None,

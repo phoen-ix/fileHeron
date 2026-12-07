@@ -201,7 +201,8 @@ async def resend_mail(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ) -> AdminMailResendResponse:
-    """Re-enqueue a logged email to the same recipient. Refused for masked
+    """Re-enqueue a logged email to the same recipient - for an account, at
+    the address it has now. Refused for masked
     (auth-link) rows and for test/dev rows, whose stored body can't be
     meaningfully re-sent. Creates a fresh `via=resend` row linked to the
     original so its lifecycle is tracked independently."""
@@ -226,8 +227,15 @@ async def resend_mail(
     out_text = mail_log_svc.remint_footer(orig.body_text, user_id=orig.recipient_user_id)
     out_html = mail_log_svc.remint_footer(orig.body_html, user_id=orig.recipient_user_id)
 
+    # Mail about an account goes to its STORED address. The logged one may be an
+    # address the user has since left - an email change ends every session and
+    # so every older footer token - and the copy carries a freshly minted one
+    # (audit 2026-12-06).
+    account = db.get(User, orig.recipient_user_id) if orig.recipient_user_id is not None else None
+    recipient = account.email if account is not None else orig.recipient_email
+
     new_row = EmailLog(
-        recipient_email=orig.recipient_email,
+        recipient_email=recipient,
         recipient_user_id=orig.recipient_user_id,
         category=orig.category,
         template_slug=orig.template_slug,
@@ -249,7 +257,7 @@ async def resend_mail(
         actor_user_id=admin.id,
         target_type="email_log",
         target_id=str(orig.id),
-        metadata={"new_log_id": new_row.id, "recipient": orig.recipient_email},
+        metadata={"new_log_id": new_row.id, "recipient": recipient},
         request=request,
     )
     db.commit()

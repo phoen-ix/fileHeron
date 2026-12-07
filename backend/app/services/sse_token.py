@@ -31,7 +31,12 @@ different payload shape.
 
 from __future__ import annotations
 
+from fastapi import Request
+from sqlalchemy.orm import Session
+
+from ..config import settings
 from ..middleware.errors import AppError
+from ..models.user import User
 from ..utils import signed_token
 from ..utils.crypto import constant_time_equals
 
@@ -85,3 +90,50 @@ def verify_full(token: str) -> tuple[int, int]:
 def verify(token: str) -> int:
     """Back-compat wrapper: just the user id."""
     return verify_full(token)[0]
+
+
+def resolve_stream_user(request: Request, db: Session, *, token: str | None, authorization: str | None) -> User:
+    """The caller of an SSE stream: a signed `?token=` (EventSource) or an
+    `Authorization: Bearer` (curl/CI). The ONE resolver for both streams - they
+    sit outside the global gate and each resolved its caller by hand, and the
+    mandatory-2FA check landed in one of the two (audit 2026-12-06). The admin
+    stream adds its role check on top. Mirrors `_resolve_download_user` in
+    routers/files.py."""
+    from . import jwt_session
+
+    if token:
+        user_id, issued_at = verify_full(token)
+        user = db.query(User).filter(User.id == user_id, User.is_disabled.is_(False)).one_or_none()
+        if user is None:
+            raise AppError(401, "INVALID_SSE_TOKEN", "Bad SSE token.")
+        # This token is a second bearer credential for the session, so it has to
+        # honour the same revocation mark the access token does. It did not, so
+        # "sign out all other sessions" left the revoked device reading the
+        # event stream for the rest of the token's life.
+        if jwt_session.was_issued_before_revocation(user, issued_at):
+            raise AppError(401, "SESSION_REVOKED", "This session was revoked.")
+        request.state.user_id = user.id
+        request.state.auth_via = "sse_token"
+        return user
+
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise AppError(401, "AUTH_REQUIRED", "Authentication required.")
+    from .auth import resolve_user_from_access_token
+
+    user = resolve_user_from_access_token(db, authorization.split(" ", 1)[1].strip(), settings)
+    request.state.user_id = user.id
+    request.state.auth_via = "session"
+    # Mirror the global require_2fa_complete gate, the same way
+    # files.py::_resolve_download_user does: a user under a mandatory-2FA
+    # policy who had not yet enrolled could otherwise read the stream
+    # (audit 2026-07-30). The ?token= path needs no check of its own: the
+    # token is minted by /stream-token, which is behind the gate.
+    from .twofa_policy import is_2fa_required
+
+    if is_2fa_required(db, user):
+        raise AppError(
+            403,
+            "TWOFA_SETUP_REQUIRED",
+            "Two-factor authentication is required. Set it up to continue.",
+        )
+    return user

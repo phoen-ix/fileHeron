@@ -23,6 +23,7 @@ bounded by the opt-in gate + rate limit; logged, never emailed.
 from __future__ import annotations
 
 import logging
+import re
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
@@ -70,12 +71,25 @@ class CspReportEnvelope(BaseModel):
     model_config = {"populate_by_name": True, "extra": "ignore"}
 
 
+# A mangled link (a mail client or chat app re-encoding it) carries its `#` or
+# `?` percent-encoded, and the token after it with them.
+_QUERY_OR_FRAGMENT = re.compile(r"[?#]|%23|%3f", re.IGNORECASE)
+
+
+def _without_query_or_fragment(uri: str) -> str:
+    """A secret or secret-request link carries its token in the FRAGMENT
+    (`/s#<token>`), so the fragment goes as well as the query (audit
+    2026-12-06)."""
+    return _QUERY_OR_FRAGMENT.split(uri, maxsplit=1)[0]
+
+
 def _redact_uri(uri: str) -> str:
-    """Strip the query string and collapse any token segment of a URI, keeping
-    scheme+host so an operator can still tell first-party from third-party."""
+    """Strip the query string and fragment and collapse any token segment of a
+    URI, keeping scheme+host so an operator can still tell first-party from
+    third-party."""
     if not uri:
         return ""
-    base = uri.split("?", 1)[0]
+    base = _without_query_or_fragment(uri)
     if "://" not in base:
         return _redact_path(base)[:_PATH_MAX]
     scheme, rest = base.split("://", 1)
@@ -136,11 +150,11 @@ def report_page_404(body: Page404Request, request: Request) -> Response:
             window_sec=60,
         ):
             return Response(status_code=204)
-        # Path only - drop the query string (may carry junk/tokens), collapse
-        # any token segment, then truncate. The path is client-asserted, and
-        # the SPA's own token routes are exactly the ones a user mistypes into
-        # a 404 (audit #2).
-        path = _redact_path((body.path or "").split("?", 1)[0])[:_PATH_MAX]
+        # Path only - drop the query string and fragment (may carry junk/tokens),
+        # collapse any token segment, then truncate. The path is client-asserted,
+        # and the SPA's own token routes are exactly the ones a user mistypes
+        # into a 404 (audit #2).
+        path = _redact_path(_without_query_or_fragment(body.path or ""))[:_PATH_MAX]
         event = _beacon_event(
             request,
             ip,
@@ -205,12 +219,12 @@ async def report_csp_violation(request: Request) -> Response:
             return Response(status_code=204)
         # Content-Length BEFORE the read. `await request.body()` materialises
         # the whole body, so checking its length afterwards is a cap that has
-        # already paid the cost it exists to avoid - and nginx allows 1024m on
-        # /api/ for the direct-upload path. The edge now caps /api/telemetry/
-        # at 64k, which is the real bound (and the only one that can cover
-        # /page-404, whose Pydantic body model is buffered by FastAPI before
-        # any handler code runs); this is the in-process half, for a request
-        # that reaches the app another way.
+        # already paid the cost it exists to avoid. The hard bound on
+        # /api/telemetry/ is middleware/body_limit.py (64k, in the process: the
+        # documented Traefik routing never passes nginx's cap, and it is the
+        # only bound that covers /page-404, whose Pydantic body model FastAPI
+        # buffers before any handler code runs); this keeps the sink's own,
+        # smaller limit quiet.
         #
         # A missing or unparseable Content-Length falls through to the read,
         # which the post-read check still bounds - chunked bodies carry no
@@ -233,7 +247,7 @@ async def report_csp_violation(request: Request) -> Response:
         # Store the PATH, matching every other error_log row: the origin is this
         # instance by construction, and keeping it whole would make grouping by
         # `signature` split on scheme/host variations.
-        doc = (report.document_uri or "").split("?", 1)[0]
+        doc = _without_query_or_fragment(report.document_uri or "")
         if "://" in doc:
             rest = doc.split("://", 1)[1]
             doc = "/" + rest.split("/", 1)[1] if "/" in rest else "/"

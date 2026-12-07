@@ -103,7 +103,7 @@ class AppError(Exception):
 # API paths whose FOURTH segment is a credential: /api/<x>/<token>/...
 _SECRET_PATH_PREFIXES = ("/api/public", "/api/notification-subscriptions")
 
-# SPA paths whose SECOND segment is a credential: /<x>/<token>. These arrive
+# SPA routes whose next segment is a credential: /<x>/<token>. These arrive
 # from the CSP sink and the SPA 404 beacon as browser-supplied document URIs -
 # a live public-link token, or a one-hour account-takeover token, in a table an
 # admin browses, a CSV anyone can be handed, and every DB backup for 90 days
@@ -133,14 +133,15 @@ def _redact_path(path: str) -> str:
             if len(parts) > 3 and parts[3]:
                 parts[3] = ":token"
             return "/".join(parts)
-    for prefix in _SECRET_SPA_PREFIXES:
-        if path.startswith(prefix + "/"):
-            parts = path.split("/")
-            # ["", "d", "<token>", ...] - the 3rd element is the secret. Anything
-            # after it is a typo'd suffix, not route shape, so it goes too: a
-            # mistyped /reset-password/<token>x still carries the token.
-            if len(parts) > 2 and parts[2]:
-                return "/".join(parts[:2] + [":token"])
+    parts = path.split("/")
+    # ["", "d", "<token>", ...] - the segment after a token route's own is the
+    # secret, WHEREVER that route sits: behind a site URL saved with a path the
+    # mailed /files/d/<token> matches no SPA route and the 404 beacon reports it
+    # whole. Anything after the token is a typo'd suffix, not route shape, so it
+    # goes too: a mistyped /reset-password/<token>x still carries the token.
+    for i, segment in enumerate(parts[:-1]):
+        if f"/{segment}" in _SECRET_SPA_PREFIXES and parts[i + 1]:
+            return "/".join(parts[: i + 1] + [":token"])
     return path
 
 

@@ -55,6 +55,10 @@ class UpdateImapSettingsRequest(APIBaseModel):
     # private CA lost inbound mail the moment TLS verification was turned on,
     # with no in-app remedy (audit #2 cross-check).
     tls_insecure: bool = False
+    # The CALLER's own password, re-confirmed - never the mailbox's. Required
+    # only when the save would send the STORED SMTP password ("use my outgoing
+    # email login") somewhere it does not go today.
+    confirm_password: str | None = Field(default=None, max_length=512)
 
 
 class TestImapRequest(APIBaseModel):

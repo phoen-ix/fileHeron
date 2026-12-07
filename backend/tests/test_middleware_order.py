@@ -30,6 +30,7 @@ _EXPECTED = [
     "SecurityHeadersMiddleware",
     "RequestIdMiddleware",
     "ScanGuardMiddleware",
+    "BodyLimitMiddleware",
     "SelectiveGZipMiddleware",
 ]
 
@@ -54,6 +55,14 @@ def test_the_scan_guard_is_inside_both_header_layers():
     stack = _stack()
     assert stack.index("SecurityHeadersMiddleware") < stack.index("ScanGuardMiddleware")
     assert stack.index("RequestIdMiddleware") < stack.index("ScanGuardMiddleware")
+
+
+def test_the_body_limit_is_inside_the_scan_guard():
+    """A blocked source keeps getting the plain 404 for everything, an oversized
+    body included - a 413 instead would tell it the request got past the block
+    check."""
+    stack = _stack()
+    assert stack.index("ScanGuardMiddleware") < stack.index("BodyLimitMiddleware")
 
 
 def test_gzip_is_innermost():

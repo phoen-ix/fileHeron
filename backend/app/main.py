@@ -18,6 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import settings
 from .database import SessionLocal, engine
+from .middleware.body_limit import BodyLimitMiddleware
 from .middleware.errors import (
     AppError,
     app_error_handler,
@@ -55,6 +56,9 @@ from .routers import (
     users,
     webauthn,
 )
+from .routers.admin.backup import _MAX_IMPORT_BYTES
+from .routers.admin.settings.branding import _LOGO_MAX_BYTES
+from .services import settings_registry
 from .services.admin_bootstrap import bootstrap_admin_if_configured
 from .services.twofa_enforcement import require_2fa_complete
 from .utils.logger import configure_logging
@@ -98,12 +102,34 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Request body caps (middleware/body_limit.py). FastAPI buffers a body before
+# auth runs, so these bound what an anonymous caller can make the process hold.
+# The default covers every JSON body (the largest, the legal pages, is four
+# 50,000-character texts); each multipart upload route gets its own limit plus
+# room for the framing, so it still answers its own "too large".
+_MIB = 1024 * 1024
+_MULTIPART_HEADROOM = _MIB
+_DIRECT_UPLOAD_CEILING = settings_registry.BY_KEY[settings_registry.K.MAX_DIRECT_UPLOAD_BYTES].max
+assert _DIRECT_UPLOAD_CEILING is not None  # the tunable is clamped to it; no ceiling needs a cap decided here
+BODY_LIMIT_DEFAULT = _MIB
+BODY_LIMIT_CAPS = {
+    "/api/telemetry/": 64 * 1024,
+    # tusd puts the client's request headers into the hook JSON; Go caps a
+    # header block at 1 MiB.
+    "/api/internal/tus-hooks": 2 * _MIB,
+    "/api/uploads/direct": _DIRECT_UPLOAD_CEILING + _MULTIPART_HEADROOM,
+    "/api/admin/backup/import": _MAX_IMPORT_BYTES + _MULTIPART_HEADROOM,
+    "/api/admin/settings/branding/logo": _LOGO_MAX_BYTES + _MULTIPART_HEADROOM,
+}
+
 # Outer-most first to inner-most: security_headers wraps everything (so error
 # responses still get the headers); request_id provides correlation; gzip is
 # innermost so error envelopes get compressed too. Gzip is SELECTIVE - it skips
 # file-download responses (gzipping a multi-GB binary is pointless + defeats
 # FileResponse sendfile, making downloads crawl).
 app.add_middleware(SelectiveGZipMiddleware, minimum_size=1024)
+# Inside the scan guard, so a blocked source still gets its plain 404.
+app.add_middleware(BodyLimitMiddleware, default=BODY_LIMIT_DEFAULT, caps=BODY_LIMIT_CAPS)
 # scan_guard sits INSIDE request_id + security_headers on purpose: its refusal
 # response then picks up the request id and every security header on the way out,
 # which is what makes a blocked request byte-identical to a genuine 404. It is

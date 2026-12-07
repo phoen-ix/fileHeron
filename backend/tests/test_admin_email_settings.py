@@ -77,7 +77,9 @@ async def test_put_with_null_password_keeps_existing(make_user, db, client, logi
     resp = await client.put(
         "/api/admin/settings/email",
         json={
-            "host": "new.example.com",
+            # The same server: a new one needs the password again
+            # (tests/test_mail_settings_password_gate.py).
+            "from_name": "Files",
             # password omitted → keep existing
         },
         headers={"Authorization": f"Bearer {token}"},

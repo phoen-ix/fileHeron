@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from ....dependencies import get_current_admin, get_db
+from ....middleware.errors import AppError
 from ....models.audit_log import AuditEventType
 from ....models.user import User
 from ....schemas.email_settings import (
@@ -81,8 +82,14 @@ def update_email_settings(
 
     Password gets the same special handling: null keeps existing,
     "" clears, anything else replaces (and is encrypted at rest by the
-    settings service since `SMTP_PASSWORD` is in `_ENCRYPTED_KEYS`).
+    settings service since `SMTP_PASSWORD` is in `ENCRYPTED_KEYS`).
+
+    A save that would send the kept password to another server, login or a
+    weaker transport answers 422 MAIL_PASSWORD_REQUIRED instead
+    (`mail_test_gate.needs_password_again`) and leaves an audit row naming the
+    target; a save that moves it records the new target.
     """
+    saved = email_svc.resolve_smtp_config(db)
     pairs: list[tuple[str, str | int | None]] = [
         (settings_svc.Keys.SMTP_HOST, payload.host),
         (settings_svc.Keys.SMTP_PORT, payload.port),
@@ -110,14 +117,36 @@ def update_email_settings(
         )
         changed_keys.append(settings_svc.Keys.SMTP_PASSWORD)
 
+    # Compared on the config these writes resolve to (env fallbacks included).
+    target = email_svc.resolve_smtp_config(db)
+    if mail_test_gate.needs_password_again(saved, target, carried=bool(payload.password)):
+        # Roll the writes back first: a refusal commits its audit row before it
+        # raises (the AppError's rollback took the trace otherwise), and the
+        # refused save must not ride that commit.
+        db.rollback()
+        mail_test_gate.record(
+            db,
+            admin=admin,
+            request=request,
+            event_type=AuditEventType.smtp_config_changed,
+            target_id="smtp",
+            target=target,
+            outcome="refused_password_required",
+        )
+        db.commit()
+        raise AppError(422, "MAIL_PASSWORD_REQUIRED", mail_test_gate.PASSWORD_AGAIN)
+
     if changed_keys:
+        metadata: dict = {"keys": sorted(set(changed_keys))}
+        if mail_test_gate.reaches_new_target(saved, target):
+            metadata |= mail_test_gate.describe(target)
         record_audit_event(
             db,
             event_type=AuditEventType.smtp_config_changed,
             actor_user_id=admin.id,
             target_type="settings",
             target_id="smtp",
-            metadata={"keys": sorted(set(changed_keys))},
+            metadata=metadata,
             request=request,
         )
     db.commit()
@@ -151,11 +180,16 @@ async def test_email_send(
                 return fallback
             return field
 
-        port = ov.port if ov.port is not None else persisted.port
-        tls_mode = ov.tls_mode if ov.tls_mode is not None else persisted.tls_mode
-        password = persisted.password if ov.password is None else ov.password
-        host = _o(ov.host, persisted.host)
-        user = _o(ov.user, persisted.user)
+        override = SmtpConfig(
+            host=_o(ov.host, persisted.host),
+            port=ov.port if ov.port is not None else persisted.port,
+            user=_o(ov.user, persisted.user),
+            password=persisted.password if ov.password is None else ov.password,
+            from_email=_o(ov.from_email, persisted.from_email),
+            from_name=_o(ov.from_name, persisted.from_name),
+            tls_mode=ov.tls_mode if ov.tls_mode is not None else persisted.tls_mode,
+            helo_hostname=_o(ov.helo_hostname, persisted.helo_hostname),
+        )
 
         # Leaving the password blank means "use the stored one". Combined with a
         # freely chosen host that is a credential-exfiltration primitive, so a
@@ -174,10 +208,8 @@ async def test_email_send(
             target_id="smtp",
             confirm_password=payload.confirm_password,
             reuses_stored_secret=ov.password is None,
-            target_matches_persisted=(host == persisted.host and port == persisted.port and user == persisted.user),
-            host=host,
-            port=port,
-            tls_mode=tls_mode,
+            saved=persisted,
+            target=override,
         )
 
         # The override host is attacker-reachable through a hijacked admin
@@ -189,17 +221,6 @@ async def test_email_send(
         # above; the gate does.
         from ....utils.net import assert_safe_host
 
-        assert_safe_host(host, port)
-
-        override = SmtpConfig(
-            host=host,
-            port=port,
-            user=user,
-            password=password,
-            from_email=_o(ov.from_email, persisted.from_email),
-            from_name=_o(ov.from_name, persisted.from_name),
-            tls_mode=tls_mode,
-            helo_hostname=_o(ov.helo_hostname, persisted.helo_hostname),
-        )
+        assert_safe_host(override.host, override.port)
     result = await email_svc.test_send(db, to=payload.to, override=override)
     return TestEmailResponse(**result)

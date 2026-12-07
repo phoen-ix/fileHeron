@@ -130,9 +130,14 @@ class ImapSession:
         The server reports this from its own index, so it costs nothing and
         lets the caller refuse an oversize message BEFORE it is materialised.
         Returns None when the server does not answer, in which case the caller
-        should fall through to fetching (fail-open on a metadata read)."""
+        should fall through to fetching (fail-open on a metadata read). A dead
+        connection is not an answer: it propagates, so the poll ends instead of
+        sending its next command down a socket that is gone or still owes this
+        reply."""
         try:
             typ, data = self._c.uid("FETCH", str(uid), "(RFC822.SIZE)")
+        except imaplib.IMAP4.abort, OSError:
+            raise
         except Exception:
             return None
         if typ != "OK" or not data:

@@ -26,7 +26,7 @@ from __future__ import annotations
 import calendar
 import tkinter as tk
 from datetime import date, datetime, timedelta
-from typing import Callable, Optional
+from typing import Optional
 
 import customtkinter as ctk
 
@@ -49,14 +49,12 @@ class DateEntry(ctk.CTkFrame):
         day: Optional[int] = None,
         mindate: Optional[date] = None,
         width: int = 130,
-        on_change: Optional[Callable[[date], None]] = None,
         **kwargs,
     ) -> None:
         super().__init__(master, fg_color="transparent", **kwargs)
         today = date.today()
         initial = date(year or today.year, month or today.month, day or today.day)
         self._mindate = mindate
-        self._on_change = on_change
         self._popup: Optional[tk.Toplevel] = None
         # The month the grid is showing; not necessarily the selected date.
         self._view = initial.replace(day=1)
@@ -180,5 +178,3 @@ class DateEntry(ctk.CTkFrame):
     def _pick(self, value: date) -> None:
         self.set_date(value)
         self._close_popup()
-        if self._on_change is not None:
-            self._on_change(value)

@@ -198,7 +198,7 @@ def get_public_link(api: ApiClient, share_id: str) -> Optional[dict]:
     schema changes land without a client release. Notable keys:
     ``url`` (Optional[str] - None for legacy rows where the token
     wasn't encrypted), ``has_password``, ``download_limit``,
-    ``downloads_remaining``, ``locked_until``, ``revoked_at``.
+    ``downloads_remaining``, ``locked_until`` (kept after the lock lapsed).
     """
     try:
         return api.request_or_raise(

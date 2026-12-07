@@ -151,6 +151,79 @@ def test_no_ui_module_calls_the_api_on_the_tk_thread():
     assert not on_thread, f"HTTP calls on the Tk main thread: {on_thread}"
 
 
+def _worker_scopes(tree: ast.Module, parents: dict[ast.AST, ast.AST]) -> set[ast.AST]:
+    """The functions and lambdas of a module that run on a worker thread: what
+    `run_in_background` / `run_with_progress` / `Thread(target=)` is handed
+    (inline, or a function of that name in the module), and every off-thread
+    scope that calls the API (the rule of the scan above)."""
+    defs: dict[str, list[ast.AST]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            defs.setdefault(node.name, []).append(node)
+    workers: set[ast.AST] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+        target = None
+        if name in {"run_in_background", "run_with_progress"} and len(node.args) >= 2:
+            target = node.args[1]
+        elif name == "Thread":
+            target = next((k.value for k in node.keywords if k.arg == "target"), None)
+        if isinstance(target, ast.Lambda):
+            workers.add(target)
+        elif isinstance(target, ast.Name):
+            workers.update(defs.get(target.id, []))
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == "api_pkg":
+            scopes = _enclosing(node, parents)
+            if _off_thread(scopes):
+                workers.add(scopes[0])
+    return workers
+
+
+def _root_and_first_attr(node: ast.AST) -> tuple[ast.AST, str | None]:
+    """`self.a.b().c` -> (the `self` Name, "a")."""
+    first = None
+    while isinstance(node, (ast.Attribute, ast.Call, ast.Subscript)):
+        if isinstance(node, ast.Attribute):
+            first = node.attr
+        node = node.func if isinstance(node, ast.Call) else node.value
+    return node, first
+
+
+def test_no_worker_reads_or_writes_the_view():
+    """Worker threads never touch Tk (ui/_async.py). The list search and Create
+    share read a StringVar and a Textbox from their workers (audit 2026-12,
+    C2-19): every such read is a Tcl call _tkinter has to hand to the Tk thread,
+    while that thread may sit in a confirm's wait_window, and the value used is
+    whatever the field holds when the thread runs, not what was submitted.
+
+    Generic over every ui module: inside a worker, no method of a view attribute
+    (`self.<attr>.<method>(...)`) is called, except the API client's. Read what
+    a worker needs into a local on the Tk thread before starting it, as
+    SecretsPanel.refresh does - an Event or a lock is taken along the same way."""
+    offenders: list[str] = []
+    workers_seen = 0
+    for path in sorted(UI.glob("*.py")):
+        tree = _tree(path)
+        parents: dict[ast.AST, ast.AST] = {}
+        for node in ast.walk(tree):
+            for child in ast.iter_child_nodes(node):
+                parents[child] = node
+        workers = _worker_scopes(tree, parents)
+        workers_seen += len(workers)
+        for worker in workers:
+            for node in ast.walk(worker):
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+                    continue
+                root, attr = _root_and_first_attr(node.func.value)
+                if isinstance(root, ast.Name) and root.id == "self" and attr not in (None, "_api"):
+                    offenders.append(f"{path.name}:{node.lineno} {ast.unparse(node)}")
+    assert workers_seen >= 30, f"the scan went vacuous: {workers_seen} workers"
+    assert not offenders, f"worker threads touching the view: {offenders}"
+
+
 # ---- no logging ----------------------------------------------------------------------
 
 

@@ -146,7 +146,7 @@ def copy_to_clipboard_with_feedback(
 class Toast(ctk.CTkLabel):
     """Transient, non-modal status banner. ``show()`` places it centered at the
     bottom of its master (over content, no layout shift) and auto-hides it after
-    a few seconds. Replaces the informational ``_messagebox.info`` popups."""
+    a few seconds. Replaces the informational message-box popups."""
 
     # kind -> (fg_color, text_color), each a (light, dark) pair.
     _KIND_COLORS = {

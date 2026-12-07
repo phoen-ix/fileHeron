@@ -3,13 +3,18 @@
 The desktop client hits the same ``/api/auth/{login,refresh,logout}``
 + ``/api/account/me`` routes the SPA does. The refresh cookie
 (``fh_refresh``, path-scoped to ``/api/auth``) is held in the
-``httpx.Client`` cookie jar inside ``ApiClient``."""
+``httpx.Client`` cookie jar inside ``ApiClient``.
+
+There is deliberately no refresh helper here: ``ApiClient._refresh_access_token``
+is the only refresh path, single-flight under its lock. A second one would
+rotate the shared cookie beside it, and the server answers that reuse by
+revoking every session the user has."""
 
 from __future__ import annotations
 
 from typing import Optional
 
-from ..models import LoginResponse, MeResponse, RefreshResponse
+from ..models import LoginResponse, MeResponse
 from .client import ApiClient, _envelope_from_response, json_or_raise
 
 
@@ -54,13 +59,6 @@ def login_with_recovery(api: ApiClient, *, email: str, password: str, recovery_c
     out = LoginResponse.model_validate(json_or_raise(resp))
     api.set_access_token(out.access_token, out.expires_in_seconds)
     return out
-
-
-def refresh(api: ApiClient) -> RefreshResponse:
-    out = api.request_or_raise("POST", "/api/auth/refresh")
-    parsed = RefreshResponse.model_validate(out)
-    api.set_access_token(parsed.access_token, parsed.expires_in_seconds)
-    return parsed
 
 
 def logout(api: ApiClient, *, timeout: float | None = None) -> None:

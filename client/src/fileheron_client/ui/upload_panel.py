@@ -508,6 +508,9 @@ class UploadPanel(ctk.CTkFrame):
         kind = "inbound" if self._is_client else "outbound"
         rec_user_ids = [] if self._is_client else self.recipients.user_ids()
         rec_group_ids = [] if self._is_client else self.recipients.group_ids()
+        # Read on the Tk thread: _create runs on a worker (ui/_async.py).
+        subject = self.subject_var.get().strip() or None
+        message = self.message_text.get("1.0", "end").strip() or None
 
         def _create():
             return api_pkg.create_share(
@@ -515,8 +518,8 @@ class UploadPanel(ctk.CTkFrame):
                 kind=kind,
                 recipient_user_ids=rec_user_ids,
                 recipient_group_ids=rec_group_ids,
-                subject=self.subject_var.get().strip() or None,
-                message=self.message_text.get("1.0", "end").strip() or None,
+                subject=subject,
+                message=message,
                 expires_at=expires_at if not never else None,
                 expires_at_never=never,
                 download_limit=share_limit,

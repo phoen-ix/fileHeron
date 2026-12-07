@@ -1,9 +1,8 @@
 """Inbox / Outbox table panel - v0.4.0 CustomTkinter port.
 
-CTk doesn't have a real "table" widget. We render rows as
-``CTkFrame``s inside a ``CTkScrollableFrame``; each row is a
-horizontal layout of labels + the PillLabel state chip. More verbose
-than QTableWidget but the look matches the rest of the CTk UI.
+CTk doesn't have a real "table" widget. Each row is six labels + the
+PillLabel state chip gridded into a ``CTkScrollableFrame``, built once
+and refilled by every refresh (``row_pool.RowPool``).
 
 The list endpoint already pages at 200 by default, so the row count
 stays manageable even on busy instances.
@@ -23,13 +22,13 @@ import customtkinter as ctk
 
 from .. import api as api_pkg
 from ..api import ApiClient
-from ..formatters import format_datetime, format_expiry
 from ..i18n import t
 from ..models import MeResponse, ShareListItem
 from ._async import run_in_background
+from .row_pool import RowPool
 from .share_detail_view import ShareDetailView
-from .share_format import STATE_FILTERS, party_options, recipient_text, share_state, subject_text
-from .widgets import PillLabel, human_size
+from .share_format import STATE_FILTERS, list_cells, party_options, share_state
+from .widgets import PillLabel
 
 # Column-header i18n keys + grid weights. Resolved at build time so
 # they pick up the active locale; not re-resolved on locale switch.
@@ -184,11 +183,12 @@ class ShareListPanel(ctk.CTkFrame):
                 font=ctk.CTkFont(weight="bold", size=11),
             ).grid(row=0, column=col_idx, sticky="ew", padx=6, pady=4)
 
-        # Scrollable body - rows added by _render.
+        # Scrollable body - rows filled by _render.
         self._scroll = ctk.CTkScrollableFrame(self._list_frame, fg_color="transparent")
         self._scroll.pack(fill="both", expand=True, padx=8, pady=(0, 4))
         for col_idx, weight in enumerate(_COL_WEIGHTS):
             self._scroll.grid_columnconfigure(col_idx, weight=weight, uniform="cols")
+        self._row_pool = RowPool(lambda r: _ShareRow(self._scroll, r, self._drill_in))
 
         self.status_var = ctk.StringVar(value="")
         ctk.CTkLabel(self._list_frame, textvariable=self.status_var, anchor="w").pack(fill="x", padx=8, pady=(0, 8))
@@ -226,6 +226,7 @@ class ShareListPanel(ctk.CTkFrame):
             "created_at",
         )
         party_id = self._party_id_by_label.get(self.party_var.get(), None)
+        q = self.search_var.get().strip()
         # v0.7.2: split the same picker between the two backend params
         # depending on which box we're showing.
         sender_user_id: Optional[int] = party_id if self._box == "inbox" else None
@@ -238,7 +239,7 @@ class ShareListPanel(ctk.CTkFrame):
             return api_pkg.list_shares(
                 self._api,
                 box=self._box,
-                q=self.search_var.get().strip(),
+                q=q,
                 states=states,
                 page=1,
                 page_size=200,
@@ -273,56 +274,7 @@ class ShareListPanel(ctk.CTkFrame):
         run_in_background(self._app_root, _fetch, on_done=_done, on_failed=_failed)
 
     def _render(self) -> None:
-        # Clear old rows.
-        for child in self._scroll.winfo_children():
-            child.destroy()
-
-        for r, item in enumerate(self._items):
-            subject = subject_text(item.effective_subject)
-            if self._box == "inbox":
-                party = item.sender.display_name if item.sender else t("share_list.unknown")
-            else:
-                party = ", ".join(recipient_text(rec) for rec in item.recipients) or t("share_list.no_party")
-
-            # Plain text cells - manually grid each into the scrollable
-            # frame. The PillLabel state chip is a widget (cell 6).
-            cells = [
-                subject,
-                party,
-                str(item.file_count),
-                human_size(item.total_size_bytes),
-                format_datetime(item.created_at),
-                format_expiry(item.expires_at),
-            ]
-
-            # Single-click AND double-click drill into the share detail.
-            # v0.6.0: routing is internal (no more on_open_share kwarg).
-            def open_handler(_e, sid=item.id):
-                self._drill_in(sid)
-
-            for col_idx, text in enumerate(cells):
-                lbl = ctk.CTkLabel(
-                    self._scroll,
-                    text=text,
-                    anchor="w",
-                    justify="left",
-                    wraplength=0,
-                    cursor="hand2",
-                )
-                lbl.grid(row=r, column=col_idx, sticky="ew", padx=6, pady=2)
-                lbl.bind("<Button-1>", open_handler)
-                lbl.bind("<Double-Button-1>", open_handler)
-
-            state_text, tone = share_state(item.state)
-            pill = PillLabel(
-                self._scroll,
-                text=state_text,
-                state=tone,
-                cursor="hand2",
-            )
-            pill.grid(row=r, column=6, sticky="w", padx=6, pady=2)
-            pill.bind("<Button-1>", open_handler)
-            pill.bind("<Double-Button-1>", open_handler)
+        self._row_pool.show([(item.id, list_cells(item, self._box), *share_state(item.state)) for item in self._items])
 
     # ---- drill-down navigation (v0.6.0) ---------------------------------
 
@@ -353,3 +305,52 @@ class ShareListPanel(ctk.CTkFrame):
             self._detail_view = None
         self._list_frame.pack(fill="both", expand=True)
         self.refresh()
+
+
+class _ShareRow:
+    """One Inbox/Outbox row - six text cells and the state pill - built once
+    and refilled by every later refresh (`RowPool`). A click opens the share
+    the row shows NOW, so the handlers are bound once."""
+
+    def __init__(self, scroll: ctk.CTkScrollableFrame, r: int, open_share: Callable[[str], None]) -> None:
+        self.share_id = ""
+        self._hidden = False
+        self._tone: Optional[str] = None
+
+        def open_handler(_e) -> None:
+            open_share(self.share_id)
+
+        cells = [
+            ctk.CTkLabel(scroll, text="", anchor="w", justify="left", wraplength=0, cursor="hand2")
+            for _ in range(len(_COL_KEYS) - 1)
+        ]
+        self._pill = PillLabel(scroll, cursor="hand2")
+        self._widgets = [*cells, self._pill]
+        self._texts: list[Optional[str]] = [None] * len(self._widgets)
+        # grid_forget, not grid_remove, to hide: CTk re-runs a widget's last
+        # grid() call on a DPI change, which would bring a removed row back.
+        self._grid = [{"row": r, "column": c, "sticky": "ew", "padx": 6, "pady": 2} for c in range(len(cells))]
+        self._grid.append({"row": r, "column": len(cells), "sticky": "w", "padx": 6, "pady": 2})
+        for widget, opts in zip(self._widgets, self._grid, strict=True):
+            widget.grid(**opts)
+            widget.bind("<Button-1>", open_handler)
+            widget.bind("<Double-Button-1>", open_handler)
+
+    def fill(self, entry: tuple) -> None:
+        self.share_id, cells, pill_text, tone = entry
+        for i, text in enumerate((*cells, pill_text)):
+            if text != self._texts[i]:
+                self._widgets[i].configure(text=text)
+                self._texts[i] = text
+        if tone != self._tone:
+            self._pill.setState(tone)
+            self._tone = tone
+        if self._hidden:
+            for widget, opts in zip(self._widgets, self._grid, strict=True):
+                widget.grid(**opts)
+            self._hidden = False
+
+    def hide(self) -> None:
+        for widget in self._widgets:
+            widget.grid_forget()
+        self._hidden = True

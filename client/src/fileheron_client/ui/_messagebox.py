@@ -1,4 +1,4 @@
-"""Modal message boxes - Y/N confirm and info popup.
+"""Modal message boxes - Y/N confirm and warning popup.
 
 CustomTkinter doesn't ship its own message-box widget. Rather than
 add the third-party ``CTkMessagebox`` package, we roll a small wrapper
@@ -6,7 +6,7 @@ around ``CTkToplevel`` here - it's ~80 lines and matches the rest of
 the app's CTk styling exactly.
 
 Both helpers block (``wait_window``) and return the user's choice
-(True/False for confirm, None for info). Call from the Tk main thread
+(True/False for confirm, None for warn). Call from the Tk main thread
 only - the threading primitive in ``_async.py`` already marshals
 worker results back onto the main thread before any UI code runs."""
 
@@ -42,16 +42,8 @@ def confirm(
     )
 
 
-def info(parent, title: str, body: str, *, ok_text: Optional[str] = None) -> None:
-    """Modal info popup with a single OK button. Returns None."""
-    _modal(parent, title, body, kind="info", ok_text=ok_text or t("common.ok"))
-
-
 def warn(parent, title: str, body: str, *, ok_text: Optional[str] = None) -> None:
-    """Modal warning popup - same shape as info; the caller picks the
-    title/body wording, the visual treatment is the same as info today.
-    Separate function so future styling (red accent, ! icon) can
-    diverge without touching call sites."""
+    """Modal warning popup with a single OK button. Returns None."""
     _modal(parent, title, body, kind="info", ok_text=ok_text or t("common.ok"))
 
 

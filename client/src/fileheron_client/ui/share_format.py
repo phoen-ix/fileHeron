@@ -9,8 +9,10 @@ the default Active filter such a share was simply missing from the Outbox.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Iterable, Optional
 
+from ..formatters import format_datetime, format_expiry, format_size
 from ..i18n import t
 from ..models import FileInShareResponse, ShareListItem, ShareRecipientRef
 from ..safe_path import strip_bidi_controls
@@ -80,6 +82,50 @@ def recipient_text(rec: ShareRecipientRef) -> str:
     """An inbound share's synthetic recipient is the company; its label is the
     server's English placeholder."""
     return t("share_list.party_company") if rec.kind == "company" else rec.label
+
+
+def list_cells(item: ShareListItem, box: str) -> tuple[str, ...]:
+    """The text cells of an Inbox (sender) / Outbox (recipients) row, in
+    column order; the state pill follows them (`share_state`)."""
+    if box == "inbox":
+        party = item.sender.display_name if item.sender else t("share_list.unknown")
+    else:
+        party = ", ".join(recipient_text(rec) for rec in item.recipients) or t("share_list.no_party")
+    return (
+        subject_text(item.effective_subject),
+        party,
+        str(item.file_count),
+        format_size(item.total_size_bytes),
+        format_datetime(item.created_at),
+        format_expiry(item.expires_at),
+    )
+
+
+def public_link_facts(pl: dict, now: Optional[datetime] = None) -> list[str]:
+    """The facts line under a share's public link.
+
+    The lock shows only while it holds, with its end: the server keeps
+    `locked_until` after it lapses, so a link locked once read "LOCKED" for
+    good. There is no "revoked" fact - the route returns only the live link."""
+    facts: list[str] = []
+    if pl.get("has_password"):
+        facts.append(t("share_detail.pl_password_protected"))
+    if pl.get("download_limit") is not None:
+        facts.append(
+            t("share_detail.pl_downloads", remaining=pl.get("downloads_remaining"), limit=pl["download_limit"])
+        )
+    if pl.get("notify_on_download"):
+        facts.append(t("share_detail.pl_notifies"))
+    try:
+        locked = datetime.fromisoformat(pl.get("locked_until") or "")
+    except TypeError, ValueError:
+        locked = None
+    if locked is not None:
+        # The server sends naive UTC.
+        locked = locked if locked.tzinfo else locked.replace(tzinfo=timezone.utc)
+        if locked > (now or datetime.now(timezone.utc)):
+            facts.append(t("share_detail.pl_locked", when=format_datetime(locked)))
+    return facts
 
 
 def party_options(items: Iterable[ShareListItem], box: str) -> dict[str, int]:

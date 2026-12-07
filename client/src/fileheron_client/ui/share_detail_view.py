@@ -44,7 +44,7 @@ from ._async import run_in_background, run_with_progress, transfer_slot
 from .add_files_dialog import AddFilesDialog
 from .expiry_dialog import ExpiryDialog
 from .limit_dialog import LimitDialog
-from .share_format import file_label, file_pill, share_state, subject_text
+from .share_format import file_label, file_pill, public_link_facts, share_state, subject_text
 from .widgets import PillLabel, alive, copy_to_clipboard_with_feedback, human_size
 
 
@@ -328,22 +328,7 @@ class ShareDetailView(ctk.CTkFrame):
             # with an empty box.
             return
         self._pl_url_var.set(url)
-        bits: list[str] = []
-        if pl.get("has_password"):
-            bits.append(t("share_detail.pl_password_protected"))
-        dl_limit = pl.get("download_limit")
-        if dl_limit is not None:
-            remaining = pl.get("downloads_remaining")
-            bits.append(t("share_detail.pl_downloads", remaining=remaining, limit=dl_limit))
-        if pl.get("notify_on_download"):
-            bits.append(t("share_detail.pl_notifies"))
-        locked = pl.get("locked_until")
-        if locked:
-            bits.append(t("share_detail.pl_locked"))
-        revoked = pl.get("revoked_at")
-        if revoked:
-            bits.append(t("share_detail.pl_revoked"))
-        self._pl_info_var.set("  ·  ".join(bits))
+        self._pl_info_var.set("  ·  ".join(public_link_facts(pl)))
         # Reveal the section now that we have content - above the files, not
         # appended after the action buttons.
         self._pl_section_label.pack(fill="x", pady=(8, 0), before=self._files_heading)

@@ -1,5 +1,5 @@
 from .account import get_current_api_token, patch_locale
-from .auth import login, login_with_recovery, logout, me, refresh
+from .auth import login, login_with_recovery, logout, me
 from .branding import branding_logo_png
 from .client import ApiClient, ApiError, SessionExpiredError
 from .download_resumable import download_file_resumable
@@ -40,7 +40,6 @@ __all__ = [
     "SessionExpiredError",
     "login",
     "login_with_recovery",
-    "refresh",
     "logout",
     "me",
     "patch_locale",

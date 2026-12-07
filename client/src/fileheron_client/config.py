@@ -63,7 +63,6 @@ class ClientConfig:
     server_url: str = ""
     last_email: Optional[str] = None
     auth_kind: str = "password"  # 'password' | 'api_token'
-    last_landing: str = "inbox"  # one of 'inbox' | 'outbox' | 'new'
     # v0.4.16: gate verbose diagnostic logging (trace.log breadcrumbs,
     # app.log, heartbeat polling). crash.log + faulthandler always on.
     enable_diagnostic_logging: bool = False
@@ -90,7 +89,9 @@ def load_config() -> ClientConfig:
     # Typed, not `setattr(cfg, k, raw[k])`: the file is hand-editable, and a
     # string where an int belongs used to travel all the way into a download
     # worker before failing as "invalid literal for int()" on the progress row.
-    for k in ("server_url", "last_email", "auth_kind", "last_landing", "locale"):
+    # A key no field reads any more (older clients wrote last_landing) is
+    # ignored, and the next save drops it.
+    for k in ("server_url", "last_email", "auth_kind", "locale"):
         v = raw.get(k)
         if isinstance(v, str):
             setattr(cfg, k, v)

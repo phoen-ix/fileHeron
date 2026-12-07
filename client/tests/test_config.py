@@ -17,14 +17,29 @@ def test_save_then_load_roundtrip(tmp_config_dir):
         server_url="https://files.example.com/",
         last_email="alice@example.com",
         auth_kind="api_token",
-        last_landing="outbox",
     )
     config.save_config(cfg)
     loaded = config.load_config()
     assert loaded.server_url == "https://files.example.com/"
     assert loaded.last_email == "alice@example.com"
     assert loaded.auth_kind == "api_token"
-    assert loaded.last_landing == "outbox"
+
+
+def test_a_config_from_an_older_client_still_loads(tmp_config_dir):
+    """last_landing was stored and never read, so it went (audit 2026-12,
+    C2-22). A config.json an older client wrote still carries it: it loads,
+    and the next save drops it."""
+    import json
+
+    config.config_path().parent.mkdir(parents=True, exist_ok=True)
+    config.config_path().write_text(
+        json.dumps({"server_url": "https://files.example.com", "last_landing": "outbox", "locale": "de"}),
+        encoding="utf-8",
+    )
+    loaded = config.load_config()
+    assert (loaded.server_url, loaded.locale) == ("https://files.example.com", "de")
+    config.save_config(loaded)
+    assert "last_landing" not in json.loads(config.config_path().read_text(encoding="utf-8"))
 
 
 def test_secret_roundtrip_per_server(tmp_keyring):

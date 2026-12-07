@@ -22,11 +22,6 @@ class LoginResponse(_Base):
     expires_in_seconds: int
 
 
-class RefreshResponse(_Base):
-    access_token: str
-    expires_in_seconds: int
-
-
 class SecretLimitsResponse(_Base):
     """The admin's ceilings, for the compose forms."""
 

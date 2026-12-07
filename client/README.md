@@ -121,10 +121,18 @@ Push a tag `client-vX.Y.Z` to trigger
 `.github/workflows/client-release.yml`. The workflow builds the
 Windows .exe and publishes it to the matching GitHub release.
 
+Three files carry the version and must agree before you tag:
+`pyproject.toml` (`version`), `src/fileheron_client/__init__.py`
+(`__version__`) and `RELEASE_NOTES.md`, whose first five lines must name it
+(`# Desktop client X.Y.Z`). `ci.yml`'s client-tests job checks that on every
+push ("Client version files must agree"), and the release workflow checks all
+three against the tag before it builds. `client-v*` tags are immutable, so a
+tag whose build fails that check spends the number: bump all three, push, wait
+for CI to pass, then tag.
+
 ```bash
-# bump src/fileheron_client/__init__.py::__version__ first
-git tag client-v0.1.0
-git push origin client-v0.1.0
+git tag client-vX.Y.Z
+git push origin client-vX.Y.Z
 ```
 
 ## Regenerate the icon

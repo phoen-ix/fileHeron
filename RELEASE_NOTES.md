@@ -1,3 +1,36 @@
+# file:Heron v2.37.2
+
+**A shared link's page shows when its mail went out, and the web server ships
+the zlib fix.** Current library and base image versions come with it.
+
+**Fixed**
+
+- **A share's page updates a pending link mail by itself.** After you share a
+  link by mail, the recipient's line said "pending" until you reloaded the
+  page. While a link mail is pending, the page now asks again every 5 seconds
+  and shows "emailed" as soon as it went out.
+- **The web server's image upgrades its Alpine packages at build**, which
+  brings zlib 1.4 (CVE-2026-4738, critical): nginx 1.31.11's image still ships
+  zlib 1.3.2.
+
+**Changed**
+
+- **Valkey 9.2.2** on Alpine 3.25 for the cache and queues, pinned by digest.
+- **Python 3.15.3** for the server images and **Node 26.15.0** for the web
+  app's build.
+- **Libraries:** FastAPI 0.167.0, uvicorn 0.56.0, uvloop 0.24.0, SQLAlchemy
+  2.1.10, boto3 1.44.23, idna 3.22, opentelemetry-api 1.46.1 and pyotp 2.12.5
+  on the server; prosemirror-view 1.44.3 in the web app.
+
+## On this update
+
+- A patch release: automatic updates install it. No migration, no default
+  change.
+- `docker-compose.yml` changes only the Valkey image: the infra sync recreates
+  `redis` on Valkey 9.2.2 (its data in `data/valkey` stays). There is no forced
+  database backup.
+- No desktop client release.
+
 # file:Heron v2.37.1
 
 **Only tusd may deliver upload hooks, with nothing to set.** v2.37.0 asked you

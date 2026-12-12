@@ -1,7 +1,7 @@
 # Multi-stage: build Vite output, then serve the static SPA from nginx:alpine.
 # The backend serves /api on its own container; this image only ships the SPA.
 
-FROM node:26.14.0-alpine3.25 AS build
+FROM node:26.15.0-alpine3.25 AS build
 WORKDIR /build
 
 # No FH_VERSION / FH_GIT_SHA in this stage: the public bundle carries no build
@@ -31,7 +31,10 @@ COPY frontend/ ./
 RUN npm run build
 
 # Stage 2: serve.
-FROM nginx:1.31.10-alpine3.24
+FROM nginx:1.31.11-alpine3.24
+# nginx's image trails its Alpine 3.24 repository (zlib CVE-2026-4738 on 2026-12-12): the packages are
+# upgraded at build. Drop the line once the upstream tag ships them.
+RUN apk upgrade --no-cache
 
 ARG FH_VERSION=0.0.0-dev
 ARG FH_GIT_SHA=unknown

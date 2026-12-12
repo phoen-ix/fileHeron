@@ -9,4 +9,4 @@
 # this file and fails if a workflow names one of these images itself again.
 FROM koalaman/shellcheck-alpine:v0.12.0 AS shellcheck
 FROM rhysd/actionlint:1.7.12 AS actionlint
-FROM hadolint/hadolint:v2.15.1 AS hadolint
+FROM hadolint/hadolint:v2.16.1 AS hadolint

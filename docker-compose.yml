@@ -154,7 +154,7 @@ services:
     # data/valkey, not data/redis: Valkey loads an RDB written by Redis 7.4 or
     # newer only under `rdb-version-check relaxed`, so the first start is a fresh,
     # empty dataset (queues, counters and caches - see docs/operator-guide.md).
-    image: valkey/valkey:9.2.1-alpine3.24@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+    image: valkey/valkey:9.2.2-alpine3.25@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
     container_name: ${COMPOSE_PROJECT_NAME:-fileheron}-redis
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]  # no setuid escalation (audit L23)

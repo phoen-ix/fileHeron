@@ -27,7 +27,7 @@ DEV_COMPOSE := COMPOSE_PROJECT_NAME=$(DEV_PROJECT) COMPOSE_HOST_ROOT="$(CURDIR)"
 help:
 	@echo "Targets:"
 	@echo "  lint / lint-backend / lint-frontend   CI lint gates (ruff check + format, eslint, prettier)"
-	@echo "  lint-docker    backend ruff in an ephemeral python:3.15.2-slim-trixie (no local ruff needed)"
+	@echo "  lint-docker    backend ruff in an ephemeral python:3.15.3-slim-trixie (no local ruff needed)"
 	@echo "  typecheck      backend mypy, exactly as CI's infra-lint job runs it"
 	@echo "  test / test-backend / test-frontend   pytest (needs backend requirements-dev.lock) + vitest"
 	@echo "  test-mariadb   the three real-MariaDB test files, in throwaway containers"
@@ -104,7 +104,7 @@ dev-data:
 # `app scripts` is the same scope CI uses.
 typecheck:
 	cd backend && docker run --rm -v "$$PWD":/w -w /w -e PYTHONDONTWRITEBYTECODE=1 \
-		-e PIP_ROOT_USER_ACTION=ignore python:3.15.2-trixie sh -c \
+		-e PIP_ROOT_USER_ACTION=ignore python:3.15.3-trixie sh -c \
 		'set -e; pip install -q --require-hashes --no-deps -r requirements-dev.lock; \
 		 python -m mypy app scripts'
 
@@ -133,5 +133,5 @@ lint-frontend:
 # pin in a throwaway container, faithful to CI with nothing installed on the
 # host. --no-cache keeps it from leaving a root-owned .ruff_cache behind.
 lint-docker:
-	cd backend && docker run --rm -v "$$PWD":/w -w /w -e PIP_ROOT_USER_ACTION=ignore python:3.15.2-slim-trixie \
+	cd backend && docker run --rm -v "$$PWD":/w -w /w -e PIP_ROOT_USER_ACTION=ignore python:3.15.3-slim-trixie \
 		sh -c "pip install -q ruff==$(RUFF_PIN) && ruff check --no-cache . && ruff format --check --no-cache ."

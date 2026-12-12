@@ -174,6 +174,38 @@ describe('ShareDetail - recipients without an account', () => {
     expect(block.text()).not.toContain(en.share_detail.external_link_emailed);
   });
 
+  it('fetches the share again while a link mail is pending, until it went out', async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = share({
+        external_recipients: ['ext@example.com'],
+        external_recipient_status: [{ email: 'ext@example.com', link_status: 'pending', emailed_at: null }],
+      });
+      const sent = share({
+        external_recipients: ['ext@example.com'],
+        external_recipient_status: [
+          { email: 'ext@example.com', link_status: 'emailed', emailed_at: '2026-12-12T10:00:00' },
+        ],
+      });
+      const w = await mountPage(pending);
+      expect(w.find('[data-testid="external-recipients"]').text()).toContain(en.share_detail.external_link_pending);
+      expect(api.getShare).toHaveBeenCalledTimes(1);
+
+      api.getShare.mockResolvedValue({ data: sent });
+      await vi.advanceTimersByTimeAsync(5000);
+      await flushPromises();
+      expect(api.getShare).toHaveBeenCalledTimes(2);
+      expect(w.find('[data-testid="external-recipients"]').text()).toContain(en.share_detail.external_link_emailed);
+
+      // Nothing pending any more: no further requests.
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(api.getShare).toHaveBeenCalledTimes(2);
+      w.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('renders nothing when there are none, or the viewer is not shown them', async () => {
     const w = await mountPage(share({ external_recipients: [] }));
     expect(w.find('[data-testid="external-recipients"]').exists()).toBe(false);

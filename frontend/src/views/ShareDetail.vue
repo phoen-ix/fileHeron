@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 
@@ -461,6 +461,33 @@ async function onPreviewDownload() {
 }
 
 onMounted(load);
+
+// A link mail waits for the files (scan, approval): while one is pending the
+// share is fetched again every PENDING_POLL_MS, so "link will be emailed"
+// turns into "link emailed" without a reload. The page loaded it once before,
+// and kept saying "will be emailed" after the mail had gone out (an e2e run of
+// 2026-12-12 opened the share 3 s before the scan finished).
+const PENDING_POLL_MS = 5000;
+let pendingPoll: ReturnType<typeof setTimeout> | null = null;
+let unmounted = false;
+watch(share, (current) => {
+  if (pendingPoll) clearTimeout(pendingPoll);
+  pendingPoll = null;
+  if (unmounted || !current?.external_recipient_status?.some((r) => r.link_status === 'pending')) return;
+  pendingPoll = setTimeout(async () => {
+    pendingPoll = null;
+    try {
+      const { data } = await getShare(current.id);
+      if (!unmounted) share.value = data;
+    } catch {
+      // A failed refresh leaves the page as it was; a reload shows the error.
+    }
+  }, PENDING_POLL_MS);
+});
+onBeforeUnmount(() => {
+  unmounted = true;
+  if (pendingPoll) clearTimeout(pendingPoll);
+});
 </script>
 
 <template>

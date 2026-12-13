@@ -264,6 +264,12 @@ test.describe('file history', () => {
     const token = await tokenFor(u.email, u.password);
     const name = `orphan-${uid()}.txt`;
     const { shareId } = await uploadFile(token, name, 'orphan bytes');
+    // Somebody else's file, so the cleared filter has something to show: the
+    // last check counted on files other specs had left behind, and failed when
+    // this spec ran alone on a fresh stack.
+    const other = await newUser('employee', 'bystander');
+    const kept = `kept-${uid()}.txt`;
+    await uploadFile(await tokenFor(other.email, other.password), kept, 'kept bytes');
     // A share revoked with its bytes left behind (what an interrupted
     // purge leaves) - not reachable through the API on purpose.
     py(
@@ -289,6 +295,6 @@ test.describe('file history', () => {
     const chip = page.getByRole('button', { name: `Filtered to user #${u.id}` });
     await chip.click();
     await expect(chip).toHaveCount(0);
-    await expect.poll(() => rows.count()).toBeGreaterThan(1);
+    await expect(rows.filter({ hasText: kept })).toHaveCount(1);
   });
 });

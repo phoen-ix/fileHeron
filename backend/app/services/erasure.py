@@ -498,7 +498,7 @@ def _erase_user_locked(db: Session, *, actor: User, target: User, request=None) 
     # 4. Anonymize the row. Email pattern keeps the UNIQUE(email)
     # constraint happy for repeat erasures and makes the row debuggable.
     target.email = f"erased-{target.id}@erased.invalid"
-    target.display_name = "[erased]"
+    target.display_name = ERASED_DISPLAY_NAME
     target.password_hash = ""
     target.is_disabled = True
     target.oidc_subject = None

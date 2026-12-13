@@ -1,0 +1,41 @@
+# For the project's TESTING HOST only - not one of the operator units in
+# scripts/ops/, and nothing an ordinary instance needs: it asks GitHub to
+# promote the pre-release this host runs, which takes a login that may start
+# this repository's workflows.
+#
+# Install (adapt User=/paths; these match the reference install at /opt/fileHeron):
+#   sudo cp scripts/release/fileheron-promote.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now fileheron-promote.timer
+#   gh auth status        # as the User= below: logged in, token may start workflows
+#   scripts/promote_when_soaked.sh --dry-run   # what it would do right now
+#
+# Runs promote_when_soaked.sh: once the release this host runs is a pre-release,
+# has run for 48 h, every container is healthy and never restarted, and the
+# error log holds no server error since, it starts promote-release.yml with the
+# install time - see docs/engineering/releases.md, "Cutting a release".
+#
+# The unit fails ONCE per held release (the script exits 1 the first time and 0
+# while the same hold lasts), so fileheron-alert-failure@.service mails the
+# reason once. Install that unit too (scripts/ops/), or the OnFailure= line
+# below refers to a unit that does not exist.
+[Unit]
+Description=fileHeron: promote the soaked pre-release this testing host runs
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+# In [Unit]: systemd ignores OnFailure= anywhere else (see fileheron-backup.service).
+OnFailure=fileheron-alert-failure@%n.service
+# A checkout from before the script (the timer installed ahead of the update
+# that brings it) is skipped, not failed: no alert for a release not yet there.
+ConditionPathExists=/opt/fileHeron/scripts/promote_when_soaked.sh
+
+[Service]
+Type=oneshot
+User=getafix
+Group=getafix
+WorkingDirectory=/opt/fileHeron
+ExecStart=/opt/fileHeron/scripts/promote_when_soaked.sh
+# /var/lib/fileheron-promote, owned by User=: which release was asked for and
+# which hold was already reported.
+StateDirectory=fileheron-promote
+TimeoutStartSec=300

@@ -25,6 +25,9 @@ cd "$ROOT" || exit 1
 case "$UNIT" in
     *restore-drill*) CODE="RESTORE_DRILL_FAILED" ;;
     *backup*)        CODE="BACKUP_FAILED" ;;
+    # The testing host's promotion timer (scripts/release/): a soaked release was
+    # not promoted, and the journal excerpt below says why.
+    *promote*)       CODE="PROMOTION_HELD" ;;
     *)               CODE="OPS_UNIT_FAILED" ;;
 esac
 

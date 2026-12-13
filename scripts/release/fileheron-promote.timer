@@ -1,0 +1,13 @@
+# Hourly trigger for fileheron-promote.service (testing host only). Hourly, so
+# a release is promoted within the hour its 48 h are over; a tick with nothing
+# to do reads two container fields and one GitHub release.
+[Unit]
+Description=Hourly: promote the fileHeron pre-release this testing host has soaked
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

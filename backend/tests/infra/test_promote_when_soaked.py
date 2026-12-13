@@ -243,11 +243,36 @@ def test_a_host_that_cannot_ask_says_so_once(host) -> None:
     assert r.returncode == 1 and "gh is not logged in" in r.stderr
     assert _run(host, STUB_GH_LOGGED_OUT="1").returncode == 0
 
-    root, env, tmp = host
-    (tmp / "bin" / "gh").unlink()
+    # No gh at all. Not "the stub removed from a PATH that still has /usr/bin":
+    # a machine with gh installed (GitHub's runners) then finds the real one, and
+    # the script rightly says "not logged in". A PATH of exactly what the script
+    # needs, and no gh.
+    _root, env, tmp = host
+    tools = tmp / "tools"
+    tools.mkdir()
+    for name in (
+        "dirname",
+        "grep",
+        "tail",
+        "cut",
+        "sed",
+        "id",
+        "date",
+        "cat",
+        "mkdir",
+        "rm",
+        "awk",
+        "xargs",
+        "tr",
+        "head",
+    ):
+        found = shutil.which(name)
+        assert found, f"the test host has no {name}"
+        (tools / name).symlink_to(found)
+    (tools / "docker").symlink_to(tmp / "bin" / "docker")
     (tmp / "state" / "held").unlink()
-    r = _run(host)
-    assert r.returncode == 1 and "gh is not installed" in r.stderr
+    r = _run(host, PATH=str(tools))
+    assert r.returncode == 1 and "gh is not installed" in r.stderr, r.stdout + r.stderr
 
 
 # --- asking again, and giving up ---------------------------------------------------

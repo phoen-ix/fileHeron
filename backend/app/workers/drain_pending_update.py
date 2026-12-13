@@ -48,6 +48,13 @@ async def drain_pending_update(_ctx) -> dict:
             db.rollback()
             logger.exception("reporting the handed-off update's outcome failed")
             reported = None
+        # A Rollback's outcome, on its own: it lifts no gate, and its failure
+        # must not cost the update report above or the drain below.
+        try:
+            maintenance_svc.report_rollback_outcome(db)
+        except Exception:
+            db.rollback()
+            logger.exception("reporting the rollback's outcome failed")
         if maintenance_svc.get_pending_update(db) is None:
             # No pending update, but maintenance may still be held shut by a
             # hand-off that never produced a new container (the executor died,

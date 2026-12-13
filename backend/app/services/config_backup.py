@@ -122,6 +122,7 @@ _TRANSIENT_SETTING_KEYS = {
     # skip a release it never tried nor report a job it never ran.
     settings_svc.Keys.UPDATES_AUTO_SKIP_TAG,
     settings_svc.Keys.MAINTENANCE_HANDOFF_JOB,
+    settings_svc.Keys.MAINTENANCE_ROLLBACK_JOB,
     settings_svc.Keys.STORAGE_ENCRYPT_LAST_RUN,
     # The sticky "setup happened" flag (services/setup.py): the import's
     # settings wipe deleted it whenever the backup lacked it, reopening the

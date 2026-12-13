@@ -295,6 +295,9 @@ class Keys:
     # The job a drain hand-off launched ({job_id, target_tag, origin}), so the
     # drain worker can report its outcome once it is terminal.
     MAINTENANCE_HANDOFF_JOB = "maintenance.handoff_job"
+    # The job a Rollback launched ({job_id, target_tag}), reported the same way.
+    # Its own key: see maintenance.set_rollback_job.
+    MAINTENANCE_ROLLBACK_JOB = "maintenance.rollback_job"
     # Encryption at rest of stored files (services/file_encryption.py). Off by
     # default; a policy-route setting, NOT a registry tunable: turning it either
     # way is step-up gated, and /settings/advanced has no step-up.

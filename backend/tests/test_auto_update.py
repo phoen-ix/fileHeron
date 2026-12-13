@@ -650,6 +650,137 @@ async def test_postpone_still_writes_the_admins_record(client, db, make_user, lo
     assert not _audit(db, AuditEventType.update_auto_scheduled)
 
 
+# --- the Update and the Rollback an admin starts by hand ----------------------------------
+#
+# 2026-12-13, the reference host's audit log for a fortnight: seven
+# `update_triggered` rows, five `update_completed`. The two updates an admin
+# started from the dialog had no outcome at all - only postponed and automatic
+# jobs were registered for the report - and `rollback_completed` /
+# `rollback_failed` were declared and written by nothing.
+
+
+async def _start(client, login_as, make_user, path: str, email: str, **body) -> tuple[int, str]:
+    admin = _admin(make_user, email)
+    token, _ = await login_as(email, PASSWORD)
+    r = await client.post(path, json={"password": PASSWORD, **body}, headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 200, r.text
+    return admin.id, r.json()["job_id"]
+
+
+def _ops_notes(db, user_id: int, reason: str) -> list[dict]:
+    """The admin's bell rows for one ops reason (a sign-in leaves rows of its own)."""
+    rows = db.query(Notification).filter(Notification.user_id == user_id)
+    return [n.payload_json for n in rows if (n.payload_json or {}).get("reason") == reason]
+
+
+@pytest.mark.asyncio
+async def test_a_direct_update_registers_its_job(client, db, make_user, login_as):
+    _, job_id = await _start(
+        client, login_as, make_user, "/api/admin/system/update", "direct@test.local", target_tag="v2.19.2"
+    )
+    assert maintenance_svc.get_handoff_job(db) == {"job_id": job_id, "target_tag": "v2.19.2", "origin": "direct"}
+    # Not a hand-off: nothing was postponed, so no gate is shut and none is lifted.
+    assert maintenance_svc.is_enabled(db) is False
+    assert maintenance_svc.get_handoff_at(db) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "event"),
+    [
+        ("healthy", AuditEventType.update_completed),
+        ("failed", AuditEventType.update_failed),
+        ("rolled_back", AuditEventType.update_failed),
+    ],
+)
+async def test_a_direct_update_is_reported_once_however_it_ends(client, db, make_user, login_as, status, event):
+    admin_id, job_id = await _start(
+        client, login_as, make_user, "/api/admin/system/update", "direct@test.local", target_tag="v2.19.2"
+    )
+    assert maintenance_svc.report_handoff_outcome(db) is None  # still queued
+    _finish(job_id, status, error=None if status == "healthy" else "backend health check timed out")
+
+    assert maintenance_svc.report_handoff_outcome(db) == status
+    assert maintenance_svc.report_handoff_outcome(db) is None
+    (row,) = _audit(db, event)
+    assert row.target_id == job_id and row.extra["origin"] == "direct"
+    # The skip is the automatic updater's; an admin's own update is theirs to retry.
+    assert settings_svc.get(db, K.UPDATES_AUTO_SKIP_TAG) is None
+    (note,) = _ops_notes(db, admin_id, event.value)
+    assert note["detail"].startswith("The update to v2.19.2"), note["detail"]
+    assert "postponed" not in note["detail"] and "retried automatically" not in note["detail"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "event"),
+    [("healthy", AuditEventType.rollback_completed), ("failed", AuditEventType.rollback_failed)],
+)
+async def test_a_rollback_is_reported_once_however_it_ends(client, db, make_user, login_as, status, event):
+    release_apply.ROLLBACK_FILE.write_text(json.dumps({"tag": "v2.19.0", "alembic_head": "x"}))
+    admin_id, job_id = await _start(client, login_as, make_user, "/api/admin/system/rollback", "rb@test.local")
+    assert maintenance_svc.get_rollback_job(db) == {"job_id": job_id, "target_tag": "v2.19.0"}
+    assert maintenance_svc.report_rollback_outcome(db) is None  # still queued
+    _finish(job_id, status, error=None if status == "healthy" else "alembic stamp failed")
+
+    assert maintenance_svc.report_rollback_outcome(db) == status
+    assert maintenance_svc.report_rollback_outcome(db) is None
+    assert maintenance_svc.get_rollback_job(db) is None
+    (row,) = _audit(db, event)
+    assert row.target_id == job_id and row.extra["target_tag"] == "v2.19.0"
+    (note,) = _ops_notes(db, admin_id, event.value)
+    assert "rollback to v2.19.0" in note["detail"]
+    # A rollback is never told as an update.
+    assert not _audit(db, AuditEventType.update_completed) + _audit(db, AuditEventType.update_failed)
+
+
+@pytest.mark.asyncio
+async def test_a_rollback_is_on_a_key_an_older_worker_does_not_read(client, db, make_user, login_as):
+    """The worker that concludes a rollback is the PREVIOUS release's. One from
+    before this reads `maintenance.handoff_job` and would announce "the
+    postponed update finished"; it must find nothing there."""
+    release_apply.ROLLBACK_FILE.write_text(json.dumps({"tag": "v2.19.0", "alembic_head": "x"}))
+    _, job_id = await _start(client, login_as, make_user, "/api/admin/system/rollback", "rb@test.local")
+    _finish(job_id, "healthy")
+    assert maintenance_svc.get_handoff_job(db) is None
+    assert maintenance_svc.report_handoff_outcome(db) is None
+    assert not _audit(db, AuditEventType.update_completed)
+    assert maintenance_svc.get_rollback_job(db) is not None  # still there for the worker that knows it
+
+
+def test_a_rollback_job_the_file_no_longer_holds_is_dropped_silently(db):
+    maintenance_svc.set_rollback_job(db, {"job_id": "gone", "target_tag": "v2.19.0"})
+    db.commit()
+    release_apply.apply(action="update", target_tag="v2.19.3")  # a newer job took the file
+    assert maintenance_svc.report_rollback_outcome(db) is None
+    assert maintenance_svc.get_rollback_job(db) is None
+    assert not _audit(db, AuditEventType.rollback_completed) + _audit(db, AuditEventType.rollback_failed)
+
+
+@pytest.mark.asyncio
+async def test_the_drain_worker_reports_a_rollback_and_survives_its_failure(db, monkeypatch):
+    from app.workers import drain_pending_update as drain
+
+    release_apply.ROLLBACK_FILE.write_text(json.dumps({"tag": "v2.19.0", "alembic_head": "x"}))
+    job_id = release_apply.apply(action="rollback", target_tag=None)["job_id"]
+    maintenance_svc.set_rollback_job(db, {"job_id": job_id, "target_tag": "v2.19.0"})
+    db.commit()
+    _finish(job_id, "healthy")
+    monkeypatch.setattr(drain, "SessionLocal", lambda: db)
+    real = maintenance_svc.report_rollback_outcome
+
+    def boom(_db):
+        raise RuntimeError("job file unreadable")
+
+    monkeypatch.setattr(drain.maintenance_svc, "report_rollback_outcome", boom)
+    assert (await drain.drain_pending_update(None))["pending"] is False
+    assert not _audit(db, AuditEventType.rollback_completed)
+
+    monkeypatch.setattr(drain.maintenance_svc, "report_rollback_outcome", real)
+    await drain.drain_pending_update(None)
+    assert len(_audit(db, AuditEventType.rollback_completed)) == 1
+
+
 # --- the release channel --------------------------------------------------------------------
 
 
@@ -877,7 +1008,7 @@ def test_config_backup_keeps_the_setting_but_not_the_runtime_state():
     from app.services import config_backup
 
     transient = config_backup._TRANSIENT_SETTING_KEYS
-    assert {K.UPDATES_AUTO_SKIP_TAG, K.MAINTENANCE_HANDOFF_JOB} <= transient
+    assert {K.UPDATES_AUTO_SKIP_TAG, K.MAINTENANCE_HANDOFF_JOB, K.MAINTENANCE_ROLLBACK_JOB} <= transient
     assert (
         not {K.UPDATES_AUTO_ENABLED, K.UPDATES_AUTO_SCOPE, K.UPDATES_AUTO_MIN_AGE_HOURS, K.UPDATES_CHANNEL} & transient
     )

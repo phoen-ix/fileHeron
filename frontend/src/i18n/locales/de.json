@@ -1535,6 +1535,8 @@
         "update_auto_scheduled": "Automatisches Update auf {target_tag} geplant.",
         "update_completed": "Update auf {target_tag} abgeschlossen.",
         "update_failed": "Update auf {target_tag} fehlgeschlagen.",
+        "rollback_completed": "Rollback auf {target_tag} abgeschlossen.",
+        "rollback_failed": "Rollback auf {target_tag} fehlgeschlagen.",
         "av_scan_failed": "Der Virenscanner konnte einen Upload nicht prüfen - er wartet ungeprüft.",
         "av_unhealthy": "ClamAV antwortet nicht - Uploads werden nicht geprüft.",
         "storage_critical_low": "Der Speicherplatz ist kritisch knapp - Uploads sind pausiert.",
@@ -1611,6 +1613,8 @@
         "update_triggered": "Ein Update wurde gestartet",
         "rollback_triggered": "Ein Rollback wurde gestartet",
         "update_completed": "Ein Update wurde abgeschlossen",
+        "rollback_completed": "Ein Rollback wurde abgeschlossen",
+        "rollback_failed": "Ein Rollback ist fehlgeschlagen",
         "orphaned_files_reclaimed": "Verwaiste Dateien wurden entfernt"
       }
     },

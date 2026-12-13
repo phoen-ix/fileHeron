@@ -512,6 +512,14 @@ def apply_update(
         target_tag=payload.target_tag,
         options=release_apply.job_options(db, backup=backup),
     )
+    # The drain worker reports how the job ended (maintenance.report_handoff_outcome).
+    # Only postponed and automatic updates were registered for that, so this one
+    # left `update_triggered` in the audit log and never an outcome.
+    maintenance_svc.set_handoff_job(
+        db,
+        {"job_id": result["job_id"], "target_tag": payload.target_tag, "origin": "direct"},
+        actor=admin,
+    )
 
     record_audit_event(
         db,
@@ -554,6 +562,13 @@ def apply_rollback(
         raise AppError(409, "NO_ROLLBACK_TARGET", "No previous version to roll back to.")
     release_apply.assert_rollback_can_read_files(db)
     result = release_apply.apply(action="rollback", target_tag=None)
+    from ...services import maintenance as maintenance_svc
+
+    maintenance_svc.set_rollback_job(
+        db,
+        {"job_id": result["job_id"], "target_tag": result.get("target_tag")},
+        actor=admin,
+    )
 
     record_audit_event(
         db,

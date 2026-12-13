@@ -79,6 +79,8 @@ OPS_REASONS: dict[str, OpsReason] = {
     "update_triggered": OpsReason("updates", _NOTICE),
     "rollback_triggered": OpsReason("updates", _NOTICE),
     "update_completed": OpsReason("updates", _NOTICE),
+    "rollback_completed": OpsReason("updates", _NOTICE),
+    "rollback_failed": OpsReason("updates", _ALARM),
     "orphaned_files_reclaimed": OpsReason("housekeeping", _NOTICE),
 }
 

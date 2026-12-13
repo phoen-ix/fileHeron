@@ -226,7 +226,14 @@ def report_handoff_outcome(db: Session) -> str | None:
     `update_completed` / `update_failed` were declared but never written. The
     drain worker calls this every minute; it is one kv read when nothing was
     handed off. An automatic update that did not end healthy marks its tag so
-    the automatic updater does not try it again (a manual Update still can)."""
+    the automatic updater does not try it again (a manual Update still can).
+
+    The direct Update registers its job here too (origin "direct", from
+    `POST /system/update`). It did not: on the reference host the fortnight to
+    2026-12-13 shows seven `update_triggered` rows and five `update_completed` -
+    the two updates an admin started by hand have no outcome in the audit log,
+    and one that failed after the tab was closed would have reached nobody.
+    Somebody watching the dialog is not a record."""
     record = get_handoff_job(db)
     if record is None:
         return None
@@ -283,7 +290,7 @@ def report_handoff_outcome(db: Session) -> str | None:
 
 
 def _outcome_detail(state: str, tag: str, origin: str) -> str:
-    what = "The automatic update" if origin == "auto" else "The postponed update"
+    what = {"auto": "The automatic update", "direct": "The update"}.get(origin, "The postponed update")
     if state == "healthy":
         return f"{what} to {tag} finished; the new version is running."
     if state == "rolled_back":
@@ -293,6 +300,95 @@ def _outcome_detail(state: str, tag: str, origin: str) -> str:
     return f"{what} to {tag} failed; check Status & updates." + (
         " It will not be retried automatically." if origin == "auto" else ""
     )
+
+
+def get_rollback_job(db: Session) -> dict | None:
+    raw = settings_svc.get(db, settings_svc.Keys.MAINTENANCE_ROLLBACK_JOB)
+    if not raw:
+        return None
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def set_rollback_job(db: Session, record: dict | None, *, actor: User | None = None) -> None:
+    """Remember the job a Rollback launched ({job_id, target_tag}); the caller
+    commits.
+
+    A key of its OWN, not `maintenance.handoff_job`: a rollback is concluded by
+    the worker of the release it returns to, and one from before this existed
+    reads that key and would announce "the postponed update to <tag> finished"
+    for it. A key it does not know it leaves alone."""
+    settings_svc.set_value(
+        db,
+        key=settings_svc.Keys.MAINTENANCE_ROLLBACK_JOB,
+        value=json.dumps(record) if record is not None else None,
+        actor=actor,
+    )
+
+
+def report_rollback_outcome(db: Session) -> str | None:
+    """Report how a Rollback ended, once. Returns the job's terminal state when
+    it reported one, else None.
+
+    `rollback_completed` and `rollback_failed` were declared and never written:
+    a rollback left `rollback_triggered` in the audit log and nothing after it,
+    and one that failed once the admin had closed the dialog reached nobody.
+    Called by the drain worker beside `report_handoff_outcome`; one kv read when
+    no rollback is on record."""
+    record = get_rollback_job(db)
+    if record is None:
+        return None
+    from .release_apply import get_job
+
+    job_id = str(record.get("job_id") or "")
+    tag = str(record.get("target_tag") or "")
+    try:
+        job = get_job(job_id)
+    except AppError:
+        logger.warning("rollback job %s is no longer readable; dropping its record", job_id)
+        set_rollback_job(db, None)
+        db.commit()
+        return None
+    state = job.get("state")
+    if state not in _TERMINAL_JOB_STATES:
+        return None
+    healthy = state == "healthy"
+    error = (job.get("error") or "")[:500] or None
+    record_audit_event(
+        db,
+        event_type=AuditEventType.rollback_completed if healthy else AuditEventType.rollback_failed,
+        actor_user_id=None,
+        target_type="update_job",
+        target_id=job_id,
+        metadata={"target_tag": tag, "state": state, "error": error},
+    )
+    set_rollback_job(db, None)
+    db.commit()
+    try:
+        from . import admin_alerts
+
+        admin_alerts.notify_admins(
+            db,
+            link_url="/admin/system",
+            payload={
+                "reason": "rollback_completed" if healthy else "rollback_failed",
+                "target_tag": tag,
+                "error": error,
+                "detail": (
+                    f"The rollback to {tag} finished; that version is running."
+                    if healthy
+                    else f"The rollback to {tag} failed; check Status & updates."
+                ),
+            },
+        )
+        db.commit()
+    except Exception:
+        logger.exception("rollback outcome: admin ops alert failed")
+    logger.info("rollback %s to %s ended %s", job_id, tag, state)
+    return state
 
 
 # How long a handed-off update may leave the gate shut before the drain worker

@@ -37,6 +37,7 @@ ALARMS = {
     "redis_unhealthy",
     "smtp_failing",
     "update_failed",
+    "rollback_failed",
 }
 # Things that happened, and the two that can arrive by the dozen under attack.
 NOTICES = {
@@ -44,6 +45,7 @@ NOTICES = {
     "update_triggered",
     "rollback_triggered",
     "update_completed",
+    "rollback_completed",
     "orphaned_files_reclaimed",
     "anomaly",
     "scan_guard_block",

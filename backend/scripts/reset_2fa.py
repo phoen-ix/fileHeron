@@ -23,7 +23,7 @@ if str(_ROOT) not in _sys.path:
 
 import sys  # noqa: E402
 
-from app.database import SessionLocal  # noqa: E402
+from app.database import SessionLocal, engine  # noqa: E402
 from app.models.audit_log import AuditEventType  # noqa: E402
 from app.models.user_webauthn_credential import UserWebAuthnCredential  # noqa: E402
 from app.services.audit import record_audit_event  # noqa: E402
@@ -91,6 +91,9 @@ def main(argv: list[str]) -> int:
         )
     finally:
         db.close()
+        # A clean close for the pooled connection (see create_admin.py): left to
+        # process exit it is an "Aborted connection" warning in MariaDB's log.
+        engine.dispose()
     return 0
 
 

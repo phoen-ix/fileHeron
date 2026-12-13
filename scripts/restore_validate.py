@@ -42,7 +42,7 @@ sys.path.insert(0, str(_BACKEND))
 
 from sqlalchemy import select  # noqa: E402
 
-from app.database import SessionLocal  # noqa: E402
+from app.database import SessionLocal, engine  # noqa: E402
 from app.models.audit_log import AuditLog  # noqa: E402
 from app.models.file import File, FileState  # noqa: E402
 from app.models.oidc_provider import OIDCProvider  # noqa: E402
@@ -300,6 +300,9 @@ def main() -> int:
 
     finally:
         db.close()
+        # A clean close for the pooled connection (see create_admin.py): left to
+        # process exit it is an "Aborted connection" warning in MariaDB's log.
+        engine.dispose()
 
     if failed:
         print(f"\n[validate] {failed} check(s) FAILED", file=sys.stderr)

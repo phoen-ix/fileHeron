@@ -31,7 +31,7 @@ if __package__ in (None, ""):  # plain `python scripts/unblock_ip.py`
 
 import ipaddress
 
-from app.database import SessionLocal
+from app.database import SessionLocal, engine
 from app.models.ip_block import IpBlock
 from app.services import scan_guard as guard_svc
 from app.utils.timeutil import utc_now
@@ -122,6 +122,9 @@ def main() -> int:
         return 0 if released else 1
     finally:
         db.close()
+        # A clean close for the pooled connection (see create_admin.py): left to
+        # process exit it is an "Aborted connection" warning in MariaDB's log.
+        engine.dispose()
 
 
 if __name__ == "__main__":

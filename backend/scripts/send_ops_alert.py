@@ -31,7 +31,7 @@ if str(_ROOT) not in _sys.path:
 import argparse  # noqa: E402
 import sys  # noqa: E402
 
-from app.database import SessionLocal  # noqa: E402
+from app.database import SessionLocal, engine  # noqa: E402
 from app.services import error_alert as error_alert_svc  # noqa: E402
 from app.utils.timeutil import utc_now  # noqa: E402
 
@@ -78,6 +78,9 @@ def main(argv: list[str]) -> int:
         sent = error_alert_svc.send_to_configured_recipients(db, payload)
     finally:
         db.close()
+        # A clean close for the pooled connection (see create_admin.py): left to
+        # process exit it is an "Aborted connection" warning in MariaDB's log.
+        engine.dispose()
 
     if not sent:
         print(

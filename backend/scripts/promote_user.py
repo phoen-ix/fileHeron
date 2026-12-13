@@ -22,7 +22,7 @@ if str(_ROOT) not in _sys.path:
 
 import sys  # noqa: E402
 
-from app.database import SessionLocal  # noqa: E402
+from app.database import SessionLocal, engine  # noqa: E402
 from app.models.audit_log import AuditEventType  # noqa: E402
 from app.models.user import User, UserRole  # noqa: E402
 from app.services.audit import record_audit_event  # noqa: E402
@@ -80,6 +80,9 @@ def main(argv: list[str]) -> int:
         print(f"promoted user id={user.id} email={user.email} (was {was.value})")
     finally:
         db.close()
+        # A clean close for the pooled connection (see create_admin.py): left to
+        # process exit it is an "Aborted connection" warning in MariaDB's log.
+        engine.dispose()
     return 0
 
 

@@ -35,7 +35,7 @@ import argparse  # noqa: E402
 import sys  # noqa: E402
 from datetime import timedelta  # noqa: E402
 
-from app.database import SessionLocal  # noqa: E402
+from app.database import SessionLocal, engine  # noqa: E402
 from app.models.audit_log import AuditEventType  # noqa: E402
 from app.models.file import File  # noqa: E402
 from app.models.inbound_attachment import InboundAttachment  # noqa: E402
@@ -150,6 +150,9 @@ def main(argv: list[str]) -> int:
         return 0 if left == 0 else 1
     finally:
         db.close()
+        # A clean close for the pooled connection (see create_admin.py): left to
+        # process exit it is an "Aborted connection" warning in MariaDB's log.
+        engine.dispose()
 
 
 if __name__ == "__main__":

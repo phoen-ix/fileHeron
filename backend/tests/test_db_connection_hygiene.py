@@ -146,3 +146,61 @@ def test_create_admin_disposes_the_engine(monkeypatch):
     monkeypatch.setattr(create_admin, "bootstrap_admin_if_configured", lambda _db: None)
     assert create_admin.main() == 0
     assert fake.disposed == 1
+
+
+# --- every script that opens a session closes the pool too ---------------------
+#
+# 2026-12-06 03:37:14 UTC, the reference host's MariaDB log: "Aborted connection
+# ... user: 'fileheron_app' ... (Got an error reading communication packets)", the
+# second `scripts/send_ops_alert.py` queued the alert for a failed restore drill.
+# The two bootstrap scripts disposed the engine; the seven an operator or a unit
+# runs by hand did not, so each run left the same warning the entrypoint's did.
+
+_REPO = pathlib.Path(__file__).resolve().parents[2]
+_SESSION_SCRIPTS = sorted(
+    p
+    for p in [*(_REPO / "backend" / "scripts").glob("*.py"), *(_REPO / "scripts").glob("*.py")]
+    if "SessionLocal" in p.read_text(encoding="utf-8")
+)
+
+
+def _disposes_in_a_finally(tree) -> bool:
+    import ast
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Try):
+            continue
+        calls = {ast.unparse(n.func) for stmt in node.finalbody for n in ast.walk(stmt) if isinstance(n, ast.Call)}
+        if "engine.dispose" in calls:
+            return True
+    return False
+
+
+def test_the_scan_sees_the_scripts_it_is_about():
+    names = {p.name for p in _SESSION_SCRIPTS}
+    assert {"send_ops_alert.py", "create_admin.py", "reset_2fa.py", "restore_validate.py"} <= names, names
+
+
+@pytest.mark.parametrize("script", _SESSION_SCRIPTS, ids=lambda p: p.name)
+def test_a_script_that_opens_a_session_disposes_the_engine(script):
+    import ast
+
+    tree = ast.parse(script.read_text(encoding="utf-8"))
+    assert _disposes_in_a_finally(tree), (
+        f"{script.name} opens a session and never calls engine.dispose() in a finally: "
+        "its pooled connection is dropped at exit and MariaDB logs an aborted connection"
+    )
+
+
+def test_the_ops_alert_script_disposes_the_engine(monkeypatch):
+    import io
+    import sys
+
+    from scripts import send_ops_alert
+
+    fake = _Engine()
+    monkeypatch.setattr(send_ops_alert, "engine", fake)
+    monkeypatch.setattr(send_ops_alert.error_alert_svc, "send_to_configured_recipients", lambda _db, _payload: 2)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("journal excerpt\n"))
+    assert send_ops_alert.main(["send_ops_alert", "--code", "BACKUP_FAILED", "--unit", "fileheron-backup.service"]) == 0
+    assert fake.disposed == 1

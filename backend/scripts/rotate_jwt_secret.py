@@ -107,7 +107,7 @@ from cryptography.hazmat.primitives import hashes  # noqa: E402
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF  # noqa: E402
 from sqlalchemy import update  # noqa: E402
 
-from app.database import SessionLocal  # noqa: E402
+from app.database import SessionLocal, engine  # noqa: E402
 from app.models.app_setting import AppSetting  # noqa: E402
 from app.models.file import File  # noqa: E402
 from app.models.inbound_attachment import InboundAttachment  # noqa: E402
@@ -374,6 +374,9 @@ def main() -> int:
         raise
     finally:
         db.close()
+        # A clean close for the pooled connection (see create_admin.py): left to
+        # process exit it is an "Aborted connection" warning in MariaDB's log.
+        engine.dispose()
 
     if total_errors:
         print(f"[rotate] {total_errors} row(s) could not be decrypted with EITHER key - investigate", file=sys.stderr)

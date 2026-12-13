@@ -30,7 +30,7 @@ async def test_send_email_job_returns_sent_on_happy_path(monkeypatch):
         text_body="hello",
         html_body=None,
     )
-    assert result == {"to": "to@example.com", "subject": "Hi", "status": "sent"}
+    assert result == {"email_log_id": None, "status": "sent"}
     assert len(calls) == 1
 
 
@@ -198,3 +198,71 @@ async def test_each_failed_try_waits_its_turn_until_the_last(error, monkeypatch)
         {"job_try": worker_mod._MAX_TRIES}, to="x@example.com", subject="s", text_body="t"
     )
     assert last["status"] == "failed"
+
+
+# --- a sent mail leaves nothing of itself behind ------------------------------
+#
+# 2026-12-13: `backups/pre-update/.../redis.rdb` on the reference host held two
+# `send_email_job` records, subject and recipient included. arq stores a finished
+# job's kwargs with its result for `keep_result` (an hour by default), the mail
+# job's kwargs ARE the mail - the bodies with their link tokens, the 180-day
+# unsubscribe token - and every backup copies Valkey's snapshot. `mail_log`
+# masks those tokens in `email_log`; the queue kept them readable beside it.
+
+
+def test_the_worker_keeps_no_job_results():
+    import inspect
+
+    from arq.worker import Worker
+
+    from app.workers import worker
+
+    # Vacuity guard: arq takes its settings from class attributes by NAME and
+    # ignores one it does not know, so a renamed parameter would pass silently.
+    assert "keep_result" in inspect.signature(Worker.__init__).parameters
+    assert worker.WorkerSettings.keep_result == 0, (
+        "a kept result holds the job's kwargs: for send_email_job that is the whole mail, "
+        "readable in Valkey and copied into every backup"
+    )
+    assert not getattr(worker.WorkerSettings, "keep_result_forever", False)
+    # A function may only repeat the worker's 0: its own value wins for a job that
+    # ran, and a positive one would bring the retention back for that job.
+    kept = {
+        getattr(f, "name", None) or f.__name__: f.keep_result_s
+        for f in worker.WorkerSettings.functions
+        if getattr(f, "keep_result_s", None)
+    }
+    assert kept == {}, f"these jobs keep their result (and so their arguments): {kept}"
+    assert not [f for f in worker.WorkerSettings.functions if getattr(f, "keep_result_forever", False)]
+
+
+@pytest.mark.asyncio
+async def test_no_outcome_of_the_mail_job_names_the_recipient_or_the_subject(monkeypatch):
+    """arq prints a job's return value in the worker's log."""
+    address, subject = "private.person@example.com", "Quarterly figures for Example GmbH"
+
+    async def _run(error, job_try=1):
+        async def _fake(**kwargs):
+            if error is not None:
+                raise error
+
+        monkeypatch.setattr(worker_mod, "send_email", _fake)
+        return await worker_mod.send_email_job({"job_try": job_try}, to=address, subject=subject, text_body="t")
+
+    refused = SMTPRecipientsRefused([SMTPRecipientRefused(550, "no such user", address)])
+    outcomes = [
+        await _run(None),
+        await _run(SMTPResponseException(550, "no such mailbox")),
+        await _run(refused),
+        await _run(RuntimeError("boom")),
+        await _run(SMTPConnectError("connection refused"), job_try=worker_mod._MAX_TRIES),
+        await _run(SMTPResponseException(421, "busy"), job_try=worker_mod._MAX_TRIES),
+    ]
+    monkeypatch.setattr(worker_mod, "_already_sent", lambda _id: True)
+    outcomes.append(await _run(None))
+
+    assert [o["status"] for o in outcomes] == ["sent", "failed", "failed", "error", "failed", "failed", "already_sent"]
+    for outcome in outcomes:
+        assert set(outcome) <= {"email_log_id", "status", "code"}, outcome
+        assert address not in repr(outcome)
+        assert subject not in repr(outcome)

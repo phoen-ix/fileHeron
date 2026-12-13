@@ -187,6 +187,20 @@ def _already_sent(email_log_id: int | None) -> bool:
         db.close()
 
 
+def _outcome(email_log_id: int | None, status: str, code: int | None = None) -> dict:
+    """What the job returns: the mail-log row and how it ended, nothing of the
+    mail itself.
+
+    arq prints a job's return value in the worker's log, so the `to` and
+    `subject` this used to carry put every recipient's address into container
+    stdout - outside the mail log's masking and outside what an erasure can
+    reach. The row id finds the same mail in `email_log`."""
+    out: dict = {"email_log_id": email_log_id, "status": status}
+    if code is not None:
+        out["code"] = code
+    return out
+
+
 async def send_email_job(
     ctx,
     *,
@@ -197,7 +211,7 @@ async def send_email_job(
     email_log_id: int | None = None,
     list_unsubscribe: str | None = None,
 ) -> dict:
-    """Worker entry point. Returns a small status dict for diagnostics.
+    """Worker entry point. Returns `_outcome`: the mail-log row id and a status.
 
     Resolves SMTP config per-job so admin-saved settings take effect
     on the next send without a worker restart. When ``email_log_id`` is
@@ -212,7 +226,7 @@ async def send_email_job(
             "send_email_job: email_log %s is already sent; skipping redelivery",
             email_log_id,
         )
-        return {"to": to, "subject": subject, "status": "already_sent"}
+        return _outcome(email_log_id, "already_sent")
 
     db = SessionLocal()
     try:
@@ -236,7 +250,7 @@ async def send_email_job(
             ctx.get("job_try", 1),
             via=None if cfg.is_configured else EmailVia.dev_fallback,
         )
-        return {"to": to, "subject": subject, "status": "sent"}
+        return _outcome(email_log_id, "sent")
     except _TRANSIENT_ERRORS as e:
         attempt = ctx.get("job_try", 1)
         if _fail_if_last_attempt(
@@ -248,7 +262,7 @@ async def send_email_job(
             error_class=type(e).__name__,
             error_message=str(e),
         ):
-            return {"to": to, "subject": subject, "status": "failed"}
+            return _outcome(email_log_id, "failed")
         defer = _defer_for(attempt)
         logger.warning(
             "transient SMTP error sending to %s (attempt %d/%d): %s - retrying in %ds",
@@ -282,7 +296,7 @@ async def send_email_job(
                 error_class=type(e).__name__,
                 error_message=e.message,
             ):
-                return {"to": to, "subject": subject, "status": "failed", "code": e.code}
+                return _outcome(email_log_id, "failed", e.code)
             defer = _defer_for(attempt)
             logger.warning(
                 "SMTP 4xx (%s) sending to %s (attempt %d/%d): %s - retrying in %ds",
@@ -318,7 +332,7 @@ async def send_email_job(
             error_class=type(e).__name__,
             error_message=e.message,
         )
-        return {"to": to, "subject": subject, "status": "failed", "code": e.code}
+        return _outcome(email_log_id, "failed", e.code)
     except SMTPRecipientsRefused as e:
         # A hard bounce, and NOT an SMTPResponseException - SMTPRecipientsRefused
         # subclasses SMTPException and carries `.recipients`, not `.code`, so it
@@ -344,7 +358,7 @@ async def send_email_job(
             error_class=type(e).__name__,
             error_message=message,
         )
-        return {"to": to, "subject": subject, "status": "failed", "code": code}
+        return _outcome(email_log_id, "failed", code)
     except Exception as e:
         logger.exception("unexpected error sending email to %s", to)
         _finalize_log(
@@ -354,4 +368,4 @@ async def send_email_job(
             error_class=type(e).__name__,
             error_message=str(e),
         )
-        return {"to": to, "subject": subject, "status": "error"}
+        return _outcome(email_log_id, "error")

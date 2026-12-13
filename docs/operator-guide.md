@@ -174,7 +174,9 @@ no longer write.
 
 `data/valkey/` holds only working state: the ARQ job queue, rate-limit and lockout
 windows, the quota counters (seeded again from the database on first use) and SSE
-pubsub. Up to v2.34.0 the `redis` service ran Redis on `data/redis/`. Valkey loads an
+pubsub. A queued mail is in it with its full text until it has been sent (up to
+v2.37.2 for an hour longer), so treat `redis.rdb` in a backup like `db.sql`:
+owner-only, and encrypted wherever it is copied. Up to v2.34.0 the `redis` service ran Redis on `data/redis/`. Valkey loads an
 RDB written by Redis 7.4 or newer only under `rdb-version-check relaxed`, so the first
 release on Valkey starts on an empty `data/valkey/`: jobs still queued at that moment
 are dropped and rate-limit windows start over; nothing in the database or `data/files/`

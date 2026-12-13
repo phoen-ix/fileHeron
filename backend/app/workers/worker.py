@@ -135,3 +135,14 @@ class WorkerSettings:
     # to be the one that fires, so this sits above it with slack for the DB work
     # either side (audit 2026-07-30 residual sweep).
     job_timeout = 2100
+    # No job's result is kept. arq stores a finished job's args and kwargs WITH
+    # its result (`arq:result:<id>`, an hour by default), nothing here reads a
+    # result, and `send_email_job` is called with the whole rendered mail. So the
+    # link tokens `mail_log` masks in `email_log` sat readable in Valkey for an
+    # hour after every send, and every backup copies Valkey's dump.rdb: the
+    # pre-update backup of 2026-12-13 held two mails. Worker-wide, not on
+    # `send_email_job` alone - arq's "max retries exceeded" path
+    # (`Worker.finish_failed_job`) reads only this setting, never a function's
+    # own. A mail still waiting or retrying is in the queue with its body; that
+    # ends when it is sent.
+    keep_result = 0

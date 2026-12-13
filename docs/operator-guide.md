@@ -184,6 +184,20 @@ is touched. The pre-update backup still holds the last Redis snapshot (`redis.rd
 which `scripts/restore.sh` loads with `relaxed`. Once the stack runs on Valkey,
 `data/redis/` (uid 999) is no longer read: `sudo rm -rf data/redis`.
 
+Valkey logs `WARNING Memory overcommit must be enabled!` at every start on a host whose
+`vm.overcommit_memory` is `0`, the kernel default. It concerns the fork Valkey makes for
+each background save: with memory tight the kernel may refuse the fork, the save fails,
+and Valkey then refuses writes until a save succeeds (`stop-writes-on-bgsave-error`, on by
+default). The dataset here is small, so on a host with memory to spare it stays a
+warning. To remove it, set the sysctl on the host - it cannot be set from inside the
+container, and it is host-wide: it changes how every process there may allocate, so
+file:Heron does not set it for you.
+
+```bash
+echo 'vm.overcommit_memory = 1' | sudo tee /etc/sysctl.d/99-valkey-overcommit.conf
+sudo sysctl --system
+```
+
 ### Storage backend (`STORAGE_BACKEND`)
 
 Default `local`. Set `STORAGE_BACKEND=s3` for any S3-compatible store (AWS, MinIO, …)

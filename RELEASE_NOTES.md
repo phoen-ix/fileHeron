@@ -1,3 +1,74 @@
+# file:Heron v2.38.0
+
+**file:Heron tells you when its background worker has stopped, and a sent mail
+no longer lingers in the job queue and its backups.** Three more fixes from an
+audit of a running instance come with it.
+
+**New**
+
+- **Status & updates shows whether the background worker is running.** The
+  worker sends every mail, releases uploads from the virus scan, runs the
+  scheduled tasks and raises every alarm, so when it stopped nothing could tell
+  you. **Live checks** has a fourth line, *Background worker*; when the worker
+  is down it says when it was last seen. The admin Overview shows it beside
+  Database, Redis and Antivirus. No mail is sent about it: the worker is what
+  sends mail.
+- **The worker container's health is the worker's own heartbeat.**
+  `docker compose ps` shows `fileheron-worker` as unhealthy once the worker has
+  not ticked for five minutes. The check used to ask only whether Redis
+  answers, which it does while the worker hangs.
+
+**Fixed**
+
+- **An update or rollback you start yourself records how it ended.** Only
+  postponed and automatic updates wrote *update completed* or *update failed*
+  to the audit log and told the admins; one started from the dialog left
+  *update triggered* and nothing after it. A rollback now reports *rollback
+  completed* or *rollback failed* the same way.
+- **The nightly backup's clean-up works below an install path with a space.**
+  With file:Heron installed in, say, `/srv/my apps/fileHeron`, the clean-up
+  removed no old backup and deleted a directory named like the part of the path
+  before the space (`/srv/my`) if there was one.
+- **The command-line helpers close their database connection**
+  (`send_ops_alert.py`, `reset_2fa.py`, `promote_user.py`, `unblock_ip.py`,
+  `decrypt_files_at_rest.py`, `rotate_jwt_secret.py`, `restore_validate.py`).
+  Each run left an "Aborted connection" warning in MariaDB's log.
+
+**Changed**
+
+- The worker's log names a sent mail by its mail log entry, not by recipient
+  and subject.
+- The operator guide explains Valkey's "Memory overcommit must be enabled"
+  start-up warning.
+
+## Security
+
+- **A sent mail no longer stays readable in Valkey for an hour.** The job queue
+  kept every finished job together with what it was given, for an hour. For a
+  mail that is its whole text, including download, secret and unsubscribe
+  links - the links the mail log masks. The nightly and the pre-update backup
+  copy Valkey's snapshot, so such mails were in `redis.rdb` there too. Finished
+  jobs now leave nothing behind. A mail that is still waiting or being retried
+  stays in the queue until it has gone out.
+
+## On this update
+
+- A minor release: automatic updates install it only where they include minor
+  versions. No migration.
+- **Backups made before this update:** `redis.rdb` in `backups/<date>/` and
+  `backups/pre-update/` can hold mails sent within the hour before that backup.
+  The nightly ones rotate out after seven nights and the pre-update ones after
+  three updates; an offsite restic repository keeps its snapshots for as long
+  as its retention says. Remove them earlier if those links matter to you.
+- **Two new alert types** under *Operational alerts · Updates* in every admin's
+  notification settings: *A rollback finished* (bell) and *A rollback failed*
+  (email and bell). *An update finished* now also arrives for an update you
+  started yourself.
+- `docker-compose.yml` changes only the worker's healthcheck; nothing but the
+  app containers is recreated. After a rollback the older worker image keeps
+  its previous check.
+- No desktop client release.
+
 # file:Heron v2.37.2
 
 **A shared link's page shows when its mail went out, and the web server ships

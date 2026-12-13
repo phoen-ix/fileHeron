@@ -221,9 +221,19 @@ echo "[backup] pruning local backups (keep last 7) …"
 # fails the whole pipeline and aborts the script - after the backup is already
 # written, one line short of reporting success. A manifest-less directory that
 # sorts last (`pre-v2.7.2-…`, since `p` > `2`) did exactly that.
+#
+# One path per LINE, read by bash - never `| xargs rm -rf`. xargs splits on
+# blanks, so under an install path with a space in it (`install.sh --dir=`
+# takes any) every line became two arguments: for
+# `/srv/my apps/fileHeron/backups/<stamp>/` it ran `rm -rf` on `/srv/my` and on
+# `apps/fileHeron/backups/<stamp>/`. A sibling directory named like the part
+# before the space was removed every night, and no old backup ever was
+# (found 2026-12-13; shellcheck does not see it).
 for d in "$ROOT"/backups/*/; do
     if [ -f "$d/manifest.txt" ]; then printf '%s\n' "$d"; fi
-done | sort -r | tail -n +8 | xargs -r rm -rf
+done | sort -r | tail -n +8 | while IFS= read -r old; do
+    rm -rf -- "$old"
+done
 
 # Sweep abandoned stages from earlier interrupted runs.
 find "$ROOT/backups" -maxdepth 1 -type d -name '.partial-*' -mmin +180 -exec rm -rf {} + 2>/dev/null || true

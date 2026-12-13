@@ -504,6 +504,49 @@ def test_local_retention_runs_before_the_push() -> None:
     assert src.index("# 5. Local retention") < src.index("# 6. Optional restic push")
 
 
+def test_retention_removes_only_backups_under_an_install_path_with_a_space(tmp_path: Path) -> None:
+    """The real retention loop, run under bash below a path with a space in it.
+
+    It ended in `| xargs -r rm -rf`, and xargs splits on blanks: for
+    `<x>/my apps/fileHeron/backups/<stamp>/` it removed `<x>/my` - whatever
+    directory happened to carry that name - and never the old backup. Found on
+    2026-12-13 by reading; `install.sh --dir=` takes any path, and shellcheck
+    has nothing to say about a pipe into xargs."""
+    import shutil
+    import subprocess
+
+    src = (_ROOT / "scripts" / "backup.sh").read_text(encoding="utf-8")
+    start = src.index('for d in "$ROOT"/backups/*/; do')
+    end = src.index("# Sweep abandoned stages")
+    assert "rm -rf" in src[start:end], "vacuity guard: the retention loop moved"
+
+    root = tmp_path / "my apps" / "fileHeron"
+    stamps = [f"2026-12-{day:02d}_020000" for day in range(1, 10)]
+    for stamp in stamps:
+        (root / "backups" / stamp).mkdir(parents=True)
+        (root / "backups" / stamp / "manifest.txt").write_text("x")
+    (root / "backups" / "pre-update").mkdir()  # no manifest: never counted, never removed
+    (root / "backups" / "2026-12-10_020000").mkdir()  # an interrupted night, likewise
+    bystander = tmp_path / "my"
+    bystander.mkdir()
+    (bystander / "keep.txt").write_text("not a backup")
+
+    bash = shutil.which("bash")
+    assert bash
+    script = 'set -euo pipefail\ncd "$ROOT"\n' + src[start:end]
+    r = subprocess.run(  # noqa: S603 - this repo's own script text
+        [bash, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env={"ROOT": str(root), "PATH": "/usr/bin:/bin"},
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (bystander / "keep.txt").exists(), "retention removed a directory outside backups/"
+    left = sorted(p.name for p in (root / "backups").iterdir())
+    assert left == [*stamps[2:], "2026-12-10_020000", "pre-update"], left
+
+
 # --- 2026-09-29: every nightly db.sql was world-readable ---------------------
 
 

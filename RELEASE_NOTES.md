@@ -1,3 +1,31 @@
+# file:Heron v2.38.1
+
+**Nothing changes for your instance.** This release carries a tool for the
+project's own release process: the host that tests each release now asks for
+its promotion to a stable release by itself.
+
+**Changed**
+
+- **A tested release becomes the stable release without waiting for a person.**
+  Every release is published for testing first and promoted once it has run on
+  the project's testing host for 48 hours. Starting that promotion was a manual
+  step, and three releases in a row had been left waiting for it. The testing
+  host now starts it itself: when the release has run there for 48 hours, every
+  container is healthy and was never restarted, and its error log holds no
+  server error and no failed scheduled task since. A release that does not meet
+  that is held back, and the host's admins are told why, once.
+
+## On this update
+
+- A patch release: automatic updates install it. No migration, no default
+  change, `docker-compose.yml` does not change.
+- Nothing to install. `scripts/promote_when_soaked.sh` and
+  `scripts/release/fileheron-promote.{service,timer}` are for a testing host
+  that may start the promotion on GitHub, not for an ordinary instance. A fork
+  that publishes its own releases can use them
+  (`docs/engineering/releases.md`, *Cutting a release*).
+- No desktop client release.
+
 # file:Heron v2.38.0
 
 **file:Heron tells you when its background worker has stopped, and a sent mail

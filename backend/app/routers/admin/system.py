@@ -66,8 +66,9 @@ _KNOWN_CRONS = list(cron_schedule.REGISTRY)
 
 
 def _live_checks() -> dict:
-    """Mirror /api/health's probes - DB, Redis, AV. Probes run fresh on every
-    call; `checked_at` records when, so the UI can show 'checked <time>'.
+    """Mirror /api/health's probes - DB, Redis, AV - plus the background
+    worker's heartbeat. Probes run fresh on every call; `checked_at` records
+    when, so the UI can show 'checked <time>'.
 
     A failed probe answers only the exception's class name; its message (a
     host, a port, a path) goes to the server log (CodeQL
@@ -94,6 +95,12 @@ def _live_checks() -> dict:
         except Exception as e:
             logger.warning("live check: clamav ping failed", exc_info=True)
             out["av"] = {"status": "down", "error_type": type(e).__name__}
+
+    # Not a probe of its own: the worker's heartbeat, read. It is the one check
+    # here that the worker cannot report for itself - every alarm runs inside it.
+    from ...services import worker_liveness
+
+    out["worker"] = worker_liveness.read()
 
     return out
 

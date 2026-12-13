@@ -408,6 +408,17 @@ function fmtTime(iso: string | null): string {
   return formatInSiteTime(iso, locale.value, { second: '2-digit' });
 }
 
+// What a worker that is not `ok` costs, with its last tick when there is one.
+// Only the worker gets a sentence: it is the one check whose failure nothing
+// else announces - every alarm and every mail is sent by the worker itself.
+const workerDownLine = computed(() => {
+  const w = status.value?.live.worker;
+  if (!w || w.status === 'ok' || w.error_type) return null;
+  return w.last_seen
+    ? t('admin_system.live.worker_stale', { when: fmtTime(w.last_seen) })
+    : t('admin_system.live.worker_never');
+});
+
 function statusClass(s: string): string {
   if (s === 'ok') return 'pill ok';
   if (s === 'skipped') return 'pill warn';
@@ -665,6 +676,16 @@ const headlineFailures = computed(() => {
           <dd>
             <span :class="statusClass(status.live.av.status)">{{ status.live.av.status }}</span>
             <span v-if="status.live.av.error_type" class="error-line">{{ status.live.av.error_type }}</span>
+          </dd>
+          <dt>{{ t('admin_system.live.worker') }}</dt>
+          <dd>
+            <span :class="statusClass(status.live.worker.status)" data-testid="live-worker">
+              {{ status.live.worker.status }}
+            </span>
+            <span v-if="status.live.worker.error_type" class="error-line">{{ status.live.worker.error_type }}</span>
+            <span v-else-if="workerDownLine" class="error-line" data-testid="live-worker-down">
+              {{ workerDownLine }}
+            </span>
           </dd>
         </dl>
       </section>

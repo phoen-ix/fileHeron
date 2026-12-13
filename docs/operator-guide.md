@@ -610,6 +610,16 @@ stale.
   pool stats and `degraded` are returned only to loopback / compose-network
   callers; a public caller gets bare liveness.
   Each container also has its own Docker healthcheck (`docker compose ps`).
+- **The background worker's healthcheck is its own heartbeat**: the worker writes the time
+  to Redis every minute, and the check fails once that is five minutes old. An
+  `unhealthy` `fileheron-worker` therefore means the worker is stopped or stuck - no mail
+  is sent, uploads wait for their virus scan, nothing expires and no alarm is raised,
+  because all of that runs in the worker. `docker inspect fileheron-worker --format
+  '{{json .State.Health.Log}}'` holds the reason, and **Admin → Status & updates → Live
+  checks** shows the same answer with the time of the last heartbeat. Docker does not
+  restart an unhealthy container by itself: `docker compose restart worker`, then read
+  `docker compose logs worker`. `/api/health` deliberately does not include the worker:
+  it is the backend's own healthcheck and what an update waits on.
 - `GET /api/metrics` - Prometheus exposition, guarded by `METRICS_BEARER_TOKEN` and/or `METRICS_ALLOWED_IPS` (cached `METRICS_CACHE_TTL_SEC`).
 
 ## Background jobs & housekeeping

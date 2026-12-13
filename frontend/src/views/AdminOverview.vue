@@ -267,6 +267,7 @@ const checks = computed(() => {
     { key: 'db', labelKey: 'admin_overview.check_db', ok: ok(live?.db.status) },
     { key: 'redis', labelKey: 'admin_overview.check_redis', ok: ok(live?.redis.status) },
     { key: 'av', labelKey: 'admin_overview.check_av', ok: ok(live?.av.status) },
+    { key: 'worker', labelKey: 'admin_overview.check_worker', ok: ok(live?.worker.status) },
   ];
 });
 

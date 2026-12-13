@@ -26,6 +26,7 @@ test.describe('status & updates', () => {
     await expect(live).toContainText('Database');
     await expect(live).toContainText('Redis');
     await expect(live).toContainText('Antivirus');
+    await expect(live).toContainText('Background worker');
   });
 
   test('the update source is saved; a check against it reports the failure', async ({ admin: page }) => {

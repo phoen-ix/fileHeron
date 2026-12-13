@@ -290,6 +290,9 @@ export interface LiveChecks {
   db: { status: string; error_type: string | null };
   redis: { status: string; error_type: string | null };
   av: { status: string; error_type: string | null };
+  /** The background worker's heartbeat: `ok`, `down` (stale or none on record) or `unknown` (Redis did not
+   * answer). `last_seen` is its last tick, naive UTC ISO. */
+  worker: { status: string; error_type: string | null; last_seen: string | null };
 }
 
 export interface SystemStatusResponse {

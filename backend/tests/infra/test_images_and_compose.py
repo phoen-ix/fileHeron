@@ -256,6 +256,64 @@ def test_the_backend_healthcheck_fails_on_an_error_and_never_uses_a_proxy(health
 # --- docker-11 ---------------------------------------------------------------
 
 
+# --- the worker's healthcheck asks its heartbeat, and only an image that has one ---
+#
+# 2026-12-13: the worker's check pinged Redis from a process of its own, so a
+# worker whose arq loop hung stayed "healthy". It now runs the image's
+# scripts/worker_health.py (the heartbeat's age) - when the image has it.
+
+
+def _worker_healthcheck() -> list[str]:
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+    return services["worker"]["healthcheck"]["test"]
+
+
+@pytest.mark.parametrize("image_has_the_script", [True, False])
+def test_the_worker_healthcheck_runs_the_heartbeat_script_only_where_the_image_has_it(
+    tmp_path: Path, image_has_the_script: bool
+) -> None:
+    """The compose line itself, run by /bin/sh in a stand-in /app with a stand-in
+    `python` that records what it was asked to run.
+
+    A Rollback starts the PREVIOUS release's image against this compose file
+    (docs/engineering/self-update.md). An image from before the script writes no
+    heartbeat; judged by one that only ages it would read unhealthy for ever,
+    so there the line must fall back to the ping it replaced. Either way the
+    check's own exit status is the container's health."""
+    test = _worker_healthcheck()
+    assert test[0] == "CMD-SHELL" and len(test) == 2, test
+
+    app = tmp_path / "app"
+    (app / "scripts").mkdir(parents=True)
+    if image_has_the_script:
+        (app / "scripts" / "worker_health.py").write_text("", encoding="utf-8")
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    stub = bindir / "python"
+    stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$PYLOG"\nexit "${PYEXIT:-0}"\n', encoding="utf-8")
+    stub.chmod(0o755)
+    log = tmp_path / "python.log"
+
+    for code in (0, 1):
+        env = {"PATH": f"{bindir}:/usr/bin:/bin", "PYLOG": str(log), "PYEXIT": str(code)}
+        r = subprocess.run(  # noqa: S603 - this repo's own compose line
+            ["/bin/sh", "-c", test[1]], cwd=app, env=env, capture_output=True, text=True, timeout=30
+        )
+        assert r.returncode == code, r.stdout + r.stderr
+        ran = log.read_text(encoding="utf-8").strip()
+        if image_has_the_script:
+            assert ran == "scripts/worker_health.py", ran
+        else:
+            assert ran.startswith("-c ") and "ping()" in ran and "worker_health" not in ran, ran
+
+
+def test_the_worker_healthcheck_allows_for_the_scripts_own_start() -> None:
+    """The script imports the app's settings, unlike the bare ping before it."""
+    hc = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]["worker"]["healthcheck"]
+    assert int(hc["timeout"].rstrip("s")) >= 10
+    assert (ROOT / "backend" / "scripts" / "worker_health.py").is_file()
+
+
 def test_the_frontend_image_healthcheck_uses_an_ipv4_literal():
     """busybox wget resolves `localhost` to ::1 first and nginx here listens on
     IPv4 only - which is why the compose healthcheck spells out 127.0.0.1. The

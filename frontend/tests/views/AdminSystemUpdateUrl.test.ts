@@ -24,6 +24,7 @@ const systemStatus = {
     db: { status: 'ok', error_type: null },
     redis: { status: 'ok', error_type: null },
     av: { status: 'ok', error_type: null },
+    worker: { status: 'ok', error_type: null, last_seen: null },
   },
   crons: [],
   recent_failures: [],

@@ -23,11 +23,20 @@ class ProbeResult(APIBaseModel):
     error_type: str | None = None
 
 
+class WorkerProbe(ProbeResult):
+    """The background worker's heartbeat (services/worker_liveness.py):
+    `ok`, `down` (stale, or none on record) or `unknown` (Redis did not answer)."""
+
+    # When its dispatcher last ticked, naive UTC ISO; None when it never has.
+    last_seen: str | None = None
+
+
 class LiveChecks(APIBaseModel):
     checked_at: str | None = None
     db: ProbeResult
     redis: ProbeResult
     av: ProbeResult
+    worker: WorkerProbe
 
 
 class LiveChecksResponse(APIBaseModel):

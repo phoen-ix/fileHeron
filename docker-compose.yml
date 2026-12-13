@@ -371,14 +371,26 @@ services:
         condition: service_healthy
     networks: [internal]
     healthcheck:
-      # ARQ doesn't expose a port. A working worker MUST be able to
-      # reach Redis (it's the queue + cron tick source). Pinging Redis
-      # from the worker container catches the common wedged-worker
-      # failure modes (network split, Redis credentials drift, OOM
-      # of the python process leaving the container "up" but idle).
-      test: ["CMD", "python", "-c", "import redis; r=redis.Redis(host='redis', port=6379, socket_connect_timeout=3); r.ping()"]
+      # ARQ exposes no port, so health is the heartbeat the worker itself
+      # writes (services/worker_liveness.py: on every dispatcher tick, once a
+      # minute, and at start). scripts/worker_health.py fails once that is five
+      # minutes old: the worker is stopped or stuck, and with it every mail,
+      # scan release, expiry and alarm. The check this replaces pinged Redis
+      # from a process of its own - true while arq itself hung, so a dead
+      # worker stayed "healthy" (audit 2026-12-13).
+      #
+      # `if [ -f ... ]`: a Rollback starts the PREVIOUS release's image against
+      # this file (docs/engineering/self-update.md). An image from before the
+      # script writes no heartbeat and would be judged by one that only ages,
+      # so it keeps the old ping. The script imports the app's settings, hence
+      # the longer timeout.
+      test:
+        - CMD-SHELL
+        - >-
+          if [ -f scripts/worker_health.py ]; then python scripts/worker_health.py;
+          else python -c "import redis; r=redis.Redis(host='redis', port=6379, socket_connect_timeout=3); r.ping()"; fi
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 3
       start_period: 30s
     logging:

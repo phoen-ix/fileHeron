@@ -730,6 +730,9 @@
       "db": "Datenbank",
       "redis": "Redis",
       "av": "Virenscanner",
+      "worker": "Hintergrund-Worker",
+      "worker_stale": "Letztes Lebenszeichen: {when}. Solange er steht, werden keine E-Mails versendet, Uploads warten auf ihren Virenscan und keine geplante Aufgabe läuft.",
+      "worker_never": "Bisher kein Lebenszeichen. Solange er steht, werden keine E-Mails versendet, Uploads warten auf ihren Virenscan und keine geplante Aufgabe läuft.",
       "checked": "geprüft {when}",
       "rerun": "Erneut prüfen",
       "rerun_done": "Live-Prüfungen aktualisiert."
@@ -3108,6 +3111,7 @@
     "check_db": "Datenbank",
     "check_redis": "Redis",
     "check_av": "Antivirus",
+    "check_worker": "Hintergrund-Worker",
     "unavailable": "nicht verfügbar",
     "changes_heading": "Zuletzt geänderte Einstellungen",
     "changes_empty": "Bisher wurde keine Einstellung geändert.",

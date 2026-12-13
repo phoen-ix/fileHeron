@@ -730,6 +730,9 @@
       "db": "Database",
       "redis": "Redis",
       "av": "Antivirus",
+      "worker": "Background worker",
+      "worker_stale": "Last sign of life: {when}. While it is down no mail is sent, uploads wait for their virus scan and no scheduled task runs.",
+      "worker_never": "No sign of life on record. While it is down no mail is sent, uploads wait for their virus scan and no scheduled task runs.",
       "checked": "checked {when}",
       "rerun": "Re-run",
       "rerun_done": "Live checks refreshed."
@@ -3108,6 +3111,7 @@
     "check_db": "Database",
     "check_redis": "Redis",
     "check_av": "Antivirus",
+    "check_worker": "Background worker",
     "unavailable": "unavailable",
     "changes_heading": "Recently changed settings",
     "changes_empty": "No settings have been changed yet.",

@@ -26,6 +26,7 @@ from arq.worker import func
 
 from ..config import settings
 from ..database import engine
+from ..services import worker_liveness
 from ..services.release_check import release_check
 from ..utils.logger import configure_logging
 from .analytics_aggregate import analytics_aggregate
@@ -59,6 +60,10 @@ from .webhook_deliver import webhook_deliver
 
 async def startup(_ctx) -> None:
     configure_logging(settings.LOG_LEVEL)
+    # Up to a minute passes before the dispatcher's first tick; after an update
+    # that kept the worker stopped for a while the System page would show it
+    # down for that minute, and its healthcheck would start on a stale beat.
+    worker_liveness.beat()
 
 
 async def shutdown(_ctx) -> None:

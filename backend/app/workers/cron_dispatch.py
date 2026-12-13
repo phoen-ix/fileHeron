@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 
 from ..database import SessionLocal
-from ..services import admin_alerts, job_queue
+from ..services import admin_alerts, job_queue, worker_liveness
 from ..services import cron_schedule as cs
 from ..services import site as site_svc
 from ..services.cron_tracker import exc_summary
@@ -42,6 +42,10 @@ def _alarm(db, name: str, exc: Exception) -> None:
 
 
 async def cron_dispatch(_ctx) -> dict:
+    # The worker's heartbeat (services/worker_liveness.py), before any database
+    # work: it says "the worker's loop is running", and must keep saying so
+    # while the database is the thing that is down.
+    worker_liveness.beat()
     db = SessionLocal()
     enqueued: list[str] = []
     try:

@@ -417,6 +417,32 @@ def _strict_ops_alert_reasons(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_worker_heartbeat(monkeypatch):
+    """Give services/worker_liveness a per-test in-memory Redis.
+
+    Its key is ONE fixed name (`fh:worker:heartbeat`), and `cron_dispatch`
+    writes it on every call: a suite run that reaches a real Redis would tell
+    that instance its worker is alive - the one thing the key exists to say
+    truthfully. Same hazard as the alert keys below. A test about the
+    Redis-down path patches `worker_liveness.get_redis` to raise."""
+    from app.services import worker_liveness
+
+    store: dict[str, str] = {}
+
+    class _Fake:
+        def set(self, key, value, ex=None):
+            store[key] = value
+            return True
+
+        def get(self, key):
+            return store.get(key)
+
+    monkeypatch.setattr(worker_liveness, "get_redis", lambda: _Fake())
+    yield
+    store.clear()
+
+
+@pytest.fixture(autouse=True)
 def _isolate_alert_dedup(monkeypatch):
     """Give services/alert_dedup a per-test in-memory Redis and a fresh
     in-process record.

@@ -217,7 +217,7 @@ fh_verify_release_images() {
     local tag="$1" out
     shift
     FH_RELEASE="" FH_VERIFIED=""
-    if ! out="$(docker run --rm alpine:3.25.0 sh -c "$FH_VERIFY_SH" fh-verify \
+    if ! out="$(docker run --rm alpine:3.25.1 sh -c "$FH_VERIFY_SH" fh-verify \
             "${GHCR_OWNER:-phoen-ix}" "$tag" "${SHIM_SIGNER_IDENTITY_RE:-}" "$@")"; then
         return 1
     fi
@@ -537,7 +537,7 @@ chmod 600 .env
 #  requiring `sudo` in the installer itself.)
 echo "[install] ensuring data bind-mount dirs are writable by the app (UID 1000)"
 for d in updater uploads quarantine files; do mkdir -p "data/$d"; done
-docker run --rm -v "$(pwd)/data:/data" alpine:3.25.0 \
+docker run --rm -v "$(pwd)/data:/data" alpine:3.25.1 \
     chown -R 1000:1000 /data/updater /data/uploads /data/quarantine /data/files >/dev/null
 
 # ---- pull + up -d ----------------------------------------------------

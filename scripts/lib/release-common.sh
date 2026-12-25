@@ -176,7 +176,7 @@ fh_verify_release_images() {
     local tag="$1" out
     shift
     FH_RELEASE="" FH_VERIFIED=""
-    if ! out="$(docker run --rm alpine:3.25.0 sh -c "$FH_VERIFY_SH" fh-verify \
+    if ! out="$(docker run --rm alpine:3.25.1 sh -c "$FH_VERIFY_SH" fh-verify \
             "${GHCR_OWNER:-phoen-ix}" "$tag" "${SHIM_SIGNER_IDENTITY_RE:-}" "$@")"; then
         return 1
     fi

@@ -1,7 +1,7 @@
 # Multi-stage: build Vite output, then serve the static SPA from nginx:alpine.
 # The backend serves /api on its own container; this image only ships the SPA.
 
-FROM node:26.15.0-alpine3.25 AS build
+FROM node:26.15.1-alpine3.25 AS build
 WORKDIR /build
 
 # No FH_VERSION / FH_GIT_SHA in this stage: the public bundle carries no build

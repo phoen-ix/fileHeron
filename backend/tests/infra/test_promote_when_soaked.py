@@ -234,7 +234,10 @@ def test_a_new_reason_is_a_new_report_and_trouble_gone_is_asked_for(host) -> Non
 def test_github_out_of_reach_is_tried_again_without_an_alert(host) -> None:
     r = _run(host, STUB_GH_DOWN="1")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "trying again next time" in r.stdout and "api.github.com" in r.stdout
+    assert r.stdout == (
+        "[promote] could not read the release v2.38.0 of acme/fileheron"
+        " (error connecting to api.github.com) - trying again next time\n"
+    )
     assert _dispatches(host) == [] and _state(host) == set()
 
 

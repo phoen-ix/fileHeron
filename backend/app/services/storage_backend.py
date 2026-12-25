@@ -20,6 +20,7 @@ import re
 import shutil
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Iterator
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO, cast
@@ -30,6 +31,8 @@ from ..config import settings
 from ..utils.timeutil import utc_now
 
 if TYPE_CHECKING:
+    from anyio import AsyncFile
+
     from .file_encryption import StoredCipher
 
 logger = logging.getLogger("fileheron.storage_backend")
@@ -487,7 +490,7 @@ class _EncryptedFileResponse(FileResponse):
 
     Everything about the response - Range parsing, If-Range, 416 and 400,
     multi-range, HEAD, Content-Disposition, Accept-Ranges - is FileResponse's,
-    inherited unchanged; only the three methods that read the file are replaced
+    inherited unchanged; only the methods that open and read the file are replaced
     to stream decrypted plaintext of exactly the requested window. That is what
     keeps the desktop client's `bytes=1-1` probe (206 + Content-Range + ETag),
     its segmented downloads and a browser's resume working the same as for a
@@ -568,26 +571,42 @@ class _EncryptedFileResponse(FileResponse):
         if not more_after:
             await send({"type": "http.response.body", "body": b"", "more_body": False})
 
-    async def _handle_simple(self, send, send_header_only: bool, send_pathsend: bool) -> None:
+    @asynccontextmanager
+    async def _open_file(self):
+        """FileResponse opens `path` before it answers; here that is ciphertext or
+        an S3 key, and `_body` opens the source itself. A real handle, not None:
+        FileResponse watches for a client disconnect only when it holds one."""
+        import os
+
+        import anyio
+
+        async with await anyio.open_file(os.devnull, "rb") as nothing:
+            yield nothing, self.stat_result
+
+    # `file` is `_open_file`'s handle, never read. In the two Range handlers None
+    # means HEAD (Starlette opens the file for every GET that has a Range).
+    async def _handle_simple(self, send, send_header_only: bool, file: AsyncFile[bytes] | None) -> None:
         await send({"type": "http.response.start", "status": self.status_code, "headers": self.raw_headers})
         if send_header_only:
             await send({"type": "http.response.body", "body": b"", "more_body": False})
         else:
             await self._body(send, 0, self._cipher.plaintext_size, more_after=False)
 
-    async def _handle_single_range(self, send, start: int, end: int, file_size: int, send_header_only: bool) -> None:
+    async def _handle_single_range(
+        self, send, start: int, end: int, file_size: int, file: AsyncFile[bytes] | None
+    ) -> None:
         from starlette.datastructures import MutableHeaders
 
         headers = MutableHeaders(raw=list(self.raw_headers))
         headers["content-range"] = f"bytes {start}-{end - 1}/{file_size}"
         headers["content-length"] = str(end - start)
         await send({"type": "http.response.start", "status": 206, "headers": headers.raw})
-        if send_header_only:
+        if file is None:
             await send({"type": "http.response.body", "body": b"", "more_body": False})
         else:
             await self._body(send, start, end, more_after=False)
 
-    async def _handle_multiple_ranges(self, send, ranges, file_size: int, send_header_only: bool) -> None:
+    async def _handle_multiple_ranges(self, send, ranges, file_size: int, file: AsyncFile[bytes] | None) -> None:
         from secrets import token_hex
 
         from starlette.datastructures import MutableHeaders
@@ -600,7 +619,7 @@ class _EncryptedFileResponse(FileResponse):
         headers["content-type"] = f"multipart/byteranges; boundary={boundary}"
         headers["content-length"] = str(content_length)
         await send({"type": "http.response.start", "status": 206, "headers": headers.raw})
-        if send_header_only:
+        if file is None:
             await send({"type": "http.response.body", "body": b"", "more_body": False})
             return
         for start, end in ranges:

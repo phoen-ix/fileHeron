@@ -9,14 +9,18 @@ Used by:
 from __future__ import annotations
 
 from collections.abc import Awaitable
-from typing import Any, cast
+from typing import Any, cast, overload
 
 import redis
 
 from .config import settings
 
 
-def sync[T](value: Awaitable[T] | T) -> T:
+@overload
+def sync[T](value: Awaitable[T]) -> T: ...
+@overload
+def sync[T](value: T) -> T: ...
+def sync(value: Any) -> Any:
     """Drop the `Awaitable` arm redis-py puts on every command's return type.
 
     redis-py shares one commands mixin between its sync and async clients, so
@@ -27,7 +31,7 @@ def sync[T](value: Awaitable[T] | T) -> T:
     One definition rather than a cast at each of the ~15 call sites, and a
     place to record why the union is wrong here.
     """
-    return cast(T, value)
+    return value
 
 
 def eval_script(client: redis.Redis, script: str, numkeys: int, *keys_and_args: object) -> Any:

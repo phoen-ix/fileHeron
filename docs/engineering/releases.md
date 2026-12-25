@@ -7,7 +7,10 @@ summary and points here. Read this before changing the code listed below.
 
 ## Current state
 
-Backend **`v2.38.1`** is the newest tag (2026-12-13): release tooling only - the testing host asks for the promotion of the pre-release it has soaked (`scripts/promote_when_soaked.sh`, `scripts/release/fileheron-promote.{service,timer}`, alert `PROMOTION_HELD`; see §Cutting a release). No change to the app, the images' behaviour or `docker-compose.yml`; a patch.
+Backend **`v2.38.2`** is the newest tag (2026-12-25): dependency and image updates. axios 1.22.0 (GHSA-26pv-57r2-4g6r), a
+Python lock refresh with Starlette 1.11.2, whose `FileResponse` opens the file itself (`_EncryptedFileResponse` now
+overrides `_open_file`), Alpine 3.25.1, Node 26.15.1 and Valkey 9.2.2's rebuilt image. No migration; a patch.
+**`v2.38.1`** (2026-12-13): release tooling only - the testing host asks for the promotion of the pre-release it has soaked (`scripts/promote_when_soaked.sh`, `scripts/release/fileheron-promote.{service,timer}`, alert `PROMOTION_HELD`; see §Cutting a release). No change to the app, the images' behaviour or `docker-compose.yml`; a patch.
 **`v2.38.0`** (2026-12-13): the audit of the reference host's logs. `WorkerSettings.keep_result
 = 0` (arq kept a sent mail's kwargs - the whole mail - for an hour, and every backup copies `dump.rdb`); a direct Update
 and a Rollback register their job so the drain worker reports the outcome (`maintenance.rollback_job`, ops reasons
@@ -357,6 +360,7 @@ record.
 | v2.37.2 | - | - (a patch: automatic updates install it. `docker-compose.yml` changes only the Valkey image (9.2.2 on Alpine 3.25, digest-pinned), so the infra sync recreates `redis` with the app stopped and no forced backup; `data/valkey` stays. Where infra sync skips: `git fetch --tags && git merge --ff-only v2.37.2 && docker compose up -d --no-deps redis`) | - |
 | v2.38.0 | - | - (a minor: automatic updates install it where their scope includes minors. `docker-compose.yml` changes only the worker's healthcheck (`scripts/worker_health.py` where the image has it, the old Redis ping otherwise), which every update recreates; no infra recreate, no forced backup. **Backups from before it:** `redis.rdb` in `backups/<date>/` and `backups/pre-update/` can hold mails sent in the hour before that backup - they rotate out by retention, restic keeps its snapshots for as long as its policy says) | **Default move:** two new ops alert types, `rollback_completed` (bell) and `rollback_failed` (email + bell); `update_completed` / `update_failed` now also follow an Update started from the dialog. `GET /api/admin/system/status` and `/system/live` gain `live.worker` (additive). The worker container reads `unhealthy` after five minutes without a heartbeat (was: only when Redis did not answer) |
 | v2.38.1 | - | - (a patch: automatic updates install it; nothing changes for an instance, `docker-compose.yml` is unchanged. **Testing host only:** `sudo cp scripts/release/fileheron-promote.{service,timer} /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now fileheron-promote.timer`, with `gh` logged in for the unit's user; `fileheron-alert-failure@.service` must be installed for the `PROMOTION_HELD` mail) | - |
+| v2.38.2 | - | - (a patch: automatic updates install it. `docker-compose.yml` changes only the Valkey digest (9.2.2 on Alpine 3.25, rebuilt upstream), so the infra sync recreates `redis` with the app stopped and no forced backup; `data/valkey` stays. The updater shim moves to its v2.38.2 image (Alpine 3.25.1). Where infra sync skips: `git fetch --tags && git merge --ff-only v2.38.2 && docker compose up -d --no-deps redis`) | - |
 
 Per-release admin-facing notes for v2.13.0 and newer are in `RELEASE_NOTES.md`,
 one `# file:Heron vX.Y.Z` section each, newest first; older releases live in

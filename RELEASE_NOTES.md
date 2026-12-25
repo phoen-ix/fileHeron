@@ -1,3 +1,28 @@
+# file:Heron v2.38.2
+
+**Security and dependency updates.** Nothing changes in how the app looks or
+works.
+
+**Security**
+
+- **axios 1.22.0** in the web app (GHSA-26pv-57r2-4g6r, medium): a base address
+  consisting only of a slash could be bypassed by an absolute address.
+
+**Changed**
+
+- Newer versions of the Python and web libraries, Node 26.15.1 and
+  Alpine 3.25.1. Downloads of encrypted files were adapted to the new version
+  of the web framework.
+- The job store runs the rebuilt image of the same Valkey version (9.2.2).
+
+## On this update
+
+- A patch release: automatic updates install it. No migration, no default
+  change.
+- `docker-compose.yml` changes the Valkey image, so the update recreates
+  `redis` while the app is stopped. Its data stays.
+- No desktop client release.
+
 # file:Heron v2.38.1
 
 **Nothing changes for your instance.** This release carries a tool for the

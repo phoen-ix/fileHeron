@@ -115,7 +115,7 @@ async def test_fewer_handlers_run_at_once_than_the_pool_has_connections(monkeypa
 # ---------------------------------------------------------------------------
 #
 # Removing the second connection per request was not enough. Re-measured with
-# it gone (2026-12-28): 25 visitors, 26 downloads a second; 100 visitors, ONE a
+# it gone (2026-12-27): 25 visitors, 26 downloads a second; 100 visitors, ONE a
 # second, most of the rest refused. A request kept its connection while it
 # queued for a thread, and a handler kept its thread while it waited for a
 # connection. The wait now happens at the door, where a waiting request holds

@@ -17,9 +17,9 @@ whose model knows neither - can still insert a link.
 
 Each op is guarded SEPARATELY - see `tests/test_migration_reruns.py`.
 
-Revision ID: 202612280001
+Revision ID: 202612270002
 Revises: 202612270001
-Create Date: 2026-12-28
+Create Date: 2026-12-27
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ import sqlalchemy as sa
 from alembic import op
 from app.db_guards import _has_column, _has_index
 
-revision = "202612280001"
+revision = "202612270002"
 down_revision = "202612270001"
 branch_labels = None
 depends_on = None

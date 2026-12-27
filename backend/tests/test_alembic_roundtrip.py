@@ -178,7 +178,7 @@ def test_the_previous_release_can_still_create_a_group_after_the_uploads_switch_
 @_SKIP
 def test_the_previous_release_can_still_create_a_public_link_after_the_name_and_count_migration():
     """The same Rollback case for `public_links.slug` and `download_count`
-    (migration 202612280001): the v2.41.0 model names neither column. The
+    (migration 202612270002): the v2.41.0 model names neither column. The
     count carries a server default and the name is nullable, and the unique
     index on the name admits any number of links without one."""
     import sqlalchemy as sa

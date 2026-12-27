@@ -68,7 +68,7 @@ class PublicLink(Base):
     downloads_remaining: Mapped[int | None] = mapped_column(Integer, nullable=True)
     notify_on_download: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # How often the link was downloaded (each charged download, a ZIP once),
-    # with or without a limit. Counted since migration 202612280001.
+    # with or without a limit. Counted since migration 202612270002.
     download_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # The readable name its sender gave it: `/d/<slug>` leads here beside the
     # random address. Lowercase a-z, 0-9 and hyphens (`public_link.normalize_slug`).

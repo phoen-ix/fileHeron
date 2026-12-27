@@ -9,7 +9,7 @@ threads and connections, the two queues feed each other: at 100 concurrent
 downloads every request spent most of its time waiting for whatever another
 waiting request held, the pool timed out for most of them, and throughput fell
 from ~26 downloads a second (at 25 visitors) to about one (promotion analysis
-F-028, re-measured 2026-12-28 after the second connection per request was gone).
+F-028, re-measured 2026-12-27 after the second connection per request was gone).
 
 So the wait is moved to the door, where a waiting request holds NOTHING: at most
 `limit` requests are inside (`database.request_thread_limit`, below both the

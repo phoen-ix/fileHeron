@@ -190,6 +190,16 @@ function isTotpShape(v: string): boolean {
   return /^\d{6}$/.test(v.replace(/\s+/g, ''));
 }
 
+/** What is wrong with the fields of the current step, or null. */
+function fieldsToCheck(): string | null {
+  const address = email.value.trim();
+  if (!address) return t('login.check_email');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) return t('login.check_email_shape');
+  if (!password.value) return t('login.check_password');
+  if (mode.value === 'code' && !code.value.trim()) return t('login.check_code');
+  return null;
+}
+
 async function onSubmit() {
   if (mode.value === 'passkey') {
     await tryPasskey();
@@ -197,6 +207,14 @@ async function onSubmit() {
   }
   stopAutofill();
   error.value = null;
+  // The form skips the browser's own checks (the fields of the other steps
+  // stay in the DOM), so an empty or mistyped field went to the server, which
+  // answered in a shape the page could not read: "Something didn't work".
+  const missing = fieldsToCheck();
+  if (missing) {
+    error.value = missing;
+    return;
+  }
   submitting.value = true;
   let rearm = false;
   try {

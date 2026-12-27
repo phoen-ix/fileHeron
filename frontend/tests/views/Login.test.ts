@@ -24,6 +24,7 @@ vi.mock('@/api/client', async (importActual) => ({
   setOnAuthLost: vi.fn(),
 }));
 
+import { useAuthStore } from '@/stores/auth';
 import Login from '@/views/Login.vue';
 
 function makeWrapper() {
@@ -62,5 +63,36 @@ describe('Login', () => {
     await flushPromises();
     expect(w.find('[role="alert"]').exists()).toBe(false);
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  /* The form skips the browser's own checks, so an empty or mistyped field went
+   * to the server, whose refusal the page could not read: "Something didn't
+   * work" (promotion analysis, F-019). */
+  it.each([
+    ['', 'LongCorrectHorse123!', en.login.check_email],
+    ['not-an-address', 'LongCorrectHorse123!', en.login.check_email_shape],
+    ['anna@example.org', '', en.login.check_password],
+  ])('says what is wrong with the fields before anything is sent (%#)', async (address, pw, said) => {
+    const w = makeWrapper();
+    await flushPromises();
+    const login = vi.spyOn(useAuthStore(), 'login').mockResolvedValue(undefined as never);
+    await w.get('#login-email').setValue(address);
+    await w.get('input[type="password"]').setValue(pw);
+    await w.get('form').trigger('submit');
+    await flushPromises();
+    expect(w.get('[role="alert"]').text()).toBe(said);
+    expect(login).not.toHaveBeenCalled();
+  });
+
+  it('signs in when both fields are filled', async () => {
+    const w = makeWrapper();
+    await flushPromises();
+    const login = vi.spyOn(useAuthStore(), 'login').mockResolvedValue(undefined as never);
+    await w.get('#login-email').setValue('  anna@example.org ');
+    await w.get('input[type="password"]').setValue('LongCorrectHorse123!');
+    await w.get('form').trigger('submit');
+    await flushPromises();
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(w.find('[role="alert"]').exists()).toBe(false);
   });
 });

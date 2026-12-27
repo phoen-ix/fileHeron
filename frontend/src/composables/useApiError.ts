@@ -4,6 +4,7 @@
 import { useI18n } from 'vue-i18n';
 
 import { asEnvelope } from '@/api/client';
+import { fieldProblems } from '@/utils/validationError';
 
 export function useApiError() {
   const { t, te } = useI18n();
@@ -14,6 +15,17 @@ export function useApiError() {
       const key = `errors.${env.code}`;
       if (te(key)) return t(key);
       return env.error ?? t('errors.generic');
+    }
+    // A 422: the server names the fields. It was the generic sentence, on
+    // every form, for an empty field or a password one character short.
+    const problems = fieldProblems(err);
+    if (problems) {
+      const said = problems.map((p) => {
+        const key = `form_errors.field.${p.field}`;
+        const label = te(key) ? t(key) : p.field.replace(/_/g, ' ');
+        return `${label} ${t(`form_errors.reason.${p.reason}`, { n: p.n ?? '' })}`.trim();
+      });
+      return `${t('form_errors.intro')} ${said.join('; ')}.`;
     }
     return t('errors.generic');
   }

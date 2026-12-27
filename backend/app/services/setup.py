@@ -202,10 +202,10 @@ def _apply_first_choices(
     if timezone:
         settings_svc.set_value(db, key=settings_svc.Keys.SITE_TIMEZONE, value=timezone, actor=admin)
         written.append(settings_svc.Keys.SITE_TIMEZONE)
+    # The request schema admits only the names in FEATURE_SWITCHES (pinned by
+    # test_every_offered_feature_has_its_switch_and_its_reader).
     for feature in dict.fromkeys(features):
-        key = FEATURE_SWITCHES.get(feature)
-        if key is None:
-            raise AppError(400, "INVALID_FEATURE", f"Unknown optional feature: {feature}")
+        key = FEATURE_SWITCHES[feature]
         settings_svc.set_value(db, key=key, value="true", actor=admin)
         written.append(key)
     if written:

@@ -135,6 +135,8 @@ DYNAMIC_PREFIXES = (
     "admin_webhooks.event.",  # per event id (dots -> underscores)
     "api_tokens.scopes.",  # utils/tokenScopes scopeLabelKey
     "setup.feature.",  # Setup.vue: per SETUP_FEATURES entry (label + help)
+    "form_errors.field.",  # useApiError: per field a 422 names
+    "form_errors.reason.",  # ... and per kind of problem
     "api_tokens.scope_group_",
     "expiry.presets.",  # ExpiryPicker presets
     "admin_imap.action_",  # per post-fetch action

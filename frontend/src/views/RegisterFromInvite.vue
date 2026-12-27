@@ -19,13 +19,23 @@ const displayName = ref('');
 const password = ref('');
 // Preselect the language the page is shown in: a fixed 'en' saved English for
 // an invitee reading the form in German, and every later mail followed it.
-const { locale: shown } = useI18n();
+const { locale: shown, t } = useI18n();
 const locale = ref<Locale>(shown.value === 'de' ? 'de' : 'en');
 const error = ref<string | null>(null);
 const submitting = ref(false);
 
 async function onSubmit() {
   error.value = null;
+  // The form skips the browser's own checks, so these went to the server and
+  // came back as "Something didn't work".
+  if (!displayName.value.trim()) {
+    error.value = t('register.check_name');
+    return;
+  }
+  if (password.value.length < 12) {
+    error.value = t('register.check_password');
+    return;
+  }
   submitting.value = true;
   try {
     await auth.registerFromInvite({

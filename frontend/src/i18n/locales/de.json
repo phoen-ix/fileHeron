@@ -376,6 +376,26 @@
     "PASSKEY_ALREADY_PRESENTED": "Diese Anmeldung hat deinen Passkey schon verwendet. Gib stattdessen deinen Code ein.",
     "WEBAUTHN_REQUIRED": "Schließ die Anmeldung mit deinem Passkey ab."
   },
+  "form_errors": {
+    "intro": "Bitte prüfen:",
+    "reason": {
+      "missing": "fehlt",
+      "too_short": "braucht mindestens {n} Zeichen",
+      "too_long": "darf höchstens {n} Zeichen haben",
+      "invalid": "ist ungültig"
+    },
+    "field": {
+      "email": "E-Mail",
+      "password": "Passwort",
+      "new_password": "Neues Passwort",
+      "current_password": "Aktuelles Passwort",
+      "display_name": "Anzeigename",
+      "token": "Link",
+      "code": "Code",
+      "subject": "Betreff",
+      "message": "Nachricht"
+    }
+  },
   "login": {
     "title": "Anmelden",
     "subtitle": "Willkommen zurück.",
@@ -397,7 +417,11 @@
     "submitting": "Wird angemeldet…",
     "sso_button_with_name": "Mit {name} anmelden",
     "sso_or": "oder",
-    "footer_meta": "selbst gehostet · DSGVO-bewusst · MIT-lizenziert"
+    "footer_meta": "selbst gehostet · DSGVO-bewusst · MIT-lizenziert",
+    "check_email": "Bitte E-Mail-Adresse eingeben.",
+    "check_email_shape": "Das sieht nicht nach einer E-Mail-Adresse aus.",
+    "check_password": "Bitte Passwort eingeben.",
+    "check_code": "Bitte Code eingeben."
   },
   "register": {
     "eyebrow": "Einladung",
@@ -405,7 +429,9 @@
     "subtitle": "Du wurdest zu file:Heron eingeladen. Wähle ein Passwort, um abzuschließen.",
     "name_placeholder": "Wie sollen wir dich ansprechen?",
     "submit": "Konto erstellen",
-    "password_help": "Mindestens 12 Zeichen."
+    "password_help": "Mindestens 12 Zeichen.",
+    "check_name": "Bitte Namen eingeben.",
+    "check_password": "Das Passwort braucht mindestens 12 Zeichen."
   },
   "forgot": {
     "sent_eyebrow": "Posteingang",

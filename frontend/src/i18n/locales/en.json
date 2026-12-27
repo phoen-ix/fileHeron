@@ -376,6 +376,26 @@
     "PASSKEY_ALREADY_PRESENTED": "This sign-in already used your passkey. Enter your code instead.",
     "WEBAUTHN_REQUIRED": "Finish signing in with your passkey."
   },
+  "form_errors": {
+    "intro": "Please check:",
+    "reason": {
+      "missing": "is missing",
+      "too_short": "needs at least {n} characters",
+      "too_long": "may have at most {n} characters",
+      "invalid": "is not valid"
+    },
+    "field": {
+      "email": "Email",
+      "password": "Password",
+      "new_password": "New password",
+      "current_password": "Current password",
+      "display_name": "Display name",
+      "token": "Link",
+      "code": "Code",
+      "subject": "Subject",
+      "message": "Message"
+    }
+  },
   "login": {
     "title": "Sign in",
     "subtitle": "Welcome back.",
@@ -397,7 +417,11 @@
     "submitting": "Signing in…",
     "sso_button_with_name": "Sign in with {name}",
     "sso_or": "or",
-    "footer_meta": "self-hosted · GDPR-aware · MIT licensed"
+    "footer_meta": "self-hosted · GDPR-aware · MIT licensed",
+    "check_email": "Enter your email address.",
+    "check_email_shape": "That does not look like an email address.",
+    "check_password": "Enter your password.",
+    "check_code": "Enter the code."
   },
   "register": {
     "eyebrow": "invite",
@@ -405,7 +429,9 @@
     "subtitle": "You've been invited to file:Heron. Choose a password to finish.",
     "name_placeholder": "How should we greet you?",
     "submit": "Create account",
-    "password_help": "At least 12 characters."
+    "password_help": "At least 12 characters.",
+    "check_name": "Enter your name.",
+    "check_password": "The password needs at least 12 characters."
   },
   "forgot": {
     "sent_eyebrow": "inbox",

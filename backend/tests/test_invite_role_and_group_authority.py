@@ -19,7 +19,6 @@ from __future__ import annotations
 import pytest
 
 from app.models.group import Group
-from app.models.group_member import GroupMember
 from app.models.invite_token import InviteToken
 from app.models.user import UserRole
 
@@ -92,30 +91,25 @@ async def test_admin_may_still_invite_an_admin(client, db, make_user, login_as):
 
 
 @pytest.mark.asyncio
-async def test_employee_cannot_seed_a_group_they_are_not_in(client, db, make_user, login_as, group):
+async def test_an_employee_puts_an_invited_client_into_any_group(client, db, make_user, login_as, group):
+    """An employee looks after any customer, so the new contact of a customer
+    goes into that customer's group whether or not the employee is in it
+    (owner's decision, 2026-12-27; it was 403 GROUP_NOT_MEMBER). The audit row
+    names the groups: membership is what opens a group's shares. That this
+    cannot seed a COLLEAGUE into a team rests on the test above - an employee
+    invites clients only."""
+    from app.models.audit_log import AuditEventType, AuditLog
+
     make_user(email="emp@test.local", role=UserRole.employee)
-    g = group("Finance")
-    token, _ = await login_as("emp@test.local", "TestPassword123!")
-
-    resp = await _invite(client, token, initial_group_ids=[g.id])
-
-    assert resp.status_code == 403, resp.text
-    assert resp.json()["code"] == "GROUP_NOT_MEMBER"
-    assert db.query(InviteToken).count() == 0
-
-
-@pytest.mark.asyncio
-async def test_employee_can_seed_a_group_they_belong_to(client, db, make_user, login_as, group):
-    """Control: the legitimate case stays allowed."""
-    emp = make_user(email="emp@test.local", role=UserRole.employee)
-    g = group("Finance")
-    db.add(GroupMember(group_id=g.id, user_id=emp.id))
-    db.commit()
+    g = group("Customer 167")
     token, _ = await login_as("emp@test.local", "TestPassword123!")
 
     resp = await _invite(client, token, initial_group_ids=[g.id])
 
     assert resp.status_code == 201, resp.text
+    assert db.query(InviteToken).one().target_role == UserRole.client
+    row = db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.invite_created).one()
+    assert row.extra["initial_group_ids"] == [g.id]
 
 
 @pytest.mark.asyncio

@@ -1,5 +1,6 @@
-"""Hourly: notify recipients (and the sender) that a share expires
-in approximately 24 hours.
+"""Hourly: tell the people a share is for that it expires in approximately
+24 hours - by mail the sender and whoever was addressed by name, in the bell
+the members of a group it went to and, for a client's upload, the staff.
 
 Idempotency: each share carries `expiring_notified_at`. We pick up only
 shares with that column NULL whose `expires_at` falls in the (now+24h,
@@ -18,10 +19,11 @@ import logging
 from datetime import timedelta
 
 from ..database import SessionLocal
+from ..models.group_member import GroupMember
 from ..models.notification import NotificationCategory
-from ..models.share import Share, ShareState
+from ..models.share import Share, ShareKind, ShareState
 from ..models.share_recipient import ShareRecipient
-from ..models.user import User
+from ..models.user import User, UserRole
 from ..services import notification as notif_svc
 from ..services.cron_tracker import exc_summary, mark_failed, track_cron
 from ..utils.timeutil import utc_now
@@ -61,21 +63,47 @@ async def share_expiring_24h_warning(_ctx) -> dict:
             .all()
         )
 
-        # Bulk-load recipients for every share + every candidate user in two
-        # queries (was per-share recipients + per-recipient user lookups).
+        # Bulk-load recipients for every share + every candidate user in a
+        # few queries (was per-share recipients + per-recipient user lookups).
+        #
+        # Who is MAILED: the sender and the people addressed by name. Who is
+        # told in the BELL only: the members of a group it was sent to, and for
+        # a client's upload the staff - a 50-member group would otherwise be 50
+        # mails. They used to be told nothing, though groups are the usual way
+        # to reach a customer's people and the company is who a client's upload
+        # is for.
         share_ids = [s.id for s in shares]
         recipients_by_share: dict[str, list[int]] = {}
+        group_ids_by_share: dict[str, list[int]] = {}
         if share_ids:
             for r in db.query(ShareRecipient).filter(ShareRecipient.share_id.in_(share_ids)).all():
-                # Group recipients are deliberately NOT fanned out here -
-                # 50-member groups would generate 50 emails and the
-                # group-share recipient sees the share in their inbox anyway.
                 if r.recipient_user_id is not None:
                     recipients_by_share.setdefault(r.share_id, []).append(r.recipient_user_id)
+                elif r.recipient_group_id is not None:
+                    group_ids_by_share.setdefault(r.share_id, []).append(r.recipient_group_id)
+
+        members_by_group: dict[int, list[int]] = {}
+        all_group_ids = {gid for ids in group_ids_by_share.values() for gid in ids}
+        if all_group_ids:
+            for gid, uid in db.query(GroupMember.group_id, GroupMember.user_id).filter(
+                GroupMember.group_id.in_(all_group_ids)
+            ):
+                members_by_group.setdefault(gid, []).append(uid)
+        staff_ids: list[int] = []
+        if any(s.kind == ShareKind.inbound for s in shares):
+            staff_ids = [
+                uid
+                for (uid,) in db.query(User.id).filter(
+                    User.role.in_([UserRole.employee, UserRole.admin]), User.is_disabled.is_(False)
+                )
+            ]
 
         all_user_ids = {s.created_by_id for s in shares}
         for ids in recipients_by_share.values():
             all_user_ids.update(ids)
+        for ids in members_by_group.values():
+            all_user_ids.update(ids)
+        all_user_ids.update(staff_ids)
         users_by_id: dict[int, User] = (
             {u.id: u for u in db.query(User).filter(User.id.in_(all_user_ids)).all()} if all_user_ids else {}
         )
@@ -85,8 +113,12 @@ async def share_expiring_24h_warning(_ctx) -> dict:
         site_url = site_svc.get_site_url(db)
 
         for share in shares:
-            target_user_ids: set[int] = {share.created_by_id}
-            target_user_ids.update(recipients_by_share.get(share.id, []))
+            mailed_ids: set[int] = {share.created_by_id}
+            mailed_ids.update(recipients_by_share.get(share.id, []))
+            bell_only_ids: set[int] = set(staff_ids) if share.kind == ShareKind.inbound else set()
+            for gid in group_ids_by_share.get(share.id, []):
+                bell_only_ids.update(members_by_group.get(gid, []))
+            bell_only_ids -= mailed_ids
 
             share_url = f"{site_url}/share/{share.id}"
             payload = {
@@ -94,7 +126,7 @@ async def share_expiring_24h_warning(_ctx) -> dict:
                 "expires_at": share.expires_at,
                 "share_url": share_url,
             }
-            for uid in target_user_ids:
+            for uid in sorted(mailed_ids | bell_only_ids):
                 user = users_by_id.get(uid)
                 if user is None or user.is_disabled:
                     continue
@@ -107,7 +139,7 @@ async def share_expiring_24h_warning(_ctx) -> dict:
                         category=NotificationCategory.share_expiring,
                         payload=payload_for_user,
                         link_url=share_url,
-                        email_to=user.email,
+                        email_to=user.email if uid in mailed_ids else None,
                     )
                     notified_users += 1
                 except Exception as exc:

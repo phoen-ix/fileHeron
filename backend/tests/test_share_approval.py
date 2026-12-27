@@ -223,7 +223,7 @@ def test_a_client_never_approves_even_when_listed_or_in_a_listed_group(make_user
     other_emp = make_user(email="emp3@test.local", role=UserRole.employee)
     listed_client = make_user(email="cli@test.local", role=UserRole.client)
     grouped_client = make_user(email="cli2@test.local", role=UserRole.client)
-    reviewers = group_svc.create_group(db, actor=admin, name="Reviewers", description=None, is_company_inbox=False)
+    reviewers = group_svc.create_group(db, actor=admin, name="Reviewers", description=None)
     group_svc.add_member(db, actor=admin, group=reviewers, user=grouped_emp)
     group_svc.add_member(db, actor=admin, group=reviewers, user=grouped_client)
     _enable(

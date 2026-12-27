@@ -24,6 +24,7 @@ from ..models.user import Locale, User, UserRole
 from ..utils.columns import declared_width
 from ..utils.crypto import argon2_hash, constant_time_equals, normalize_email
 from ..utils.timeutil import utc_now
+from . import quota as quota_svc
 from . import settings as settings_svc
 from .audit import record_audit_event
 from .hibp import assert_password_not_breached
@@ -110,6 +111,7 @@ async def complete_setup(
     locale: str | None = None,
     company_name: str | None = None,
     timezone: str | None = None,
+    client_quota_gb: int | None = None,
     features: Iterable[str] = (),
 ) -> User:
     """Create the first admin via the web wizard. Race-safe via the
@@ -158,6 +160,7 @@ async def complete_setup(
         locale=Locale(locale) if locale else Locale.en,
         email_verified=True,
         is_disabled=False,
+        quota_bytes=quota_svc.default_for_new_account(db, UserRole.admin),
     )
     db.add(user)
     db.flush()
@@ -173,7 +176,14 @@ async def complete_setup(
         target_id=user.id,
         metadata={"reason": "setup_wizard"},
     )
-    _apply_first_choices(db, admin=user, company_name=company_name, timezone=timezone, features=features)
+    _apply_first_choices(
+        db,
+        admin=user,
+        company_name=company_name,
+        timezone=timezone,
+        client_quota_gb=client_quota_gb,
+        features=features,
+    )
     logger.warning("setup wizard created admin %s (id=%d)", user.email, user.id)
     return user
 
@@ -190,7 +200,13 @@ _COMPANY_NAME_MAX = 120
 
 
 def _apply_first_choices(
-    db: Session, *, admin: User, company_name: str | None, timezone: str | None, features: Iterable[str]
+    db: Session,
+    *,
+    admin: User,
+    company_name: str | None,
+    timezone: str | None,
+    client_quota_gb: int | None,
+    features: Iterable[str],
 ) -> None:
     """Write what the wizard asked beside the account, as the new admin, and
     leave one settings-change audit row naming the keys (never the values)."""
@@ -202,6 +218,11 @@ def _apply_first_choices(
     if timezone:
         settings_svc.set_value(db, key=settings_svc.Keys.SITE_TIMEZONE, value=timezone, actor=admin)
         written.append(settings_svc.Keys.SITE_TIMEZONE)
+    if client_quota_gb is not None:
+        settings_svc.set_value(
+            db, key=settings_svc.Keys.QUOTA_DEFAULT_CLIENT_GB, value=str(client_quota_gb), actor=admin
+        )
+        written.append(settings_svc.Keys.QUOTA_DEFAULT_CLIENT_GB)
     # The request schema admits only the names in FEATURE_SWITCHES (pinned by
     # test_every_offered_feature_has_its_switch_and_its_reader).
     for feature in dict.fromkeys(features):

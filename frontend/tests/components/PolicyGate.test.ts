@@ -1,8 +1,7 @@
 /* components/admin/PolicyGate.vue: the "who may" block the policy pages
  * share. The pages' own tests (PolicyPages.test.ts) pin the rendered markup;
  * this pins the component's contract - it emits the whole model on every
- * change, hides the allowlist only under "everyone", and shows the inbox pill
- * only when the page passes a label for it. */
+ * change and hides the allowlist only under "everyone". */
 import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -38,8 +37,8 @@ const MODES = [
   { value: 'admins_only', label: 'Admins', help: 'only admins' },
 ];
 const GROUPS = [
-  { id: 1, name: 'design', is_company_inbox: false },
-  { id: 2, name: 'inbox', is_company_inbox: true },
+  { id: 1, name: 'design' },
+  { id: 2, name: 'inbox' },
 ];
 
 function mountGate(mode: string, labels: Record<string, string> = LABELS) {
@@ -82,12 +81,6 @@ describe('PolicyGate', () => {
     expect(w.emitted('update:modelValue')?.[2]).toEqual([
       { mode: 'admins_only', users: [], groups: [{ id: 2, name: 'inbox' }] },
     ]);
-  });
-
-  it('shows the inbox pill only when given a label for it', () => {
-    expect(mountGate('admins_only').find('.group-check .fh-pill').exists()).toBe(false);
-    const w = mountGate('admins_only', { ...LABELS, inbox: 'company inbox' });
-    expect(w.find('.group-check .fh-pill').text()).toBe('company inbox');
   });
 });
 

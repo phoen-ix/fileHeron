@@ -39,13 +39,16 @@ from ..services import external_recipients as external_svc
 from ..services import file as file_svc
 from ..services import public_link as public_link_svc
 from ..services import rate_limit as rate_limit_svc
+from ..services import settings_registry
 from ..services import share as share_svc
 from ..services import share_approval as share_approval_svc
 
-# Per-sender share-creation rate limit (audit #2). Generous for any legitimate
-# user; bounds an abusive/compromised account blasting unsolicited shares at
-# staff/admins (staff->staff sends have no relationship requirement by design).
-_SHARE_CREATE_LIMIT = 60
+# Per-sender share-creation rate limit (audit #2): bounds an abusive or
+# compromised account blasting unsolicited shares at staff/admins. The caps are
+# the admin's (`sharing.create_limit`, and `sharing.create_limit_api_token` for
+# a request made with an API token, which counts on its own: 300 invoices sent
+# by another system at month's end stopped after the first 60, and a person's
+# own sending must not be used up by their automation).
 _SHARE_CREATE_WINDOW_SEC = 900  # 15 minutes
 
 logger = logging.getLogger("fileheron.shares_router")
@@ -79,7 +82,7 @@ def _effective_subject(share, files) -> str:
 
 def _to_share_response(db: Session, share, *, viewer: User) -> ShareResponse:
     """Build a fully-hydrated ShareResponse: file list + user recipients +
-    group recipients (resolved to id/name/is_company_inbox). `viewer` (the
+    group recipients (resolved to id/name). `viewer` (the
     requesting user) populates `viewer_can_approve` for the Approve/Reject UI."""
     recipients = db.query(ShareRecipient).filter(ShareRecipient.share_id == share.id).all()
     rec_user_ids = [r.recipient_user_id for r in recipients if r.recipient_user_id is not None]
@@ -87,7 +90,7 @@ def _to_share_response(db: Session, share, *, viewer: User) -> ShareResponse:
     rec_groups: list[GroupRecipientRef] = []
     if group_ids:
         groups = db.query(Group).filter(Group.id.in_(group_ids)).all()
-        rec_groups = [GroupRecipientRef(id=g.id, name=g.name, is_company_inbox=g.is_company_inbox) for g in groups]
+        rec_groups = [GroupRecipientRef(id=g.id, name=g.name) for g in groups]
     # Co-recipient privacy (audit M4). ONE definition, shared with both list
     # routes - services/share.py::RosterVisibility. Identity maps when the
     # viewer is privileged; do not "optimise" that away with an `if`, which
@@ -176,6 +179,8 @@ def _to_share_response(db: Session, share, *, viewer: User) -> ShareResponse:
         viewer_can_fetch_files=(
             share_svc.can_fetch_files(db, user=viewer, share=share) if viewer is not None else False
         ),
+        viewer_can_change_lifetime=viewer is not None and share_svc.may_change_lifetime(viewer, share),
+        viewer_can_end=viewer is not None and share_svc.may_end(viewer, share),
         public_link_summary=_public_link_summary(db, share, viewer, roster),
         # Also populated for an ACTIVE share carrying appended files that are
         # still awaiting review - that decision echoes the digest back too, so
@@ -236,10 +241,18 @@ def create_share(
     # Per-sender rate limit (audit #2): cap how fast one account can create
     # shares, so a compromised/abusive user can't blast unsolicited content at
     # staff/admins. Keyed by user id; fail-open if Redis is down.
-    if not rate_limit_svc.check_ip_allowed(
-        "share_create", f"u{user.id}", _SHARE_CREATE_LIMIT, _SHARE_CREATE_WINDOW_SEC
-    ):
-        raise AppError(429, "RATE_LIMITED", "You're creating shares too quickly; try again shortly.")
+    via_token = getattr(request.state, "auth_via", None) == "api_token"
+    limit = settings_registry.effective(
+        db, settings_registry.K.SHARE_CREATE_LIMIT_API_TOKEN if via_token else settings_registry.K.SHARE_CREATE_LIMIT
+    )
+    bucket = f"u{user.id}-token" if via_token else f"u{user.id}"
+    if not rate_limit_svc.check_ip_allowed("share_create", bucket, limit, _SHARE_CREATE_WINDOW_SEC):
+        raise AppError(
+            429,
+            "RATE_LIMITED",
+            f"You're creating shares too quickly: at most {limit} in 15 minutes. An administrator can raise the cap.",
+            details={"limit": limit, "window_sec": _SHARE_CREATE_WINDOW_SEC},
+        )
 
     # A restricted API token with shares:create but WITHOUT public_links:write
     # must not expose files publicly via the inline-link shortcut. Checked
@@ -694,7 +707,7 @@ def patch_share(
     # changed nothing skipped both and still fell through to the serializer -
     # turning this into a share-metadata read for any authenticated caller
     # holding the shares:manage scope (audit 2026-07-30).
-    if share.created_by_id != user.id and user.role != UserRole.admin:
+    if not share_svc.may_change_lifetime(user, share):
         raise AppError(403, "FORBIDDEN", "You cannot edit this share.")
     if payload.expires_at_clear and payload.expires_at is not None:
         raise AppError(
@@ -745,7 +758,7 @@ def expire_share_now_route(
     user: User = Depends(require_scope("shares:manage")),
     db: Session = Depends(get_db),
 ) -> ShareResponse:
-    """Owner-or-admin force-expires a share: state=expired, expires_at=now,
+    """Whoever `share.may_end` force-expires a share: state=expired, expires_at=now,
     every file hard-deleted from disk. Re-uses the same helper the
     hourly cron uses."""
     share = share_svc.get_share_or_404(db, share_id)

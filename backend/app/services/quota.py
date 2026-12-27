@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from ..middleware.errors import AppError
 from ..models.file import File, FileState
-from ..models.user import User
+from ..models.user import User, UserRole
 from ..redis_client import eval_script, get_redis, sync
 
 logger = logging.getLogger("fileheron.quota")
@@ -78,6 +78,28 @@ if remaining < 0 then
 end
 return remaining
 """
+
+
+_GB = 1024**3
+
+
+def default_for_new_account(db: Session, role: UserRole) -> int | None:
+    """The storage limit a NEW account of this role starts with, in bytes; None
+    for unlimited. The admin's three settings (`accounts.default_quota_*_gb`:
+    5 GB for a client, none for staff unless changed). Every account started
+    unlimited, and with thousands of clients nobody set limits one by one, so
+    any client could upload until the disk pause hit everyone. Read where an
+    account is created; an existing account keeps what it has, and an admin
+    still sets one person's limit on that person's page."""
+    from . import settings_registry
+
+    key = {
+        UserRole.client: settings_registry.K.QUOTA_DEFAULT_CLIENT_GB,
+        UserRole.employee: settings_registry.K.QUOTA_DEFAULT_EMPLOYEE_GB,
+        UserRole.admin: settings_registry.K.QUOTA_DEFAULT_ADMIN_GB,
+    }[role]
+    gb = settings_registry.effective(db, key)
+    return gb * _GB if gb else None
 
 
 def _key(user_id: int) -> str:

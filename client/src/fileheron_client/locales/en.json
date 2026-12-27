@@ -71,7 +71,6 @@
     "no_groups": "No groups available to address.",
     "search_failed_title": "Search failed",
     "load_groups_failed_title": "Could not load groups",
-    "badge_inbox": "company inbox",
     "badge_members": "{n} member(s)"
   },
   "settings": {

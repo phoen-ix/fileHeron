@@ -48,16 +48,14 @@ def test_list_recipient_groups_returns_items():
                         "id": 1,
                         "name": "Marketing",
                         "description": "comms team",
-                        "is_company_inbox": False,
                         "created_at": "2026-01-01T00:00:00",
                         "created_by_id": 1,
                         "member_count": 4,
                     },
                     {
                         "id": 2,
-                        "name": "Inbox",
+                        "name": "All clients",
                         "description": None,
-                        "is_company_inbox": True,
                         "created_at": "2026-01-01T00:00:00",
                         "created_by_id": 1,
                         "member_count": 0,
@@ -70,5 +68,4 @@ def test_list_recipient_groups_returns_items():
     out = groups_api.list_recipient_groups(api)
     assert len(out.items) == 2
     assert out.items[0].name == "Marketing"
-    assert out.items[1].is_company_inbox is True
     assert out.items[0].member_count == 4

@@ -26,6 +26,9 @@ const errorMsg = ref<string | null>(null);
 // (every time was shown in UTC) and a word about the optional features, which
 // ship switched off. All optional; an empty name keeps the product's.
 const companyName = ref('');
+// The storage limit a new client account starts with (GB; 0 = none). Every
+// account used to start unlimited, so one client could fill the disk.
+const clientQuotaGb = ref<number | ''>(5);
 function browserTimeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -76,6 +79,7 @@ async function onSubmit() {
       locale: locale.value === 'de' ? 'de' : 'en',
       company_name: companyName.value.trim() || null,
       timezone: timeZone.value.trim() || null,
+      client_quota_gb: clientQuotaGb.value === '' ? null : clientQuotaGb.value,
       features: features.value,
     });
     // Auto-login the new admin so they go straight into the app.
@@ -172,6 +176,20 @@ async function onSubmit() {
           <option v-for="zone in timeZones" :key="zone" :value="zone"></option>
         </datalist>
         <span class="fh-field-help">{{ t('setup.timezone_help') }}</span>
+      </label>
+
+      <label class="fh-field">
+        <span class="fh-field-label">{{ t('setup.client_quota') }}</span>
+        <input
+          v-model.number="clientQuotaGb"
+          type="number"
+          class="fh-field-input fh-field-mono"
+          min="0"
+          max="1000000"
+          step="1"
+          data-testid="setup-client-quota"
+        />
+        <span class="fh-field-help">{{ t('setup.client_quota_help') }}</span>
       </label>
 
       <h2 class="setup-h2">{{ t('setup.features_heading') }}</h2>

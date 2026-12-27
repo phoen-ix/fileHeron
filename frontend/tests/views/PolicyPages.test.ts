@@ -33,8 +33,8 @@ vi.mock('@/api/groups', () => ({
   listGroups: async () => ({
     data: {
       items: [
-        { id: 1, name: 'design', is_company_inbox: false },
-        { id: 2, name: 'inbox', is_company_inbox: true },
+        { id: 1, name: 'design' },
+        { id: 2, name: 'inbox' },
       ],
     },
   }),
@@ -227,14 +227,5 @@ describe('a client in the search results', () => {
     for (const [name, names] of Object.entries(offered)) {
       expect(names, name).toEqual(approval.includes(name) ? ['Bob'] : ['Bob', 'Cleo']);
     }
-  });
-});
-
-describe('the inbox pill', () => {
-  it('marks the company inbox group on the API-token page only', async () => {
-    const tokens = await mountPage(PAGES[0], 'admins_only');
-    expect(tokens.find('.group-check .fh-pill').text()).toBe(en.admin_token_policy.groups_inbox);
-    const approval = await mountPage(PAGES[2], 'admins_only');
-    expect(approval.find('.group-check .fh-pill').exists()).toBe(false);
   });
 });

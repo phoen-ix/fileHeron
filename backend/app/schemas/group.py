@@ -12,13 +12,13 @@ from .common import APIBaseModel
 class CreateGroupRequest(APIBaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=4000)
-    is_company_inbox: bool = False
+    members_see_uploads: bool = False
 
 
 class UpdateGroupRequest(APIBaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=4000)
-    is_company_inbox: bool | None = None
+    members_see_uploads: bool | None = None
 
 
 class GroupMemberItem(APIBaseModel):
@@ -33,10 +33,12 @@ class GroupResponse(APIBaseModel):
     id: int
     name: str
     description: str | None
-    is_company_inbox: bool
+    members_see_uploads: bool
     created_at: datetime
     created_by_id: int
-    member_count: int
+    # None to a client: how many people a group holds is the company's business
+    # (a client in "All clients" read the size of the customer base off it).
+    member_count: int | None
 
 
 class GroupDetailResponse(GroupResponse):

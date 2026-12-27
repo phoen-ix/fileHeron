@@ -23,11 +23,10 @@ from app.services import auth as auth_svc
 from app.services import invite as invite_svc
 
 
-def _make_group(db, name: str, *, is_inbox: bool = False) -> Group:
+def _make_group(db, name: str) -> Group:
     g = Group(
         name=name,
         name_normalized=name.lower(),
-        is_company_inbox=is_inbox,
         created_by_id=1,
     )
     db.add(g)

@@ -6,9 +6,9 @@
 [![CI](https://github.com/phoen-ix/fileHeron/actions/workflows/ci.yml/badge.svg)](https://github.com/phoen-ix/fileHeron/actions/workflows/ci.yml)
 ![self-hosted](https://img.shields.io/badge/self--hosted-Docker%20Compose-2496ED)
 
-A self-hosted, **bidirectional** file-sharing platform for one organisation. The
-company shares files outbound to clients; clients send files inbound to specific
-employees or to a generic company inbox.
+A self-hosted, **bidirectional** file-sharing platform for one organisation. Staff
+send files to clients, to groups of them or to people without an account; a
+client sends files to the company as a whole and picks no recipient.
 
 Built for resumable transfers up to ~30 GB, group-based access control,
 time-limited shares, and optional public links protected by token + password +
@@ -164,7 +164,7 @@ admin mail log keeps a masked copy. Full operator walkthrough: [First install](d
 
 ## Highlights
 
-- **Bidirectional sharing** - outbound (company → client) and inbound (client → employee or a company-inbox group), with sortable/filterable/groupable Outbox & Inbox lists and a cross-user admin **File history**.
+- **Bidirectional sharing** - outbound (staff → clients, groups, addresses without an account) and inbound (client → the whole company; other clients see an upload only through a group the admin opened for that), with sortable/filterable/groupable Outbox & Inbox lists and a cross-user admin **File history**.
 - **Resumable transfers up to ~30 GB** (TUS) with a direct-multipart fast path under 100 MB; per-user quotas reserved atomically via Redis Lua. **Bulk ZIP** download of a whole share (single streamed archive).
 - **Time-limited shares** with editable expiry + "Expire now", **public links** (Argon2 password + brute-force lockout + atomic download-count limit), and an optional **four-eyes share approval** workflow.
 - **Secrets** (off by default) - send a password or other short text to people, groups, addresses without an account or a link.
@@ -217,7 +217,7 @@ Everything a signed-in user does, page by page: [User guide](docs/user-guide.md)
 
 The admin console under `/admin`, page by page: [Admin guide](docs/admin-guide.md).
 
-- **[Users](docs/admin-guide.md#user-management)** and **[Groups](docs/admin-guide.md#groups)** - invites, roles, quotas, connections, company-inbox groups.
+- **[Users](docs/admin-guide.md#user-management)** and **[Groups](docs/admin-guide.md#groups)** - invites, roles, a default storage limit per role, groups and who in them sees whose uploads, and what a person who left still has out.
 - **[Audit log](docs/admin-guide.md#audit-log-adminaudit-log)**, **[File history](docs/admin-guide.md#file-history-adminfile-history)** and **[Sessions](docs/admin-guide.md#sessions-adminsessions)** - who did what, every file ever uploaded, every signed-in session.
 - **[Quarantine](docs/admin-guide.md#quarantine-adminquarantine)** - files ClamAV flagged; download, release or purge them.
 - **[Analytics](docs/admin-guide.md#analytics-adminanalytics)** and **[Error log & alerts](docs/admin-guide.md#error-log--alerts-adminerror-log--adminsettingserror-alerts)** - usage dashboard, server errors, email alerts.

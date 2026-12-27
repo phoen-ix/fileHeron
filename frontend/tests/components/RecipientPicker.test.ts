@@ -188,7 +188,6 @@ describe('RecipientPicker with several recipients', () => {
     id: 3,
     name: 'Project Riverside',
     description: null,
-    is_company_inbox: false,
     member_count: 3,
   };
 
@@ -320,7 +319,6 @@ describe('RecipientPicker groups', () => {
     id: 3,
     name: 'Project Riverside',
     description: null,
-    is_company_inbox: false,
     member_count: 3,
   };
 

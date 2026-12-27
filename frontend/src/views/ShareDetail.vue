@@ -74,13 +74,20 @@ const savingLimit = ref(false);
 
 const isOwner = computed(() => share.value?.created_by_id === auth.user?.id);
 const canManage = computed(() => isOwner.value || auth.user?.role === 'admin');
+// Who may move the expiry or the download limit, and who may end the share,
+// is the server's rule and it says so on the share (`share.may_change_lifetime`
+// / `may_end`): for a client's upload every employee may, and the client who
+// sent it may only end it. A server before v2.41.0 sends neither flag and
+// knows only "the owner or an admin".
+const canChangeLifetime = computed(() => share.value?.viewer_can_change_lifetime ?? canManage.value);
+const canEnd = computed(() => share.value?.viewer_can_end ?? canManage.value);
 // A held share too: approval refuses one whose expiry has passed until its
 // sender extends it. Not a preset ("7 days after it is ready"): that cannot
 // pass before the share is ready, and a date picked here, counted from now,
 // would replace it - a slow approval then ran it out.
 const canEditExpiry = computed(
   () =>
-    canManage.value &&
+    canChangeLifetime.value &&
     (share.value?.state === 'active' || (share.value?.state === 'pending_approval' && !share.value.expires_in_sec)),
 );
 
@@ -518,6 +525,7 @@ onBeforeUnmount(() => {
             v-if="canEditExpiry && !editingExpiry"
             type="button"
             class="fh-btn-text edit-link"
+            data-testid="edit-expiry"
             @click="startEditExpiry"
           >
             {{ t('share_detail.edit_expiry') }}
@@ -545,9 +553,10 @@ onBeforeUnmount(() => {
             <template v-else>{{ t('share_detail.download_limit_none') }}</template>
           </span>
           <button
-            v-if="canManage && share.state === 'active' && !editingLimit"
+            v-if="canChangeLifetime && share.state === 'active' && !editingLimit"
             type="button"
             class="fh-btn-text edit-link"
+            data-testid="edit-limit"
             @click="startEditLimit"
           >
             {{ t('share_detail.edit_limit') }}
@@ -619,12 +628,7 @@ onBeforeUnmount(() => {
 
       <div v-if="share.recipient_groups.length > 0" class="recipient-groups">
         <span class="group-eyebrow">{{ t('share_detail.targeted_groups') }}</span>
-        <span v-for="g in share.recipient_groups" :key="g.id" class="group-chip" :data-inbox="g.is_company_inbox">
-          ◇ {{ g.name }}
-          <span v-if="g.is_company_inbox" class="inbox-flag fh-mono">
-            {{ t('recipient.inbox_flag') }}
-          </span>
-        </span>
+        <span v-for="g in share.recipient_groups" :key="g.id" class="group-chip">◇ {{ g.name }}</span>
       </div>
 
       <!-- Addresses with no account the public link was mailed to. The API only
@@ -864,7 +868,7 @@ onBeforeUnmount(() => {
       <!-- Admins too: an approved share's owner is told to ask one for a link. -->
       <PublicLinkPanel v-if="canManage && share.state === 'active'" :share-id="share.id" :not-owner="!isOwner" />
 
-      <div v-if="canManage && share.state === 'active'" class="owner-actions">
+      <div v-if="canEnd && share.state === 'active'" class="owner-actions">
         <button type="button" class="fh-btn-danger fh-btn" :disabled="expiringNow" @click="onEndShare">
           {{ expiringNow ? t('common.loading') : t('share_detail.end_share_cta') }}
         </button>
@@ -943,11 +947,6 @@ onBeforeUnmount(() => {
   border-radius: var(--fh-radius-sm);
   font-size: var(--fh-text-body-sm);
   color: var(--fh-ink);
-}
-
-.group-chip[data-inbox='true'] {
-  background: var(--fh-accent-soft);
-  border-color: rgba(180, 83, 9, 0.3);
 }
 
 .inbox-flag {

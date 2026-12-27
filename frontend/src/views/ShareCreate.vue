@@ -42,6 +42,13 @@ const kind = computed<ShareKind>(() => (auth.user?.role === 'client' ? 'inbound'
 // Clients submit to the whole company - they don't pick recipients (the
 // server ignores any and resolves the audience by role/group at read time).
 const isClient = computed(() => auth.user?.role === 'client');
+/** What a client reads in place of the expiry field. A server older than
+ *  v2.41.0 sends no period (and still honours what the form sent): 30 days is
+ *  that field's default there too. */
+const clientUploadKept = computed(() => {
+  const days = auth.user?.client_upload_retention_days ?? 30;
+  return days > 0 ? t('share_create.client_kept_days', { n: days }, days) : t('share_create.client_kept_until_ended');
+});
 
 const subject = ref('');
 const message = ref('');
@@ -173,7 +180,9 @@ const blockers = computed<string[]>(() => {
   // Picker emits a value on mount (default 7d preset), so by the time
   // the user can click submit, expiresAtLocal is either a string (some
   // datetime) OR null (Never). undefined = picker hasn't initialized.
-  if (expiresAtLocal.value === undefined) out.push(t('share_create.blockers.no_expiry'));
+  // A client is not asked: how long the company keeps an upload is the
+  // admin's setting, so there is no picker to wait for.
+  if (!isClient.value && expiresAtLocal.value === undefined) out.push(t('share_create.blockers.no_expiry'));
   return out;
 });
 
@@ -212,16 +221,16 @@ async function onSubmit() {
       // picker emits a site-tz wall-clock string - convert it to a UTC
       // instant interpreting it in the site tz (matches display).
       expires_at:
-        expiresRelativeSec.value !== null || expiresAtLocal.value === null
+        isClient.value || expiresRelativeSec.value !== null || expiresAtLocal.value === null
           ? null
           : siteLocalIsoToUtcIso(expiresAtLocal.value!),
-      expires_in_sec: expiresRelativeSec.value,
+      expires_in_sec: isClient.value ? null : expiresRelativeSec.value,
       subject: subject.value || null,
       message: message.value || null,
       public_link: publicLinkPayload,
       notify_recipients: notifyRecipients.value,
       email_external_link: emailExternalLink.value,
-      download_limit: shareDownloadLimit.value || null,
+      download_limit: isClient.value ? null : shareDownloadLimit.value || null,
     });
     shareId.value = data.id;
     createdPending.value = data.state === 'pending_approval';
@@ -414,14 +423,18 @@ function onCreateAnother() {
           <div v-else class="to-company">
             <span class="fh-field-label">{{ t('share_create.recipient_label') }}</span>
             <p class="fh-field-help">{{ t('share_create.to_company') }}</p>
+            <!-- How long the company keeps the upload is the company's call
+                 (the admin's setting), so a client is told, not asked. -->
+            <p class="fh-field-help" data-testid="client-upload-kept">{{ clientUploadKept }}</p>
           </div>
           <ExpiryPicker
+            v-if="!isClient"
             v-model="expiresAtLocal"
             v-model:relative="expiresRelativeSec"
             from-ready
             :disabled="submitting || upload.isActive.value"
           />
-          <label class="fh-field share-limit-field">
+          <label v-if="!isClient" class="fh-field share-limit-field">
             <span class="fh-field-label">{{ t('share_create.download_limit_label') }}</span>
             <input
               v-model.number="shareDownloadLimit"

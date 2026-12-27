@@ -21,7 +21,7 @@ const { describe } = useApiError();
 const showForm = ref(false);
 const newName = ref('');
 const newDescription = ref('');
-const newIsInbox = ref(false);
+const newSeeUploads = ref(false);
 const creating = ref(false);
 const formError = ref<string | null>(null);
 
@@ -36,7 +36,7 @@ function closeForm() {
   showForm.value = false;
   newName.value = '';
   newDescription.value = '';
-  newIsInbox.value = false;
+  newSeeUploads.value = false;
   formError.value = null;
 }
 
@@ -47,7 +47,7 @@ async function onCreate() {
     await createGroup({
       name: newName.value.trim(),
       description: newDescription.value.trim() || null,
-      is_company_inbox: newIsInbox.value,
+      members_see_uploads: newSeeUploads.value,
     });
     closeForm();
     ui.pushToast(t('admin_groups.created_toast'), 'success');
@@ -96,10 +96,10 @@ onMounted(load);
         <textarea v-model.trim="newDescription" class="fh-field-input message-input" rows="2" maxlength="4000" />
       </label>
       <label class="checkbox">
-        <input v-model="newIsInbox" type="checkbox" />
+        <input v-model="newSeeUploads" type="checkbox" data-testid="group-see-uploads" />
         <span>
-          <span class="cb-label">{{ t('admin_groups.is_inbox_label') }}</span>
-          <span class="cb-help">{{ t('admin_groups.is_inbox_help') }}</span>
+          <span class="cb-label">{{ t('admin_groups.see_uploads_label') }}</span>
+          <span class="cb-help">{{ t('admin_groups.see_uploads_help') }}</span>
         </span>
       </label>
       <div v-if="formError" class="fh-notice" role="alert" data-tone="error">{{ formError }}</div>
@@ -133,8 +133,8 @@ onMounted(load);
               <div v-if="g.description" class="row-desc">{{ g.description }}</div>
             </td>
             <td>
-              <span v-if="g.is_company_inbox" class="fh-pill" data-state="warn">
-                {{ t('recipient.inbox_flag') }}
+              <span v-if="g.members_see_uploads" class="fh-pill" data-state="warn">
+                {{ t('admin_groups.see_uploads_flag') }}
               </span>
               <span v-else class="fh-mono row-plain">{{ t('admin_groups.kind_normal') }}</span>
             </td>

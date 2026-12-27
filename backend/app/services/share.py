@@ -31,12 +31,11 @@ from collections.abc import Callable, Iterable
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import and_, false, func, or_, update
+from sqlalchemy import and_, false, func, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from ..middleware.errors import AppError
 from ..models.audit_log import AuditEventType
-from ..models.client_employee_connection import ClientEmployeeConnection
 from ..models.group import Group
 from ..models.group_member import GroupMember
 from ..models.share import Share, ShareKind, ShareState
@@ -139,52 +138,40 @@ class RosterVisibility:
         return self.may_see_full(share_id) or recipient_group_id in self.own_group_ids
 
 
-def _connected_client_ids_of(db: Session, employee_id: int) -> set[int]:
-    rows = (
-        db.query(ClientEmployeeConnection.client_user_id)
-        .filter(ClientEmployeeConnection.employee_user_id == employee_id)
-        .distinct()
-        .all()
-    )
-    return {r[0] for r in rows}
-
-
-def _validate_outbound_targets(db: Session, sender: User, users: list[User], groups: list[Group]) -> None:
+def assert_may_send_outbound(sender: User) -> None:
+    """Staff send to anyone: every client, every colleague, every group. An
+    employee was held to the clients they were connected to and the groups they
+    were in, which left a colleague unable to step in for another (owner's
+    decision, 2026-12-26). A client sends to the company and addresses no one."""
     if sender.role == UserRole.client:
         raise AppError(403, "FORBIDDEN_KIND", "Clients cannot send outbound shares.")
-    # Admin: anything goes (within sanity).
-    if sender.role == UserRole.admin:
-        return
-    # Employee: target users must be connected clients (or any user not a
-    # client at all, e.g. another employee - also allowed). Groups must be
-    # ones the employee is a member of OR a company_inbox group.
-    connected = _connected_client_ids_of(db, sender.id)
-    for u in users:
-        if u.role == UserRole.client and u.id not in connected:
-            raise AppError(
-                403,
-                "RECIPIENT_NOT_CONNECTED",
-                f"You're not connected to user {u.id}.",
-            )
-    employee_groups = set(_user_group_ids(db, sender.id))
-    for g in groups:
-        if g.is_company_inbox:
-            continue
-        if g.id not in employee_groups:
-            raise AppError(
-                403,
-                "GROUP_NOT_MEMBER",
-                "You can only target groups you're a member of.",
-            )
 
 
-def _shares_group(db: Session, user_a_id: int, user_b_id: int) -> bool:
-    """True if the two users are members of at least one common group. Used for
-    client group-peer visibility of inbound (client→company) submissions."""
-    a_groups = set(_user_group_ids(db, user_a_id))
-    if not a_groups:
+def _upload_peer_group_ids(db: Session, user_id: int) -> list[int]:
+    """The groups through which this user sees fellow members' uploads: the ones
+    they are in whose `members_see_uploads` is on."""
+    return [
+        gid
+        for (gid,) in db.query(GroupMember.group_id)
+        .join(Group, Group.id == GroupMember.group_id)
+        .filter(GroupMember.user_id == user_id, Group.members_see_uploads.is_(True))
+        .all()
+    ]
+
+
+def _sees_uploads_of(db: Session, viewer_id: int, uploader_id: int) -> bool:
+    """True if the two are members of at least one common group that lets its
+    members see each other's uploads. Sharing a group is not enough: one broad
+    group once opened every client's uploads to every other client."""
+    groups = _upload_peer_group_ids(db, viewer_id)
+    if not groups:
         return False
-    return bool(a_groups & set(_user_group_ids(db, user_b_id)))
+    return (
+        db.query(GroupMember.user_id)
+        .filter(GroupMember.user_id == uploader_id, GroupMember.group_id.in_(groups))
+        .first()
+        is not None
+    )
 
 
 def _resolved_notify_flag(db: Session, notify_recipients: bool | None) -> bool:
@@ -403,13 +390,22 @@ def create_share(
             raise AppError(400, "EXPIRY_IN_PAST", "Expiry must be in the future.")
 
     # Inbound (client → the company): the client never picks recipients. The
-    # audience - every employee/admin, plus the creator's group-peers - is
+    # audience - every employee/admin, plus the clients of a group that shows
+    # its members each other's uploads - is
     # resolved at read time (see is_authorized_to_download / list_shares_for_user),
     # so no recipient rows are written and any client-supplied recipients are
     # ignored. Outbound (staff → client/group) resolves + validates recipients
     # as before.
     users: list[User] = []
     groups: list[Group] = []
+    if kind == ShareKind.inbound:
+        # How long the company keeps what a client sends is the admin's
+        # setting, counted from when the files are ready; whatever the client
+        # (or an older desktop client) sent is not read. No download limit: a
+        # client who set 1 let the first employee in and locked out the rest.
+        expires_at = None
+        expires_in_sec = client_upload_lifetime_sec(db)
+        download_limit = None
     if kind == ShareKind.outbound:
         user_ids = list(dict.fromkeys(recipient_user_ids or []))  # dedupe, keep order
         group_ids = list(dict.fromkeys(recipient_group_ids or []))
@@ -434,7 +430,7 @@ def create_share(
             if g is None:
                 raise AppError(404, "GROUP_NOT_FOUND", f"Recipient group {gid} is not available.")
             groups.append(g)
-        _validate_outbound_targets(db, created_by, users, groups)
+        assert_may_send_outbound(created_by)
 
     share = Share(
         created_by_id=created_by.id,
@@ -697,7 +693,8 @@ def is_authorized_to_download(db: Session, *, user: User, share: Share) -> bool:
     """Who may see/download a share:
     - admin: any share; creator: their own.
     - inbound (client → company): every employee/admin (the company), plus any
-      client who shares ≥1 group with the creator (group-peer visibility).
+      client in a group with the creator whose members see each other's
+      uploads (`groups.members_see_uploads`, off unless an admin turns it on).
     - outbound (staff → client/group): direct recipient or member of a recipient
       group.
     """
@@ -708,7 +705,7 @@ def is_authorized_to_download(db: Session, *, user: User, share: Share) -> bool:
     if share.kind == ShareKind.inbound:
         if user.role == UserRole.employee:
             return True
-        return user.role == UserRole.client and _shares_group(db, user.id, share.created_by_id)
+        return user.role == UserRole.client and _sees_uploads_of(db, user.id, share.created_by_id)
     user_group_ids = _user_group_ids(db, user.id)
     rec = (
         db.query(ShareRecipient)
@@ -907,29 +904,24 @@ def list_shares_for_user(
                 ShareRecipient.recipient_group_id.in_(user_group_ids),
             )
         # (b) Inbound (client → company) shares. Staff (employee/admin) see all;
-        # a client sees submissions from group-peers (creators sharing ≥1 group),
-        # never their own (those are their outbox). Inbound shares have no
-        # recipient rows, so this is matched on kind/creator, not the join.
+        # a client sees the uploads of fellow members of a group that lets its
+        # members see each other's uploads, never their own (those are their
+        # outbox). Inbound shares have no recipient rows, so this is matched on
+        # kind/creator, not the join - and as a subquery, not a list of ids: a
+        # group can hold thousands of clients.
         inbound_match = None
         if user.role in (UserRole.admin, UserRole.employee):
             inbound_match = Share.kind == ShareKind.inbound
-        elif user_group_ids:
-            peer_ids = [
-                uid
-                for (uid,) in (
-                    db.query(GroupMember.user_id)
-                    .filter(
-                        GroupMember.group_id.in_(user_group_ids),
-                        GroupMember.user_id != user.id,
-                    )
-                    .distinct()
-                    .all()
+        else:
+            peer_groups = _upload_peer_group_ids(db, user.id)
+            if peer_groups:
+                peers = select(GroupMember.user_id).where(
+                    GroupMember.group_id.in_(peer_groups),
+                    GroupMember.user_id != user.id,
                 )
-            ]
-            if peer_ids:
                 inbound_match = and_(
                     Share.kind == ShareKind.inbound,
-                    Share.created_by_id.in_(peer_ids),
+                    Share.created_by_id.in_(peers),
                 )
         visibility = recipient_match if inbound_match is None else or_(recipient_match, inbound_match)
         base = (
@@ -999,8 +991,72 @@ def list_shares_for_user(
     return rows, total
 
 
+def may_change_lifetime(user: User, share: Share) -> bool:
+    """Who may move a share's expiry or its download limit. An admin, always.
+    For what staff sent: its sender. For a client's upload: every employee -
+    the company decides how long it keeps what it was sent, and the client is
+    not asked (owner's decision, 2026-12-27)."""
+    if user.role == UserRole.admin:
+        return True
+    if share.kind == ShareKind.inbound:
+        return user.role == UserRole.employee
+    return share.created_by_id == user.id
+
+
+def may_end(user: User, share: Share) -> bool:
+    """Who may end a share now: whoever may change its lifetime, and its
+    sender - a client may always withdraw their own upload."""
+    return share.created_by_id == user.id or may_change_lifetime(user, share)
+
+
+def client_upload_lifetime_sec(db: Session) -> int | None:
+    """How long a client's upload is kept, counted from when it is ready: the
+    admin's setting (`sharing.client_upload_retention_days`), None for "until
+    someone ends it"."""
+    from . import settings_registry
+
+    days = settings_registry.effective(db, settings_registry.K.CLIENT_UPLOAD_RETENTION_DAYS)
+    return days * 86400 if days else None
+
+
+def live_shares_of(db: Session, owner_id: int, *, limit: int) -> tuple[list[tuple[Share, bool]], int, int]:
+    """What a person has sent that is still out: their active shares, newest
+    first, each with whether a public link hangs on it. Returns `(rows, total,
+    with_public_link)` - the totals count every one, the rows at most `limit`.
+    For the admin's page of that person: disabling an account ends its sessions
+    and tokens and leaves these in place on purpose (clients must not lose
+    access because someone left), so the admin has to be able to see them."""
+    from ..models.public_link import PublicLink
+
+    linked = select(PublicLink.share_id).where(PublicLink.revoked_at.is_(None)).distinct().scalar_subquery()
+    base = db.query(Share).filter(Share.created_by_id == owner_id, Share.state == ShareState.active)
+    total = base.count()
+    with_link = base.filter(Share.id.in_(linked)).count()
+    rows = base.options(joinedload(Share.files)).order_by(Share.created_at.desc(), Share.id.desc()).limit(limit).all()
+    has_link = (
+        {
+            sid
+            for (sid,) in db.query(PublicLink.share_id).filter(
+                PublicLink.share_id.in_([r.id for r in rows]), PublicLink.revoked_at.is_(None)
+            )
+        }
+        if rows
+        else set()
+    )
+    return [(r, r.id in has_link) for r in rows], total, with_link
+
+
+def live_share_ids_of(db: Session, owner_id: int) -> list[str]:
+    return [
+        sid
+        for (sid,) in db.query(Share.id)
+        .filter(Share.created_by_id == owner_id, Share.state == ShareState.active)
+        .order_by(Share.created_at, Share.id)
+    ]
+
+
 def revoke_share(db: Session, *, user: User, share: Share, request=None) -> None:
-    if share.created_by_id != user.id and user.role != UserRole.admin:
+    if not may_end(user, share):
         raise AppError(403, "FORBIDDEN", "You cannot revoke this share.")
     if share.state == ShareState.deleted:
         raise AppError(409, "ALREADY_DELETED", "Share already deleted.")
@@ -1482,7 +1538,7 @@ def update_share_limit(
     clear: bool,
     request=None,
 ) -> Share:
-    """Owner-or-admin changes the per-share download budget.
+    """Whoever `may_change_lifetime` changes the per-share download budget.
 
     Semantics:
     - `clear=True`  → both download_limit and downloads_remaining → NULL (unlimited).
@@ -1495,7 +1551,7 @@ def update_share_limit(
     Refuses non-active shares (would mean editing a budget on a revoked
     or expired share with no downloads coming).
     """
-    if share.created_by_id != user.id and user.role != UserRole.admin:
+    if not may_change_lifetime(user, share):
         raise AppError(403, "FORBIDDEN", "You cannot edit this share.")
     # Locked, as `public_link.update_limit` is: a download decrementing between
     # this read and the write below would otherwise be handed back (audit
@@ -1550,12 +1606,12 @@ def update_share_expiry(
     new_expires_at: datetime | None,
     request=None,
 ) -> Share:
-    """Owner-or-admin extends, shortens, or clears the expiry of a share that is
+    """Whoever `may_change_lifetime` extends, shortens, or clears the expiry of a share that is
     active or awaiting approval. Refuses terminal states (bytes might be gone)
     or past timestamps (use `expire_share_now` for that). new_expires_at=None
     clears the field - the share becomes never-expire (v1.1.4).
     """
-    if share.created_by_id != user.id and user.role != UserRole.admin:
+    if not may_change_lifetime(user, share):
         raise AppError(403, "FORBIDDEN", "You cannot edit this share.")
     # `pending_approval` belongs here. approve_share refuses a share whose
     # expiry has already passed and tells the approver to ask the sender to
@@ -1606,7 +1662,7 @@ def update_share_expiry(
 
 
 def expire_share_now(db: Session, *, user: User, share: Share, request=None) -> tuple[Share, list[PurgeEntry]]:
-    """Owner-or-admin expires a share immediately: transitions state to
+    """Whoever `may_end` expires a share immediately: transitions state to
     `expired` and marks every file `deleted`, inside the caller's transaction.
 
     Returns `(share, to_purge)`. **The caller must commit and then call
@@ -1619,7 +1675,7 @@ def expire_share_now(db: Session, *, user: User, share: Share, request=None) -> 
     Concurrent expire-now calls on the same share are guarded by an
     atomic conditional UPDATE - only the first wins the state flip; the
     others see 409 SHARE_NOT_ACTIVE."""
-    if share.created_by_id != user.id and user.role != UserRole.admin:
+    if not may_end(user, share):
         raise AppError(403, "FORBIDDEN", "You cannot expire this share.")
 
     now = utc_now()

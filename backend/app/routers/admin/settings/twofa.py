@@ -41,13 +41,7 @@ def _twofa_policy_response(db: Session) -> TwofaPolicyResponse:
         required_roles=sorted(roles),
         required_group_ids=group_ids,
         required_groups=[
-            RequiredGroupRef(
-                id=g.id,
-                name=g.name,
-                is_company_inbox=getattr(g, "is_company_inbox", False),
-            )
-            for gid in group_ids
-            if (g := by_id.get(gid)) is not None
+            RequiredGroupRef(id=g.id, name=g.name) for gid in group_ids if (g := by_id.get(gid)) is not None
         ],
         is_kv_overridden=is_kv_overridden,
         passkey_signin=webauthn_svc.passkey_signin_enabled(db),

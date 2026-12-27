@@ -92,9 +92,6 @@
           >
             <span class="row-icon" aria-hidden="true">◇</span>
             <span class="row-name">{{ g.name }}</span>
-            <span v-if="g.is_company_inbox" class="row-flag fh-mono">
-              {{ t('recipient.inbox_flag') }}
-            </span>
           </button>
         </div>
 
@@ -620,13 +617,8 @@ onMounted(() => {
 }
 
 .row-hint,
-.row-role,
-.row-flag {
+.row-role {
   font-size: var(--fh-text-mono-sm);
   color: var(--fh-subtle);
-}
-
-.row-flag {
-  color: var(--fh-accent);
 }
 </style>

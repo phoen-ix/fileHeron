@@ -72,8 +72,14 @@ class World:
     # Groups go through the service: joining and leaving also make and unmake
     # the connections between a group's clients and its staff.
 
-    def group(self, name: str, *members: User, by: User, inbox: bool = False) -> Group:
-        g = group_svc.create_group(self.db, actor=by, name=name, description=None, is_company_inbox=inbox)
+    def group(self, name: str, *members: User, by: User, see_uploads: bool = False) -> Group:
+        g = group_svc.create_group(
+            self.db,
+            actor=by,
+            name=name,
+            description=None,
+            members_see_uploads=see_uploads,
+        )
         for m in members:
             group_svc.add_member(self.db, actor=by, group=g, user=m)
         self.db.commit()

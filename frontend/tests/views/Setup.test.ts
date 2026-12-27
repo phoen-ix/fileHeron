@@ -113,6 +113,25 @@ describe('Setup', () => {
     expect(push).toHaveBeenCalledWith({ name: 'admin-overview' });
   });
 
+  /* Every account started without a storage limit, so one client could fill
+   * the disk. The wizard offers 5 GB per client; 0 means none (D-006). */
+  it('offers a storage limit of 5 GB per client and sends what the admin leaves or types', async () => {
+    tokenRequired = false;
+    const w = makeWrapper();
+    await flushPromises();
+    const quota = w.get<HTMLInputElement>('[data-testid="setup-client-quota"]');
+    expect(quota.element.value).toBe('5');
+    await fillAndSubmit(w);
+    expect(completeSetup.mock.calls[0][0]).toMatchObject({ client_quota_gb: 5 });
+
+    completeSetup.mockClear();
+    const again = makeWrapper();
+    await flushPromises();
+    await again.get('[data-testid="setup-client-quota"]').setValue('0');
+    await fillAndSubmit(again);
+    expect(completeSetup.mock.calls[0][0]).toMatchObject({ client_quota_gb: 0 });
+  });
+
   it('sends no name and no zone when both are left empty', async () => {
     tokenRequired = false;
     const w = makeWrapper();

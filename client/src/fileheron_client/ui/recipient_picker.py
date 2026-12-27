@@ -210,11 +210,7 @@ class _InlineGroupSearch(_InlineMultiSelectPanel):
         ]
         rows = []
         for g in matched:
-            badges = []
-            if g.is_company_inbox:
-                badges.append(t("recipient_picker.badge_inbox"))
-            badges.append(t("recipient_picker.badge_members", n=g.member_count))
-            rows.append((g.id, f"{g.name}  ·  {', '.join(badges)}"))
+            rows.append((g.id, f"{g.name}  ·  {t('recipient_picker.badge_members', n=g.member_count)}"))
         self._populate(rows)
         if not rows:
             self.empty_var.set(t("common.no_matches") if needle else t("recipient_picker.no_groups"))

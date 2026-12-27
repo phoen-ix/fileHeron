@@ -260,7 +260,7 @@ async def test_the_queue_projects_group_recipients_too(make_user, db, client, lo
     _approver_mode(db)
     owner = make_user(email="own-q3@test.local", role=UserRole.employee)
     make_user(email="appr-q3@test.local", role=UserRole.employee, password="Pass12345678!")
-    legal = group_svc.create_group(db, actor=owner, name="Legal Eagles", description=None, is_company_inbox=False)
+    legal = group_svc.create_group(db, actor=owner, name="Legal Eagles", description=None)
     db.commit()
     _share(db, owner, state=ShareState.active, groups=[legal], pending_file=True)
 

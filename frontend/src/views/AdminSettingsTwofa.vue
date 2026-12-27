@@ -40,7 +40,7 @@ function toggleGroup(g: GroupResponse) {
   if (has) {
     requiredGroups.value = requiredGroups.value.filter((x) => x.id !== g.id);
   } else {
-    requiredGroups.value = [...requiredGroups.value, { id: g.id, name: g.name, is_company_inbox: g.is_company_inbox }];
+    requiredGroups.value = [...requiredGroups.value, { id: g.id, name: g.name }];
   }
 }
 
@@ -115,9 +115,6 @@ const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
             <label class="group-check">
               <input type="checkbox" :checked="requiredGroups.some((x) => x.id === g.id)" @change="toggleGroup(g)" />
               <span class="group-name">{{ g.name }}</span>
-              <span v-if="g.is_company_inbox" class="fh-pill">
-                {{ t('admin_twofa_policy.groups_inbox') }}
-              </span>
             </label>
           </li>
         </ul>

@@ -300,23 +300,26 @@ async def test_a_switched_off_account_reaches_nothing(world):
 
 
 @pytest.mark.asyncio
-async def test_a_clients_submission_is_for_staff_and_for_clients_in_a_group_with_them(world):
-    """By design, and in the user guide: a client sends to the organisation, so
-    every employee and admin has it - and so does a client who shares a group
-    with the sender, a company inbox included (group membership is what makes
-    two clients colleagues here). They see who sent it. A client outside those
-    groups sees nothing; a client who LEFT the group stops seeing it."""
+async def test_a_clients_submission_is_for_staff_and_for_the_clients_of_a_group_that_shows_uploads(world):
+    """A client sends to the organisation, so every employee and admin has it.
+    Another client has it only through a group they both are in AND whose
+    members see each other's uploads - a choice the admin makes per group, off
+    unless made. Sharing a group is not enough: "All clients", made to send
+    everyone the same price list, once showed every client every other client's
+    uploads, with name and address (2026-12-27). A client who LEFT the group
+    stops seeing it."""
     w = world
     admin = w.person("admin", ADMIN)
     w.person("employee", EMPLOYEE)
     submitter = w.person("submitter", CLIENT)
     teammate = w.person("teammate", CLIENT)
-    at_the_desk = w.person("at_the_desk", CLIENT)
+    on_the_mailing_list = w.person("on_the_mailing_list", CLIENT)
     left_the_team = w.person("left_the_team", CLIENT)
     outsider = w.person("outsider", CLIENT)
-    team = w.group("Team", submitter, teammate, left_the_team, by=admin)
-    w.group("Front desk", submitter, at_the_desk, by=admin, inbox=True)
-    w.group("Elsewhere", outsider, by=admin)
+    team = w.group("Team", submitter, teammate, left_the_team, by=admin, see_uploads=True)
+    w.group("All clients", submitter, teammate, on_the_mailing_list, left_the_team, outsider, by=admin)
+    # A group that shows uploads, without the submitter in it, opens nothing of theirs.
+    w.group("Another team", outsider, on_the_mailing_list, by=admin, see_uploads=True)
     w.leave(team, left_the_team, by=admin)
     share = w.share(submitter, kind=ShareKind.inbound, subject="Signed contract")
     file = w.file(share)
@@ -327,7 +330,7 @@ async def test_a_clients_submission_is_for_staff_and_for_clients_in_a_group_with
         "admin": allowed,
         "employee": allowed,
         "teammate": allowed,
-        "at_the_desk": allowed,
+        "on_the_mailing_list": refused,
         "left_the_team": refused,
         "outsider": refused,
     }
@@ -339,7 +342,7 @@ async def test_a_clients_submission_is_for_staff_and_for_clients_in_a_group_with
         "admin": True,
         "employee": True,
         "teammate": True,
-        "at_the_desk": True,
+        "on_the_mailing_list": False,
         "left_the_team": False,
         "outsider": False,
     }
@@ -354,8 +357,57 @@ async def test_a_clients_submission_is_for_staff_and_for_clients_in_a_group_with
     }
     # ... and it is addressed to "the company", never to a list of people.
     assert [(r["kind"], r["label"]) for r in row["recipients"]] == [("company", "Company")]
-    for who in ("left_the_team", "outsider"):
+    for who in ("on_the_mailing_list", "left_the_team", "outsider"):
         assert "submitter" not in str(await w.listed(who)).lower(), who
+
+
+@pytest.mark.asyncio
+async def test_the_admin_opens_and_closes_a_groups_uploads_on_the_group_itself(world):
+    """The switch is the admin's, on the group: on, the group's clients have each
+    other's uploads at once, the earlier ones included; off again, they are gone
+    from the list and from every way to the bytes. Each move is in the audit log."""
+    from app.models.audit_log import AuditEventType, AuditLog
+
+    w = world
+    admin = w.person("admin", ADMIN)
+    submitter = w.person("submitter", CLIENT)
+    colleague = w.person("colleague", CLIENT)
+    w.person("employee", EMPLOYEE)
+    team = w.group("Team", submitter, colleague, by=admin)
+    share = w.share(submitter, kind=ShareKind.inbound)
+    file = w.file(share)
+
+    assert team.members_see_uploads is False
+    assert await w.surfaces(colleague, share, file) == all_(403)
+    assert await w.lists(colleague, share) is False
+
+    async def switch(on: bool, who="admin"):
+        return await w.http.patch(f"/api/groups/{team.id}", json={"members_see_uploads": on}, headers=w.as_(who))
+
+    # Only an admin moves it.
+    assert (await switch(True, who="employee")).status_code == 403
+    assert (await switch(True, who="colleague")).status_code == 403
+
+    on = await switch(True)
+    assert on.status_code == 200 and on.json()["members_see_uploads"] is True
+    assert await w.surfaces(colleague, share, file) == all_(200)
+    assert await w.lists(colleague, share) is True
+
+    off = await switch(False)
+    assert off.status_code == 200 and off.json()["members_see_uploads"] is False
+    assert await w.surfaces(colleague, share, file) == all_(403)
+    assert await w.lists(colleague, share) is False
+
+    # A rename leaves the switch alone and records no move.
+    renamed = await w.http.patch(f"/api/groups/{team.id}", json={"name": "Team A"}, headers=w.as_("admin"))
+    assert renamed.json()["members_see_uploads"] is False
+    moves = [
+        r.extra
+        for r in w.db.query(AuditLog)
+        .filter(AuditLog.event_type == AuditEventType.group_updated, AuditLog.target_id == str(team.id))
+        .order_by(AuditLog.id)
+    ]
+    assert moves == [{"members_see_uploads": True}, {"members_see_uploads": False}, None]
 
 
 @pytest.mark.asyncio
@@ -365,7 +417,8 @@ async def test_a_held_submission_is_not_shown_to_staff_who_do_not_approve(world)
     w.person("employee", EMPLOYEE)
     submitter = w.person("submitter", CLIENT)
     teammate = w.person("teammate", CLIENT)
-    w.group("Team", submitter, teammate, by=admin)
+    # A teammate who will have it once it is approved - not before.
+    w.group("Team", submitter, teammate, by=admin, see_uploads=True)
     _approval(w, reviewers=[], content_review=True)
     share = w.share(submitter, kind=ShareKind.inbound, state=ShareState.pending_approval, approval_was_required=True)
     file = w.file(share)

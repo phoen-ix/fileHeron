@@ -52,7 +52,7 @@ beforeEach(() => {
 
 describe('useShareListState filter changes', () => {
   const alice = { user_id: 1, display_name: 'Alice', email: 'a@x.test', role: 'employee' };
-  const group = { id: 7, name: 'Project A', is_company_inbox: false };
+  const group = { id: 7, name: 'Project A' };
   type State = ReturnType<typeof setup>['state'];
 
   beforeEach(() => {
@@ -222,7 +222,7 @@ describe('useShareListState filtersActive', () => {
 // for, because the server narrows "via group" to the viewer's own groups
 // (found by the visibility audit, 2026-11-22).
 describe('useShareListState group filter', () => {
-  const group = (id: number, name: string) => ({ id, name, is_company_inbox: false });
+  const group = (id: number, name: string) => ({ id, name });
 
   beforeEach(() => {
     vi.mocked(listGroups).mockReset().mockRejectedValue(new Error('403: admins only'));

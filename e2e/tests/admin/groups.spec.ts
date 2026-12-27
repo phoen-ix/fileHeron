@@ -11,11 +11,12 @@ test('create a group from the list, then open it', async ({ admin: page }) => {
   await expect(create).toBeDisabled();
   await page.getByRole('textbox', { name: 'Name' }).fill(name);
   await page.getByRole('textbox', { name: 'Description' }).fill('People who test things');
-  await page.getByRole('checkbox', { name: /mark as company inbox/i }).check();
+  await page.getByRole('checkbox', { name: /members see each other's uploads/i }).check();
   await create.click();
   await expect(toast(page, 'Group created.')).toBeVisible();
   const row = page.locator('.group-table tbody tr', { hasText: name });
   await expect(row).toContainText('People who test things');
+  await expect(row).toContainText('members see uploads');
   await expect(row).toContainText('0');
   await row.click();
   await expect(page).toHaveURL(/\/admin\/groups\/\d+$/);

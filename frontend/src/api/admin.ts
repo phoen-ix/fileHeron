@@ -9,6 +9,8 @@ import type {
   AnalyticsResponse,
   EmailTemplatesListResponse,
   EmailTemplateItem,
+  EndSharesResponse,
+  LiveSharesResponse,
   UpdateEmailTemplateRequest,
   PreviewEmailTemplateRequest,
   PreviewEmailTemplateResponse,
@@ -531,6 +533,16 @@ export function updateUser(id: number, payload: UpdateUserRequest) {
 
 export function forcePasswordReset(id: number) {
   return api.post<ForcePasswordResetResponse>(`/admin/users/${id}/force-password-reset`);
+}
+
+/** What this person has sent that is still out, and what hangs on a public link. */
+export function listLiveShares(id: number) {
+  return api.get<LiveSharesResponse>(`/admin/users/${String(id)}/live-shares`);
+}
+
+/** End every share this person still has out (files deleted, links stop). */
+export function endLiveShares(id: number) {
+  return api.post<EndSharesResponse>(`/admin/users/${String(id)}/end-shares`);
 }
 
 /** Lift a login lockout now instead of after its window; returns the user. */

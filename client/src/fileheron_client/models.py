@@ -118,7 +118,6 @@ class FileInShareResponse(_Base):
 class GroupRecipientRef(_Base):
     id: int
     name: str
-    is_company_inbox: bool = False
 
 
 class InlinePublicLinkResult(_Base):
@@ -197,7 +196,6 @@ class GroupItem(_Base):
     id: int
     name: str
     description: Optional[str] = None
-    is_company_inbox: bool = False
     member_count: int = 0
 
 

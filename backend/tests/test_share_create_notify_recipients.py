@@ -150,7 +150,7 @@ def test_group_fan_out_to_all_active_members(make_user, db, monkeypatch):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     alice = make_user(email="a@test.local", role=UserRole.client)
     bob = make_user(email="b@test.local", role=UserRole.client)
-    g = group_svc.create_group(db, actor=admin, name="team", description=None, is_company_inbox=True)
+    g = group_svc.create_group(db, actor=admin, name="team", description=None)
     db.commit()
     group_svc.add_member(db, actor=admin, group=g, user=alice)
     group_svc.add_member(db, actor=admin, group=g, user=bob)
@@ -181,7 +181,7 @@ def test_group_fan_out_excludes_sender(make_user, db, monkeypatch):
     receive a self-notification."""
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     alice = make_user(email="a@test.local", role=UserRole.client)
-    g = group_svc.create_group(db, actor=admin, name="team", description=None, is_company_inbox=True)
+    g = group_svc.create_group(db, actor=admin, name="team", description=None)
     db.commit()
     group_svc.add_member(db, actor=admin, group=g, user=admin)
     group_svc.add_member(db, actor=admin, group=g, user=alice)
@@ -209,7 +209,7 @@ def test_group_fan_out_excludes_disabled_member(make_user, db, monkeypatch):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     active = make_user(email="active@test.local", role=UserRole.client)
     later_disabled = make_user(email="dis@test.local", role=UserRole.client)
-    g = group_svc.create_group(db, actor=admin, name="team", description=None, is_company_inbox=True)
+    g = group_svc.create_group(db, actor=admin, name="team", description=None)
     db.commit()
     group_svc.add_member(db, actor=admin, group=g, user=active)
     # Add while active, then disable - mirrors the realistic lifecycle
@@ -243,7 +243,7 @@ def test_direct_and_group_overlap_dedupes_to_single_dispatch(make_user, db, monk
     receive exactly one notification."""
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     overlap = make_user(email="o@test.local", role=UserRole.client)
-    g = group_svc.create_group(db, actor=admin, name="team", description=None, is_company_inbox=True)
+    g = group_svc.create_group(db, actor=admin, name="team", description=None)
     db.commit()
     group_svc.add_member(db, actor=admin, group=g, user=overlap)
     db.commit()

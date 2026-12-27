@@ -6,9 +6,10 @@ never becomes a principal - no user row, no connection, no in-app notice - and
 the share's public link, with its own password and download counter, is their
 only way in. The feature saves the sender from pasting the link into a mail of
 their own, and gives nothing a pasted link would not: that is why the public
-link policy is the gate, and why no account lookup is made on the address (an
-answer of "this address has an account" would tell an employee that a client
-they are not connected to exists).
+link policy is the gate. No account lookup is made on the address: an answer
+of "this address has an account" once told an employee that a client outside
+their reach existed. Staff find every client through the recipient search since
+v2.41.0, so that reason is gone; the behaviour is unchanged.
 
 The mail goes out from `share._dispatch_share_created`, which every announcement
 path funnels through, so it is never sent before the files land or while the

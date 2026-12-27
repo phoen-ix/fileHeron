@@ -44,7 +44,6 @@ def _make_group(db, name: str, created_by_id: int) -> Group:
     g = Group(
         name=name,
         name_normalized=name.lower(),
-        is_company_inbox=False,
         created_by_id=created_by_id,
     )
     db.add(g)
@@ -180,7 +179,7 @@ async def test_get_returns_resolved_shape(make_user, db, client, login_as):
     body = resp.json()
     assert body["required_roles"] == ["admin"]
     assert body["required_group_ids"] == [g.id]
-    assert body["required_groups"] == [{"id": g.id, "name": "ops", "is_company_inbox": False}]
+    assert body["required_groups"] == [{"id": g.id, "name": "ops"}]
     assert body["is_kv_overridden"] is True
 
 

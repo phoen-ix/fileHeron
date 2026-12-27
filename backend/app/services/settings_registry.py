@@ -106,6 +106,18 @@ TUNABLES: list[Tunable] = [
     Tunable(K.HIBP_ENABLED, "HIBP_ENABLED", "bool", "security"),
     Tunable(K.INVITE_TTL_HOURS, "INVITE_TTL_HOURS", "int", "security", 1, 720),
     Tunable(K.APP_NAME, "APP_NAME", "str", "branding"),
+    # --- Who sees whom ---
+    # Clients find the staff they are connected to; on, every employee and admin.
+    Tunable(K.CLIENTS_FIND_ALL_STAFF, "CLIENTS_FIND_ALL_STAFF", "bool", "sharing"),
+    # How long a client's upload is kept (0 = until someone ends it). The
+    # client is not asked.
+    Tunable(K.CLIENT_UPLOAD_RETENTION_DAYS, "CLIENT_UPLOAD_RETENTION_DAYS", "int", "sharing", 0, 3650),
+    Tunable(K.SHARE_CREATE_LIMIT, "SHARE_CREATE_LIMIT", "int", "sharing", 1, 100_000),
+    Tunable(K.SHARE_CREATE_LIMIT_API_TOKEN, "SHARE_CREATE_LIMIT_API_TOKEN", "int", "sharing", 1, 100_000),
+    # --- What a new account starts with (GB, 0 = unlimited) ---
+    Tunable(K.QUOTA_DEFAULT_CLIENT_GB, "QUOTA_DEFAULT_CLIENT_GB", "int", "accounts", 0, 1_000_000),
+    Tunable(K.QUOTA_DEFAULT_EMPLOYEE_GB, "QUOTA_DEFAULT_EMPLOYEE_GB", "int", "accounts", 0, 1_000_000),
+    Tunable(K.QUOTA_DEFAULT_ADMIN_GB, "QUOTA_DEFAULT_ADMIN_GB", "int", "accounts", 0, 1_000_000),
     # --- Secrets (v2.24.0) ---
     # Ceilings on what a sender may choose. The lifetime ceiling also ends a
     # secret sent with a view limit only (0 = none), so an unread secret cannot

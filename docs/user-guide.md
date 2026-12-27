@@ -31,10 +31,10 @@ another **default landing page** in `/account` or the admin switched the start p
 
 <img src="screenshots/share-new.png" alt="The new-share form: three files queued, a subject and message, a person and a group as recipients, and a seven-day expiry" width="640">
 
-1. **Pick recipients** - search shows who you may send to: an employee finds every colleague and the clients connected to them, plus their own groups and every company-inbox group. (A client picks no recipients - what a client sends goes to the organisation; for a secret, a client finds the employees connected to them.) Pick a **group** to address every current member (membership changes retroactively change who can read it).
+1. **Pick recipients** - search shows who you may send to: staff find every colleague, every client and every group, whether or not they have worked with them before. (A client picks no recipients - what a client sends goes to the company; for a secret, a client finds their contacts, that is whoever invited them or is in a group with them, or every employee if the admin opened that.) Pick a **group** to address every current member (membership changes retroactively change who can read it).
 2. **Drop files** - under 100 MB go via one multipart POST; larger use resumable TUS: a dropped connection carries on by itself, and **Retry** on a failed file continues where it stopped (a file added again - after a reload or on another share - starts over). A failed file you remove - on its own, with **Create another** after sending, or with **Cancel** when adding files to a share - is ended on the server too, so it no longer holds back the recipients' email. Total is capped by your quota. **Folders** keep their structure: drop a folder, or use **Choose a folder**, and the share page lists the files under their folders, the public link page too, and **Download all (ZIP)** recreates the tree.
 3. **Subject** (optional) - defaults to the first file's name.
-4. **Expiry** (required) - a preset ("1 hour", "7 days", ...) counts from when the files are **ready to download**, so a long upload never eats into it; a date and time you type stays exact. A share is never expired while an upload into it is still running. After the expiry passes, the hourly cleanup deletes the bytes.
+4. **Expiry** (required; staff only) - a client is not asked: the form says how long the company keeps the upload (the admin's setting, 30 days unless changed), and no download limit applies. For staff: a preset ("1 hour", "7 days", ...) counts from when the files are **ready to download**, so a long upload never eats into it; a date and time you type stays exact. A share is never expired while an upload into it is still running. After the expiry passes, the hourly cleanup deletes the bytes.
 5. **Public link** (optional, if allowed) - set password, download-count limit, and "notify me on download". The URL is shown when the share is created and stays available on the share's page (owner and admins), with a QR code.
 
 Recipients are emailed once the files can actually be downloaded - after the upload **and** the virus scan - so the link never answers "scan in progress". Files added to a share later are announced the same way.
@@ -59,8 +59,11 @@ the share is back, or the file was removed for good.
 
 > **Client submissions are company-wide, by design.** A share a *client* sends in
 > (an "inbound" share) is not addressed to one person: **every employee and admin
-> can see and download it**, as can any other client who shares at least one group
-> with the sender. Clients do not pick recipients — they send to the organisation.
+> can see and download it**. Another client sees it only through a group both are in
+> **and** for which the admin switched on "Members see each other's uploads" - off
+> unless set, so a broad group such as "all clients" shows nothing. Clients do not
+> pick recipients — they send to the company. Every employee and admin can keep one
+> upload longer or end it on its page; the client who sent it can withdraw it.
 > Outbound shares (staff → client) are the opposite: only the named recipients and
 > the members of recipient groups can see them. If you need per-recipient isolation
 > for inbound files, fileHeron is not a multi-tenant platform and does not provide

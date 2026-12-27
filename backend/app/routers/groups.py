@@ -31,12 +31,12 @@ from ..services import group as group_svc
 router = APIRouter(prefix="/api/groups", tags=["groups"])
 
 
-def _to_response(group, member_count: int) -> GroupResponse:
+def _to_response(group, member_count: int | None) -> GroupResponse:
     return GroupResponse(
         id=group.id,
         name=group.name,
         description=group.description,
-        is_company_inbox=group.is_company_inbox,
+        members_see_uploads=group.members_see_uploads,
         created_at=group.created_at,
         created_by_id=group.created_by_id,
         member_count=member_count,
@@ -61,7 +61,7 @@ def _detail_response(db: Session, group) -> GroupDetailResponse:
         id=group.id,
         name=group.name,
         description=group.description,
-        is_company_inbox=group.is_company_inbox,
+        members_see_uploads=group.members_see_uploads,
         created_at=group.created_at,
         created_by_id=group.created_by_id,
         member_count=len(items),
@@ -85,6 +85,8 @@ def my_groups(
         .order_by(Group.name, Group.id)
         .all()
     )
+    if me.role == UserRole.client:
+        return GroupListResponse(items=[_to_response(g, None) for g in groups])
     counts = _count_members_bulk(db, [g.id for g in groups])
     return GroupListResponse(items=[_to_response(g, counts.get(g.id, 0)) for g in groups])
 
@@ -94,26 +96,14 @@ def recipient_targets(
     db: Session = Depends(get_db),
     me: User = Depends(require_scope("shares:read")),
 ) -> GroupListResponse:
-    """Groups the caller can target in a share. Open to all roles."""
-    if me.role == UserRole.admin:
-        groups = db.query(Group).order_by(Group.name, Group.id).all()
-    elif me.role == UserRole.employee:
-        member_group_ids = db.query(GroupMember.group_id).filter(GroupMember.user_id == me.id).all()
-        ids = [g[0] for g in member_group_ids]
-        # Always include company_inbox groups regardless of membership.
-        groups = (
-            db.query(Group)
-            .filter((Group.id.in_(ids)) | (Group.is_company_inbox.is_(True)))
-            .order_by(Group.name, Group.id)
-            .all()
-        )
-    elif me.role == UserRole.client:
-        groups = db.query(Group).filter(Group.is_company_inbox.is_(True)).order_by(Group.name, Group.id).all()
-    else:
-        groups = []
+    """The groups the caller can send to: every group for staff, none for a
+    client. A client addresses no group - their uploads go to the whole company
+    - and was answered with the staff teams and their sizes all the same."""
+    if me.role not in (UserRole.admin, UserRole.employee):
+        return GroupListResponse(items=[])
+    groups = group_svc.list_groups(db)
     counts = _count_members_bulk(db, [g.id for g in groups])
-    items = [_to_response(g, counts.get(g.id, 0)) for g in groups]
-    return GroupListResponse(items=items)
+    return GroupListResponse(items=[_to_response(g, counts.get(g.id, 0)) for g in groups])
 
 
 def _count_members_bulk(db: Session, group_ids: list[int]) -> dict[int, int]:
@@ -152,7 +142,7 @@ def create_group_endpoint(
         actor=admin,
         name=payload.name,
         description=payload.description,
-        is_company_inbox=payload.is_company_inbox,
+        members_see_uploads=payload.members_see_uploads,
         request=request,
     )
     db.commit()
@@ -184,7 +174,7 @@ def update_group_endpoint(
         group=g,
         name=payload.name,
         description=payload.description,
-        is_company_inbox=payload.is_company_inbox,
+        members_see_uploads=payload.members_see_uploads,
         request=request,
     )
     db.commit()

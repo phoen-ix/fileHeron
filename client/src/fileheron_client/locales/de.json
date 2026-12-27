@@ -71,7 +71,6 @@
     "no_groups": "Keine adressierbaren Gruppen verfügbar.",
     "search_failed_title": "Suche fehlgeschlagen",
     "load_groups_failed_title": "Gruppen konnten nicht geladen werden",
-    "badge_inbox": "Firmen-Postfach",
     "badge_members": "{n} Mitglied(er)"
   },
   "settings": {

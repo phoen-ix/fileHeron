@@ -46,6 +46,7 @@ from ..utils.geohash import ip_geohash5
 from ..utils.timeutil import utc_now
 from ..utils.ua_fingerprint import ua_fingerprint_hash
 from . import jwt_session, settings_registry
+from . import quota as quota_svc
 from . import rate_limit as rate_limit_svc
 from . import totp as totp_svc
 from . import webauthn as webauthn_svc
@@ -156,6 +157,7 @@ def _create_user_from_invite(
         email_verified=True,
         is_disabled=False,
         created_by_id=invite.created_by_id,
+        quota_bytes=quota_svc.default_for_new_account(db, invite.target_role),
     )
     db.add(user)
     try:

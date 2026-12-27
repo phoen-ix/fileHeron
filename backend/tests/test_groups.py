@@ -22,8 +22,8 @@ async def test_admin_group_list_member_counts(make_user, db, client, login_as):
     admin = make_user(email="admin@test.local", role=UserRole.admin, password="Pass12345678!")
     u1 = make_user(email="u1@test.local", role=UserRole.employee)
     u2 = make_user(email="u2@test.local", role=UserRole.client)
-    g_two = group_svc.create_group(db, actor=admin, name="Two", description=None, is_company_inbox=False)
-    group_svc.create_group(db, actor=admin, name="Empty", description=None, is_company_inbox=False)
+    g_two = group_svc.create_group(db, actor=admin, name="Two", description=None)
+    group_svc.create_group(db, actor=admin, name="Empty", description=None)
     group_svc.add_member(db, actor=admin, group=g_two, user=u1)
     group_svc.add_member(db, actor=admin, group=g_two, user=u2)
     db.commit()
@@ -44,7 +44,6 @@ async def test_create_group_persists_and_normalizes(make_user, db):
         actor=admin,
         name="ACME Corp",
         description="The customer ACME.",
-        is_company_inbox=False,
     )
     db.commit()
     fetched = db.query(Group).filter(Group.id == g.id).one()
@@ -55,7 +54,7 @@ async def test_create_group_persists_and_normalizes(make_user, db):
 @pytest.mark.asyncio
 async def test_group_name_case_insensitive_unique(make_user, db):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
-    group_svc.create_group(db, actor=admin, name="ACME Corp", description=None, is_company_inbox=False)
+    group_svc.create_group(db, actor=admin, name="ACME Corp", description=None)
     db.commit()
     with pytest.raises(AppError) as exc:
         group_svc.create_group(
@@ -63,7 +62,6 @@ async def test_group_name_case_insensitive_unique(make_user, db):
             actor=admin,
             name="acme corp",
             description=None,
-            is_company_inbox=False,
         )
     assert exc.value.code == "GROUP_NAME_TAKEN"
 
@@ -74,7 +72,7 @@ async def test_add_member_creates_shared_group_connection(make_user, db):
     employee = make_user(email="emp@test.local", role=UserRole.employee)
     client_user = make_user(email="cli@test.local", role=UserRole.client)
 
-    g = group_svc.create_group(db, actor=admin, name="Team-A", description=None, is_company_inbox=False)
+    g = group_svc.create_group(db, actor=admin, name="Team-A", description=None)
     db.commit()
 
     group_svc.add_member(db, actor=admin, group=g, user=employee)
@@ -99,8 +97,8 @@ async def test_remove_member_drops_shared_group_only_when_no_other(make_user, db
     employee = make_user(email="emp@test.local", role=UserRole.employee)
     client_user = make_user(email="cli@test.local", role=UserRole.client)
 
-    g1 = group_svc.create_group(db, actor=admin, name="A", description=None, is_company_inbox=False)
-    g2 = group_svc.create_group(db, actor=admin, name="B", description=None, is_company_inbox=False)
+    g1 = group_svc.create_group(db, actor=admin, name="A", description=None)
+    g2 = group_svc.create_group(db, actor=admin, name="B", description=None)
     db.commit()
     for g in (g1, g2):
         group_svc.add_member(db, actor=admin, group=g, user=employee)
@@ -146,7 +144,7 @@ async def test_delete_group_blocks_when_active_share_targets_it(make_user, db):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     member = make_user(email="member@test.local", role=UserRole.client)
 
-    g = group_svc.create_group(db, actor=admin, name="inbox-clients", description=None, is_company_inbox=True)
+    g = group_svc.create_group(db, actor=admin, name="inbox-clients", description=None)
     db.commit()
 
     future = (datetime.now(tz=timezone.utc) + timedelta(hours=1)).replace(tzinfo=None)
@@ -171,7 +169,7 @@ async def test_delete_group_blocks_when_active_share_targets_it(make_user, db):
 async def test_member_idempotent_re_add(make_user, db):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
     user = make_user(email="x@test.local", role=UserRole.client)
-    g = group_svc.create_group(db, actor=admin, name="grp", description=None, is_company_inbox=False)
+    g = group_svc.create_group(db, actor=admin, name="grp", description=None)
     db.commit()
     group_svc.add_member(db, actor=admin, group=g, user=user)
     group_svc.add_member(db, actor=admin, group=g, user=user)  # no-op
@@ -233,7 +231,7 @@ def _group_audience(db, admin, g, what: str, state: str) -> None:
 )
 def test_a_group_is_not_deleted_out_from_under_a_live_audience(make_user, db, what, state, blocks):
     admin = make_user(email="admin@test.local", role=UserRole.admin)
-    g = group_svc.create_group(db, actor=admin, name="ops", description=None, is_company_inbox=False)
+    g = group_svc.create_group(db, actor=admin, name="ops", description=None)
     db.commit()
     _group_audience(db, admin, g, what, state)
 

@@ -335,6 +335,50 @@ describe('ShareCreate', () => {
   });
 });
 
+/* A client was asked what an employee is asked - an expiry (preset to 7 days)
+ * and a download limit - so the client decided how long the company could get
+ * at the files. The period is the admin's setting now; the form states it. */
+describe('ShareCreate - a client sending to the company', () => {
+  const kept = (w: ReturnType<typeof mountView>) => w.get('[data-testid="client-upload-kept"]').text();
+
+  it('asks for neither an expiry nor a download limit, says how long it is kept, and sends neither', async () => {
+    const w = mountView({ role: 'client', client_upload_retention_days: 30 });
+    await flushPromises();
+    expect(w.findComponent(ExpiryPickerStub).exists()).toBe(false);
+    expect(w.find('.share-limit-field').exists()).toBe(false);
+    expect(kept(w)).toBe('The company keeps your upload for 30 days. After that it is deleted here.');
+
+    // Nothing waits for an expiry picker that is not there.
+    queueOneFile();
+    await flushPromises();
+    expect(blockerText(w)).toBe('');
+    await w.find('form').trigger('submit');
+    await flushPromises();
+    expect(api.createShare.mock.calls[0][0]).toMatchObject({
+      kind: 'inbound',
+      expires_at: null,
+      expires_in_sec: null,
+      download_limit: null,
+    });
+  });
+
+  it('words one day, no end, and a server that names no period', () => {
+    expect(kept(mountView({ role: 'client', client_upload_retention_days: 1 }))).toContain('for 1 day.');
+    expect(kept(mountView({ role: 'client', client_upload_retention_days: 0 }))).toBe(
+      en.share_create.client_kept_until_ended,
+    );
+    expect(kept(mountView({ role: 'client' }))).toContain('for 30 days.');
+  });
+
+  it('still asks an employee for both', async () => {
+    const w = mountView();
+    await flushPromises();
+    expect(w.findComponent(ExpiryPickerStub).exists()).toBe(true);
+    expect(w.find('.share-limit-field').exists()).toBe(true);
+    expect(w.find('[data-testid="client-upload-kept"]').exists()).toBe(false);
+  });
+});
+
 // The progress screen said a held share's link could be copied again "any
 // time" from its page, which shows no link panel until the share is approved.
 describe('ShareCreate - the progress screen of a held share', () => {

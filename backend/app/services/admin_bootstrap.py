@@ -26,6 +26,7 @@ from ..config import settings
 from ..models.audit_log import AuditEventType
 from ..models.user import Locale, User, UserRole
 from ..utils.crypto import argon2_hash, normalize_email
+from . import quota as quota_svc
 from .audit import record_audit_event
 from .setup import is_setup_complete, mark_setup_complete
 
@@ -74,6 +75,7 @@ def bootstrap_admin_if_configured(db: Session) -> None:
             locale=Locale.en,
             email_verified=True,
             is_disabled=False,
+            quota_bytes=quota_svc.default_for_new_account(db, UserRole.admin),
         )
         db.add(user)
         db.flush()

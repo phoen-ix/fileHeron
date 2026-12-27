@@ -32,7 +32,7 @@ def create_group(
     actor: User,
     name: str,
     description: str | None,
-    is_company_inbox: bool,
+    members_see_uploads: bool = False,
     request=None,
 ) -> Group:
     name_str = name.strip()
@@ -45,7 +45,7 @@ def create_group(
         name=name_str,
         name_normalized=normalized,
         description=description or None,
-        is_company_inbox=is_company_inbox,
+        members_see_uploads=members_see_uploads,
         created_by_id=actor.id,
     )
     db.add(g)
@@ -56,7 +56,7 @@ def create_group(
         actor_user_id=actor.id,
         target_type="group",
         target_id=g.id,
-        metadata={"name": g.name, "is_company_inbox": is_company_inbox},
+        metadata={"name": g.name, "members_see_uploads": members_see_uploads},
         request=request,
     )
     return g
@@ -80,9 +80,12 @@ def update_group(
     group: Group,
     name: str | None = None,
     description: str | None = None,
-    is_company_inbox: bool | None = None,
+    members_see_uploads: bool | None = None,
     request=None,
 ) -> Group:
+    # Who sees whose uploads is the one group setting that opens or closes
+    # access to files, so the audit row says when it moved and which way.
+    changed: dict = {}
     if name is not None:
         new_norm = _normalize(name)
         if new_norm != group.name_normalized:
@@ -93,8 +96,9 @@ def update_group(
             group.name_normalized = new_norm
     if description is not None:
         group.description = description or None
-    if is_company_inbox is not None:
-        group.is_company_inbox = is_company_inbox
+    if members_see_uploads is not None and members_see_uploads != group.members_see_uploads:
+        group.members_see_uploads = members_see_uploads
+        changed["members_see_uploads"] = members_see_uploads
     db.flush()
     record_audit_event(
         db,
@@ -102,6 +106,7 @@ def update_group(
         actor_user_id=actor.id,
         target_type="group",
         target_id=group.id,
+        metadata=changed or None,
         request=request,
     )
     return group

@@ -15,6 +15,16 @@
       <ShareDefaultsSection />
     </section>
 
+    <section id="sharing" class="settings-section">
+      <h2 class="settings-h2">{{ t('admin_advanced.groups.sharing') }}</h2>
+      <TunableFields route="admin-settings-transfers" :groups="['sharing']" :headings="false" />
+    </section>
+
+    <section id="new-accounts" class="settings-section">
+      <h2 class="settings-h2">{{ t('admin_advanced.groups.accounts') }}</h2>
+      <TunableFields route="admin-settings-transfers" :groups="['accounts']" :headings="false" />
+    </section>
+
     <section id="uploads" class="settings-section">
       <h2 class="settings-h2">{{ t('admin_advanced.groups.uploads') }}</h2>
       <TunableFields route="admin-settings-transfers" :groups="['uploads']" :headings="false" />

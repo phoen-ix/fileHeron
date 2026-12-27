@@ -86,9 +86,9 @@ def test_a_client_still_sees_only_connected_employees(db, make_user):
     assert stranger.email not in emails
 
 
-def test_an_employee_sees_peers_plus_connected_clients_once(db, make_user):
-    """Control: the union used to be built by concatenating two Python lists
-    and de-duping; as one SQL predicate it must still not double-count."""
+def test_an_employee_sees_every_colleague_and_client_once(db, make_user):
+    """Control: one SQL predicate, nobody twice - a client an employee is
+    connected to is not listed a second time for the connection."""
     from app.models.client_employee_connection import (
         ClientEmployeeConnection,
         ConnectionSource,
@@ -99,20 +99,14 @@ def test_an_employee_sees_peers_plus_connected_clients_once(db, make_user):
     peer = make_user(email="peer@test.local", role=UserRole.employee)
     mine = make_user(email="mine@test.local", role=UserRole.client)
     theirs = make_user(email="theirs@test.local", role=UserRole.client)
-    db.add(
-        ClientEmployeeConnection(
-            client_user_id=mine.id,
-            employee_user_id=me.id,
-            source=ConnectionSource.shared_group,
-        )
-    )
+    for source in (ConnectionSource.shared_group, ConnectionSource.invite):
+        db.add(ClientEmployeeConnection(client_user_id=mine.id, employee_user_id=me.id, source=source))
     db.commit()
 
     items = search(q="", me=me, db=db).items
     emails = [i.email for i in items]
     assert len(emails) == len(set(emails)), "a user appeared twice"
-    assert set(emails) == {peer.email, mine.email}
-    assert theirs.email not in emails
+    assert set(emails) == {peer.email, mine.email, theirs.email}
 
 
 @pytest.mark.parametrize("needle", ["100%", "a_b", "back\\slash"])

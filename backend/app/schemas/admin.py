@@ -38,6 +38,30 @@ class AdminUserItem(APIBaseModel):
     locked_until: datetime | None = None
 
 
+class LiveShareItem(APIBaseModel):
+    id: str
+    subject: str
+    kind: str
+    created_at: datetime
+    expires_at: datetime | None
+    file_count: int
+    has_public_link: bool
+
+
+class LiveSharesResponse(APIBaseModel):
+    """What this person has sent that is still out. `items` is capped;
+    `total` and `with_public_link` count all of it."""
+
+    items: list[LiveShareItem]
+    total: int
+    with_public_link: int
+
+
+class EndSharesResponse(APIBaseModel):
+    ended: int
+    failed: int
+
+
 class AdminUserListResponse(APIBaseModel):
     items: list[AdminUserItem]
     total: int

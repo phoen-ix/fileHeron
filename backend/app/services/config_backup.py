@@ -491,7 +491,7 @@ def export_groups(db: Session) -> dict:
             "name": g.name,
             "name_normalized": g.name_normalized,
             "description": g.description,
-            "is_company_inbox": g.is_company_inbox,
+            "members_see_uploads": g.members_see_uploads,
             "created_by_id": g.created_by_id,
         }
         for g in db.query(Group).all()
@@ -1808,7 +1808,8 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
                     name=d["name"],
                     name_normalized=nn,
                     description=d.get("description"),
-                    is_company_inbox=bool(d.get("is_company_inbox")),
+                    # A backup from before the switch existed opens nothing.
+                    members_see_uploads=bool(d.get("members_see_uploads")),
                     created_by_id=cby,
                 )
                 db.add(g)
@@ -1816,7 +1817,7 @@ def apply_backup(db: Session, *, parsed: ParsedBackup, actor: User, request=None
             else:
                 g.name = d["name"]
                 g.description = d.get("description")
-                g.is_company_inbox = bool(d.get("is_company_inbox"))
+                g.members_see_uploads = bool(d.get("members_see_uploads"))
             group_id_map[d["id"]] = g.id
         db.flush()
         # A backup made before the export named members (v2.36.0 and older)

@@ -43,7 +43,7 @@ async function send(page: Page, subject: string, fileName: string, text: string)
   await expect(page.getByText('All files sent')).toBeVisible({ timeout: 30_000 });
 }
 
-test("U11 a client the admin adds to a group can be sent to, and loses the group's shares when removed", async ({
+test("U11 a client the admin adds to a group gets what is sent to it, and loses the group's shares when removed", async ({
   page,
   browser,
 }) => {
@@ -53,9 +53,10 @@ test("U11 a client the admin adds to a group can be sent to, and loses the group
   await given.group(groupName, [employee.id]);
   const subject = `For the project ${uid()}`;
 
+  // An employee finds every client, also one they have never worked with.
   await signIn(page, employee);
   await page.goto('/share/new');
-  expect(await offered(page, client.name)).toBe(false);
+  expect(await offered(page, client.name)).toBe(true);
 
   const adminPage = await browserOf(browser, THE_ADMIN);
   await adminPage.goto('/admin/groups');
@@ -66,9 +67,7 @@ test("U11 a client the admin adds to a group can be sent to, and loses the group
   const member = adminPage.locator('.member-row', { hasText: client.email });
   await expect(member).toBeVisible();
 
-  // The employee can address the client now, and sends to the group.
-  await page.reload();
-  expect(await offered(page, client.name)).toBe(true);
+  // The employee sends to the group the client is in now.
   await pickRecipient(page, groupName);
   await send(page, subject, 'plan.txt', 'the plan');
 
@@ -80,15 +79,13 @@ test("U11 a client the admin adds to a group can be sent to, and loses the group
     text: 'the plan',
   });
 
-  // Out of the group: the share is no longer theirs, and they cannot be addressed.
+  // Out of the group: the share is no longer theirs.
   await member.getByRole('button', { name: 'Remove' }).click();
   await confirm(adminPage);
   await expect(member).toHaveCount(0);
   await theirs.goto('/inbox');
   await expect(theirs.getByRole('heading', { level: 1, name: 'Received' })).toBeVisible();
   await expect(theirs.getByText(subject)).toHaveCount(0);
-  await page.goto('/share/new');
-  expect(await offered(page, client.name)).toBe(false);
   await theirs.context().close();
   await adminPage.context().close();
 });
@@ -323,35 +320,89 @@ test('U15 a file the scanner stops and the admin purges is gone for good: the se
   await adminPage.context().close();
 });
 
-test('U16 a group the admin marks as a company inbox can be addressed by an employee outside it', async ({
+test('U16 an employee sends to a group they are not in and to a client they never worked with', async ({
   page,
   browser,
 }) => {
-  const employee = await given.user('employee', 'outsider');
+  const employee = await given.user('employee', 'steps-in');
+  const inTheGroup = await given.user('client', 'in-the-group');
+  const stranger = await given.user('client', 'never-met');
   const s = uid();
-  const plain = `Closed circle ${s}`;
-  const inbox = `Front desk ${s}`;
+  const groupName = `Customer ${s}`;
+  const subject = `Stepping in ${s}`;
 
+  // The admin makes the customer's group and puts its contact in; the
+  // employee is not in it.
   const adminPage = await browserOf(browser, THE_ADMIN);
-  for (const [name, asInbox] of [
-    [plain, false],
-    [inbox, true],
-  ] as const) {
-    await adminPage.goto('/admin/groups');
-    await adminPage.getByRole('button', { name: /new group/i }).click();
-    await adminPage.getByRole('textbox', { name: 'Name' }).fill(name);
-    if (asInbox) await adminPage.getByRole('checkbox', { name: /mark as company inbox/i }).check();
-    await adminPage.getByRole('button', { name: 'Create', exact: true }).click();
-    await expect(adminPage.locator('.group-table tbody tr', { hasText: name })).toBeVisible();
-  }
+  await adminPage.goto('/admin/groups');
+  await adminPage.getByRole('button', { name: /new group/i }).click();
+  await adminPage.getByRole('textbox', { name: 'Name' }).fill(groupName);
+  await adminPage.getByRole('button', { name: 'Create', exact: true }).click();
+  await adminPage.locator('.group-table tbody tr', { hasText: groupName }).click();
+  await expect(adminPage).toHaveURL(/\/admin\/groups\/\d+$/);
+  await adminPage.getByRole('textbox', { name: 'Search to add a member…' }).fill(inTheGroup.email);
+  await adminPage.locator('.add-result', { hasText: inTheGroup.email }).getByRole('button', { name: 'Add' }).click();
+  await expect(adminPage.locator('.member-row', { hasText: inTheGroup.email })).toBeVisible();
 
   await signIn(page, employee);
   await page.goto('/share/new');
-  expect(await offered(page, plain)).toBe(false);
-  expect(await offered(page, inbox)).toBe(true);
-  await pickRecipient(page, inbox);
-  await send(page, `To the front desk ${s}`, 'note.txt', 'a note');
+  await pickRecipient(page, groupName);
+  // Found by the full address too: that is how a colleague's client is known.
+  expect(await offered(page, stranger.email)).toBe(true);
+  await pickRecipient(page, stranger.name);
+  await send(page, subject, 'note.txt', 'a note');
   await page.getByRole('button', { name: 'View share' }).click();
-  await expect(page.locator('.group-chip', { hasText: inbox })).toBeVisible();
+  await expect(page.locator('.group-chip', { hasText: groupName })).toBeVisible();
+
+  // Both get it.
+  for (const who of [inTheGroup, stranger]) {
+    const theirs = await browserOf(browser, who);
+    await theirs.goto('/inbox');
+    await theirs.getByText(subject).click();
+    expect(await download(theirs, theirs.getByRole('button', { name: 'Download', exact: true }))).toEqual({
+      name: 'note.txt',
+      text: 'a note',
+    });
+    await theirs.context().close();
+  }
   await adminPage.context().close();
+});
+
+test('U32 a client is told how long the company keeps an upload, and an employee keeps one longer', async ({
+  page,
+  browser,
+}) => {
+  const client = await given.user('client', 'hands-in');
+  const employee = await given.user('employee', 'keeps-it');
+  const subject = `Tax papers ${uid()}`;
+
+  // The client is asked for neither an expiry nor a download limit.
+  await signIn(page, client);
+  await page.goto('/share/new');
+  await expect(page.getByText('The company keeps your upload for 30 days.')).toBeVisible();
+  await expect(page.getByText('Download limit')).toHaveCount(0);
+  await expect(page.locator('.expiry-picker')).toHaveCount(0);
+  await send(page, subject, 'papers.txt', 'the papers');
+  await page.getByRole('button', { name: 'View share' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: subject })).toBeVisible();
+  // On its page the client may withdraw it and changes neither date nor limit.
+  await expect(page.locator('.fh-kv', { hasText: 'Expires' }).getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await expect(page.locator('.fh-kv', { hasText: 'Downloads' }).getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await expect(page.locator('.owner-actions')).toBeVisible();
+
+  // An employee - any employee - keeps it longer, and can end it.
+  const theirs = await browserOf(browser, employee);
+  await theirs.goto('/inbox');
+  await theirs.getByText(subject).click();
+  await expect(theirs.getByRole('heading', { level: 1, name: subject })).toBeVisible();
+  await theirs.locator('.fh-kv', { hasText: 'Expires' }).getByRole('button', { name: 'Edit' }).click();
+  await theirs.getByRole('button', { name: 'Never', exact: true }).click();
+  await theirs.getByRole('button', { name: 'Save' }).click();
+  await expect(theirs.getByText('Expiry updated.')).toBeVisible();
+  await expect(theirs.locator('.owner-actions')).toBeVisible();
+
+  // The client sees the new date on their own page.
+  await page.reload();
+  await expect(page.locator('.fh-kv', { hasText: 'Expires' })).toContainText('Never');
+  await theirs.context().close();
 });

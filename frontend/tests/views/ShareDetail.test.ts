@@ -58,7 +58,7 @@ function share(over: Partial<ShareResponse> = {}): ShareResponse {
     expires_at: null,
     created_by_id: 1,
     recipient_user_ids: [],
-    recipient_groups: [{ id: 3, name: 'Finance', is_company_inbox: false }],
+    recipient_groups: [{ id: 3, name: 'Finance' }],
     files: [],
     download_limit: null,
     downloads_remaining: null,
@@ -487,5 +487,41 @@ describe('ShareDetail - offers only the bytes the server will hand over', () => 
   ] as const)('%s', async (_who, over, served) => {
     const w = await mountPage(share({ files: [CLEAN], ...over }));
     expect(offered(w)).toEqual({ zip: served, files: served });
+  });
+});
+
+/* Who may move the expiry or the download limit, and who may end a share, is
+ * the server's rule and rides on the share: for a client's upload every
+ * employee may, and the client who sent it may only end it. The page decided it
+ * by "owner or admin", so an employee had no control on a client's upload and
+ * the client had all of them. */
+describe('ShareDetail - who gets the expiry, limit and end controls', () => {
+  const controls = (w: Page) => ({
+    expiry: w.find('[data-testid="edit-expiry"]').exists(),
+    limit: w.find('[data-testid="edit-limit"]').exists(),
+    end: w.find('.owner-actions').exists(),
+  });
+  const upload = (over: Partial<ShareResponse>) => share({ kind: 'inbound', created_by_id: 7, ...over });
+
+  it('an employee on a client upload gets all three', async () => {
+    const w = await mountPage(upload({ viewer_can_change_lifetime: true, viewer_can_end: true }));
+    expect(controls(w)).toEqual({ expiry: true, limit: true, end: true });
+  });
+
+  it('the client who sent it may end it and change nothing', async () => {
+    useAuthStore().user = RECIPIENT as MeResponse;
+    const w = await mountPage(upload({ viewer_can_change_lifetime: false, viewer_can_end: true }));
+    expect(controls(w)).toEqual({ expiry: false, limit: false, end: true });
+  });
+
+  it('a recipient of what staff sent gets none', async () => {
+    useAuthStore().user = RECIPIENT as MeResponse;
+    const w = await mountPage(share({ viewer_can_change_lifetime: false, viewer_can_end: false }));
+    expect(controls(w)).toEqual({ expiry: false, limit: false, end: false });
+  });
+
+  it('an older server, which sends neither flag, is read as owner-or-admin', async () => {
+    expect(controls(await mountPage(share({ created_by_id: 1 })))).toEqual({ expiry: true, limit: true, end: true });
+    expect(controls(await mountPage(share({ created_by_id: 9 })))).toEqual({ expiry: false, limit: false, end: false });
   });
 });

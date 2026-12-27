@@ -16,6 +16,8 @@ export interface CompleteSetupRequest {
   company_name?: string | null;
   /** IANA zone the times are shown in, e.g. Europe/Vienna. */
   timezone?: string | null;
+  /** Storage limit a new client account starts with, GB; 0 = none. */
+  client_quota_gb?: number | null;
   /** Optional features to start switched on. */
   features?: SetupFeature[];
 }

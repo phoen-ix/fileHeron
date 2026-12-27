@@ -66,7 +66,7 @@ const modes = computed(() => [
   },
 ]);
 
-// No inbox pill here, and no `everyone` mode, so the allowlist always shows.
+// No `everyone` mode here, so the allowlist always shows.
 const labels = computed(() => ({
   mode: t('admin_share_approval.mode_label'),
   heading: t('admin_share_approval.allowlist_heading'),

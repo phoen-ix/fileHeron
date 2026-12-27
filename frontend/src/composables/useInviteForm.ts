@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n';
 
 import { getInviteInfo, type InviteInfoResponse, inviteUser } from '@/api/account';
 import { createUserDirect } from '@/api/admin';
-import { listGroups } from '@/api/groups';
+import { listRecipientTargetGroups } from '@/api/groups';
 import { useApiError } from '@/composables/useApiError';
 import { useUiStore } from '@/stores/ui';
 import type { GroupResponse, UserRole } from '@/types/api';
@@ -63,10 +63,13 @@ export function useInviteForm(opts: { onUserCreated?: () => void; onInviteSent?:
       ({ data }) => (inviteInfo.value = data),
       () => (inviteInfo.value = null),
     );
-    // Lazy-load groups the first time the form is opened.
+    // Lazy-load groups the first time the form is opened: every group, for
+    // an employee too - the customer's new contact goes into that customer's
+    // group whoever invites them. (It asked for the admin's list, which an
+    // employee is refused, so an employee was offered no group at all.)
     if (availableGroups.value.length === 0) {
       try {
-        const { data } = await listGroups();
+        const { data } = await listRecipientTargetGroups();
         availableGroups.value = data.items;
       } catch {
         /* leave empty - checkbox section just won't render */

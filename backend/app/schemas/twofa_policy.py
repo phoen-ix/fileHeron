@@ -10,7 +10,6 @@ from .common import APIBaseModel
 class RequiredGroupRef(APIBaseModel):
     id: int
     name: str
-    is_company_inbox: bool = False
 
 
 class TwofaPolicyResponse(APIBaseModel):

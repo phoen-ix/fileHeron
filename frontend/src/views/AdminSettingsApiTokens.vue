@@ -57,7 +57,6 @@ const labels = computed(() => ({
   users: t('admin_token_policy.users_label'),
   usersPlaceholder: t('admin_token_policy.users_placeholder'),
   groups: t('admin_token_policy.groups_label'),
-  inbox: t('admin_token_policy.groups_inbox'),
 }));
 </script>
 

@@ -24,6 +24,8 @@ export const GROUP_PLACEMENT: Readonly<Record<string, string>> = {
   sessions: 'admin-settings-sessions',
   rate_limits: 'admin-settings-sign-in',
   security: 'admin-settings-sign-in',
+  sharing: 'admin-settings-transfers',
+  accounts: 'admin-settings-transfers',
   uploads: 'admin-settings-transfers',
   downloads: 'admin-settings-transfers',
   updates: 'admin-system',

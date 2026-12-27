@@ -45,6 +45,9 @@ class CompleteSetupRequest(APIBaseModel):
     # recipients without an account switched off with nothing saying they exist.
     company_name: str | None = Field(default=None, max_length=120)
     timezone: str | None = Field(default=None, max_length=64)
+    # The storage limit a new CLIENT account starts with, in GB (0 = none).
+    # Left out, the default stands (`accounts.default_quota_client_gb`, 5).
+    client_quota_gb: int | None = Field(default=None, ge=0, le=1_000_000)
     features: list[SetupFeature] = Field(default_factory=list, max_length=len(SETUP_FEATURES))
 
     @field_validator("timezone")

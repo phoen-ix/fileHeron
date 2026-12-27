@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   unlockUser: vi.fn(),
   forcePasswordReset: vi.fn(),
   updateUser: vi.fn(),
+  listLiveShares: vi.fn<(id: number) => Promise<unknown>>(),
+  endLiveShares: vi.fn<(id: number) => Promise<unknown>>(),
 }));
 const empty = { data: { items: [], total: 0, page: 1, page_size: 50 } };
 vi.mock('@/api/admin', () => ({
@@ -33,6 +35,8 @@ vi.mock('@/api/admin', () => ({
   erasureReceiptPdf: vi.fn(),
   forcePasswordReset: (id: number) => api.forcePasswordReset(id),
   updateUser: api.updateUser,
+  listLiveShares: (id: number) => api.listLiveShares(id),
+  endLiveShares: (id: number) => api.endLiveShares(id),
 }));
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: '7' } }),
@@ -175,5 +179,69 @@ describe('AdminUserDetail quota', () => {
 
     expect(api.updateUser).toHaveBeenCalledTimes(1);
     expect(api.updateUser).toHaveBeenCalledWith(7, { quota_bytes: null });
+  });
+});
+
+/* Switching an account off ends its sessions and tokens and leaves what the
+ * person sent in place - on purpose. The page did not say so, did not show
+ * which of it was still out or hung on a public link, and had no way to end it
+ * in one step (D-012). */
+describe('AdminUserDetail - what a person still has out', () => {
+  const live = (items: object[], total = items.length, withLink = 0) => ({
+    data: { items, total, with_public_link: withLink },
+  });
+  const item = (id: string, subject: string, link: boolean) => ({
+    id,
+    subject,
+    kind: 'outbound',
+    created_at: '2026-12-01T10:00:00',
+    expires_at: null,
+    file_count: 2,
+    has_public_link: link,
+  });
+
+  beforeEach(() => {
+    api.getUser.mockReset().mockResolvedValue({ data: user(null) });
+    api.endLiveShares.mockReset().mockResolvedValue({ data: { ended: 2, failed: 0 } });
+    api.listLiveShares.mockReset();
+  });
+
+  it('says beside the switch what switching off does not end', async () => {
+    api.listLiveShares.mockResolvedValue(live([]));
+    const w = mountPage();
+    await flushPromises();
+    expect(w.text()).toContain(en.admin_user_detail.disable_help);
+    expect(w.text()).toContain(en.admin_user_detail.live_empty);
+    expect(w.find('[data-testid="end-live-shares"]').exists()).toBe(false);
+  });
+
+  it('lists the live shares, marks the ones on a public link, and ends all after a confirm', async () => {
+    api.listLiveShares.mockResolvedValue(live([item('a', 'Offer', false), item('b', 'Price list', true)], 2, 1));
+    const w = mountPage();
+    await flushPromises();
+    const rows = w.findAll('[data-testid="live-shares"] li');
+    expect(rows.map((r) => r.find('.file-name').text())).toEqual(['Offer', 'Price list']);
+    expect(rows.map((r) => r.find('.fh-pill').exists())).toEqual([false, true]);
+    expect(w.get('[data-testid="live-links-note"]').text()).toContain('1 of them');
+
+    const confirm = vi.spyOn(useUiStore(), 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await w.get('[data-testid="end-live-shares"]').trigger('click');
+    await flushPromises();
+    expect(api.endLiveShares).not.toHaveBeenCalled();
+
+    api.listLiveShares.mockResolvedValue(live([]));
+    await w.get('[data-testid="end-live-shares"]').trigger('click');
+    await flushPromises();
+    expect(confirm.mock.calls[1][0]).toMatchObject({ danger: true });
+    expect(api.endLiveShares).toHaveBeenCalledWith(7);
+    expect(w.text()).toContain(en.admin_user_detail.live_empty);
+  });
+
+  it('leaves the section away on a server that does not have the list yet', async () => {
+    api.listLiveShares.mockRejectedValue({ isAxiosError: true, response: { status: 404 } });
+    const w = mountPage();
+    await flushPromises();
+    expect(w.find('#live-shares').exists()).toBe(false);
+    expect(useUiStore().toasts).toEqual([]);
   });
 });

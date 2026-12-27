@@ -27,7 +27,7 @@ const errorMsg = ref<string | null>(null);
 const editingName = ref(false);
 const editName = ref('');
 const editDescription = ref('');
-const editIsInbox = ref(false);
+const editSeeUploads = ref(false);
 const savingEdit = ref(false);
 
 // member-add typeahead
@@ -67,7 +67,7 @@ function startEdit() {
   if (!g) return;
   editName.value = g.name;
   editDescription.value = g.description || '';
-  editIsInbox.value = g.is_company_inbox;
+  editSeeUploads.value = g.members_see_uploads;
   editingName.value = true;
 }
 
@@ -78,7 +78,7 @@ async function onSaveEdit() {
     await updateGroup(group.value.id, {
       name: editName.value.trim(),
       description: editDescription.value.trim() || null,
-      is_company_inbox: editIsInbox.value,
+      members_see_uploads: editSeeUploads.value,
     });
     editingName.value = false;
     ui.pushToast(t('admin_group_detail.saved_toast'), 'success');
@@ -146,8 +146,8 @@ onMounted(load);
         <template #title>
           <div class="title-row">
             <h1 class="fh-display-md">{{ group.name }}</h1>
-            <span v-if="group.is_company_inbox" class="fh-pill" data-state="warn">
-              {{ t('recipient.inbox_flag') }}
+            <span v-if="group.members_see_uploads" class="fh-pill" data-state="warn">
+              {{ t('admin_groups.see_uploads_flag') }}
             </span>
           </div>
         </template>
@@ -169,10 +169,10 @@ onMounted(load);
           <textarea v-model.trim="editDescription" class="fh-field-input desc-input" rows="2" />
         </label>
         <label class="checkbox">
-          <input v-model="editIsInbox" type="checkbox" />
+          <input v-model="editSeeUploads" type="checkbox" />
           <span>
-            <span class="cb-label">{{ t('admin_groups.is_inbox_label') }}</span>
-            <span class="cb-help">{{ t('admin_groups.is_inbox_help') }}</span>
+            <span class="cb-label">{{ t('admin_groups.see_uploads_label') }}</span>
+            <span class="cb-help">{{ t('admin_groups.see_uploads_help') }}</span>
           </span>
         </label>
         <div class="form-actions">

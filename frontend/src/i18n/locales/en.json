@@ -65,7 +65,9 @@
     "error": {
       "password_mismatch": "Passwords don't match.",
       "password_too_short": "Password must be at least 12 characters."
-    }
+    },
+    "client_quota": "Storage limit per client (GB)",
+    "client_quota_help": "What each new client account may store at most. 0 means no limit. Employees start without a limit; both can be changed later under Files & transfers."
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -144,7 +146,6 @@
     "GROUP_NAME_REQUIRED": "Enter a group name.",
     "GROUP_NAME_TAKEN": "A group with that name already exists.",
     "GROUP_NOT_FOUND": "One or more selected groups do not exist anymore.",
-    "GROUP_NOT_MEMBER": "You can only use groups you belong to.",
     "HOME_PAGE_DISABLED": "The home page is disabled by your administrator.",
     "HOOK_HANDLER_ERROR": "The upload hook could not be processed.",
     "IMAGE_TOO_LARGE": "That image is too large to process.",
@@ -862,7 +863,9 @@
       "updates": "Updates",
       "error_alert": "Errors & alerts",
       "scan_guard": "Scan guard",
-      "secrets": "Secrets"
+      "secrets": "Secrets",
+      "sharing": "Who sees whom",
+      "accounts": "Storage limit for new accounts"
     },
     "keys": {
       "auth": {
@@ -949,6 +952,17 @@
         "passphrase_rate_limit": "Wrong passphrases per source per window",
         "passphrase_window_sec": "Passphrase window (seconds)",
         "passphrase_lockout_sec": "Link lock duration (seconds)"
+      },
+      "sharing": {
+        "clients_find_all_staff": "Clients find every employee",
+        "client_upload_retention_days": "Keep client uploads for (days)",
+        "create_limit": "New shares per person in 15 minutes",
+        "create_limit_api_token": "New shares per API token owner in 15 minutes"
+      },
+      "accounts": {
+        "default_quota_client_gb": "Clients (GB)",
+        "default_quota_employee_gb": "Employees (GB)",
+        "default_quota_admin_gb": "Administrators (GB)"
       }
     },
     "help": {
@@ -1022,6 +1036,17 @@
       "secrets": {
         "max_lifetime_days": "Ends a secret this long after it was sent, even one sent with a view limit only, so an unread secret cannot stay on the server indefinitely.",
         "passphrase_max_failures": "Used when wrong passphrases destroy a secret - set by you for every secret, or by a sender for one."
+      },
+      "sharing": {
+        "clients_find_all_staff": "Off: a client finds only their contacts - whoever invited them or is in a group with them. On: a client finds every employee and administrator by name and email address. It matters when a client sends a secret or asks for one; uploads always go to the whole company. Employees find every client either way.",
+        "client_upload_retention_days": "How long the company keeps what a client sends, counted from when the files are ready. The client is not asked and cannot change it; every employee can extend or end a single upload on its page. 0 keeps uploads until someone ends them. Applies to new uploads.",
+        "create_limit": "How many shares one account may create by hand within 15 minutes. Stops a taken-over account from flooding people with shares.",
+        "create_limit_api_token": "The same cap for requests made with an API token, counted separately. Raise it if another system sends many shares at once, for example invoices at the end of the month."
+      },
+      "accounts": {
+        "default_quota_client_gb": "The storage limit a new client account starts with. 0 means no limit. Existing accounts keep what they have; one person's limit is set on that person's page.",
+        "default_quota_employee_gb": "The storage limit a new employee account starts with. 0 means no limit.",
+        "default_quota_admin_gb": "The storage limit a new administrator account starts with. 0 means no limit."
       }
     },
     "reset_aria": "Reset {name} to its default ({default})",
@@ -1045,7 +1070,6 @@
     },
     "groups_heading": "Required groups",
     "groups_help": "Members of any ticked group must enrol - additive on top of the role list.",
-    "groups_inbox": "Company inbox",
     "effects_heading": "Effects when saved",
     "effect_redirect": "Affected users are redirected to /account/2fa/forced on every navigation until they finish setup.",
     "effect_recovery": "Recovery codes still bypass login one-time so an enrolled user who loses their authenticator isn't locked out.",
@@ -1399,7 +1423,6 @@
     "users_label": "Specific users",
     "users_placeholder": "Search by name or email…",
     "groups_label": "Group memberships",
-    "groups_inbox": "company inbox",
     "saved_toast": "Public link policy saved.",
     "brute_force_title": "Password brute force",
     "brute_force_help": "A link is locked for every address once this many wrong passwords arrive in the window from at least three distinct addresses; a single address only gets the per-address limit.",
@@ -1472,7 +1495,6 @@
     "users_label": "Specific users",
     "users_placeholder": "Search by name or email…",
     "groups_label": "Group memberships",
-    "groups_inbox": "company inbox",
     "saved_toast": "API token policy saved."
   },
   "admin_sso_list": {
@@ -1805,7 +1827,6 @@
     "invite_role_label": "Role",
     "invite_groups_label": "Add to groups",
     "invite_groups_help": "Memberships are applied when the invitee accepts the invite.",
-    "invite_groups_inbox": "company inbox",
     "invite_create_direct": "Create the account now (skip the invite email)",
     "invite_password_label": "Password",
     "invite_password_help": "At least 12 characters. Share it with the user securely - they can change it later under Account.",
@@ -1937,7 +1958,20 @@
     "erase_preflight_shares": "{created} share(s) they created will be revoked; {received} received share(s) will be anonymised.",
     "change_email_old_link_eyebrow": "Confirmation link for the OLD address",
     "change_email_old_link_help": "In verify-both mode BOTH links must be opened. The change does not apply until the old address is confirmed too.",
-    "erase_preflight_secrets": "{n} secret they sent will be deleted. | {n} secrets they sent will be deleted."
+    "erase_preflight_secrets": "{n} secret they sent will be deleted. | {n} secrets they sent will be deleted.",
+    "disable_help": "Ends this person's sessions and API tokens at once. What they have sent stays available to its recipients, and their public links keep working: see \"Still out\" below.",
+    "live_heading": "Still out ({n})",
+    "live_help": "Active shares this person has sent. They stay available when the account is switched off.",
+    "live_links_note": "{n} of them can be downloaded through a public link by anyone who has the link. | {n} of them can be downloaded through a public link by anyone who has the link.",
+    "live_end_all": "End all",
+    "live_end_confirm": "End all {n} active shares of {name}? Their files are deleted, recipients lose access and the public links stop working. This cannot be undone.",
+    "live_ended_toast": "{n} share ended. | {n} shares ended.",
+    "live_files": "{n} file | {n} files",
+    "live_until": "until {date}",
+    "live_no_end": "no end date",
+    "live_link_pill": "public link",
+    "live_empty": "Nothing this person sent is still active.",
+    "live_more": "The newest {shown} of {n} are listed."
   },
   "admin_mail": {
     "intro": "Every email file:Heron sends is recorded here with its delivery outcome. One-time auth links (password reset, invite, verify) are redacted at rest.",
@@ -2210,7 +2244,6 @@
     "remove": "Remove",
     "section_users": "People",
     "section_groups": "Groups",
-    "inbox_flag": "company inbox",
     "no_results": "No matches.",
     "section_external": "Without an account",
     "external_option": "Send a download link to {email}",
@@ -2422,7 +2455,7 @@
     "failed": "Failed"
   },
   "share_create": {
-    "client_audience_notice": "Files you send here go to the whole organisation: every employee and administrator can see and download them, along with anyone in your shared groups.",
+    "client_audience_notice": "Files you send here go to the whole company: every employee and administrator can see and download them. Other clients see them only if your administrator has set that up for a group you are in.",
     "eyebrow": "Compose",
     "title": "New share",
     "intro": {
@@ -2504,7 +2537,9 @@
         "done": "done",
         "error": "failed: {error}"
       }
-    }
+    },
+    "client_kept_days": "The company keeps your upload for {n} day. After that it is deleted here. | The company keeps your upload for {n} days. After that it is deleted here.",
+    "client_kept_until_ended": "The company keeps your upload until someone there ends it."
   },
   "share_detail": {
     "eyebrow": {
@@ -2618,8 +2653,6 @@
     "name_label": "Name",
     "name_placeholder": "e.g. customer-acme",
     "description_label": "Description",
-    "is_inbox_label": "Mark as company inbox",
-    "is_inbox_help": "Clients can target this group for inbound shares.",
     "create_submit": "Create",
     "created_toast": "Group created.",
     "kind_normal": "team",
@@ -2630,7 +2663,10 @@
       "created": "Created"
     },
     "empty_title": "No groups yet.",
-    "empty_subtitle": "Create one to organize recipients."
+    "empty_subtitle": "Create one to organize recipients.",
+    "see_uploads_label": "Members see each other's uploads",
+    "see_uploads_help": "Off: a client's upload is seen by the company only. On: the clients in this group also see what the other clients in it send to the company, with the sender's name and email address, and can download it. Meant for the people of one customer; leave it off for a broad group such as \"all clients\".",
+    "see_uploads_flag": "members see uploads"
   },
   "admin_group_detail": {
     "members_heading": "Members ({n})",
@@ -3472,7 +3508,7 @@
     "enabled_label": "Turn on secrets",
     "enabled_help": "Off by default. Turning it off stops new secrets; existing ones stay readable until they end.",
     "send_title": "Who may send secrets",
-    "send_help": "To people with an account. A client can only ever reach the employees they are connected to.",
+    "send_help": "To people with an account. A client reaches only their contacts, unless \"Clients find every employee\" is on under Files & transfers.",
     "external_title": "Who may send them outside the organisation",
     "external_help": "To an email address without an account, or as a link. Never a client.",
     "mode": {

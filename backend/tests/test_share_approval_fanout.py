@@ -31,7 +31,7 @@ def test_the_notice_goes_to_exactly_those_who_may_approve(make_user, db, mode):
     listed_client = make_user(email="listed-client@test.local", role=UserRole.client)
     grouped_client = make_user(email="grouped-client@test.local", role=UserRole.client)
     plain_client = make_user(email="plain-client@test.local", role=UserRole.client)
-    team = group_svc.create_group(db, actor=admin, name="Reviewers", description=None, is_company_inbox=False)
+    team = group_svc.create_group(db, actor=admin, name="Reviewers", description=None)
     for member in (grouped, grouped_client):
         group_svc.add_member(db, actor=admin, group=team, user=member)
     for key, value in (

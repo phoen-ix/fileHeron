@@ -65,7 +65,9 @@
     "error": {
       "password_mismatch": "Passwörter stimmen nicht überein.",
       "password_too_short": "Passwort muss mindestens 12 Zeichen lang sein."
-    }
+    },
+    "client_quota": "Speicherlimit pro Kunde (GB)",
+    "client_quota_help": "Wie viel jedes neue Kundenkonto höchstens speichern darf. 0 bedeutet kein Limit. Mitarbeiter starten ohne Limit; beides lässt sich später unter Dateien & Übertragung ändern."
   },
   "shortcuts": {
     "title": "Tastenkürzel",
@@ -144,7 +146,6 @@
     "GROUP_NAME_REQUIRED": "Geben Sie einen Gruppennamen ein.",
     "GROUP_NAME_TAKEN": "Eine Gruppe mit diesem Namen existiert bereits.",
     "GROUP_NOT_FOUND": "Eine oder mehrere ausgewählte Gruppen existieren nicht mehr.",
-    "GROUP_NOT_MEMBER": "Sie können nur Gruppen verwenden, denen Sie angehören.",
     "HOME_PAGE_DISABLED": "Die Startseite wurde von deiner Administration deaktiviert.",
     "HOOK_HANDLER_ERROR": "Der Upload-Hook konnte nicht verarbeitet werden.",
     "IMAGE_TOO_LARGE": "Dieses Bild ist zu groß zur Verarbeitung.",
@@ -862,7 +863,9 @@
       "updates": "Updates",
       "error_alert": "Fehler & Alarme",
       "scan_guard": "Scan-Schutz",
-      "secrets": "Geheimnisse"
+      "secrets": "Geheimnisse",
+      "sharing": "Wer sieht wen",
+      "accounts": "Speicherlimit für neue Konten"
     },
     "keys": {
       "auth": {
@@ -949,6 +952,17 @@
         "passphrase_rate_limit": "Falsche Passphrasen pro Quelle und Zeitfenster",
         "passphrase_window_sec": "Passphrase-Zeitfenster (Sekunden)",
         "passphrase_lockout_sec": "Sperrdauer des Links (Sekunden)"
+      },
+      "sharing": {
+        "clients_find_all_staff": "Kunden finden alle Mitarbeiter",
+        "client_upload_retention_days": "Kunden-Uploads aufbewahren (Tage)",
+        "create_limit": "Neue Freigaben pro Person in 15 Minuten",
+        "create_limit_api_token": "Neue Freigaben über API-Token pro Person in 15 Minuten"
+      },
+      "accounts": {
+        "default_quota_client_gb": "Kunden (GB)",
+        "default_quota_employee_gb": "Mitarbeiter (GB)",
+        "default_quota_admin_gb": "Administratoren (GB)"
       }
     },
     "help": {
@@ -1022,6 +1036,17 @@
       "secrets": {
         "max_lifetime_days": "Beendet ein Geheimnis so lange nach dem Senden, auch eines, das nur mit Aufrufgrenze gesendet wurde - ein ungelesenes Geheimnis bleibt so nicht unbegrenzt auf dem Server.",
         "passphrase_max_failures": "Gilt, wenn falsche Passphrasen ein Geheimnis vernichten - von dir für alle Geheimnisse festgelegt oder von einem Absender für eines."
+      },
+      "sharing": {
+        "clients_find_all_staff": "Aus: Ein Kunde findet nur seine Kontakte - wer ihn eingeladen hat oder mit ihm in einer Gruppe ist. Ein: Ein Kunde findet alle Mitarbeiter und Administratoren über Name und E-Mail-Adresse. Das wirkt, wenn ein Kunde ein Secret sendet oder anfordert; Uploads gehen immer an die ganze Firma. Mitarbeiter finden in beiden Fällen alle Kunden.",
+        "client_upload_retention_days": "Wie lange die Firma aufbewahrt, was ein Kunde sendet, gezählt ab dem Moment, in dem die Dateien bereit sind. Der Kunde wird nicht gefragt und kann es nicht ändern; jeder Mitarbeiter kann einen einzelnen Upload auf dessen Seite verlängern oder beenden. Bei 0 bleiben Uploads, bis sie jemand beendet. Gilt für neue Uploads.",
+        "create_limit": "Wie viele Freigaben ein Konto innerhalb von 15 Minuten von Hand erstellen darf. Verhindert, dass ein übernommenes Konto andere mit Freigaben überflutet.",
+        "create_limit_api_token": "Dieselbe Grenze für Anfragen mit einem API-Token, getrennt gezählt. Erhöhe sie, wenn ein anderes System viele Freigaben auf einmal sendet, zum Beispiel Rechnungen am Monatsende."
+      },
+      "accounts": {
+        "default_quota_client_gb": "Das Speicherlimit, mit dem ein neues Kundenkonto startet. 0 bedeutet kein Limit. Bestehende Konten behalten ihren Wert; das Limit einer einzelnen Person wird auf deren Seite gesetzt.",
+        "default_quota_employee_gb": "Das Speicherlimit, mit dem ein neues Mitarbeiterkonto startet. 0 bedeutet kein Limit.",
+        "default_quota_admin_gb": "Das Speicherlimit, mit dem ein neues Administratorkonto startet. 0 bedeutet kein Limit."
       }
     },
     "reset_aria": "{name} auf Standardwert zurücksetzen ({default})",
@@ -1045,7 +1070,6 @@
     },
     "groups_heading": "Pflichtige Gruppen",
     "groups_help": "Mitglieder einer aktivierten Gruppe müssen 2FA aktivieren - zusätzlich zur Rollenliste.",
-    "groups_inbox": "Firmen-Postfach",
     "effects_heading": "Wirkung beim Speichern",
     "effect_redirect": "Betroffene Benutzer werden bei jeder Navigation auf /account/2fa/forced umgeleitet, bis sie die Einrichtung abgeschlossen haben.",
     "effect_recovery": "Wiederherstellungscodes umgehen die Anmeldung weiterhin einmalig, sodass ein registrierter Benutzer mit verlorenem Authenticator nicht ausgesperrt ist.",
@@ -1399,7 +1423,6 @@
     "users_label": "Bestimmte Benutzer",
     "users_placeholder": "Suche nach Name oder E-Mail …",
     "groups_label": "Gruppen-Mitgliedschaften",
-    "groups_inbox": "Firmen-Postfach",
     "saved_toast": "Öffentliche-Links-Richtlinie gespeichert.",
     "brute_force_title": "Passwort-Brute-Force",
     "brute_force_help": "Ein Link wird für alle Adressen gesperrt, sobald so viele falsche Passwörter im Zeitfenster von mindestens drei verschiedenen Adressen eintreffen; eine einzelne Adresse bekommt nur das Limit pro Adresse.",
@@ -1472,7 +1495,6 @@
     "users_label": "Bestimmte Benutzer",
     "users_placeholder": "Suche nach Name oder E-Mail …",
     "groups_label": "Gruppen-Mitgliedschaften",
-    "groups_inbox": "Firmen-Postfach",
     "saved_toast": "API-Token-Richtlinie gespeichert."
   },
   "admin_sso_list": {
@@ -1805,7 +1827,6 @@
     "invite_role_label": "Rolle",
     "invite_groups_label": "Zu Gruppen hinzufügen",
     "invite_groups_help": "Mitgliedschaften werden gesetzt, sobald die Einladung angenommen wird.",
-    "invite_groups_inbox": "Firmen-Postfach",
     "invite_create_direct": "Konto jetzt erstellen (Einladungs-E-Mail überspringen)",
     "invite_password_label": "Passwort",
     "invite_password_help": "Mindestens 12 Zeichen. Teile es sicher mit der Person - sie kann es später unter Konto ändern.",
@@ -1937,7 +1958,20 @@
     "erase_preflight_shares": "{created} von dieser Person erstellte Freigabe(n) werden widerrufen; {received} empfangene Freigabe(n) werden anonymisiert.",
     "change_email_old_link_eyebrow": "Bestätigungslink für die ALTE Adresse",
     "change_email_old_link_help": "Im Modus \"beide bestätigen\" müssen BEIDE Links geöffnet werden. Die Änderung wird erst wirksam, wenn auch die alte Adresse bestätigt ist.",
-    "erase_preflight_secrets": "{n} von ihr/ihm gesendetes Geheimnis wird gelöscht. | {n} von ihr/ihm gesendete Geheimnisse werden gelöscht."
+    "erase_preflight_secrets": "{n} von ihr/ihm gesendetes Geheimnis wird gelöscht. | {n} von ihr/ihm gesendete Geheimnisse werden gelöscht.",
+    "disable_help": "Beendet sofort die Sitzungen und API-Token dieser Person. Was sie gesendet hat, bleibt für die Empfänger verfügbar, und ihre öffentlichen Links funktionieren weiter: siehe „Noch draußen“ weiter unten.",
+    "live_heading": "Noch draußen ({n})",
+    "live_help": "Aktive Freigaben, die diese Person gesendet hat. Sie bleiben verfügbar, wenn das Konto deaktiviert wird.",
+    "live_links_note": "{n} davon kann über einen öffentlichen Link von jedem heruntergeladen werden, der den Link hat. | {n} davon können über einen öffentlichen Link von jedem heruntergeladen werden, der den Link hat.",
+    "live_end_all": "Alle beenden",
+    "live_end_confirm": "Alle {n} aktiven Freigaben von {name} beenden? Die Dateien werden gelöscht, die Empfänger verlieren den Zugriff und die öffentlichen Links funktionieren nicht mehr. Das lässt sich nicht rückgängig machen.",
+    "live_ended_toast": "{n} Freigabe beendet. | {n} Freigaben beendet.",
+    "live_files": "{n} Datei | {n} Dateien",
+    "live_until": "bis {date}",
+    "live_no_end": "kein Enddatum",
+    "live_link_pill": "öffentlicher Link",
+    "live_empty": "Nichts, was diese Person gesendet hat, ist noch aktiv.",
+    "live_more": "Die neuesten {shown} von {n} sind aufgelistet."
   },
   "admin_mail": {
     "intro": "Jede von file:Heron gesendete E-Mail wird hier mit ihrem Zustellergebnis erfasst. Einmal-Auth-Links (Passwort-Reset, Einladung, Verifizierung) werden gespeichert geschwärzt.",
@@ -2210,7 +2244,6 @@
     "remove": "Entfernen",
     "section_users": "Personen",
     "section_groups": "Gruppen",
-    "inbox_flag": "Sammelpostfach",
     "no_results": "Keine Treffer.",
     "section_external": "Ohne Konto",
     "external_option": "Download-Link an {email} senden",
@@ -2422,7 +2455,7 @@
     "failed": "Fehlgeschlagen"
   },
   "share_create": {
-    "client_audience_notice": "Dateien, die Sie hier senden, gehen an die gesamte Organisation: Alle Mitarbeitenden und Administratoren können sie sehen und herunterladen, ebenso Personen in Ihren gemeinsamen Gruppen.",
+    "client_audience_notice": "Dateien, die du hier sendest, gehen an die ganze Firma: Alle Mitarbeiter und Administratoren können sie sehen und herunterladen. Andere Kunden sehen sie nur, wenn dein Administrator das für eine deiner Gruppen so eingerichtet hat.",
     "eyebrow": "Verfassen",
     "title": "Neue Freigabe",
     "intro": {
@@ -2504,7 +2537,9 @@
         "done": "fertig",
         "error": "fehlgeschlagen: {error}"
       }
-    }
+    },
+    "client_kept_days": "Die Firma bewahrt deinen Upload {n} Tag auf. Danach wird er hier gelöscht. | Die Firma bewahrt deinen Upload {n} Tage auf. Danach wird er hier gelöscht.",
+    "client_kept_until_ended": "Die Firma bewahrt deinen Upload auf, bis ihn dort jemand beendet."
   },
   "share_detail": {
     "eyebrow": {
@@ -2618,8 +2653,6 @@
     "name_label": "Name",
     "name_placeholder": "z. B. customer-acme",
     "description_label": "Beschreibung",
-    "is_inbox_label": "Als Sammelpostfach markieren",
-    "is_inbox_help": "Clients können diese Gruppe als Empfänger eingehender Freigaben wählen.",
     "create_submit": "Erstellen",
     "created_toast": "Gruppe erstellt.",
     "kind_normal": "Team",
@@ -2630,7 +2663,10 @@
       "created": "Erstellt"
     },
     "empty_title": "Noch keine Gruppen.",
-    "empty_subtitle": "Erstelle eine, um Empfänger zu organisieren."
+    "empty_subtitle": "Erstelle eine, um Empfänger zu organisieren.",
+    "see_uploads_label": "Mitglieder sehen die Uploads der anderen",
+    "see_uploads_help": "Aus: Den Upload eines Kunden sieht nur die Firma. Ein: Die Kunden in dieser Gruppe sehen auch, was die anderen Kunden der Gruppe an die Firma senden, mit Name und E-Mail-Adresse des Absenders, und können es herunterladen. Gedacht für die Personen eines Kunden; für eine breite Gruppe wie „alle Kunden“ ausgeschaltet lassen.",
+    "see_uploads_flag": "Mitglieder sehen Uploads"
   },
   "admin_group_detail": {
     "members_heading": "Mitglieder ({n})",
@@ -3472,7 +3508,7 @@
     "enabled_label": "Geheimnisse einschalten",
     "enabled_help": "Standardmäßig aus. Ausschalten verhindert neue Geheimnisse; bestehende bleiben lesbar, bis sie enden.",
     "send_title": "Wer Geheimnisse senden darf",
-    "send_help": "An Personen mit Konto. Ein Kunde erreicht immer nur die Mitarbeiter, mit denen er verbunden ist.",
+    "send_help": "An Personen mit Konto. Ein Kunde erreicht nur seine Kontakte, außer „Kunden finden alle Mitarbeiter“ ist unter Dateien & Übertragung eingeschaltet.",
     "external_title": "Wer sie außerhalb der Organisation senden darf",
     "external_help": "An eine E-Mail-Adresse ohne Konto oder als Link. Nie ein Kunde.",
     "mode": {

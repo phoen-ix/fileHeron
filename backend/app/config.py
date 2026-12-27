@@ -79,6 +79,15 @@ class Settings(BaseSettings):
     # How long an invitation link stays valid. It was a fixed 24 hours, which an
     # invitation sent on a Friday afternoon did not survive.
     INVITE_TTL_HOURS: int = 168
+    # Who sees whom, and what a new account starts with. All admin-tunable.
+    CLIENTS_FIND_ALL_STAFF: bool = False
+    CLIENT_UPLOAD_RETENTION_DAYS: int = 30  # 0 = until someone ends it
+    QUOTA_DEFAULT_CLIENT_GB: int = 5  # 0 = unlimited
+    QUOTA_DEFAULT_EMPLOYEE_GB: int = 0
+    QUOTA_DEFAULT_ADMIN_GB: int = 0
+    # New shares per account in 15 minutes; an API token has its own, higher cap.
+    SHARE_CREATE_LIMIT: int = 60
+    SHARE_CREATE_LIMIT_API_TOKEN: int = 600
 
     # --- Operational retention (operational audit Wave 3) --------------------
     # The prune_history cron deletes rows older than these windows. Audit log

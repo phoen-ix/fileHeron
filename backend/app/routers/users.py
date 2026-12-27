@@ -12,7 +12,7 @@ Phase 4 model:
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import or_, select
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ..dependencies import get_db, require_scope
@@ -27,6 +27,7 @@ from ..schemas.user import (
     UserSearchItem,
     UserSearchResponse,
 )
+from ..services import connection as connection_svc
 from ..utils.like import LIKE_ESCAPE, contains
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -60,23 +61,11 @@ def search(
     # keystroke to hand back at most 50 of them.
     query = db.query(User).filter(User.is_disabled.is_(False), User.id != me.id)
 
-    if me.role == UserRole.employee:
-        # Employees see all employees/admins (small team, no privacy issue)
-        # plus their connected clients.
-        connected_clients = select(ClientEmployeeConnection.client_user_id).where(
-            ClientEmployeeConnection.employee_user_id == me.id
-        )
-        query = query.filter(
-            or_(
-                User.role.in_([UserRole.employee, UserRole.admin]),
-                User.id.in_(connected_clients),
-            )
-        )
-    elif me.role == UserRole.client:
-        connected_employees = select(ClientEmployeeConnection.employee_user_id).where(
-            ClientEmployeeConnection.client_user_id == me.id
-        )
-        query = query.filter(User.id.in_(connected_employees))
+    # Staff find everyone: every colleague and every client (an employee was
+    # held to the clients they were connected to, and could not find another
+    # by the full address). A client finds the staff they may address.
+    if me.role == UserRole.client:
+        query = query.filter(User.id.in_(connection_svc.staff_a_client_may_address(db, me.id)))
 
     if q.strip():
         like = contains(q.strip())

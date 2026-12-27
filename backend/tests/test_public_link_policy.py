@@ -52,7 +52,6 @@ def _make_group(db, name: str) -> Group:
     g = Group(
         name=name,
         name_normalized=name.lower(),
-        is_company_inbox=False,
         created_by_id=1,
     )
     db.add(g)

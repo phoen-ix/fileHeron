@@ -223,6 +223,13 @@ class Keys:
     DOWNLOAD_RESUME_CREDIT_HOURS = "downloads.resume_credit_hours"
     HIBP_ENABLED = "security.hibp_enabled"
     INVITE_TTL_HOURS = "security.invite_ttl_hours"
+    CLIENTS_FIND_ALL_STAFF = "sharing.clients_find_all_staff"
+    CLIENT_UPLOAD_RETENTION_DAYS = "sharing.client_upload_retention_days"
+    SHARE_CREATE_LIMIT = "sharing.create_limit"
+    SHARE_CREATE_LIMIT_API_TOKEN = "sharing.create_limit_api_token"
+    QUOTA_DEFAULT_CLIENT_GB = "accounts.default_quota_client_gb"
+    QUOTA_DEFAULT_EMPLOYEE_GB = "accounts.default_quota_employee_gb"
+    QUOTA_DEFAULT_ADMIN_GB = "accounts.default_quota_admin_gb"
     APP_NAME = "branding.app_name"
     # Site branding (v1.31.0): an admin-uploaded logo + where it shows + an
     # optional link. Logo bytes live in the storage backend; these keep the

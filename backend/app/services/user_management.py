@@ -20,6 +20,7 @@ from ..models.user import User, UserRole
 from ..utils.columns import declared_width
 from ..utils.like import LIKE_ESCAPE, contains
 from ..utils.timeutil import utc_now
+from . import quota as quota_svc
 from .audit import record_audit_event
 
 logger = logging.getLogger("fileheron.user_management")
@@ -356,6 +357,7 @@ async def create_user_as_admin(
         email_verified=True,
         is_disabled=False,
         created_by_id=actor.id,
+        quota_bytes=quota_svc.default_for_new_account(db, target_role),
     )
     db.add(user)
     try:

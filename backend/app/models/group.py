@@ -1,11 +1,13 @@
 """Groups - user-defined collections of users used as share recipients.
 
-A group whose `is_company_inbox` flag is true is treated as a landing zone
-that any client connected to the org can target with an inbound share. The
-typical setup is one such group called e.g. "incoming-from-clients".
+Staff send to a group; everyone in it receives the share. A client addresses
+no group: a client's upload goes to the whole company. Whether the CLIENTS of a
+group also see each other's uploads is the group's `members_see_uploads`, off
+unless an admin turns it on.
 
-Phase 4 introduces this; earlier phases stored a NULL recipient_group_id
-on share_recipients, kept for forward compatibility.
+`is_company_inbox` decides nothing any more and is on no page and in no API
+answer. The column stays for one more release, because a Rollback starts the
+previous release on this schema and its model writes the column.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -47,6 +50,7 @@ class Group(Base):
     name_normalized: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_company_inbox: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
+    members_see_uploads: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
     created_by_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utc_now)

@@ -1,7 +1,10 @@
 """Client ↔ employee connections.
 
-A connection exists when a client and an employee can address each other in
-shares. Two flavors live in the same table, distinguished by `source`:
+A connection says which staff a client works with: the people a client finds
+when they send a secret or ask for one (`staff_a_client_may_address`), unless
+the admin opened that to the whole staff. It no longer limits staff - every
+employee reaches every client. Two flavors live in the same table,
+distinguished by `source`:
 
 - `invite` - set when an employee/admin invites a client. **Sticky:** stays
   forever (until explicit erasure flow), since the invite is the original
@@ -9,8 +12,7 @@ shares. Two flavors live in the same table, distinguished by `source`:
 - `shared_group` - set whenever a client and an employee share at least one
   group. **Dynamic:** disappears as soon as the last shared group is left.
 
-Both rows can coexist for the same pair; the recipient-search ACL is the
-union (any source = connected).
+Both rows can coexist for the same pair; any source = connected.
 
 The two callers are:
 - `consume_invite` flow → `record_invite_connection`.
@@ -28,6 +30,18 @@ from ..models.client_employee_connection import (
 )
 from ..models.group_member import GroupMember
 from ..models.user import User, UserRole
+
+
+def staff_a_client_may_address(db: Session, client_id: int):
+    """A SELECT of the staff ids a client finds and may address - the ONE
+    definition, read by the recipient search and by the secrets rule. Their
+    contacts, unless the admin's switch (`sharing.clients_find_all_staff`)
+    opens it to every employee and admin."""
+    from . import settings_registry
+
+    if settings_registry.effective(db, settings_registry.K.CLIENTS_FIND_ALL_STAFF):
+        return select(User.id).where(User.role.in_([UserRole.employee, UserRole.admin]))
+    return select(ClientEmployeeConnection.employee_user_id).where(ClientEmployeeConnection.client_user_id == client_id)
 
 
 def _classify_pair(a: User, b: User) -> tuple[int, int] | None:

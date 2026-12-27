@@ -45,6 +45,9 @@ export interface MeResponse {
    * checkbox on the create-share form. Sourced from the kv
    * `share.notify_recipients_default` (admin-editable). */
   share_notify_recipients_default: boolean;
+  /** Days the company keeps what a client sends (0 = until someone ends it).
+   *  A client's upload form states it; absent from a server before v2.41.0. */
+  client_upload_retention_days?: number;
   /** v1.13.0: whether self-service email change is enabled
    * (`email_change.self_service`). The Account page hides the
    * "Change email" block when false. */
@@ -229,10 +232,13 @@ export interface GroupResponse {
   id: number;
   name: string;
   description: string | null;
-  is_company_inbox: boolean;
+  /** Whether the group's clients see each other's uploads. Off unless an
+   *  admin turns it on. */
+  members_see_uploads: boolean;
   created_at: string;
   created_by_id: number;
-  member_count: number;
+  /** null to a client: a group's size is not theirs to know. */
+  member_count: number | null;
 }
 
 export interface GroupMemberItem {
@@ -254,13 +260,13 @@ export interface GroupListResponse {
 export interface CreateGroupRequest {
   name: string;
   description?: string | null;
-  is_company_inbox?: boolean;
+  members_see_uploads?: boolean;
 }
 
 export interface UpdateGroupRequest {
   name?: string;
   description?: string | null;
-  is_company_inbox?: boolean;
+  members_see_uploads?: boolean;
 }
 
 /* Shares */
@@ -295,7 +301,6 @@ export interface FileInShareResponse {
 export interface GroupRecipientRef {
   id: number;
   name: string;
-  is_company_inbox: boolean;
 }
 
 export interface InlinePublicLinkResult {
@@ -347,6 +352,11 @@ export interface ShareResponse {
    *  false for an approver while "approvers may open files" is off. Gates the
    *  page's Download / Preview / ZIP. */
   viewer_can_fetch_files?: boolean;
+  /** May this viewer move the expiry / download limit, and end the share now?
+   *  For a client's upload that is every employee and admin; the client may
+   *  only end it. Absent from a server before v2.41.0 (owner or admin then). */
+  viewer_can_change_lifetime?: boolean;
+  viewer_can_end?: boolean;
   /** Set for the owner, admins and approvers when a public link is attached.
    *  Never carries the URL - it exists so an approver can see that approving
    *  this share also publishes a world-readable link. */
@@ -1190,12 +1200,35 @@ export interface UpdateHomePageSettingsRequest {
   enabled: boolean;
 }
 
+/* What a person has sent that is still out (admin user page). */
+
+export interface LiveShareItem {
+  id: string;
+  subject: string;
+  kind: ShareKind;
+  created_at: string;
+  expires_at: string | null;
+  file_count: number;
+  has_public_link: boolean;
+}
+
+export interface LiveSharesResponse {
+  /** At most 100; `total` and `with_public_link` count all of them. */
+  items: LiveShareItem[];
+  total: number;
+  with_public_link: number;
+}
+
+export interface EndSharesResponse {
+  ended: number;
+  failed: number;
+}
+
 /* Admin 2FA enforcement policy (post-Phase 10) */
 
 export interface RequiredGroupRef {
   id: number;
   name: string;
-  is_company_inbox: boolean;
 }
 
 export interface TwofaPolicyResponse {

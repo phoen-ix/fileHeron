@@ -95,6 +95,9 @@ def _me_response(db: Session, user: User) -> MeResponse:
     me_resp.share_notify_recipients_default = settings_svc.get_bool(
         db, settings_svc.Keys.SHARE_NOTIFY_RECIPIENTS_DEFAULT, default=True
     )
+    me_resp.client_upload_retention_days = settings_registry.effective(
+        db, settings_registry.K.CLIENT_UPLOAD_RETENTION_DAYS
+    )
     me_resp.file_preview_enabled = settings_svc.get_bool(db, settings_svc.Keys.FILE_PREVIEW_ENABLED, default=True)
     from ..services import share_approval as share_approval_svc
 
@@ -503,26 +506,15 @@ async def create_invite(
 
         policy_gate.assert_ids_exist(db, user_ids=[], group_ids=initial_group_ids)
 
-        # Existence is not authority. Group membership is resolved LIVE by
+        # Existence is not authority: group membership is resolved LIVE by
         # services/share.py::is_authorized_to_download, so seeding an account
         # into a group instantly grants it byte access to every active share
-        # targeted at that group. Adding members is otherwise admin-only
-        # (POST /api/groups/{id}/members), and the send side already refuses an
-        # employee targeting a group they don't belong to (GROUP_NOT_MEMBER in
-        # share.py::_validate_outbound_targets) - the invite path was the back
-        # door around both (audit 2026-07-30). Mirror the same rule here.
-        if user.role != UserRole.admin:
-            from ..services.share import _user_group_ids
-
-            own_groups = set(_user_group_ids(db, user.id))
-            forbidden = [gid for gid in initial_group_ids if gid not in own_groups]
-            if forbidden:
-                raise AppError(
-                    403,
-                    "GROUP_NOT_MEMBER",
-                    "You can only add invitees to groups you're a member of.",
-                    details={"forbidden_group_ids": forbidden},
-                )
+        # targeted at that group (audit 2026-07-30). An employee was therefore
+        # held to their own groups. They now look after any customer, so a
+        # client they invite may go into any group (owner's decision,
+        # 2026-12-27); the invitation is audited with its groups. What keeps
+        # this from seeding a COLLEAGUE into a team is `invite_svc.may_invite`
+        # above: an employee invites clients only.
 
     record, plaintext = invite_svc.create_invite(
         db,

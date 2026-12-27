@@ -108,7 +108,6 @@ def test_demote_employee_repopulates_new_slot_shared_group_rows(make_user, db):
         actor=admin,
         name="team",
         description=None,
-        is_company_inbox=False,
     )
     db.commit()
     for u in (alice, bob, charlie):

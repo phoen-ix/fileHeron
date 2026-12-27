@@ -28,8 +28,9 @@ def world(db, client, monkeypatch, tmp_path) -> World:
 
 @pytest.fixture
 def org(world):
-    """Two employees with a client each, a client nobody is connected to, and
-    two accounts that must never turn up anywhere."""
+    """Two employees with a client each (a client's contacts are the staff
+    connected to them), a client nobody is connected to, and two accounts that
+    must never turn up anywhere."""
     w = world
     w.person("admin", ADMIN)
     w.person("anna", EMPLOYEE)
@@ -65,22 +66,71 @@ async def test_a_search_finds_only_the_people_one_may_address(org):
         # an admin or employee they have nothing to do with.
         "carl": {"Anna"},
         "emil": set(),
-        # An employee: every colleague, and their own clients only.
-        "anna": {"Admin", "Ben", "Carl"},
-        "ben": {"Admin", "Anna", "Dora"},
-        # An admin: everyone who has an active account.
+        # Staff: everyone who has an active account - every colleague and
+        # every client, also one they never worked with (an employee was held
+        # to their own clients and could not step in for a colleague).
+        "anna": {"Admin", "Ben", "Carl", "Dora", "Emil"},
+        "ben": {"Admin", "Anna", "Carl", "Dora", "Emil"},
         "admin": {"Anna", "Ben", "Carl", "Dora", "Emil"},
     }
     # Typing a name one may not see finds nothing - it is not a way to check
     # that the account exists.
     assert await _found(w, "carl", "dora") == set()
     assert await _found(w, "carl", "ben@test.local") == set()
-    assert await _found(w, "anna", "emil") == set()
-    assert await _found(w, "admin", "fired") == set()
-    assert await _found(w, "admin", "erased") == set()
+    assert await _found(w, "carl", "admin") == set()
+    # An employee finds a client they are not connected to, by name and by the
+    # full address.
+    assert await _found(w, "anna", "emil") == {"Emil"}
+    assert await _found(w, "anna", "dora@test.local") == {"Dora"}
+    for staff in ("anna", "admin"):
+        assert await _found(w, staff, "fired") == set()
+        assert await _found(w, staff, "erased") == set()
 
     hit = (await w.get("carl", "/api/users/search", params={"q": "ann"})).json()["items"]
     assert hit == [{"user_id": w["anna"].id, "display_name": "Anna", "email": "anna@test.local", "role": "employee"}]
+
+
+@pytest.mark.asyncio
+async def test_the_admin_may_open_the_whole_staff_to_clients(org):
+    """One switch for the instance (`sharing.clients_find_all_staff`), off unless
+    set: on, a client finds every employee and admin - and may send them a
+    secret - and still no other client and no closed account."""
+    from datetime import timedelta
+
+    from app.utils.timeutil import utc_now
+
+    w = org
+    w.setting(K.SECRETS_ENABLED, "true")
+
+    async def secret_to(who: str, to: str) -> str | int:
+        r = await w.post(
+            who,
+            "/api/secrets",
+            json={
+                "content": "correct horse battery staple",
+                "label": "VPN",
+                "max_views": 1,
+                "view_scope": "per_person",
+                "expires_at": (utc_now() + timedelta(days=7)).isoformat(),
+                "recipients": {"user_ids": [w[to].id], "group_ids": [], "emails": []},
+                "create_link": False,
+            },
+        )
+        return r.json()["code"] if r.status_code >= 400 else r.status_code
+
+    assert await _found(w, "carl") == {"Anna"}
+    assert await _found(w, "emil") == set()
+    assert await secret_to("carl", "anna") == 201
+    assert await secret_to("carl", "ben") == "RECIPIENT_NOT_CONNECTED"
+
+    w.setting(K.CLIENTS_FIND_ALL_STAFF, "true")
+    assert await _found(w, "carl") == {"Admin", "Anna", "Ben"}
+    assert await _found(w, "emil") == {"Admin", "Anna", "Ben"}
+    assert await _found(w, "carl", "dora") == set()
+    assert await _found(w, "carl", "fired") == set()
+    assert await secret_to("carl", "ben") == 201
+    assert await secret_to("emil", "admin") == 201
+    assert await secret_to("carl", "dora") == "RECIPIENT_NOT_CONNECTED"
 
 
 @pytest.mark.asyncio
@@ -107,11 +157,11 @@ async def test_my_connections_are_mine_and_leave_out_closed_accounts(org):
 
 
 @pytest.mark.asyncio
-async def test_a_group_is_named_to_its_members_its_addressers_and_admins(org):
+async def test_a_group_is_named_to_its_members_to_staff_and_to_admins(org):
     w = org
     admin = w["admin"]
     project = w.group("Project", w["anna"], w["carl"], by=admin)
-    w.group("Front desk", w["ben"], by=admin, inbox=True)
+    w.group("Front desk", w["ben"], by=admin)
     w.group("Board", admin, by=admin)
 
     async def names(who: str, url: str) -> set[str]:
@@ -122,13 +172,15 @@ async def test_a_group_is_named_to_its_members_its_addressers_and_admins(org):
     everyone = ("anna", "ben", "carl", "emil", "admin")
     addressable = {who: await names(who, "/api/groups/recipient-targets") for who in everyone}
     assert addressable == {
-        # Staff: their own groups, and every company inbox.
-        "anna": {"Project", "Front desk"},
-        "ben": {"Front desk"},
-        # A client: company inboxes only - not even their own project group.
-        "carl": {"Front desk"},
-        "emil": {"Front desk"},
+        # Staff send to every group, whether they are in it or not.
+        "anna": {"Project", "Front desk", "Board"},
+        "ben": {"Project", "Front desk", "Board"},
         "admin": {"Project", "Front desk", "Board"},
+        # A client addresses no group - their uploads go to the company - and
+        # is told of none: the answer once listed the staff teams and their
+        # sizes to any client who asked (2026-12-27).
+        "carl": set(),
+        "emil": set(),
     }
     mine = {who: await names(who, "/api/groups/mine") for who in everyone}
     assert mine == {
@@ -138,6 +190,15 @@ async def test_a_group_is_named_to_its_members_its_addressers_and_admins(org):
         "emil": set(),
         "admin": {"Board"},
     }
+
+    # How many people a group holds is told to staff, never to a client: a
+    # client in "All clients" read the size of the customer base off it.
+    def counts(r) -> dict:
+        return {g["name"]: g["member_count"] for g in r.json()["items"]}
+
+    assert counts(await w.get("carl", "/api/groups/mine")) == {"Project": None}
+    assert counts(await w.get("anna", "/api/groups/mine")) == {"Project": 2}
+    assert counts(await w.get("anna", "/api/groups/recipient-targets")) == {"Project": 2, "Front desk": 1, "Board": 1}
 
     # Who is IN a group is the admin's to see: the member list carries every
     # member's address and role.
@@ -154,11 +215,11 @@ async def test_a_group_is_named_to_its_members_its_addressers_and_admins(org):
 
 
 @pytest.mark.asyncio
-async def test_a_share_can_be_addressed_only_to_people_and_groups_one_may_reach(org):
+async def test_staff_address_a_share_to_anyone_and_a_client_to_no_one(org):
     w = org
     admin = w["admin"]
     project = w.group("Project", w["anna"], w["carl"], by=admin)
-    desk = w.group("Front desk", w["ben"], by=admin, inbox=True)
+    desk = w.group("Front desk", w["ben"], by=admin)
     board = w.group("Board", admin, by=admin)
 
     async def send(who: str, *, users=(), groups=()) -> str | int:
@@ -179,19 +240,25 @@ async def test_a_share_can_be_addressed_only_to_people_and_groups_one_may_reach(
         "someone else's client": await send("anna", users=("dora",)),
         "a client nobody is connected to": await send("anna", users=("emil",)),
         "her own group": await send("anna", groups=(project,)),
-        "a company inbox she is not in": await send("anna", groups=(desk,)),
-        "a group she is not in": await send("anna", groups=(board,)),
+        "a group she is not in": await send("anna", groups=(desk,)),
+        "the admins' group": await send("anna", groups=(board,)),
         "an admin, to anyone": await send("admin", users=("emil",), groups=(board,)),
+        "a closed account": await send("anna", users=("fired",)),
     } == {
         "her own client": 201,
         "a colleague": 201,
-        "someone else's client": "RECIPIENT_NOT_CONNECTED",
-        "a client nobody is connected to": "RECIPIENT_NOT_CONNECTED",
+        "someone else's client": 201,
+        "a client nobody is connected to": 201,
         "her own group": 201,
-        "a company inbox she is not in": 201,
-        "a group she is not in": "GROUP_NOT_MEMBER",
+        "a group she is not in": 201,
+        "the admins' group": 201,
         "an admin, to anyone": 201,
+        "a closed account": "RECIPIENT_NOT_FOUND",
     }
+    # Sending to a group is not reading what it received: the share she sent
+    # is hers, what others sent to that group stays with its members.
+    theirs = w.share(admin, groups=(board,), subject="Board minutes")
+    assert await w.code("anna", f"/api/shares/{theirs.id}") == "FORBIDDEN"
 
     # A client names no recipients: whatever they send goes to the company.
     r = await w.post(
@@ -323,7 +390,7 @@ async def test_a_secret_is_addressed_like_a_share_and_its_roster_is_the_senders(
 
     w = org
     w.setting(K.SECRETS_ENABLED, "true")
-    desk = w.group("Front desk", w["ben"], w["dora"], by=w["admin"], inbox=True)
+    desk = w.group("Front desk", w["ben"], w["dora"], by=w["admin"])
 
     async def post(who: str, *, users=(), groups=()) -> str | int:
         r = await w.post(
@@ -351,19 +418,18 @@ async def test_a_secret_is_addressed_like_a_share_and_its_roster_is_the_senders(
         "a client to someone else's employee": await post("carl", users=("ben",)),
         "a client to a group": await post("carl", groups=(desk,)),
         "an employee to someone else's client": await post("anna", users=("dora",)),
-        "an employee to a company inbox": await post("anna", groups=(desk,)),
+        "an employee to a group she is not in": await post("anna", groups=(desk,)),
     } == {
         "a client to their employee": 201,
         "a client to another client": "RECIPIENT_NOT_CONNECTED",
         "a client to someone else's employee": "RECIPIENT_NOT_CONNECTED",
         "a client to a group": "SECRET_RECIPIENT_NOT_ALLOWED",
-        "an employee to someone else's client": "RECIPIENT_NOT_CONNECTED",
-        "an employee to a company inbox": 201,
+        "an employee to someone else's client": 201,
+        "an employee to a group she is not in": 201,
     }
 
-    # The sender follows who has read it, so they see the group's members -
-    # also a member they could not have addressed on their own. A member sees
-    # no one else.
+    # The sender follows who has read it, so they see the group's members. A
+    # member sees no one else.
     sid = send(w.db, w["anna"], groups=(desk,)).secret.id
     (entry,) = (await w.get("anna", f"/api/secrets/{sid}")).json()["recipients"]
     assert sorted(m["user"]["display_name"] for m in entry["members"]) == ["Ben", "Dora"]

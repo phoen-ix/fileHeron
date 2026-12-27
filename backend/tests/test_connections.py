@@ -63,7 +63,7 @@ async def test_invite_source_persists_after_shared_group_loss(make_user, db):
 
     # Seed both: invite + shared_group via a temporary group.
     connection_svc.record_invite_connection(db, inviter=employee, invitee=client_user)
-    g = group_svc.create_group(db, actor=admin, name="tmp", description=None, is_company_inbox=False)
+    g = group_svc.create_group(db, actor=admin, name="tmp", description=None)
     db.commit()
     group_svc.add_member(db, actor=admin, group=g, user=employee)
     group_svc.add_member(db, actor=admin, group=g, user=client_user)

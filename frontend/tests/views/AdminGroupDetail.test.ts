@@ -44,7 +44,7 @@ const group = () => ({
   id: 3,
   name: 'Design',
   description: null,
-  is_company_inbox: false,
+  members_see_uploads: false,
   member_count: members.length,
   members: members.map((m) => ({ ...m, joined_at: '2026-11-01T10:00:00' })),
 });
@@ -176,7 +176,7 @@ describe('AdminGroupDetail edit', () => {
     await flushPromises();
 
     expect(api.updateGroup.mock.calls).toEqual([
-      [3, { name: 'Design', description: 'the real one', is_company_inbox: false }],
+      [3, { name: 'Design', description: 'the real one', members_see_uploads: false }],
     ]);
   });
 

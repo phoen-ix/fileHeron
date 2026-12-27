@@ -38,12 +38,11 @@ def enable(db, **extra: str) -> None:
         setting(db, key, value)
 
 
-def group_with(db, owner: User, *members: User, name: str = "Ops", inbox: bool = False) -> Group:
+def group_with(db, owner: User, *members: User, name: str = "Ops") -> Group:
     g = Group(
         name=name,
         name_normalized=name.lower(),
         created_by_id=owner.id,
-        is_company_inbox=inbox,
     )
     db.add(g)
     db.flush()

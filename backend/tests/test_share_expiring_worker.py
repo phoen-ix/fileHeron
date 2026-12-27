@@ -139,3 +139,55 @@ async def test_extending_the_expiry_rearms_the_warning(make_user, db, monkeypatc
     share_svc.update_share_expiry(db, user=sender, share=share, new_expires_at=_now() + timedelta(hours=24, minutes=15))
     db.commit()
     assert (await share_expiring_24h_warning(None))["notified_shares"] == 1
+
+
+@pytest.mark.asyncio
+async def test_group_members_and_staff_are_told_in_the_bell_and_only_named_people_are_mailed(
+    make_user, db, monkeypatch
+):
+    """A group's members were told nothing (a 50-member group would have been 50
+    mails), and when a client's upload was about to end nobody in the company
+    heard of it. Both are told in the bell now; mail still goes only to the
+    sender and to people addressed by name."""
+    from app.models.group import Group
+    from app.models.group_member import GroupMember
+
+    sender = make_user(email="hr@test.local", role=UserRole.employee)
+    named = make_user(email="named@test.local", role=UserRole.client)
+    member = make_user(email="member@test.local", role=UserRole.client)
+    named_and_member = make_user(email="both@test.local", role=UserRole.client)
+    gone = make_user(email="gone@test.local", role=UserRole.client)
+    gone.is_disabled = True
+    outsider = make_user(email="outsider@test.local", role=UserRole.client)
+    g = Group(name="Customer", name_normalized="customer", created_by_id=sender.id)
+    db.add(g)
+    db.flush()
+    for u in (member, named_and_member, gone):
+        db.add(GroupMember(group_id=g.id, user_id=u.id))
+    soon = _now() + timedelta(hours=24, minutes=15)
+    out = _make_share(db, sender, named.id, soon)
+    db.add(ShareRecipient(share_id=out.id, recipient_user_id=named_and_member.id))
+    db.add(ShareRecipient(share_id=out.id, recipient_group_id=g.id))
+    upload = Share(created_by_id=named.id, kind=ShareKind.inbound, expires_at=soon, state=ShareState.active)
+    db.add(upload)
+    db.commit()
+
+    told: dict[str, dict[str, bool]] = {out.id: {}, upload.id: {}}
+
+    def record(db, *, user, link_url, email_to=None, **kw):
+        told[link_url.rsplit("/", 1)[1]][user.email] = email_to is not None
+
+    monkeypatch.setattr("app.services.notification.dispatch", record)
+    monkeypatch.setattr("app.workers.share_expiring.SessionLocal", lambda: db)
+
+    assert (await share_expiring_24h_warning(None))["notified_shares"] == 2
+
+    # True = mailed (and in the bell), False = the bell only.
+    assert told[out.id] == {
+        "hr@test.local": True,
+        "named@test.local": True,
+        "both@test.local": True,
+        "member@test.local": False,
+    }
+    assert told[upload.id] == {"named@test.local": True, "hr@test.local": False}
+    assert outsider.email not in told[out.id] and gone.email not in told[out.id]

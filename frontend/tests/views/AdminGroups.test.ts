@@ -62,6 +62,32 @@ describe('AdminGroups create form', () => {
     expect((w.find('.create-form input[type="text"]').element as HTMLInputElement).value).toBe('');
   });
 
+  /* Whether a group's clients see each other's uploads is the admin's choice
+   * per group, off unless made: sharing any group used to be enough, so one
+   * broad group showed every client every other client's uploads. */
+  it('creates a group closed unless the admin ticks that its members see uploads', async () => {
+    api.createGroup.mockResolvedValue({ data: {} });
+    const w = await mountPage();
+    await byText(w, en.admin_groups.new_group).trigger('click');
+    expect(w.text()).toContain(en.admin_groups.see_uploads_help);
+    const box = w.get<HTMLInputElement>('[data-testid="group-see-uploads"]');
+    expect(box.element.checked).toBe(false);
+    await w.find('.create-form input[type="text"]').setValue('All clients');
+    await w.find('.create-form').trigger('submit');
+    await flushPromises();
+
+    await byText(w, en.admin_groups.new_group).trigger('click');
+    await w.find('.create-form input[type="text"]').setValue('Customer 167');
+    await w.get('[data-testid="group-see-uploads"]').setValue(true);
+    await w.find('.create-form').trigger('submit');
+    await flushPromises();
+
+    expect(api.createGroup.mock.calls.map((c) => c[0] as Record<string, unknown>)).toEqual([
+      { name: 'All clients', description: null, members_see_uploads: false },
+      { name: 'Customer 167', description: null, members_see_uploads: true },
+    ]);
+  });
+
   it('creates two groups in a row', async () => {
     api.createGroup.mockResolvedValue({ data: {} });
     const w = await mountPage();

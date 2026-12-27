@@ -78,7 +78,6 @@ const labels = computed(() => ({
   users: t('admin_public_link_policy.users_label'),
   usersPlaceholder: t('admin_public_link_policy.users_placeholder'),
   groups: t('admin_public_link_policy.groups_label'),
-  inbox: t('admin_public_link_policy.groups_inbox'),
 }));
 </script>
 

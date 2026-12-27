@@ -64,6 +64,11 @@ class MeResponse(APIBaseModel):
     # this to pre-check the checkbox; the sender can still override
     # per share.
     share_notify_recipients_default: bool = True
+    # How many days the company keeps what a client sends it (kv
+    # `sharing.client_upload_retention_days`, admin-editable; 0 = until
+    # someone ends it). A client is not asked for an expiry: the upload form
+    # states this instead.
+    client_upload_retention_days: int = 30
     # Whether self-service email change is enabled (kv
     # `email_change.self_service`, admin-editable). When False the SPA
     # hides the "Change email" block on the Account page. Admin-initiated

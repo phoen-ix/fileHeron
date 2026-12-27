@@ -21,10 +21,10 @@ Rules that hold across both modules:
   member of a recipient group when it was sent AND still are. The sender never
   is. `secret_user_states` holds one row per such person from the moment of
   sending, so every counter is a conditional UPDATE, never an insert race.
-- Clients can only send to employees they are connected to: no groups, no
-  addresses, no link. Email addresses are never looked up (an answer of "this
-  address has an account" would tell the sender that a client exists) - the
-  same rule as recipients without an account on shares.
+- Clients can only send to the staff they may address
+  (`connection.staff_a_client_may_address`: their contacts, or everyone if the
+  admin opened that): no groups, no addresses, no link. Email addresses are
+  never looked up - the same rule as recipients without an account on shares.
 """
 
 from __future__ import annotations
@@ -40,7 +40,6 @@ from sqlalchemy.orm import Session, contains_eager
 from ..config import settings
 from ..middleware.errors import AppError
 from ..models.audit_log import AuditEventType
-from ..models.client_employee_connection import ClientEmployeeConnection
 from ..models.group import Group
 from ..models.group_member import GroupMember
 from ..models.notification import NotificationCategory
@@ -515,15 +514,6 @@ def normalise_expiry(expires_at: datetime | None) -> datetime | None:
     return to_naive_utc(expires_at)
 
 
-def _connected_employee_ids(db: Session, client_id: int) -> set[int]:
-    return {
-        uid
-        for (uid,) in db.query(ClientEmployeeConnection.employee_user_id)
-        .filter(ClientEmployeeConnection.client_user_id == client_id)
-        .distinct()
-    }
-
-
 def validate_recipients(
     db: Session, sender: User, user_ids: list[int], group_ids: list[int]
 ) -> tuple[list[User], list[Group]]:
@@ -551,16 +541,18 @@ def validate_recipients(
                 "SECRET_RECIPIENT_NOT_ALLOWED",
                 "You can send a secret only to the people you work with.",
             )
-        connected = _connected_employee_ids(db, sender.id)
+        from . import connection as connection_svc
+
+        may_address = set(db.scalars(connection_svc.staff_a_client_may_address(db, sender.id)))
         for u in users:
-            if u.id not in connected:
+            if u.id not in may_address:
                 raise AppError(403, "RECIPIENT_NOT_CONNECTED", f"You're not connected to user {u.id}.")
         return users, groups
 
-    # Staff: exactly whom they could address a share to.
-    from .share import _validate_outbound_targets
+    # Staff: exactly whom they could address a share to - anyone.
+    from .share import assert_may_send_outbound
 
-    _validate_outbound_targets(db, sender, users, groups)
+    assert_may_send_outbound(sender)
     return users, groups
 
 

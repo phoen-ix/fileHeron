@@ -93,7 +93,8 @@ class CreateShareRequest(APIBaseModel):
     @model_validator(mode="after")
     def _recipients_or_public_link(self):
         # Inbound (client → company) shares never carry recipients - the
-        # audience (the whole company + group-peers) is implicit - so the
+        # audience (the whole company, and the clients of a group that shows its
+        # members each other's uploads) is implicit - so the
         # rule below only applies to outbound shares.
         if self.kind == ShareKind.inbound:
             return self
@@ -193,7 +194,6 @@ class ShareRecipientRef(APIBaseModel):
 class GroupRecipientRef(APIBaseModel):
     id: int
     name: str
-    is_company_inbox: bool
 
 
 class InlinePublicLinkResult(APIBaseModel):
@@ -276,6 +276,12 @@ class ShareResponse(APIBaseModel):
     # Download / Preview / ZIP when False: an approver with content review off
     # was offered every button and refused on each click.
     viewer_can_fetch_files: bool = True
+    # Whether this viewer may move the expiry or the download limit
+    # (`share.may_change_lifetime`) and may end the share now (`share.may_end`).
+    # The page shows its controls by these: for a client's upload that is every
+    # employee, and not the client who sent it.
+    viewer_can_change_lifetime: bool = False
+    viewer_can_end: bool = False
     # Set for the owner, admins and approvers when a public link is attached.
     public_link_summary: PublicLinkSummary | None = None
     # Digest of the file set + attached link, populated while pending. Echoed

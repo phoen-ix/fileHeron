@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ...dependencies import get_current_admin, get_db
 from ...middleware.errors import AppError
 from ...models.audit_log import AuditEventType, AuditLog
+from ...models.file import FileState
 from ...models.user import User, UserRole
 from ...models.user_totp import UserTOTP
 from ...schemas.account import CancelEmailChangeResponse
@@ -18,14 +19,19 @@ from ...schemas.admin import (
     AdminUserItem,
     AdminUserListResponse,
     CreateUserRequest,
+    EndSharesResponse,
     ErasePreflightResponse,
     EraseUserRequest,
     EraseUserResponse,
     ForcePasswordResetResponse,
+    LiveShareItem,
+    LiveSharesResponse,
     UpdateUserRequest,
 )
 from ...services import email_change as email_change_svc
 from ...services import erasure as erasure_svc
+from ...services import file as file_svc
+from ...services import share as share_svc
 from ...services import step_up
 from ...services import user_management as um_svc
 
@@ -203,6 +209,68 @@ def force_password_reset(
         reset_url=email_svc.password_reset_url(site_svc.get_site_url(db), forced.token),
         expires_at=forced.expires_at,
     )
+
+
+# How many of a person's live shares the page lists; the totals count all.
+_LIVE_SHARES_SHOWN = 100
+
+
+@router.get("/users/{user_id}/live-shares", response_model=LiveSharesResponse)
+def live_shares(
+    user_id: int,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
+) -> LiveSharesResponse:
+    """What this person has sent that is still out, and which of it hangs on a
+    public link. Disabling an account leaves all of it in place - clients keep
+    what they were sent - so this is where the admin sees what a leaver left."""
+    from ..shares import _effective_subject
+
+    target = um_svc.get_or_404(db, user_id)
+    rows, total, with_link = share_svc.live_shares_of(db, target.id, limit=_LIVE_SHARES_SHOWN)
+    return LiveSharesResponse(
+        items=[
+            LiveShareItem(
+                id=s.id,
+                subject=_effective_subject(s, list(s.files)),
+                kind=s.kind.value,
+                created_at=s.created_at,
+                expires_at=s.expires_at,
+                file_count=sum(1 for f in s.files if f.state != FileState.deleted),
+                has_public_link=has_link,
+            )
+            for s, has_link in rows
+        ],
+        total=total,
+        with_public_link=with_link,
+    )
+
+
+@router.post("/users/{user_id}/end-shares", response_model=EndSharesResponse)
+def end_shares(
+    user_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> EndSharesResponse:
+    """End everything this person has out, in one step: each active share is
+    expired as the admin could expire it one by one (its files are deleted and
+    its public link stops), each with its own audit row. Committed per share,
+    so one failure does not undo the rest."""
+    target = um_svc.get_or_404(db, user_id)
+    ended = failed = 0
+    for sid in share_svc.live_share_ids_of(db, target.id):
+        try:
+            share = share_svc.get_share_or_404(db, sid)
+            _, to_purge = share_svc.expire_share_now(db, user=admin, share=share, request=request)
+            db.commit()
+            file_svc.purge_expired_bytes(db, to_purge, reason="admin_end_all")
+            ended += 1
+        except AppError:
+            # Ended by someone else in the meantime: nothing left to do for it.
+            db.rollback()
+            failed += 1
+    return EndSharesResponse(ended=ended, failed=failed)
 
 
 @router.post("/users/{user_id}/unlock", response_model=AdminUserItem)

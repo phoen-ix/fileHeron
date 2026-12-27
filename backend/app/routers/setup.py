@@ -65,6 +65,7 @@ async def complete_setup(
         locale=payload.locale,
         company_name=payload.company_name,
         timezone=payload.timezone,
+        client_quota_gb=payload.client_quota_gb,
         features=payload.features,
     )
     db.commit()

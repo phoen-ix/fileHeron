@@ -1,10 +1,11 @@
-"""v1.6.0 inbound model: client → the whole company, with group-peer visibility.
+"""The inbound model: client → the whole company.
 
 - Inbound shares store no recipient rows; the audience is resolved at read time.
 - Every employee/admin can see + download any inbound share (the company).
-- A client can see + download inbound shares from group-peers (any shared group),
-  not from unrelated clients; their own go to their outbox, not inbox.
-- A client submission notifies all staff (not the creator, not group-peers).
+- A client can see + download the uploads of fellow members of a group whose
+  members see each other's uploads (`groups.members_see_uploads`), not of any
+  other client; their own go to their outbox, not inbox.
+- A client submission notifies all staff (not the creator, not other clients).
 """
 
 from __future__ import annotations
@@ -49,14 +50,19 @@ def test_authorization_matrix(make_user, db):
     assert share_svc.is_authorized_to_download(db, user=stranger, share=s) is False
 
 
-def test_group_peer_sees_and_downloads(make_user, db):
+def _two_clients_in_a_group(make_user, db, *, see_uploads: bool):
     admin = make_user(email="a@test.local", role=UserRole.admin)
     c1 = make_user(email="c1@test.local", role=UserRole.client)
     c2 = make_user(email="c2@test.local", role=UserRole.client)
-    g = group_svc.create_group(db, actor=admin, name="acme", description=None, is_company_inbox=False)
+    g = group_svc.create_group(db, actor=admin, name="acme", description=None, members_see_uploads=see_uploads)
     group_svc.add_member(db, actor=admin, group=g, user=c1)
     group_svc.add_member(db, actor=admin, group=g, user=c2)
     db.commit()
+    return c1, c2
+
+
+def test_a_fellow_member_sees_and_downloads_where_the_group_shows_uploads(make_user, db):
+    c1, c2 = _two_clients_in_a_group(make_user, db, see_uploads=True)
     s = _inbound(db, c1)
 
     assert share_svc.is_authorized_to_download(db, user=c2, share=s) is True
@@ -67,6 +73,16 @@ def test_group_peer_sees_and_downloads(make_user, db):
     assert s.id in {r.id for r in outbox_c1}
     inbox_c1, _ = share_svc.list_shares_for_user(db, user=c1, box="inbox")
     assert s.id not in {r.id for r in inbox_c1}
+
+
+def test_sharing_a_group_alone_shows_nothing(make_user, db):
+    """A new group starts closed: the admin opens it, never the membership."""
+    c1, c2 = _two_clients_in_a_group(make_user, db, see_uploads=False)
+    s = _inbound(db, c1)
+
+    assert share_svc.is_authorized_to_download(db, user=c2, share=s) is False
+    inbox_c2, _ = share_svc.list_shares_for_user(db, user=c2, box="inbox")
+    assert s.id not in {r.id for r in inbox_c2}
 
 
 def test_non_peer_client_cannot_see(make_user, db):
@@ -91,7 +107,7 @@ def test_inbound_notifies_all_staff_only(make_user, db):
     emp = make_user(email="e@test.local", role=UserRole.employee)
     c1 = make_user(email="c1@test.local", role=UserRole.client)
     c2 = make_user(email="c2@test.local", role=UserRole.client)
-    g = group_svc.create_group(db, actor=admin, name="acme", description=None, is_company_inbox=False)
+    g = group_svc.create_group(db, actor=admin, name="acme", description=None, members_see_uploads=True)
     group_svc.add_member(db, actor=admin, group=g, user=c1)
     group_svc.add_member(db, actor=admin, group=g, user=c2)
     db.commit()
@@ -104,4 +120,4 @@ def test_inbound_notifies_all_staff_only(make_user, db):
     assert admin.id in notified
     assert emp.id in notified
     assert c1.id not in notified  # creator not notified
-    assert c2.id not in notified  # group-peer not notified
+    assert c2.id not in notified  # a fellow member who sees it is not notified

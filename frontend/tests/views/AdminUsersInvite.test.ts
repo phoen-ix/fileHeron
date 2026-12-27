@@ -28,7 +28,7 @@ vi.mock('@/api/account', () => ({
   inviteUser: (p: unknown) => api.inviteUser(p),
   getInviteInfo: () => api.getInviteInfo(),
 }));
-vi.mock('@/api/groups', () => ({ listGroups: vi.fn(() => Promise.resolve({ data: { items: [] } })) }));
+vi.mock('@/api/groups', () => ({ listRecipientTargetGroups: vi.fn(() => Promise.resolve({ data: { items: [] } })) }));
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn() }),
   useRoute: () => ({ name: 'admin-users' }),

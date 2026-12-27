@@ -176,16 +176,17 @@ test('V4 a share is closed to an employee and to a client it was not sent to', a
   }
 });
 
-test("V5 what a client hands in: staff and the client's group see it and who sent it; a client outside does not", async ({
+test('V5 what a client hands in: staff see it; another client only through a group the admin opened', async ({
   page,
   browser,
 }) => {
   const employee = await given.user('employee', 'staff');
   const submitter = await given.user('client', 'submits');
   const teammate = await given.user('client', 'teammate');
-  const outsider = await given.user('client', 'outside');
-  await given.group(`Client team ${uid()}`, [submitter.id, teammate.id]);
-  await given.group(`Other team ${uid()}`, [outsider.id]);
+  const onTheList = await given.user('client', 'mailing-list');
+  const teamId = await given.group(`Client team ${uid()}`, [submitter.id, teammate.id]);
+  // The broad group every client is in: sharing it shows nothing.
+  await given.group(`All clients ${uid()}`, [submitter.id, teammate.id, onTheList.id]);
   const subject = `Signed contract ${uid()}`;
   const share = await given.submission(submitter, { subject, files: { 'contract.txt': 'signed' } });
 
@@ -195,16 +196,29 @@ test("V5 what a client hands in: staff and the client's group see it and who sen
   await page.goto(`/share/${share.id}`);
   expect((await download(page, downloadButton(page))).text).toBe('signed');
 
+  // A group starts closed: not even the teammate has it.
   const mate = await browserOf(browser, teammate);
+  await expect(await receivedUnderAnyState(mate, subject)).toHaveCount(0);
+  await expectRefused(mate, share.id, subject, 'contract.txt');
+
+  // The admin opens the customer's own group, on the group's page.
+  const adminPage = await browserOf(browser, THE_ADMIN);
+  await adminPage.goto(`/admin/groups/${teamId}`);
+  await adminPage.getByRole('button', { name: 'Edit', exact: true }).click();
+  await adminPage.getByRole('checkbox', { name: /members see each other's uploads/i }).check();
+  await adminPage.getByRole('button', { name: 'Save' }).click();
+  await expect(adminPage.locator('.fh-pill', { hasText: 'members see uploads' })).toBeVisible();
+
   await expect(await receivedUnderAnyState(mate, subject)).toContainText(submitter.name);
   await mate.goto(`/share/${share.id}`);
   expect((await download(mate, downloadButton(mate))).text).toBe('signed');
 
-  const other = await browserOf(browser, outsider);
+  // The client who only shares the broad group still has nothing.
+  const other = await browserOf(browser, onTheList);
   await expect(await receivedUnderAnyState(other, subject)).toHaveCount(0);
   await expectRefused(other, share.id, subject, 'contract.txt');
   await expect(other.getByText(submitter.name)).toHaveCount(0);
-  for (const p of [mate, other]) await p.context().close();
+  for (const p of [mate, other, adminPage]) await p.context().close();
 });
 
 test('V6 a client finds the employee they work with, and no other client or employee', async ({ page }) => {

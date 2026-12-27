@@ -478,6 +478,59 @@ async function scanned(browser: Browser, path: string): Promise<void> {
   await scanner.context().close();
 }
 
+test('U33 a person leaves: what they sent stays for the client until the admin ends it all', async ({
+  page,
+  browser,
+}) => {
+  const leaver = await given.user('employee', 'leaving');
+  const client = await given.user('client', 'kept-informed');
+  const s = uid();
+  const plain = await given.share(leaver, { users: [client.id], subject: `Offer ${s}`, files: { 'offer.txt': 'the offer' } });
+  const linked = await given.share(leaver, {
+    users: [client.id],
+    subject: `Price list ${s}`,
+    files: { 'prices.txt': 'the prices' },
+    publicLink: {},
+  });
+
+  // The admin switches the account off. The page says what that does not end.
+  const adminPage = await browserOf(browser, THE_ADMIN);
+  await openUser(adminPage, leaver.email);
+  await expect(adminPage.getByText('What they have sent stays available to its recipients')).toBeVisible();
+  await adminPage.getByLabel('Disabled (revoke all sessions)').check();
+  await adminPage.getByRole('button', { name: 'Save' }).click();
+  await expect(adminPage.locator('.meta-line')).toContainText('disabled');
+
+  // The client still has both, and the public link still opens.
+  await signIn(page, client);
+  await page.goto(`/share/${plain.id}`);
+  await expect(page.getByRole('button', { name: 'Download', exact: true })).toBeVisible();
+  const visitor = await browserOf(browser);
+  await visitor.goto(pathOf(linked.linkUrl!));
+  await expect(visitor.getByText('prices.txt')).toBeVisible();
+
+  // The admin sees what is still out, which of it hangs on a link, and ends it.
+  await adminPage.reload();
+  const out = adminPage.getByTestId('live-shares');
+  await expect(out.locator('li')).toHaveCount(2);
+  await expect(out.locator('li', { hasText: `Price list ${s}` })).toContainText('public link');
+  await expect(out.locator('li', { hasText: `Offer ${s}` })).not.toContainText('public link');
+  await expect(adminPage.getByTestId('live-links-note')).toContainText('1 of them');
+  await adminPage.getByTestId('end-live-shares').click();
+  await confirm(adminPage);
+  await expect(toast(adminPage, '2 shares ended.')).toBeVisible();
+  await expect(adminPage.getByText('Nothing this person sent is still active.')).toBeVisible();
+
+  // Gone for the client, and the link no longer opens the files.
+  await page.goto(`/share/${plain.id}`);
+  await expect(page.getByRole('button', { name: 'Download', exact: true })).toHaveCount(0);
+  await expect(page.getByText(/expired/i).first()).toBeVisible();
+  await visitor.goto(pathOf(linked.linkUrl!));
+  await expect(visitor.getByText('prices.txt')).toHaveCount(0);
+  await visitor.context().close();
+  await adminPage.context().close();
+});
+
 test('U28 a link in a mail acts when its reader presses the button; a scanner that only opens it changes nothing', async ({
   page,
   browser,

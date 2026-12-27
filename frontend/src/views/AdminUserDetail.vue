@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import axios from 'axios';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -10,11 +11,13 @@ import {
   adminRevokeSession,
   adminRevokeUserSessions,
   changeUserEmail,
+  endLiveShares,
   erasePreflight,
   eraseUser,
   erasureReceiptPdf,
   forcePasswordReset,
   getUser,
+  listLiveShares,
   listMailLog,
   unlockUser,
   updateUser,
@@ -31,6 +34,7 @@ import type {
   AdminSessionRow,
   AdminUserItem,
   ErasePreflight,
+  LiveSharesResponse,
   UserRole,
 } from '@/types/api';
 import { formatBytes } from '@/utils/bytes';
@@ -86,6 +90,13 @@ const deletingFileId = ref<string | null>(null);
 const emails = ref<AdminMailRow[]>([]);
 const emailsLoading = ref(false);
 
+// What this person has sent that is still out. Switching the account off
+// leaves it all in place (a client must not lose what they were sent because
+// someone left), so this is where the admin sees it and can end it.
+const live = ref<LiveSharesResponse | null>(null);
+const liveLoading = ref(false);
+const endingLive = ref(false);
+
 // Mirrors the backend's erased-sentinel test (services/erasure.py): erasure
 // rewrites email to `erased-<id>@erased.invalid` (display_name becomes
 // `[erased]`), so detect on the email suffix, not the display name.
@@ -102,7 +113,7 @@ async function load() {
     editQuota.value = data.quota_bytes;
     editDisabled.value = data.is_disabled;
     // Independent lists: in parallel, not three round trips in a row.
-    await Promise.all([loadSessions(), loadFiles(), loadEmails()]);
+    await Promise.all([loadSessions(), loadLive(), loadFiles(), loadEmails()]);
   } catch (err) {
     // Without this the page painted the admin sidebar and an entirely empty
     // content area - no message, no not-found state, nothing to suggest a
@@ -128,6 +139,41 @@ async function loadEmails() {
     ui.pushToast(describe(err), 'error');
   } finally {
     emailsLoading.value = false;
+  }
+}
+
+async function loadLive() {
+  if (!user.value) return;
+  liveLoading.value = true;
+  try {
+    live.value = (await listLiveShares(user.value.id)).data;
+  } catch (err) {
+    // A server from before this list: the section stays away.
+    live.value = null;
+    if (!(axios.isAxiosError(err) && err.response?.status === 404)) ui.pushToast(describe(err), 'error');
+  } finally {
+    liveLoading.value = false;
+  }
+}
+
+async function onEndLive() {
+  if (!user.value || !live.value || endingLive.value) return;
+  if (
+    !(await ui.confirm({
+      message: t('admin_user_detail.live_end_confirm', { n: live.value.total, name: user.value.display_name }),
+      danger: true,
+    }))
+  )
+    return;
+  endingLive.value = true;
+  try {
+    const { data } = await endLiveShares(user.value.id);
+    ui.pushToast(t('admin_user_detail.live_ended_toast', { n: data.ended }, data.ended), 'success');
+    await load(); // the list, and the Storage figure and file list with it
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    endingLive.value = false;
   }
 }
 
@@ -449,7 +495,10 @@ onMounted(load);
         </label>
         <label class="checkbox">
           <input v-model="editDisabled" type="checkbox" :disabled="isErased" />
-          <span class="cb-label">{{ t('admin_user_detail.disable_label') }}</span>
+          <span>
+            <span class="cb-label">{{ t('admin_user_detail.disable_label') }}</span>
+            <span class="cb-help">{{ t('admin_user_detail.disable_help') }}</span>
+          </span>
         </label>
         <div v-if="savingError" class="fh-notice" role="alert" data-tone="error">
           {{ savingError }}
@@ -571,6 +620,53 @@ onMounted(load);
       <p v-else class="fh-field-help empty">{{ t('admin_user_detail.sessions_empty') }}</p>
 
       <hr class="fh-rule" />
+
+      <template v-if="live">
+        <div id="live-shares" class="files-head">
+          <h2 class="section-h2">{{ t('admin_user_detail.live_heading', { n: live.total }) }}</h2>
+          <button
+            v-if="live.total > 0"
+            type="button"
+            class="fh-btn-text revoke-btn"
+            data-testid="end-live-shares"
+            :disabled="endingLive"
+            @click="onEndLive"
+          >
+            {{ endingLive ? t('common.loading') : t('admin_user_detail.live_end_all') }}
+          </button>
+        </div>
+        <p class="fh-field-help">{{ t('admin_user_detail.live_help') }}</p>
+        <p v-if="live.with_public_link > 0" class="fh-notice" data-tone="info" data-testid="live-links-note">
+          {{ t('admin_user_detail.live_links_note', { n: live.with_public_link }, live.with_public_link) }}
+        </p>
+        <div v-if="liveLoading" class="loading">{{ t('common.loading') }}</div>
+        <ul v-else-if="live.items.length > 0" class="file-list" data-testid="live-shares">
+          <li v-for="s in live.items" :key="s.id" class="file-item">
+            <div class="file-info">
+              <RouterLink class="file-name" :to="{ name: 'share-detail', params: { id: s.id } }">
+                {{ s.subject || t('share_list.no_subject') }}
+              </RouterLink>
+              <span class="fh-mono file-meta">
+                <span>{{ t('admin_user_detail.live_files', { n: s.file_count }, s.file_count) }}</span>
+                <span>{{
+                  s.expires_at
+                    ? t('admin_user_detail.live_until', { date: formatDate(s.expires_at) })
+                    : t('admin_user_detail.live_no_end')
+                }}</span>
+                <span v-if="s.has_public_link" class="fh-pill" data-state="warn">
+                  {{ t('admin_user_detail.live_link_pill') }}
+                </span>
+              </span>
+            </div>
+          </li>
+        </ul>
+        <p v-else class="fh-field-help empty">{{ t('admin_user_detail.live_empty') }}</p>
+        <p v-if="live.total > live.items.length" class="fh-field-help">
+          {{ t('admin_user_detail.live_more', { shown: live.items.length, n: live.total }) }}
+        </p>
+
+        <hr class="fh-rule" />
+      </template>
 
       <div class="files-head">
         <h2 class="section-h2">{{ t('admin_user_detail.files') }}</h2>
@@ -744,12 +840,19 @@ onMounted(load);
 .checkbox {
   display: flex;
   gap: var(--fh-space-2);
-  align-items: center;
+  align-items: flex-start;
   padding: var(--fh-space-2) 0;
 }
 
 .cb-label {
+  display: block;
   color: var(--fh-ink);
+}
+
+.cb-help {
+  display: block;
+  font-size: var(--fh-text-body-sm);
+  color: var(--fh-subtle);
 }
 
 .actions {

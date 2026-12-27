@@ -27,8 +27,6 @@ const props = defineProps<{
     users: string;
     usersPlaceholder: string;
     groups: string;
-    /** Pill on the company-inbox group; omitted = no pill. */
-    inbox?: string;
     /** Beside a listed client under `staffOnly`. */
     notStaff?: string;
   };
@@ -122,9 +120,6 @@ function toggleGroup(g: PolicyGateGroup) {
           <label class="group-check">
             <input type="checkbox" :checked="modelValue.groups.some((x) => x.id === g.id)" @change="toggleGroup(g)" />
             <span class="group-name">{{ g.name }}</span>
-            <span v-if="labels.inbox && g.is_company_inbox" class="fh-pill">
-              {{ labels.inbox }}
-            </span>
           </label>
         </li>
       </ul>

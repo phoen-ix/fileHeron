@@ -121,7 +121,7 @@ async def test_a_client_cannot_address_a_group(db, staff, make_user, client, log
     enable(db)
     emp, col = staff
     cl = make_user(email="cl@test.local", role=UserRole.client, password=PW)
-    g = group_with(db, emp, emp, col, inbox=True)
+    g = group_with(db, emp, emp, col)
     resp = await _post(client, login_as, cl.email, _body(recipients={"group_ids": [g.id]}))
     assert resp.status_code == 403, resp.text
     assert resp.json()["code"] == "SECRET_RECIPIENT_NOT_ALLOWED"
@@ -151,15 +151,14 @@ async def test_the_external_policy_is_its_own_gate(db, staff, client, login_as):
 
 
 @pytest.mark.asyncio
-async def test_staff_follow_the_share_addressing_rules(db, staff, make_user, client, login_as):
-    """An employee reaches a client only through a connection - the same rule a
-    share follows (share._validate_outbound_targets)."""
+async def test_staff_address_a_secret_as_they_address_a_share(db, staff, make_user, client, login_as):
+    """Anyone: an employee reaches a client they are not connected to - the same
+    rule a share follows (share.assert_may_send_outbound)."""
     enable(db)
     emp, _ = staff
     cl = make_user(email="cl@test.local", role=UserRole.client, password=PW)
     resp = await _post(client, login_as, emp.email, _body(recipients={"user_ids": [cl.id]}))
-    assert resp.status_code == 403, resp.text
-    assert resp.json()["code"] == "RECIPIENT_NOT_CONNECTED"
+    assert resp.status_code == 201, resp.text
 
 
 @pytest.mark.asyncio

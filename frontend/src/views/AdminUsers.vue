@@ -300,9 +300,6 @@ onMounted(() => {
             <label class="group-check">
               <input type="checkbox" :checked="selectedGroupIds.includes(g.id)" @change="toggleGroup(g.id)" />
               <span class="group-name">{{ g.name }}</span>
-              <span v-if="g.is_company_inbox" class="fh-pill">
-                {{ t('admin_users.invite_groups_inbox') }}
-              </span>
             </label>
           </li>
         </ul>

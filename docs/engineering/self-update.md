@@ -195,8 +195,14 @@ could not fast-forward) has no `/private`: it logs that once and binds nothing.
 anything on the host changes. Each image must carry the identity of its OWN
 tag: cosign checks the exact `server-release.yml@refs/tags/<tag>` identity
 (`_release_identity`, following `GHCR_OWNER`), or with a fork's regexp the
-regexp and then the verified subject (`_signed_for`); a ref that is not a
-release tag cannot be bound and fails. The regexp and the opt-out arrive from
+regexp together with `--certificate-github-workflow-ref refs/tags/<tag>`, so
+one certificate has to satisfy both; a ref that is not a release tag cannot be
+bound and fails. **Nothing but the digest is read from cosign's answer**: a
+fork's tag used to be read from `.optional.Subject` there, which cosign 3.1
+leaves empty (`"optional": {}`), so every fork update was refused, and
+`install.sh` / `deploy.sh`, which read the release from it for every image,
+could install nothing (2026-12). The stand-in cosign of every test answers
+without a subject for that reason. The regexp and the opt-out arrive from
 the shim as `EXECUTOR_SIGNER_IDENTITY_RE` / `EXECUTOR_REQUIRE_SIGNATURE`; an
 older shim always passes its any-tag default, which `_custom_identity_re`
 treats as no override. Infra images (mariadb, redis, clamav,

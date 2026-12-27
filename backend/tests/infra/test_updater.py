@@ -1004,8 +1004,17 @@ def _shim_job(
         "#!/bin/sh\n"
         f'printf \'%s\\n\' "$*" >> "{cosign_calls}"\n'
         '[ "$FAKE_COSIGN_OK" = 1 ] || { echo "no matching signatures" >&2; exit 1; }\n'
-        'printf \'[{"critical":{"image":{"docker-manifest-digest":"%s"}},"optional":{"Subject":"%s"}}]\\n\' '
-        '"$FAKE_COSIGN_DIGEST" "$FAKE_COSIGN_SUBJECT"\n'
+        # Like cosign 3.1: the workflow ref is checked on the certificate
+        # (FAKE_COSIGN_SUBJECT is its subject), and the answer names no subject.
+        "want= prev=\n"
+        'for a in "$@"; do [ "$prev" = --certificate-github-workflow-ref ] && want=$a; prev=$a; done\n'
+        'if [ -n "$want" ]; then\n'
+        '  case "$FAKE_COSIGN_SUBJECT" in\n'
+        '    *"@$want") ;;\n'
+        '    *) echo "expected GithubWorkflowRef to be $want" >&2; exit 1 ;;\n'
+        "  esac\n"
+        "fi\n"
+        'printf \'[{"critical":{"image":{"docker-manifest-digest":"%s"}},"optional":{}}]\\n\' "$FAKE_COSIGN_DIGEST"\n'
     )
     for f in (fake / "docker", fake / "cosign"):
         f.chmod(0o755)
@@ -1201,7 +1210,9 @@ def test_the_executor_signature_must_name_the_tag_it_was_released_as(tmp_path, j
 @pytest.mark.parametrize(("subject_tag", "ok"), [("v2.31.0", True), ("v2.30.0", False), (None, False)])
 def test_a_forks_identity_regexp_still_binds_the_tag(tmp_path, subject_tag, ok):
     """A fork that renamed the repository sets SHIM_SIGNER_IDENTITY_RE, which
-    cosign checks; the subject it verified must then still name the tag."""
+    cosign checks; the same certificate must then still carry the tag as its
+    workflow ref. The shim read the tag from the subject in cosign's answer
+    until cosign 3.1 stopped printing one, which refused every fork's update."""
     custom = r"^https://github\.com/acme/renamed/\.github/workflows/server-release\.yml@refs/tags/v.*$"
     subject = (
         ""
@@ -1212,7 +1223,7 @@ def test_a_forks_identity_regexp_still_binds_the_tag(tmp_path, subject_tag, ok):
         tmp_path, {"action": "update", "target_tag": "v2.31.0"}, running="v2.30.0", identity_re=custom, subject=subject
     )
     (call,) = r.cosign
-    assert f"--certificate-identity-regexp {custom} " in call, call
+    assert f"--certificate-identity-regexp {custom} --certificate-github-workflow-ref refs/tags/v2.31.0 " in call, call
     if ok:
         assert r.state["status"] == "healthy", r.log
         assert f"EXECUTOR_SIGNER_IDENTITY_RE={custom} " in _ran(r)[0]

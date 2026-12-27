@@ -129,7 +129,16 @@ if is_published_tag "$FH_TAG" && fh_signatures_required; then
     REPOS=()
     for svc in "${SERVICES[@]}"; do REPOS+=("$(service_image "$svc")"); done
     echo "[deploy] verifying the signatures of ${REPOS[*]} at :$FH_TAG"
-    if ! fh_verify_release_images "$FH_TAG" "${REPOS[@]}"; then
+    verify_rc=0
+    fh_verify_release_images "$FH_TAG" "${REPOS[@]}" || verify_rc=$?
+    if [ "$verify_rc" = 3 ]; then
+        echo "[deploy] FATAL: the registry could not be asked which release :$FH_TAG is" >&2
+        echo "[deploy] (reason above). Nothing was pulled or changed. Refusing to build" >&2
+        echo "[deploy] from source: a local build is NOT that release, and tagging it so" >&2
+        echo "[deploy] would overwrite the published image rollback depends on." >&2
+        exit 3
+    fi
+    if [ "$verify_rc" != 0 ]; then
         echo "[deploy] FATAL: not every image for :$FH_TAG is signed by the release workflow" >&2
         echo "[deploy] for one release, or the check could not run (reason above)." >&2
         echo "[deploy] Nothing was pulled or changed. Releases before v2.29.0 carry no" >&2

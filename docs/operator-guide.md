@@ -548,7 +548,7 @@ then trusting your registry account alone - or sign them the same way (the defau
 identity already follows `GHCR_OWNER`) and set
 `SHIM_SIGNER_IDENTITY_RE` to your workflow's identity if you renamed the
 repository. The signature must still be made on the image's own release tag: one
-whose identity does not end in `@refs/tags/<that tag>` is refused even when your
+that your workflow did not make on `refs/tags/<that tag>` is refused even when your
 expression matches it. The database, Redis, ClamAV and tusd images are pinned by digest in
 `docker-compose.yml`, so a rebuild on Docker Hub arrives only with a release
 that moves the pin, applied by the next update like any other infra change.
@@ -587,9 +587,10 @@ Update dialog from the following update on.
 **Scripted deploy / rollback (bootstrap + hotpatch).** `scripts/deploy.sh` pulls
 the GHCR images for `FH_TAG`, taken from the environment first and `.env` second
 (so `FH_TAG=v1.2.3 scripts/deploy.sh` works), defaulting to `latest`. For a release
-(`vX.Y.Z`, or `latest`, which it resolves to the release its signatures name) it first
-verifies every image's signature as above and exits **4** with nothing pulled if any is
-missing or names another release; `dev-*` builds are never signed as a release and need
+(`vX.Y.Z`, or `latest`, which is the release the backend image's version label names,
+read from the registry) it first verifies every image's signature for that release as
+above and exits **4** with nothing pulled if any is missing or was made for another
+release, or **3** when the registry cannot be asked which release `latest` is; `dev-*` builds are never signed as a release and need
 `SHIM_REQUIRE_SIGNATURE=false`. Releases before v2.29.0 carry no signature. `local-*`
 tags build and are never checked.
 

@@ -915,7 +915,11 @@ def test_a_tag_without_a_digest_never_consults_the_running_digests(executor, mon
     assert executor._running_matches_pinned_digest("cid", "mariadb:12.3.3") is False
 
 
-def _canned_cosign(monkeypatch, executor, *, stdout: str, rc: int = 0, stderr: str = "") -> list[list[str]]:
+def _canned_cosign(
+    monkeypatch, executor, *, stdout: str, rc: int = 0, stderr: str = "", subject: str | None = None
+) -> list[list[str]]:
+    """`subject` is the certificate's: like cosign, the stand-in refuses a
+    `--certificate-github-workflow-ref` that subject was not made on."""
     import subprocess
 
     calls: list[list[str]] = []
@@ -924,17 +928,19 @@ def _canned_cosign(monkeypatch, executor, *, stdout: str, rc: int = 0, stderr: s
         assert cmd[:2] == ["cosign", "verify"]
         assert "--certificate-oidc-issuer" in cmd
         calls.append(cmd)
+        if "--certificate-github-workflow-ref" in cmd:
+            ref = cmd[cmd.index("--certificate-github-workflow-ref") + 1]
+            if subject is None or not subject.endswith(f"@{ref}"):
+                return subprocess.CompletedProcess(cmd, 1, "", f'Error: expected GithubWorkflowRef to be "{ref}"')
         return subprocess.CompletedProcess(cmd, rc, stdout, stderr)
 
     monkeypatch.setattr(executor.subprocess, "run", run)
     return calls
 
 
-def _verified(digest: str, subject: str | None = None) -> str:
-    entry: dict = {"critical": {"image": {"docker-manifest-digest": digest}}}
-    if subject is not None:
-        entry["optional"] = {"Subject": subject}
-    return json.dumps([entry])
+def _verified(digest: str) -> str:
+    """cosign 3.1's answer: the digest, and an `optional` that names nothing."""
+    return json.dumps([{"critical": {"image": {"docker-manifest-digest": digest}}, "optional": {}}])
 
 
 def _identity(executor, tag: str) -> str:
@@ -995,15 +1001,18 @@ def test_a_signature_must_name_the_tag_being_installed(executor, monkeypatch, ha
 )
 def test_a_forks_identity_regexp_still_binds_the_tag(executor, monkeypatch, subject, ok):
     """A fork that renamed the repository passes its own regexp, which cosign
-    checks; the subject cosign verified must then still name this tag."""
+    checks; the same certificate must then still carry this tag as its workflow
+    ref. The tag was read from the subject in cosign's answer until cosign 3.1
+    stopped printing one."""
     custom = r"^https://github\.com/acme/renamed/\.github/workflows/server-release\.yml@refs/tags/v.*$"
     monkeypatch.setenv("EXECUTOR_SIGNER_IDENTITY_RE", custom)
     executor.STATE_FILE.write_text(json.dumps({"id": "j", "status": "pulling"}))
     digest = "sha256:" + "ab" * 32
-    calls = _canned_cosign(monkeypatch, executor, stdout=_verified(digest, subject))
+    calls = _canned_cosign(monkeypatch, executor, stdout=_verified(digest), subject=subject)
     assert executor.verify_image_signature("ghcr.io/acme/fileheron-backend:v2.37.0") == (digest if ok else None)
     (cmd,) = calls
     assert cmd[cmd.index("--certificate-identity-regexp") + 1] == custom
+    assert cmd[cmd.index("--certificate-github-workflow-ref") + 1] == "refs/tags/v2.37.0"
     assert "--certificate-identity" not in cmd
     if not ok:
         log = json.loads(executor.STATE_FILE.read_text())["log_tail"]

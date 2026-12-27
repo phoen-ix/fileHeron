@@ -50,9 +50,11 @@ HEARTBEAT_GRACE_SEC="${SHIM_HEARTBEAT_GRACE_SEC:-30}"
 # identity; only a tag pushed to the repository can. It can re-point a tag at an
 # older signed image, though, so an image must carry the identity of the very
 # tag it is pulled as. A fork that renamed the repository sets the identity
-# regexp, and the subject cosign verified must still name the tag; a fork that
-# does not sign sets SHIM_REQUIRE_SIGNATURE=false and is told on every job that
-# it then trusts its registry account alone.
+# regexp, and the certificate must still carry the tag as its workflow ref
+# (cosign checks both on the one certificate; its answer no longer prints the
+# subject, so nothing but the digest is read from it); a fork that does not sign
+# sets SHIM_REQUIRE_SIGNATURE=false and is told on every job that it then trusts
+# its registry account alone.
 # Only an explicit false/0/no switches verification off; any other value,
 # including a typo, keeps it on.
 case "$(printf '%s' "${SHIM_REQUIRE_SIGNATURE:-true}" | tr '[:upper:]' '[:lower:]')" in
@@ -187,16 +189,11 @@ verify_image() {
     local identity=(--certificate-identity "https://github.com/$GHCR_OWNER/fileHeron/.github/workflows/server-release.yml@refs/tags/$2")
     VERIFIED_DIGEST=""
     if [ -n "$SIGNER_IDENTITY_RE" ]; then
-        identity=(--certificate-identity-regexp "$SIGNER_IDENTITY_RE")
+        identity=(--certificate-identity-regexp "$SIGNER_IDENTITY_RE" --certificate-github-workflow-ref "refs/tags/$2")
     fi
     cosign verify --certificate-oidc-issuer "$OIDC_ISSUER" "${identity[@]}" "$1" >"$VERIFY_OUT" 2>"$VERIFY_LOG" &
     if ! wait $!; then
-        log "signature check of $1 failed: $(tail -n 1 "$VERIFY_LOG" 2>/dev/null | cut -c1-300)"
-        return 1
-    fi
-    if [ -n "$SIGNER_IDENTITY_RE" ] && ! jq -e --arg tag "@refs/tags/$2" \
-            'any(.[]; .optional.Subject // "" | endswith($tag))' "$VERIFY_OUT" >/dev/null 2>&1; then
-        log "signature check of $1: no verified signature was made for $2"
+        log "signature check of $1 for $2 failed: $(tail -n 1 "$VERIFY_LOG" 2>/dev/null | cut -c1-300)"
         return 1
     fi
     digest=$(jq -r '.[0].critical.image."docker-manifest-digest" // ""' "$VERIFY_OUT" 2>/dev/null || true)

@@ -101,10 +101,14 @@ esac
 exit 0
 """
 
-# Answers like the real `cosign verify` for an image the release workflow of
-# <owner>/fileHeron signed - <owner> from the ref - for the tag it is pulled
-# as, or for FAKE_LATEST when pulled as :latest. Its digest is the sha256 of
-# the repository name (_digest below). Knobs:
+# Answers like the real `cosign verify` (3.1) for an image the release workflow
+# of <owner>/fileHeron signed - <owner> from the ref - for the tag it is pulled
+# as, or for FAKE_LATEST when pulled as :latest. Like the real one it applies
+# EVERY certificate option to the one signature, and its answer carries the
+# digest and an empty `optional`: the certificate's subject is not in it, which
+# is where these scripts read the release from until cosign stopped printing it
+# and every signed image was refused. Its digest is the sha256 of the
+# repository name (_digest below). Knobs:
 #   FAKE_UNSIGNED="repo ..."       -> no signature at all on these
 #   FAKE_SIGNED_FOR="repo=vX ..."  -> their signature names vX: an older signed
 #                                     image re-tagged as the one asked for
@@ -113,7 +117,18 @@ echo "cosign $*" >> "$FAKE_LOG"
 if [ "$1 $2 $3" != "verify --certificate-oidc-issuer https://token.actions.githubusercontent.com" ]; then
   echo "fake cosign: unexpected arguments $*" >&2; exit 2
 fi
-mode=$4 want=$5 ref=$6
+shift 3
+identity= identity_re= workflow_ref=
+while [ "$#" -gt 1 ]; do
+  case "$1" in
+    --certificate-identity) identity=$2 ;;
+    --certificate-identity-regexp) identity_re=$2 ;;
+    --certificate-github-workflow-ref) workflow_ref=$2 ;;
+    *) echo "fake cosign: unexpected option $1" >&2; exit 2 ;;
+  esac
+  shift 2
+done
+ref=$1
 repo=${ref%:*} tag=${ref##*:}
 for r in ${FAKE_UNSIGNED:-}; do
   [ "$r" = "$repo" ] && { echo "Error: no signatures found" >&2; exit 1; }
@@ -126,13 +141,47 @@ done
 owner=${repo#ghcr.io/}
 owner=${owner%%/*}
 subject="https://github.com/$owner/fileHeron/.github/workflows/server-release.yml@refs/tags/$release"
-case "$mode" in
-  --certificate-identity) [ "$want" = "$subject" ] ;;
-  --certificate-identity-regexp) printf '%s\\n' "$subject" | grep -qE -- "$want" ;;
-  *) false ;;
-esac || { echo "Error: none of the expected identities matched, got subjects [$subject]" >&2; exit 1; }
+if [ -z "$identity$identity_re" ]; then
+  echo "Error: --certificate-identity or --certificate-identity-regexp is required" >&2; exit 1
+fi
+if [ -n "$identity" ] && [ "$identity" != "$subject" ]; then
+  echo "Error: no matching CertificateIdentity found, expected SAN value \"$identity\", got \"$subject\"" >&2; exit 1
+fi
+if [ -n "$identity_re" ] && ! printf '%s\n' "$subject" | grep -qE -- "$identity_re"; then
+  echo "Error: no matching CertificateIdentity found, got \"$subject\"" >&2; exit 1
+fi
+if [ -n "$workflow_ref" ] && [ "$workflow_ref" != "refs/tags/$release" ]; then
+  echo "Error: expected GithubWorkflowRef to be \"$workflow_ref\", got \"refs/tags/$release\"" >&2; exit 1
+fi
 digest=$(printf %s "$repo" | sha256sum | cut -c1-64)
-printf '[{"critical":{"image":{"docker-manifest-digest":"sha256:%s"}},"optional":{"Subject":"%s"}}]\\n' "$digest" "$subject"
+printf '[{"critical":{"image":{"docker-manifest-digest":"sha256:%s"}},"optional":{}}]\n' "$digest"
+"""
+
+# The registry, as the verifier asks it which release `:latest` is: the
+# anonymous pull token, the manifest (an image index when FAKE_LATEST_INDEX=1,
+# as buildx pushes one), then the image config with its version label -
+# FAKE_LATEST, or none at all for FAKE_LATEST=none. FAKE_REGISTRY_DOWN=1 -> no
+# answer, as on a host that cannot reach ghcr.io.
+_FAKE_WGET = """#!/usr/bin/env bash
+url=${!#}
+echo "wget $url" >> "$FAKE_LOG"
+if [ "${FAKE_REGISTRY_DOWN:-0}" = 1 ]; then echo "wget: bad address 'ghcr.io'" >&2; exit 1; fi
+child=sha256:$(printf '%064d' 1) config=sha256:$(printf '%064d' 2)
+case "$url" in
+  https://ghcr.io/token\\?service=ghcr.io\\&scope=repository:*:pull) echo '{"token":"anonymous"}' ;;
+  https://ghcr.io/v2/*/manifests/latest)
+      if [ "${FAKE_LATEST_INDEX:-0}" = 1 ]; then
+        printf '{"manifests":[{"digest":"sha256:%064d","platform":{"os":"unknown","architecture":"unknown"}},' 9
+        printf '{"digest":"%s","platform":{"os":"linux","architecture":"amd64"}}]}\\n' "$child"
+      else
+        printf '{"config":{"digest":"%s"}}\\n' "$config"
+      fi ;;
+  https://ghcr.io/v2/*/manifests/"$child") printf '{"config":{"digest":"%s"}}\\n' "$config" ;;
+  https://ghcr.io/v2/*/blobs/"$config")
+      if [ "${FAKE_LATEST:-v7.7.7}" = none ]; then echo '{"config":{"Labels":{}}}'
+      else printf '{"config":{"Labels":{"org.opencontainers.image.version":"%s"}}}\\n' "${FAKE_LATEST:-v7.7.7}"; fi ;;
+  *) echo "fake wget: unexpected url $url" >&2; exit 1 ;;
+esac
 """
 
 _FAKE_GIT = """#!/usr/bin/env bash
@@ -160,6 +209,7 @@ def harness(tmp_path: Path):
     binp.mkdir()
     (binp / "docker").write_text(_FAKE_DOCKER)
     (binp / "cosign").write_text(_FAKE_COSIGN)
+    (binp / "wget").write_text(_FAKE_WGET)
     (binp / "git").write_text(_FAKE_GIT)
     for f in binp.iterdir():
         f.chmod(0o755)
@@ -516,6 +566,49 @@ def test_latest_is_verified_as_the_one_release_it_names(harness) -> None:
     assert f"tag {_SHIM}@{_digest(_SHIM)} {_SHIM}:latest" in log
 
 
+def test_which_release_latest_is_comes_from_the_registry_and_pulls_nothing(harness) -> None:
+    """The version label of the first image, read from its config in the
+    registry. Pulling the image to read it would put unverified bytes on the
+    host before the check that exists to keep them off."""
+    rc, out, log = harness("deploy.sh", FH_TAG="latest", FAKE_LATEST="v2.41.0", FAKE_UNSIGNED=_SHIM)
+    assert rc == 4, out
+    asked = [line.split()[1] for line in _lines(log, "wget ")]
+    assert asked[0].startswith("https://ghcr.io/token?") and "phoen-ix/fileheron-backend:pull" in asked[0], asked
+    assert [a.rsplit("/", 2)[1] for a in asked[1:]] == ["manifests", "blobs"], asked
+    assert not _lines(log, "pull") and not _lines(log, "tag "), log
+
+
+def test_latest_is_read_through_an_image_index(harness) -> None:
+    rc, out, log = harness("deploy.sh", FH_TAG="latest", FAKE_LATEST="v2.41.0", FAKE_LATEST_INDEX="1")
+    assert rc == 0, out
+    assert "signed for v2.41.0" in out, out
+    assert len(_lines(log, "wget ")) == 4, log
+
+
+def test_a_registry_that_cannot_be_asked_is_not_called_unsigned(harness) -> None:
+    """Exit 3, the "could not fetch" code, and its own words: the operator has a
+    network problem, and "not signed" would send them looking for an attack."""
+    rc, out, log = harness("deploy.sh", FH_TAG="latest", FAKE_REGISTRY_DOWN="1")
+    assert rc == 3, out
+    assert "could not ask ghcr.io which release" in out and "bad address" in out, out
+    assert "is signed by the release workflow" not in out, out
+    assert not _lines(log, "cosign") and not _lines(log, "pull"), log
+
+
+def test_a_latest_that_names_no_release_is_refused(harness) -> None:
+    rc, out, log = harness("deploy.sh", FH_TAG="latest", FAKE_LATEST="none")
+    assert rc == 4, out
+    assert "names no release in its version label" in out, out
+    assert not _lines(log, "cosign") and not _lines(log, "pull"), log
+
+
+def test_the_stand_in_cosign_answers_without_a_subject_like_the_real_one() -> None:
+    """These scripts read the release from `.optional.Subject` of cosign's
+    answer, and the stand-in printed one long after the real cosign had stopped:
+    the tests stayed green while no release could be installed (2026-12)."""
+    assert '"optional":{}' in _FAKE_COSIGN and "Subject" not in _FAKE_COSIGN
+
+
 def test_latest_whose_images_name_different_releases_is_refused(harness) -> None:
     """`latest` mid-promotion, or tampered: the stack would mix two releases."""
     rc, out, log = harness("deploy.sh", FH_TAG="latest", FAKE_LATEST="v2.41.0", FAKE_SIGNED_FOR=f"{_SHIM}=v2.40.0")
@@ -553,9 +646,12 @@ def test_a_fork_with_its_own_identity_must_still_sign_for_the_tag(harness) -> No
     extra = f"SHIM_SIGNER_IDENTITY_RE={any_tag}\n"
     rc, out, log = harness("deploy.sh", FH_TAG="v2.40.0", FAKE_DOTENV_EXTRA=extra)
     assert rc == 0, out
-    assert all("--certificate-identity-regexp" in line for line in _lines(log, "cosign")), log
+    checks = _lines(log, "cosign")
+    assert all("--certificate-identity-regexp" in line for line in checks), log
+    assert all(" --certificate-github-workflow-ref refs/tags/v2.40.0 " in line for line in checks), log
     rc, out, _ = harness("deploy.sh", FH_TAG="v2.40.0", FAKE_DOTENV_EXTRA=extra, FAKE_SIGNED_FOR=f"{_SHIM}=v2.39.0")
     assert rc == 4, out
+    assert "expected GithubWorkflowRef to be" in out and "got refs/tags/v2.39.0" in out, out
 
 
 def test_a_local_build_is_never_checked(harness) -> None:
@@ -584,6 +680,7 @@ def install(tmp_path: Path):
     binp.mkdir()
     (binp / "docker").write_text(_FAKE_DOCKER)
     (binp / "cosign").write_text(_FAKE_COSIGN)
+    (binp / "wget").write_text(_FAKE_WGET)
     (binp / "git").write_text(_FAKE_INSTALL_GIT)
     (binp / "openssl").write_text("#!/bin/sh\necho 5f3c0a5f3c0a5f3c0a5f3c0a5f3c0a5f3c0a5f3c0a5f3c0a5f3c0a5f3c0a5f3c\n")
     for f in binp.iterdir():
@@ -635,7 +732,7 @@ def _existing_env(tag: str) -> str:
 
 def _acted(log: str) -> list[str]:
     """What changed the host: everything but the preflight and the check."""
-    quiet = ("compose version", "run verifier", "cosign verify", "inspect --format")
+    quiet = ("compose version", "run verifier", "wget https://ghcr.io/", "cosign verify", "inspect --format")
     return [line for line in log.splitlines() if not line.startswith(quiet)]
 
 
@@ -740,7 +837,13 @@ def test_the_verifier_follows_the_updaters_policy() -> None:
     shim = (_ROOT / "docker" / "updater-shim" / "shim.sh").read_text()
     shape = "/fileHeron/.github/workflows/server-release.yml@refs/tags/"
     assert f"https://github.com/$GHCR_OWNER{shape}$2" in shim
-    assert f'identity="https://github.com/$owner{shape}"' in lib
+    assert f'identity="https://github.com/$owner{shape}$release"' in lib
+    # A fork's own identity is bound to the release the same way in both.
+    binding = '--certificate-identity-regexp "{}" --certificate-github-workflow-ref "refs/tags/{}"'
+    assert binding.format("$SIGNER_IDENTITY_RE", "$2") in shim
+    assert binding.format("$custom", "$release") in lib
+    # cosign 3.1 prints no certificate subject: nothing may be read from one.
+    assert "optional" not in shim.replace("is optional", "") and ".optional" not in lib.split("VERIFIER")[1]
     assert 'OIDC_ISSUER="https://token.actions.githubusercontent.com"' in shim
     assert "issuer=https://token.actions.githubusercontent.com" in lib
     dockerfile = (_ROOT / "docker" / "updater-shim" / "Dockerfile").read_text()

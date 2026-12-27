@@ -753,13 +753,6 @@ def _custom_identity_re() -> str | None:
     return value if value and value != legacy else None
 
 
-def _signed_for(entry: object, tag: str) -> bool:
-    """Whether one of cosign's verified signatures names release `tag`."""
-    optional = entry.get("optional") if isinstance(entry, dict) else None
-    subject = optional.get("Subject") if isinstance(optional, dict) else None
-    return isinstance(subject, str) and subject.endswith(f"@refs/tags/{tag}")
-
-
 def _signature_required() -> bool:
     """EXECUTOR_REQUIRE_SIGNATURE=false is the documented opt-out for a fork
     that does not sign - it is then trusting its registry account alone."""
@@ -771,14 +764,19 @@ def verify_image_signature(ref: str) -> str | None:
     job log. The caller pulls BY THAT DIGEST, so what runs is what was
     verified even if the tag is re-pointed in between. The signature must be
     the one made for `ref`'s own tag: cosign checks the exact identity, or a
-    fork's regexp and then the subject it verified."""
+    fork's regexp together with the tag as the certificate's workflow ref.
+    Nothing but the digest is read from cosign's answer - it stopped printing
+    the certificate's subject (`optional` is empty since cosign 3.1), which is
+    where a fork's release used to be read from."""
     tag = ref.rsplit(":", 1)[-1]
     if not _TAG_RE.fullmatch(tag):
         log_line(f"ERROR {ref} is not a release tag, so no signature can be bound to it")
         return None
     custom = _custom_identity_re()
     identity = (
-        ["--certificate-identity-regexp", custom] if custom else ["--certificate-identity", _release_identity(tag)]
+        ["--certificate-identity-regexp", custom, "--certificate-github-workflow-ref", f"refs/tags/{tag}"]
+        if custom
+        else ["--certificate-identity", _release_identity(tag)]
     )
     try:
         result = subprocess.run(
@@ -800,9 +798,6 @@ def verify_image_signature(ref: str) -> str | None:
         digest = verified[0]["critical"]["image"]["docker-manifest-digest"]
     except ValueError, LookupError, TypeError:
         log_line(f"ERROR could not read the verified digest of {ref}")
-        return None
-    if custom and not any(_signed_for(entry, tag) for entry in verified):
-        log_line(f"ERROR no verified signature of {ref} was made for {tag} (EXECUTOR_SIGNER_IDENTITY_RE)")
         return None
     if not isinstance(digest, str) or not _DIGEST_RE.fullmatch(digest):
         log_line(f"ERROR the verified digest of {ref} is not a sha256 digest")

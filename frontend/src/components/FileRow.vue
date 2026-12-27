@@ -6,8 +6,10 @@
       </div>
       <div class="sub">
         <span class="fh-mono size">{{ formatBytes(file.size_bytes) }}</span>
-        <span v-if="file.mime_type" class="fh-mono mime">{{ file.mime_type }}</span>
-        <span v-if="file.sha256_hex" class="fh-mono sha" :title="file.sha256_hex">
+        <!-- The technical type and the checksum are for staff: a client who
+             came for a file read "application/pdf · sha bff4968b…" beside it. -->
+        <span v-if="file.mime_type && !isClient" class="fh-mono mime">{{ file.mime_type }}</span>
+        <span v-if="file.sha256_hex && !isClient" class="fh-mono sha" :title="file.sha256_hex">
           sha {{ file.sha256_hex.slice(0, 8) }}…
         </span>
       </div>
@@ -89,6 +91,7 @@ const { t } = useI18n();
 const { describe } = useApiError();
 const ui = useUiStore();
 const auth = useAuthStore();
+const isClient = computed(() => auth.user?.role === 'client');
 const deleting = ref(false);
 const downloading = ref(false);
 

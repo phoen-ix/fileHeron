@@ -1127,7 +1127,7 @@
     "title": "Share defaults",
     "intro": "Controls the initial state of the \"Notify recipient(s)\" checkbox on the new-share form. Senders can still flip it per share.",
     "toggle_label": "Notify recipients by default when a new share is created",
-    "toggle_help": "When on, the checkbox is pre-checked and `share_created` emails fan out to direct recipients and to every active member of any recipient group. When off, the sender opts in per share.",
+    "toggle_help": "When on, the box is ticked in advance and the recipients - everyone addressed by name and every member of a group - are told by email and in the app. When off, the sender decides per share.",
     "saved_toast": "Share defaults saved."
   },
   "admin_motd": {
@@ -2185,7 +2185,12 @@
     "session_current": "current",
     "session_last_active": "Last active",
     "session_revoke": "Revoke",
-    "session_unknown_ua": "unknown browser"
+    "session_unknown_ua": "unknown browser",
+    "role": {
+      "admin": "Administrator",
+      "employee": "Employee",
+      "client": "Client"
+    }
   },
   "twofa": {
     "eyebrow": "account / 2fa",
@@ -2470,7 +2475,7 @@
     "eyebrow": "Compose",
     "title": "New share",
     "intro": {
-      "outbound": "Send files to a client or colleague. They'll get an email with a link.",
+      "outbound": "Send files to clients or colleagues. The recipients get an email with a link.",
       "inbound": "Send files to the company. Everyone on the team can see your submission."
     },
     "subject_label": "Subject",
@@ -2481,7 +2486,7 @@
     "to_company": "This goes to the company - everyone on the team can see it. You don't pick recipients.",
     "recipients_or_public_link_hint": "…or skip recipients and attach a public link below.",
     "notify_recipients_label": "Notify recipient(s) by email",
-    "notify_recipients_help": "Send a `share_created` email + in-app notification to every direct recipient and to every active member of any recipient group. Uncheck to keep this share quiet.",
+    "notify_recipients_help": "Sends an email and a notice in the app to everyone you address by name and to every member of a group you send to. Untick to create this share quietly.",
     "download_limit_label": "Download limit (optional)",
     "download_limit_placeholder": "e.g. 10",
     "download_limit_help": "Maximum total downloads across all recipients. Leave blank for unlimited. You can change this later.",
@@ -2593,7 +2598,12 @@
     "files_added_toast": "Added {n} file to the share. | Added {n} files to the share.",
     "replace_note": "Replacing \"{name}\": choose the new file. It is uploaded first, then the old one is removed, so the share and its link keep working throughout.",
     "replaced_toast": "\"{name}\" was replaced.",
-    "replace_waits": "The new file waits for approval. \"{name}\" stays until you remove it."
+    "replace_waits": "The new file waits for approval. \"{name}\" stays until you remove it.",
+    "client_eyebrow": {
+      "company": "From the company",
+      "other_client": "From another client",
+      "mine": "You sent this to the company"
+    }
   },
   "public_link": {
     "title": "Public link",
@@ -2788,6 +2798,11 @@
         "partial": "{ok} expired, {fail} failed (likely already changed state).",
         "all_failed": "Could not expire any of the selected shares."
       }
+    },
+    "kind_client": {
+      "company": "From the company",
+      "other_client": "From another client",
+      "mine": "To the company"
     }
   },
   "admin_sessions": {

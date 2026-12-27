@@ -122,6 +122,7 @@ _LITERAL = re.compile(r"""['"`]([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)['"`]""")
 DYNAMIC_PREFIXES = (
     "errors.",  # useApiError: `errors.${env.code}`
     "page_title.",  # router meta titleKey
+    "account.role.",  # Account: the person's role, `account.role.${role}`
     "admin_advanced.keys.",  # AdminSettingsAdvanced: per tunable
     "admin_advanced.help.",
     "admin_advanced.groups.",

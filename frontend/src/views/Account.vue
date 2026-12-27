@@ -271,17 +271,24 @@ async function changeLocale(l: Locale) {
 // When those panels mount their content later (OIDC after a config fetch,
 // WebAuthn after browser-support detection), the watch in the composable
 // re-binds the observer.
-const sections = computed<QuickNavSection[]>(() => [
-  { id: 'profile', labelKey: 'account.section_profile' },
-  ...(auth.user?.role === 'admin' ? [{ id: 'admin-nav', labelKey: 'account.admin_nav.title' } as QuickNavSection] : []),
-  { id: 'password', labelKey: 'account.section_password' },
-  { id: '2fa', labelKey: 'account.section_2fa' },
-  { id: 'sessions', labelKey: 'account.section_sessions' },
-  { id: 'api-tokens', labelKey: 'api_tokens.title' },
-  { id: 'notifications', labelKey: 'notif_prefs.title' },
-  { id: 'webauthn', labelKey: 'webauthn.title' },
-  { id: 'oidc', labelKey: 'account_oidc.section_title' },
-]);
+// API tokens are for scripts and the desktop client. Shown from the start to
+// staff; to a client only once the panel says a token can be made or exists.
+const showApiTokens = ref(auth.user?.role !== 'client');
+
+const sections = computed<QuickNavSection[]>(() => {
+  const all: { id: string; labelKey: string }[] = [
+    { id: 'profile', labelKey: 'account.section_profile' },
+    ...(auth.user?.role === 'admin' ? [{ id: 'admin-nav', labelKey: 'account.admin_nav.title' }] : []),
+    { id: 'password', labelKey: 'account.section_password' },
+    { id: '2fa', labelKey: 'account.section_2fa' },
+    { id: 'sessions', labelKey: 'account.section_sessions' },
+    { id: 'api-tokens', labelKey: 'api_tokens.title' },
+    { id: 'notifications', labelKey: 'notif_prefs.title' },
+    { id: 'webauthn', labelKey: 'webauthn.title' },
+    { id: 'oidc', labelKey: 'account_oidc.section_title' },
+  ];
+  return all.filter((entry) => entry.id !== 'api-tokens' || showApiTokens.value);
+});
 
 const sectionIds = computed(() => sections.value.map((s) => s.id));
 const { active, lockTo } = useScrollSpy(() => sectionIds.value, {
@@ -305,7 +312,7 @@ function jumpTo(id: string) {
       <h1 class="fh-display-md fh-rise" data-stagger="2">{{ auth.user?.display_name }}</h1>
       <p class="fh-rise email-line" data-stagger="2">
         <span class="fh-mono">{{ auth.user?.email }}</span>
-        <span class="role-pill">{{ auth.user?.role }}</span>
+        <span v-if="auth.user" class="role-pill">{{ $t(`account.role.${auth.user.role}`) }}</span>
       </p>
 
       <hr class="fh-rule" />
@@ -566,7 +573,7 @@ function jumpTo(id: string) {
           {{ $t('account.session_revoke_others') }}
         </button>
 
-        <p class="fh-field-help api-clients-note">
+        <p v-if="showApiTokens" class="fh-field-help api-clients-note">
           {{ $t('account.api_clients_help') }}
           <a class="fh-link" href="#api-tokens" @click.prevent="jumpTo('api-tokens')">
             {{ $t('account.api_clients_jump') }}
@@ -575,8 +582,10 @@ function jumpTo(id: string) {
       </section>
 
       <!-- API tokens -->
-      <section id="api-tokens" class="account-section">
-        <ApiTokenPanel />
+      <!-- Kept mounted (it loads what decides this), shown only to someone
+           who may create a token or has one. -->
+      <section v-show="showApiTokens" id="api-tokens" class="account-section">
+        <ApiTokenPanel @relevant="showApiTokens = $event" />
       </section>
 
       <!-- Notification preferences -->

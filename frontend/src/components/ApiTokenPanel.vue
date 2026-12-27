@@ -151,6 +151,8 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
+
+const emit = defineEmits<{ relevant: [yes: boolean] }>();
 import { useI18n } from 'vue-i18n';
 
 import { createToken, listTokens, revokeToken } from '@/api/apiTokens';
@@ -204,6 +206,10 @@ async function refresh() {
     const { data } = await listTokens();
     tokens.value = data.items;
     canCreate.value = data.can_create;
+    // Nothing here concerns someone who may not create a token and has none:
+    // the account page takes the whole section away (it explained scripts and
+    // "TUS clients" to a client, and then said tokens were restricted).
+    emit('relevant', data.can_create || data.items.length > 0);
   } catch (err) {
     loadFailed.value = describe(err);
   } finally {

@@ -125,7 +125,9 @@ def hidden_categories(db: Session, user: User) -> set[NotificationCategory]:
     they can never deliver to them:
     - admin-only categories (ops/updates/inbound) for non-admins;
     - share_pending_approval for clients (approvers are staff,
-      `share_approval.can_approve`);
+      `share_approval.can_approve`), and for a client also `account_created`,
+      `public_link_downloaded` unless they may create a link, and
+      `share_approved` / `share_rejected` unless share approval is on;
     - oidc_linked when no SSO provider is enabled (nobody can link SSO).
     """
     from . import oidc_admin
@@ -135,6 +137,19 @@ def hidden_categories(db: Session, user: User) -> set[NotificationCategory]:
         hidden |= ADMIN_ONLY_CATEGORIES
     if user.role == UserRole.client:
         hidden.add(NotificationCategory.share_pending_approval)
+        # A client came to change a password and read past twelve rows, some
+        # for events that can never reach them (promotion analysis F-022):
+        # they invite nobody, so no account is ever made on their invitation;
+        # a link's downloads are reported to whoever may have one; and their
+        # upload is approved or rejected only where approval is switched on.
+        hidden.add(NotificationCategory.account_created)
+        from . import public_link as public_link_svc
+        from . import share_approval
+
+        if not public_link_svc.is_allowed_to_create(db, user):
+            hidden.add(NotificationCategory.public_link_downloaded)
+        if not share_approval.is_enabled(db):
+            hidden |= {NotificationCategory.share_approved, NotificationCategory.share_rejected}
     if not oidc_admin.is_any_enabled(db):
         hidden.add(NotificationCategory.oidc_linked)
     return hidden

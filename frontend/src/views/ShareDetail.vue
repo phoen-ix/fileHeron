@@ -73,6 +73,13 @@ const newLimitClear = ref(false);
 const savingLimit = ref(false);
 
 const isOwner = computed(() => share.value?.created_by_id === auth.user?.id);
+const isClient = computed(() => auth.user?.role === 'client');
+const clientEyebrow = computed(() => {
+  if (isOwner.value) return t('share_detail.client_eyebrow.mine');
+  return share.value?.kind === 'inbound'
+    ? t('share_detail.client_eyebrow.other_client')
+    : t('share_detail.client_eyebrow.company');
+});
 // The one file left: deleting it ends the share, and its public link with it.
 const isLastFile = computed(() => (share.value?.files ?? []).filter((f) => f.state !== 'deleted').length === 1);
 const canManage = computed(() => isOwner.value || auth.user?.role === 'admin');
@@ -540,7 +547,10 @@ onBeforeUnmount(() => {
     <div v-else-if="errorMsg" class="fh-notice" role="alert" data-tone="error">{{ errorMsg }}</div>
 
     <template v-else-if="share">
-      <span class="fh-eyebrow">
+      <!-- A client reads whose it is, from their side: "outgoing · ID 582763C7"
+           is the company's point of view and an internal number. -->
+      <span v-if="isClient" class="fh-eyebrow" data-testid="share-eyebrow-client">{{ clientEyebrow }}</span>
+      <span v-else class="fh-eyebrow">
         {{ t(`share_detail.eyebrow.${share.kind}`) }} · {{ t('share_detail.id') }}
         <span class="fh-mono id-token">{{ share.id.slice(0, 8) }}</span>
       </span>
@@ -575,7 +585,7 @@ onBeforeUnmount(() => {
           <span class="fh-kv-label">{{ t('share_detail.total') }}</span>
           <span class="fh-kv-value">{{ formatBytes(totalSize) }}</span>
         </span>
-        <span class="fh-kv">
+        <span v-if="!(isClient && share.download_limit === null)" class="fh-kv">
           <span class="fh-kv-label">{{ t('share_detail.download_limit') }}</span>
           <span class="fh-kv-value">
             <template v-if="share.download_limit !== null">

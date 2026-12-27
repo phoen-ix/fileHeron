@@ -1127,7 +1127,7 @@
     "title": "Freigabe-Voreinstellungen",
     "intro": "Steuert den Standardzustand der Checkbox „Empfänger benachrichtigen\" im Formular für neue Freigaben. Absender können pro Freigabe weiterhin umschalten.",
     "toggle_label": "Empfänger standardmäßig benachrichtigen, wenn eine neue Freigabe erstellt wird",
-    "toggle_help": "Wenn aktiv, ist die Checkbox vorausgewählt und es werden `share_created`-E-Mails an direkte Empfänger sowie an jedes aktive Mitglied jeder empfangenden Gruppe verschickt. Wenn deaktiviert, muss der Absender pro Freigabe explizit zustimmen.",
+    "toggle_help": "Wenn aktiv, ist das Kästchen vorausgewählt, und die Empfänger - alle namentlich Adressierten und jedes Mitglied einer Gruppe - werden per E-Mail und in der App informiert. Wenn inaktiv, entscheidet der Absender pro Freigabe.",
     "saved_toast": "Freigabe-Voreinstellungen gespeichert."
   },
   "admin_motd": {
@@ -2185,7 +2185,12 @@
     "session_current": "aktuell",
     "session_last_active": "Zuletzt aktiv",
     "session_revoke": "Beenden",
-    "session_unknown_ua": "unbekannter Browser"
+    "session_unknown_ua": "unbekannter Browser",
+    "role": {
+      "admin": "Administrator",
+      "employee": "Mitarbeiter",
+      "client": "Kunde"
+    }
   },
   "twofa": {
     "eyebrow": "Konto / 2FA",
@@ -2470,7 +2475,7 @@
     "eyebrow": "Verfassen",
     "title": "Neue Freigabe",
     "intro": {
-      "outbound": "Dateien an einen Kunden oder Kollegen senden. Sie erhalten eine E-Mail mit einem Link.",
+      "outbound": "Dateien an Kunden oder Kollegen senden. Die Empfänger erhalten eine E-Mail mit einem Link.",
       "inbound": "Dateien an das Unternehmen senden. Das gesamte Team sieht deine Einreichung."
     },
     "subject_label": "Betreff",
@@ -2481,7 +2486,7 @@
     "to_company": "Dies geht an das Unternehmen - das gesamte Team kann es sehen. Du wählst keine Empfänger.",
     "recipients_or_public_link_hint": "…oder Empfänger weglassen und unten einen öffentlichen Link erstellen.",
     "notify_recipients_label": "Empfänger per E-Mail benachrichtigen",
-    "notify_recipients_help": "Sendet eine `share_created`-E-Mail und eine In-App-Benachrichtigung an jeden direkten Empfänger und an jedes aktive Mitglied jeder empfangenden Gruppe. Deaktivieren, um diese Freigabe lautlos zu erstellen.",
+    "notify_recipients_help": "Sendet eine E-Mail und einen Hinweis in der App an alle, die du namentlich adressierst, und an jedes Mitglied einer Gruppe, an die du sendest. Abwählen, um diese Freigabe ohne Benachrichtigung zu erstellen.",
     "download_limit_label": "Download-Limit (optional)",
     "download_limit_placeholder": "z. B. 10",
     "download_limit_help": "Maximale Gesamtzahl der Downloads über alle Empfänger. Leer lassen für unbegrenzt. Lässt sich später ändern.",
@@ -2593,7 +2598,12 @@
     "files_added_toast": "{n} Datei zur Freigabe hinzugefügt. | {n} Dateien zur Freigabe hinzugefügt.",
     "replace_note": "„{name}“ wird ersetzt: Wähle die neue Datei. Sie wird zuerst hochgeladen, dann wird die alte entfernt - Freigabe und Link funktionieren dabei durchgehend.",
     "replaced_toast": "„{name}“ wurde ersetzt.",
-    "replace_waits": "Die neue Datei wartet auf Freigabe. „{name}“ bleibt, bis du sie entfernst."
+    "replace_waits": "Die neue Datei wartet auf Freigabe. „{name}“ bleibt, bis du sie entfernst.",
+    "client_eyebrow": {
+      "company": "Von der Firma",
+      "other_client": "Von einem anderen Kunden",
+      "mine": "Von dir an die Firma gesendet"
+    }
   },
   "public_link": {
     "title": "Öffentlicher Link",
@@ -2788,6 +2798,11 @@
         "partial": "{ok} beendet, {fail} fehlgeschlagen (wahrscheinlich bereits geänderter Status).",
         "all_failed": "Keine der ausgewählten Freigaben konnte beendet werden."
       }
+    },
+    "kind_client": {
+      "company": "Von der Firma",
+      "other_client": "Von einem anderen Kunden",
+      "mine": "An die Firma"
     }
   },
   "admin_sessions": {

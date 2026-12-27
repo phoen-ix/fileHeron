@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useRoute, useRouter } from 'vue-router';
@@ -10,8 +10,9 @@ import ModalShell from '@/components/ModalShell.vue';
 import { useApiError } from '@/composables/useApiError';
 import { useShareListState } from '@/composables/useShareListState';
 import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
+import { useAuthStore } from '@/stores/auth';
 import { useUiStore } from '@/stores/ui';
-import type { ShareListItem, ShareRecipientRef } from '@/types/api';
+import type { ShareKind, ShareListItem, ShareRecipientRef } from '@/types/api';
 import { formatBytes } from '@/utils/bytes';
 import { afterReadyLabel } from '@/utils/duration';
 import { shareStatePill } from '@/utils/statePill';
@@ -29,6 +30,17 @@ const { describe } = useApiError();
 // keys the view on the path). A computed followed the GLOBAL route, so during
 // the out-in fade the departing list flipped box and reloaded for the other one.
 const box: 'outbox' | 'inbox' = route.name === 'inbox' ? 'inbox' : 'outbox';
+
+// A client reads whose a share is from their side; "outgoing" and "incoming"
+// are the company's point of view (a share the company sent them said
+// "Ausgehend" in their Received list).
+const auth = useAuthStore();
+const isClient = computed(() => auth.user?.role === 'client');
+function kindLabel(kind: ShareKind): string {
+  if (!isClient.value) return kind === 'inbound' ? t('share_kind.inbound') : t('share_kind.outbound');
+  if (box === 'outbox') return t('share_list.kind_client.mine');
+  return kind === 'inbound' ? t('share_list.kind_client.other_client') : t('share_list.kind_client.company');
+}
 
 // All the filter + pagination + group-rendering state lives in
 // `composables/useShareListState.ts` so this view stays focused on
@@ -149,13 +161,15 @@ onMounted(load);
 
       <select v-model="stateFilter" class="filter-select" :aria-label="t('share_list.filter.state_all')">
         <option value="">{{ t('share_list.filter.state_all') }}</option>
-        <option value="pending_approval">{{ t('share_state.pending_approval') }}</option>
+        <!-- Received never holds a share that waits for approval, was rejected
+             or failed: those three are offered under Sent only. -->
+        <option v-if="box === 'outbox'" value="pending_approval">{{ t('share_state.pending_approval') }}</option>
         <option value="active">{{ t('share_state.active') }}</option>
-        <option value="rejected">{{ t('share_state.rejected') }}</option>
+        <option v-if="box === 'outbox'" value="rejected">{{ t('share_state.rejected') }}</option>
         <option value="expired">{{ t('share_state.expired') }}</option>
         <option value="revoked">{{ t('share_state.revoked') }}</option>
         <option value="deleted">{{ t('share_state.deleted') }}</option>
-        <option value="failed">{{ t('share_state.failed') }}</option>
+        <option v-if="box === 'outbox'" value="failed">{{ t('share_state.failed') }}</option>
       </select>
 
       <select v-model="partyKind" class="filter-select" :aria-label="t(`share_list.filter.party_any.${box}`)">
@@ -314,7 +328,7 @@ onMounted(load);
                   {{ recipientSummary(item.recipients) }}
                 </td>
                 <td>
-                  <span class="fh-mono kind">{{ t(`share_kind.${item.kind}`) }}</span>
+                  <span class="fh-mono kind">{{ kindLabel(item.kind) }}</span>
                 </td>
                 <td>
                   <span class="fh-pill" :data-state="shareStatePill(item.state)">

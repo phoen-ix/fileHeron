@@ -1,3 +1,68 @@
+# file:Heron v2.41.0
+
+**Who sees whom.** Staff reach every client, a client's uploads are seen by
+other clients only where an admin says so, and the company decides how long it
+keeps what clients send. **Read "Changed behaviour" before updating**: several
+things work differently from the moment the update is installed.
+
+**Changed behaviour**
+
+- **Clients no longer see each other's uploads through a shared group.** Until
+  now a client saw every upload made by any client they shared a group with -
+  with the sender's name and email address, and could download it. One broad
+  group ("all clients") therefore showed every client every other client's
+  uploads. Each group now has a switch, **Members see each other's uploads**,
+  and it is **off for every existing group** after the update. Switch it on
+  under *Groups* for the groups meant to work that way, typically the group of
+  one customer's people.
+- **Every employee can send to every client and every group**, and finds every
+  client in the recipient search by name or email address. Before, an employee
+  reached only the clients they had invited or shared a group with, and only
+  their own groups. An employee who invites a client may put them into any
+  group. Reading is unchanged: what was sent to a group is read by its members.
+- **A client is not asked for an expiry or a download limit any more.** What a
+  client sends is kept for the period set under *Files & transfers* (30 days
+  unless changed; 0 keeps it until someone ends it), with no download limit.
+  Every employee and admin can keep a single upload longer or end it on its
+  page; the client who sent it can withdraw it. Uploads that already exist
+  keep the expiry they have. An older desktop client still shows both fields
+  to a client; what it sends for them is ignored.
+- **New client accounts start with a 5 GB storage limit.** Employees and admins
+  start without one. The three defaults are under *Files & transfers → Storage
+  limit for new accounts*, and the setup wizard asks for the client value.
+  Existing accounts keep what they have.
+- **The "company inbox" mark on groups is gone.** It had stopped deciding
+  anything except which groups an employee could reach, and every employee
+  reaches every group now.
+
+**Fixed**
+
+- **A client could list the company's staff teams and their sizes**, and read
+  the number of clients off their own group. A client is now told of no group
+  they could send to, and of no member counts.
+- **The "expires in 24 hours" warning skipped most recipients.** Members of a
+  group a share was sent to, and the staff when a client's upload was about to
+  end, were told nothing. They are now told in the bell; mail still goes only
+  to the sender and to people addressed by name.
+
+**New**
+
+- **When someone leaves:** the admin's page of a person lists what they have
+  sent that is still active, marks what hangs on a public link, and **End
+  all** ends it in one step. The page now says that switching an account off
+  ends sessions and API tokens but not the shares.
+- **Clients find only their contacts, or every employee** - one switch under
+  *Files & transfers*. It decides whom a client can send a secret to or ask
+  for one.
+- **The cap on new shares is a setting** (60 in 15 minutes per person), and a
+  request made with an API token has its own, higher cap (600) and its own
+  count - for systems that send many shares at once.
+
+**Upgrading**
+
+- One database migration adds a column to `groups`; it takes no time.
+- Nothing to do on the host. `docker-compose.yml` is unchanged.
+
 # file:Heron v2.40.0
 
 **The first day inside the app.** A new install says its own name, tells its

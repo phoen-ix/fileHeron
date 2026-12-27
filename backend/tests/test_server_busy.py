@@ -108,3 +108,209 @@ async def test_fewer_handlers_run_at_once_than_the_pool_has_connections(monkeypa
             assert limiter.total_tokens == database.request_thread_limit()
     finally:
         limiter.total_tokens = before
+
+
+# ---------------------------------------------------------------------------
+# The door: only as many inside as can be served at once
+# ---------------------------------------------------------------------------
+#
+# Removing the second connection per request was not enough. Re-measured with
+# it gone (2026-12-28): 25 visitors, 26 downloads a second; 100 visitors, ONE a
+# second, most of the rest refused. A request kept its connection while it
+# queued for a thread, and a handler kept its thread while it waited for a
+# connection. The wait now happens at the door, where a waiting request holds
+# nothing.
+
+
+class _Inside:
+    """An ASGI app whose requests stay inside until the test lets them answer."""
+
+    def __init__(self) -> None:
+        import asyncio
+
+        self.entered: list[str] = []
+        self.may_answer: dict[str, asyncio.Event] = {}
+        self.may_finish: dict[str, asyncio.Event] = {}
+
+    async def __call__(self, scope, receive, send) -> None:
+        import asyncio
+
+        path = scope["path"]
+        self.entered.append(path)
+        await self.may_answer.setdefault(path, asyncio.Event()).wait()
+        if path.endswith("/boom"):
+            raise RuntimeError("handler failed")
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await self.may_finish.setdefault(path, asyncio.Event()).wait()
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    def answer(self, path: str) -> None:
+        import asyncio
+
+        self.may_answer.setdefault(path, asyncio.Event()).set()
+
+    def finish(self, path: str) -> None:
+        import asyncio
+
+        self.may_finish.setdefault(path, asyncio.Event()).set()
+
+
+async def _call(door, path: str, sent: list | None = None):
+    out = sent if sent is not None else []
+
+    async def send(message):
+        out.append(message)
+
+    async def receive():
+        return {"type": "http.request", "body": b""}
+
+    await door({"type": "http", "path": path, "state": {"request_id": "rid-1"}}, receive, send)
+    return out
+
+
+async def _settle() -> None:
+    import asyncio
+
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+@pytest.mark.asyncio
+async def test_only_as_many_are_inside_as_the_limit_and_the_next_enters_when_a_response_starts():
+    import asyncio
+
+    from app.middleware.admission import AdmissionMiddleware
+
+    inside = _Inside()
+    door = AdmissionMiddleware(inside, limit=2, max_wait_sec=30)
+    tasks = [asyncio.create_task(_call(door, f"/api/x/{n}")) for n in range(3)]
+    await _settle()
+    assert inside.entered == ["/api/x/0", "/api/x/1"], "the third waits at the door, holding nothing"
+
+    # The first one's response STARTS - it may go on streaming for hours - and
+    # that alone lets the third in.
+    inside.answer("/api/x/0")
+    await _settle()
+    assert inside.entered == ["/api/x/0", "/api/x/1", "/api/x/2"]
+    assert not tasks[0].done(), "still sending its body"
+
+    for n in range(3):
+        inside.answer(f"/api/x/{n}")
+        inside.finish(f"/api/x/{n}")
+    assert [m[0]["status"] for m in await asyncio.gather(*tasks)] == [200, 200, 200]
+
+
+@pytest.mark.asyncio
+async def test_a_request_that_waited_long_enough_is_told_busy_and_never_went_in():
+    import asyncio
+    import json
+
+    from app.middleware.admission import AdmissionMiddleware
+
+    inside = _Inside()
+    door = AdmissionMiddleware(inside, limit=1, max_wait_sec=0.05)
+    first = asyncio.create_task(_call(door, "/api/x/first"))
+    await _settle()
+
+    refused = await _call(door, "/api/x/second")
+
+    assert inside.entered == ["/api/x/first"]
+    start, body = refused
+    assert start["status"] == 503
+    assert dict(start["headers"])[b"retry-after"] == b"2"
+    assert json.loads(body["body"]) == {
+        "error": "The server is busy. Please try again in a moment.",
+        "code": "SERVER_BUSY",
+        "request_id": "rid-1",
+    }
+    inside.answer("/api/x/first")
+    inside.finish("/api/x/first")
+    await first
+
+
+@pytest.mark.asyncio
+async def test_a_failed_handler_gives_its_place_back():
+    import asyncio
+
+    from app.middleware.admission import AdmissionMiddleware
+
+    inside = _Inside()
+    door = AdmissionMiddleware(inside, limit=1, max_wait_sec=30)
+    failing = asyncio.create_task(_call(door, "/api/x/boom"))
+    waiting = asyncio.create_task(_call(door, "/api/x/next"))
+    await _settle()
+    assert inside.entered == ["/api/x/boom"]
+
+    inside.answer("/api/x/boom")
+    with pytest.raises(RuntimeError):
+        await failing
+    await _settle()
+    assert inside.entered == ["/api/x/boom", "/api/x/next"]
+    inside.answer("/api/x/next")
+    inside.finish("/api/x/next")
+    await waiting
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/api/health", "/assets/app.js", "/d/some-link"])
+async def test_the_health_check_and_everything_that_is_not_the_api_never_queue(path):
+    import asyncio
+
+    from app.middleware.admission import AdmissionMiddleware
+
+    inside = _Inside()
+    door = AdmissionMiddleware(inside, limit=1, max_wait_sec=30)
+    occupying = asyncio.create_task(_call(door, "/api/x/occupies"))
+    await _settle()
+
+    other = asyncio.create_task(_call(door, path))
+    await _settle()
+
+    assert inside.entered == ["/api/x/occupies", path]
+    for p in ("/api/x/occupies", path):
+        inside.answer(p)
+        inside.finish(p)
+    await asyncio.gather(occupying, other)
+
+
+def test_the_app_puts_the_door_at_the_handlers_limit():
+    (door,) = [m for m in main.app.user_middleware if m.cls.__name__ == "AdmissionMiddleware"]
+    assert door.kwargs["limit"] == database.request_thread_limit()
+    assert 0 < door.kwargs["max_wait_sec"] <= 30
+
+
+@pytest.mark.asyncio
+async def test_a_session_is_given_back_without_queueing_for_a_handlers_thread(monkeypatch):
+    """`get_db` ended its session in the handlers' thread pool, so a finished
+    request kept its connection while it queued for a thread. With every
+    handler thread taken, ending a session must still go through at once."""
+    import inspect
+
+    import anyio
+
+    from app import dependencies
+
+    assert inspect.isasyncgenfunction(dependencies.get_db)
+
+    ended: list[bool] = []
+    real_end = dependencies._end_session
+
+    def end(db, *, failed: bool) -> None:
+        real_end(db, failed=failed)
+        ended.append(failed)
+
+    monkeypatch.setattr(dependencies, "_end_session", end)
+    limiter = anyio.to_thread.current_default_thread_limiter()
+    before = limiter.total_tokens
+    holder = object()
+    limiter.total_tokens = 1
+    await limiter.acquire_on_behalf_of(holder)  # every handler thread is taken
+    try:
+        session = dependencies.get_db()
+        await session.__anext__()
+        with anyio.fail_after(5):
+            await session.aclose()
+    finally:
+        limiter.release_on_behalf_of(holder)
+        limiter.total_tokens = before
+    assert ended == [False]

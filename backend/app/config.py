@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     # is answered `503 SERVER_BUSY`. It was 30: under overload every request
     # hung half a minute and then failed as a 500.
     DB_POOL_TIMEOUT_SEC: int = 5
+    # How long a request waits at the door when as many are being handled as
+    # the app can serve at once (middleware/admission.py), before it is
+    # answered `503 SERVER_BUSY`.
+    REQUEST_QUEUE_WAIT_SEC: int = 10
 
     # --- Redis ---------------------------------------------------------------
     REDIS_HOST: str = "localhost"

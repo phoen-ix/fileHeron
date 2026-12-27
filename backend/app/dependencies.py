@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import AsyncGenerator
+from functools import partial
 
+import anyio
+import anyio.to_thread
 from fastapi import Depends, Header, Request
 from sqlalchemy.orm import Session
 
@@ -14,19 +17,40 @@ from .models.user import User, UserRole
 from .services import settings as settings_svc
 from .services.auth import resolve_user_from_access_token
 
+_session_end_limiter: anyio.CapacityLimiter | None = None
 
-def get_db() -> Generator[Session]:
+
+def _end_session(db: Session, *, failed: bool) -> None:
+    try:
+        if failed:
+            db.rollback()
+    finally:
+        db.close()
+
+
+async def get_db() -> AsyncGenerator[Session]:
+    """The request's Session. An ASYNC generator on purpose: as a sync one,
+    FastAPI ran its exit in the handlers' thread pool, so a request that was
+    finished kept its database connection while it queued for a thread just to
+    give it back - and the handlers holding those threads were waiting for a
+    connection (promotion analysis F-028). Giving a connection back must never
+    wait behind the work that needs it: the session is ended in a thread from a
+    limiter of its own."""
+    global _session_end_limiter
+    if _session_end_limiter is None:
+        _session_end_limiter = anyio.CapacityLimiter(settings.DB_POOL_SIZE + settings.DB_POOL_MAX_OVERFLOW)
     db = SessionLocal()
     # One request, one Session, one read of the settings table
     # (services/settings.py::enable_request_cache). Workers never opt in.
     settings_svc.enable_request_cache(db)
+    failed = False
     try:
         yield db
     except Exception:
-        db.rollback()
+        failed = True
         raise
     finally:
-        db.close()
+        await anyio.to_thread.run_sync(partial(_end_session, db, failed=failed), limiter=_session_end_limiter)
 
 
 def get_current_user(

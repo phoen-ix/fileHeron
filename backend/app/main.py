@@ -20,6 +20,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import settings
 from .database import SessionLocal, engine, request_thread_limit
+from .middleware.admission import AdmissionMiddleware
 from .middleware.body_limit import BodyLimitMiddleware
 from .middleware.errors import (
     AppError,
@@ -136,6 +137,9 @@ BODY_LIMIT_CAPS = {
 app.add_middleware(SelectiveGZipMiddleware, minimum_size=1024)
 # Inside the scan guard, so a blocked source still gets its plain 404.
 app.add_middleware(BodyLimitMiddleware, default=BODY_LIMIT_DEFAULT, caps=BODY_LIMIT_CAPS)
+# Inside the scan guard (a blocked source keeps its plain 404 and takes no
+# slot), outside everything that reads a body or touches the database.
+app.add_middleware(AdmissionMiddleware, limit=request_thread_limit(), max_wait_sec=settings.REQUEST_QUEUE_WAIT_SEC)
 # scan_guard sits INSIDE request_id + security_headers on purpose: its refusal
 # response then picks up the request id and every security header on the way out,
 # which is what makes a blocked request byte-identical to a genuine 404. It is

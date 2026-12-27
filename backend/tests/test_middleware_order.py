@@ -30,6 +30,7 @@ _EXPECTED = [
     "SecurityHeadersMiddleware",
     "RequestIdMiddleware",
     "ScanGuardMiddleware",
+    "AdmissionMiddleware",
     "BodyLimitMiddleware",
     "SelectiveGZipMiddleware",
 ]

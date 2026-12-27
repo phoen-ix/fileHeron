@@ -485,7 +485,7 @@ test("U35 the page a stranger sees carries the company's name, and the product's
 
     await adminPage.getByTestId('branding-powered-by').uncheck();
     await adminPage.locator('.settings-section').first().getByRole('button', { name: 'Save' }).click();
-    await expect(toast(adminPage, 'Saved.')).toBeVisible();
+    await expect(toast(adminPage, /^Saved\.$/)).toBeVisible();
     await page.reload();
     await expect(page.locator('.fh-eyebrow').first()).toHaveText(company);
     await expect(page.getByTestId('powered-by')).toHaveCount(0);

@@ -331,6 +331,28 @@ fi
 echo "[backup] done - $DEST"
 echo "[backup] sizes:"
 du -sh "$DEST"/* | sed 's/^/[backup]   /'
+# Said on every run, because it is learnt too late otherwise: after a restore
+# onto a host with another JWT_SECRET everything looks fine and nothing
+# encrypted can be read.
+echo "[backup] NOT in this backup, and needed to read it back: $ROOT/.env (JWT_SECRET)."
+echo "[backup] Keep a copy apart from the backups; Admin -> Settings -> Backup exports it under a passphrase."
+
+# For the admin's status page: when the last backup finished and whether an
+# offsite copy was written. data/updater is the one directory the backend reads
+# that this script can write; best effort, a backup is not failed over it.
+LAST_BACKUP="$ROOT/data/updater/last_backup.json"
+if [ -z "${BACKUP_RESTIC_REPO:-}" ]; then offsite=null; elif [ "$OFFSITE_OK" = 1 ]; then offsite=true; else offsite=false; fi
+# chmod, not a wider mask: the backend's uid has to read it, and nothing else
+# this script writes may be readable by anyone but its owner.
+if { printf '{"finished_at":"%s","name":"%s","offsite":%s}\n' \
+         "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$STAMP" "$offsite" > "$LAST_BACKUP.tmp" \
+     && chmod 644 "$LAST_BACKUP.tmp" \
+     && mv "$LAST_BACKUP.tmp" "$LAST_BACKUP"; } 2>/dev/null; then
+    :
+else
+    rm -f "$LAST_BACKUP.tmp" 2>/dev/null || true
+    echo "[backup] NOTE: could not record this run in $LAST_BACKUP (the status page will not show it)."
+fi
 if [ "$OFFSITE_OK" != 1 ]; then
     # Exit non-zero so systemd marks the unit failed and OnFailure= alerts. The
     # local backup above is complete; the offsite copy is what is missing.

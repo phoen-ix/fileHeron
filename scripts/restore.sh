@@ -306,4 +306,40 @@ unset MYSQL_PWD
 echo "[restore] starting full stack …"
 docker compose up -d
 
-echo "[restore] done - verify by hitting /api/health and signing in."
+# The restore used to end on "done - verify by signing in", and signing in works
+# on a host whose .env holds another JWT_SECRET than the backup was made under:
+# the database and the files are back, and every two-factor secret, the stored
+# mail password, every public link and every file encrypted at rest is
+# unreadable. .env is never part of a backup. restore_validate.py decrypts a
+# sample of each and says so; the weekly drill has always run it, the restore
+# an operator runs in an emergency had not.
+BACKEND="${COMPOSE_PROJECT_NAME:-fileheron}-backend"
+echo "[restore] waiting for the backend (it migrates the restored database) …"
+backend_ready=0
+for _ in $(seq 1 60); do
+    if [ "$(docker inspect -f '{{.State.Health.Status}}' "$BACKEND" 2>/dev/null || true)" = "healthy" ]; then
+        backend_ready=1; break
+    fi
+    sleep 3
+done
+if [ "$backend_ready" != "1" ]; then
+    echo "[restore] WARNING: the data is restored, but the backend did not become healthy within" >&2
+    echo "[restore] 3 minutes, so the restore could not be checked. See 'docker compose logs backend'." >&2
+    exit 1
+fi
+echo "[restore] checking what was restored …"
+# The validator lives in the repository's scripts/, not in the image.
+docker cp "$ROOT/scripts/restore_validate.py" "$BACKEND:/app/scripts/restore_validate.py"
+if docker compose exec -T backend python scripts/restore_validate.py; then
+    echo "[restore] done - the restored data checks out. Sign in to confirm."
+else
+    {
+        echo "[restore] The data is restored, but it does NOT check out: see the failed checks above."
+        echo "[restore] \"JWT_SECRET does not match\" means the .env of this install is not the one the"
+        echo "[restore] backup was made under (.env is never part of a backup). Put the original"
+        echo "[restore] JWT_SECRET into $ROOT/.env and run 'docker compose up -d'. Until then two-factor"
+        echo "[restore] secrets, the stored mail password, public links, secrets and files encrypted at"
+        echo "[restore] rest cannot be read. Nothing is lost while the backup and that .env exist."
+    } >&2
+    exit 1
+fi

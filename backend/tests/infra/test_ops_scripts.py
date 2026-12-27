@@ -33,6 +33,7 @@ sliced a file backwards and examined an empty string.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -444,7 +445,8 @@ def _offsite_section(dest: Path) -> str:
     src = (_ROOT / "scripts" / "backup.sh").read_text(encoding="utf-8")
     push = src[src.index("# 6. Optional restic push") : src.index("# 7. Restic forget")]
     verdict = src[src.index('echo "[backup] done - $DEST"') :]
-    return f"set -euo pipefail\nDEST={dest}\nSTAMP=stamp\n" + push + verdict
+    (dest.parent / "data" / "updater").mkdir(parents=True, exist_ok=True)
+    return f"set -euo pipefail\nROOT={dest.parent}\nDEST={dest}\nSTAMP=stamp\n" + push + verdict
 
 
 def _run_offsite(tmp_path: Path, env: dict[str, str], restic_exit: int | None):
@@ -507,6 +509,78 @@ def test_a_failed_push_fails_the_run_and_a_good_one_passes(tmp_path: Path) -> No
     assert "push failed" in bad.stderr
     good = _run_offsite(tmp_path / "good", env, restic_exit=0)
     assert good.returncode == 0, good.stderr
+
+
+# --- what a backup does not hold, and what a restore proves --------------------
+#
+# Everything the app encrypts hangs on JWT_SECRET in .env, and .env is not in a
+# backup. An operator learnt that from a comment inside backup.sh; restore.sh
+# ended on "done - verify by signing in", and signing in works with the wrong
+# secret.
+
+
+def _last_backup(tmp_path: Path) -> dict:
+    return json.loads((tmp_path / "data" / "updater" / "last_backup.json").read_text())
+
+
+@pytest.mark.parametrize(
+    ("env", "restic_exit", "offsite"),
+    [
+        ({}, None, None),
+        ({"BACKUP_RESTIC_REPO": "/tmp/repo", "BACKUP_RESTIC_PASSWORD": "pw"}, 0, True),
+        ({"BACKUP_RESTIC_REPO": "/tmp/repo", "BACKUP_RESTIC_PASSWORD": "pw"}, 1, False),
+    ],
+)
+def test_a_backup_says_what_it_does_not_hold_and_records_its_run(tmp_path: Path, env, restic_exit, offsite) -> None:
+    r = _run_offsite(tmp_path, env, restic_exit=restic_exit)
+    assert "NOT in this backup" in r.stdout and ".env (JWT_SECRET)" in r.stdout, r.stdout
+    record = _last_backup(tmp_path)
+    assert record["offsite"] is offsite and record["name"] == "stamp", record
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", record["finished_at"])
+    mode = (tmp_path / "data" / "updater" / "last_backup.json").stat().st_mode & 0o777
+    assert mode == 0o644, "the backend's uid reads it"
+
+
+def test_a_backup_that_cannot_record_its_run_still_succeeds(tmp_path: Path) -> None:
+    state = tmp_path / "data" / "updater"
+    state.mkdir(parents=True)
+    state.chmod(0o555)
+    try:
+        r = _run_offsite(tmp_path, {}, restic_exit=None)
+    finally:
+        state.chmod(0o755)
+    assert r.returncode == 0, r.stderr
+    assert "could not record this run" in r.stdout
+    assert not list(state.iterdir())
+
+
+def test_restore_checks_what_it_restored(tmp_path: Path) -> None:
+    root, backup, env = _db_only_backup(tmp_path)
+    r = _run_restore(root, backup, env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "the restored data checks out" in r.stdout
+    log = Path(env["DOCKER_LOG"]).read_text().splitlines()
+    up = log.index("docker compose up -d")
+    cp = next(i for i, line in enumerate(log) if line.startswith("docker cp ") and "restore_validate.py" in line)
+    run = log.index("docker compose exec -T backend python scripts/restore_validate.py")
+    assert up < cp < run, log
+    assert log[cp].endswith(" fileheron-backend:/app/scripts/restore_validate.py")
+
+
+def test_restore_says_plainly_when_the_secret_does_not_match(tmp_path: Path) -> None:
+    root, backup, env = _db_only_backup(tmp_path)
+    r = _run_restore(root, backup, {**env, "STUB_VALIDATE_RC": "1"})
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "does NOT check out" in r.stderr and "JWT_SECRET" in r.stderr and ".env" in r.stderr, r.stderr
+    assert "checks out. Sign in" not in r.stdout
+
+
+def test_restore_does_not_claim_success_for_a_backend_that_never_comes_up(tmp_path: Path) -> None:
+    root, backup, env = _db_only_backup(tmp_path)
+    r = _run_restore(root, backup, {**env, "STUB_BACKEND_HEALTH": "starting"})
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "could not be checked" in r.stderr
+    assert "restore_validate.py" not in Path(env["DOCKER_LOG"]).read_text()
 
 
 def test_local_retention_runs_before_the_push() -> None:
@@ -674,6 +748,8 @@ case "$*" in
   "compose ps -q redis") echo cid ;;
   "inspect --format {{.Image}} cid") echo sha256:the-service-image ;;
   inspect*/var/lib/mysql*) [ -z "${STUB_DB_DATA:-}" ] || echo "$STUB_DB_DATA" ;;
+  "inspect -f {{.State.Health.Status}} "*-backend) echo "${STUB_BACKEND_HEALTH:-healthy}" ;;
+  *"python scripts/restore_validate.py") exit "${STUB_VALIDATE_RC:-0}" ;;
   *"redis-cli DBSIZE"*) echo "${STUB_DBSIZE:-3}" ;;
   *"valkey-check-rdb"*) [ -n "${STUB_RDB_CHECK:-}" ] && cat "$STUB_RDB_CHECK" ;;
   *"CONFIG SET appendonly yes"*) echo OK ;;

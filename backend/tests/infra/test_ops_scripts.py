@@ -677,10 +677,22 @@ def test_restore_checks_what_it_restored(tmp_path: Path) -> None:
 
 def test_restore_says_plainly_when_the_secret_does_not_match(tmp_path: Path) -> None:
     root, backup, env = _db_only_backup(tmp_path)
-    r = _run_restore(root, backup, {**env, "STUB_VALIDATE_RC": "1"})
+    said = "  FAIL: encrypted fields decrypt - JWT_SECRET does not match the one these rows were encrypted under"
+    r = _run_restore(root, backup, {**env, "STUB_VALIDATE_RC": "1", "STUB_VALIDATE_OUT": said})
     assert r.returncode == 1, r.stdout + r.stderr
-    assert "does NOT check out" in r.stderr and "JWT_SECRET" in r.stderr and ".env" in r.stderr, r.stderr
+    assert said in r.stdout, "the validator's own lines stay on screen"
+    assert "does NOT check out" in r.stderr and "Put the original" in r.stderr and f"{root}/.env" in r.stderr, r.stderr
     assert "checks out. Sign in" not in r.stdout
+
+
+def test_restore_explains_the_secret_only_when_the_secret_is_what_failed(tmp_path: Path) -> None:
+    """The first real run restored an install without an account: the one failed
+    check was "no users", and the restore explained JWT_SECRET under it."""
+    root, backup, env = _db_only_backup(tmp_path)
+    said = "  FAIL: the restored database holds accounts - no users: the backup restored an empty instance"
+    r = _run_restore(root, backup, {**env, "STUB_VALIDATE_RC": "1", "STUB_VALIDATE_OUT": said})
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "does NOT check out" in r.stderr and "JWT_SECRET" not in r.stderr, r.stderr
 
 
 def test_restore_does_not_claim_success_for_a_backend_that_never_comes_up(tmp_path: Path) -> None:
@@ -857,7 +869,7 @@ case "$*" in
   "inspect --format {{.Image}} cid") echo sha256:the-service-image ;;
   inspect*/var/lib/mysql*) [ -z "${STUB_DB_DATA:-}" ] || echo "$STUB_DB_DATA" ;;
   "inspect -f {{.State.Health.Status}} "*-backend) echo "${STUB_BACKEND_HEALTH:-healthy}" ;;
-  *"python scripts/restore_validate.py") exit "${STUB_VALIDATE_RC:-0}" ;;
+  *"python scripts/restore_validate.py") echo "${STUB_VALIDATE_OUT:-  PASS: all checks}"; exit "${STUB_VALIDATE_RC:-0}" ;;
   *"redis-cli DBSIZE"*) echo "${STUB_DBSIZE:-3}" ;;
   *"valkey-check-rdb"*) [ -n "${STUB_RDB_CHECK:-}" ] && cat "$STUB_RDB_CHECK" ;;
   *"CONFIG SET appendonly yes"*) echo OK ;;

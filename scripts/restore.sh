@@ -330,16 +330,23 @@ fi
 echo "[restore] checking what was restored …"
 # The validator lives in the repository's scripts/, not in the image.
 docker cp "$ROOT/scripts/restore_validate.py" "$BACKEND:/app/scripts/restore_validate.py"
-if docker compose exec -T backend python scripts/restore_validate.py; then
+VALIDATION="$(mktemp)"
+if docker compose exec -T backend python scripts/restore_validate.py 2>&1 | tee "$VALIDATION"; then
+    rm -f "$VALIDATION"
     echo "[restore] done - the restored data checks out. Sign in to confirm."
 else
-    {
-        echo "[restore] The data is restored, but it does NOT check out: see the failed checks above."
-        echo "[restore] \"JWT_SECRET does not match\" means the .env of this install is not the one the"
-        echo "[restore] backup was made under (.env is never part of a backup). Put the original"
-        echo "[restore] JWT_SECRET into $ROOT/.env and run 'docker compose up -d'. Until then two-factor"
-        echo "[restore] secrets, the stored mail password, public links, secrets and files encrypted at"
-        echo "[restore] rest cannot be read. Nothing is lost while the backup and that .env exist."
-    } >&2
+    echo "[restore] The data is restored, but it does NOT check out: see the FAIL lines above." >&2
+    # Explained only when it is what failed: the first real run printed this
+    # under a restore whose one failed check was "no users".
+    if grep -q 'JWT_SECRET does not match' "$VALIDATION"; then
+        {
+            echo "[restore] \"JWT_SECRET does not match\" means the .env of this install is not the one the"
+            echo "[restore] backup was made under (.env is never part of a backup). Put the original"
+            echo "[restore] JWT_SECRET into $ROOT/.env and run 'docker compose up -d'. Until then two-factor"
+            echo "[restore] secrets, the stored mail password, public links, secrets and files encrypted at"
+            echo "[restore] rest cannot be read. Nothing is lost while the backup and that .env exist."
+        } >&2
+    fi
+    rm -f "$VALIDATION"
     exit 1
 fi

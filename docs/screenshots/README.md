@@ -98,9 +98,9 @@ Any unknown address.
 
 ## Home (`/`)
 
-The landing page, unless an admin switched it off or the user picked another default page.
+The start page, shown where an admin switched it on. Without it people land on Received after signing in, unless they picked another default page.
 
-<img src="home.png" alt="Home: the landing page, unless an admin switched it off or the user picked another default page." width="800">
+<img src="home.png" alt="Home: the start page, shown where an admin switched it on." width="800">
 
 ## New share (`/share/new`)
 

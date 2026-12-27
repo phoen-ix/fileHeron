@@ -432,8 +432,17 @@ export async function seedDemo(): Promise<Demo> {
   };
 }
 
-/** Settings the extra screens need: secrets on, the legal pages written. */
+/** Settings the extra screens need: the start page and secrets on, the legal
+ * pages written. */
 async function seedExtras(admin: string): Promise<void> {
+  // Off unless an admin switches it on; the gallery shows it.
+  await ok(
+    await apiFetch(admin, '/api/admin/settings/home-page', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled: true }),
+    }),
+    'switch the start page on',
+  );
   await ok(
     await apiFetch(admin, '/api/admin/settings/secrets', {
       method: 'PUT',

@@ -55,28 +55,37 @@ test('site timezone: a zone is saved, a bad one cannot be, the browser zone is o
   }
 });
 
-test('home page: switched off, / sends a user onward; switched on again', async ({ admin: page, browser }) => {
+test('start page: off unless switched on - / sends a user to Received; switched on, / is the start page', async ({
+  admin: page,
+  browser,
+}) => {
   try {
     await page.goto('/admin/settings/general');
     const toggle = page.getByRole('checkbox', { name: /Enable the default home page/ });
-    await expect(toggle).toBeChecked();
-    await toggle.uncheck();
-    await page.locator('form', { has: toggle }).getByRole('button', { name: 'Save' }).click();
-    await expect(toast(page, 'Home page setting saved.')).toBeVisible();
+    // Off on a fresh install: the first page after sign-in was a name, a role
+    // and two links.
+    await expect(toggle).not.toBeChecked();
 
     const ctx = await contextAs(browser, USER);
     const user = await ctx.newPage();
     await user.goto('/');
-    await expect(user).not.toHaveURL(/\/$/);
-    await ctx.close();
+    await expect(user).toHaveURL(/\/inbox$/);
 
     await toggle.check();
+    await page.locator('form', { has: toggle }).getByRole('button', { name: 'Save' }).click();
+    await expect(toast(page, 'Home page setting saved.')).toBeVisible();
+
+    await user.goto('/');
+    await expect(user).toHaveURL(/\/$/);
+    await ctx.close();
+
+    await toggle.uncheck();
     await page.locator('form', { has: toggle }).getByRole('button', { name: 'Save' }).click();
     await expect(toast(page, 'Home page setting saved.')).toBeVisible();
   } finally {
     await api('/api/admin/settings/home-page', {
       method: 'PUT',
-      body: JSON.stringify({ enabled: true }),
+      body: JSON.stringify({ enabled: false }),
     });
   }
 });

@@ -718,13 +718,15 @@ stale.
   of its own, outside the app's pool, and the answer is remembered for two seconds - so
   a pool that is fully in use does not read as a database outage.
   Each container also has its own Docker healthcheck (`docker compose ps`).
-- **Under overload the app answers `503 SERVER_BUSY`** (with `Retry-After: 2`) to a request
-  that finds no free database connection within `DB_POOL_TIMEOUT_SEC` (5 s), instead of
-  holding it. Roughly 35 small downloads a second were measured on a small VM; past the
-  pool the rest are told to retry and the app keeps answering. A warning line
-  `database pool exhausted` in the backend log and `db_pool.checked_out` at the pool's
-  total in the health check are the signs; raise `DB_POOL_SIZE` / `DB_POOL_MAX_OVERFLOW`
-  (and MariaDB's `max_connections`) or the host's capacity if it happens in normal use.
+- **Under load, requests queue at the door.** The app handles 25 API requests at a time
+  (`DB_POOL_SIZE + DB_POOL_MAX_OVERFLOW - 5`); the rest wait, holding nothing, and are
+  served in turn. Measured on a small VM: 25, 100 and 200 visitors downloading a small
+  file at once all got 26 to 29 downloads a second with no error - the wait per download
+  grew from under a second to about 4 and 7 seconds - and a signed-in person was served
+  throughout. Only a request that has waited `REQUEST_QUEUE_WAIT_SEC` (10 s) is answered
+  `503 SERVER_BUSY` with `Retry-After: 2`. A warning line `at the limit` in the backend
+  log is the sign that this happens; more capacity is a larger pool (`DB_POOL_SIZE` /
+  `DB_POOL_MAX_OVERFLOW`, and MariaDB's `max_connections`) on a host that can carry it.
 - **The background worker's healthcheck is its own heartbeat**: the worker writes the time
   to Redis every minute, and the check fails once that is five minutes old. An
   `unhealthy` `fileheron-worker` therefore means the worker is stopped or stuck - no mail

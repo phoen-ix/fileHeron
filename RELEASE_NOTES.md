@@ -11,10 +11,13 @@ up when more visitors arrive at once than it can serve.
   people included - and was reported unhealthy, with an idle processor. After
   every download the app looked up webhooks on a second database connection
   while still holding its first, so the requests blocked each other. That
-  lookup now waits until the first connection is given back. A request that
-  still finds no free connection is told "the server is busy, try again"
-  within 5 seconds (`503`, with `Retry-After`), and the health check no longer
-  mistakes a busy app for a database outage.
+  lookup now waits until the first connection is given back, and the app takes
+  in only as many requests at a time as it can serve; the rest wait their turn
+  and are served. Measured on a small server: 100 and 200 visitors downloading
+  at once now get 27 to 29 downloads a second without an error, where 100 used
+  to bring everything to a halt. Only a request that has waited 10 seconds is
+  told "the server is busy, try again" (`503`, with `Retry-After`), and the
+  health check no longer mistakes a busy app for a database outage.
 - **On the public link page, "Preview" and "Download" ran together** as one
   underlined word. They are two buttons with space between them and a height a
   thumb can hit; the file's technical type is gone from the page.
@@ -48,7 +51,9 @@ up when more visitors arrive at once than it can serve.
 **Changed defaults**
 
 - **A request waits at most 5 seconds for a free database connection** (it was
-  30) before it is answered "busy". `DB_POOL_TIMEOUT_SEC` in `.env` changes it.
+  30), and at most 10 seconds for its turn when the app is at its limit,
+  before it is answered "busy". `DB_POOL_TIMEOUT_SEC` and
+  `REQUEST_QUEUE_WAIT_SEC` in `.env` change that.
 
 **Upgrading**
 

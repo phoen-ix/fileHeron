@@ -1,6 +1,6 @@
 {% extends "layout.html.j2" %}
 {% import "_components.html.j2" as ui %}
-{% block subject %}{{ sender_name }} sent you files{% endblock %}
+{% block subject %}{{ app_name }}: {{ sender_name }} sent you files{% endblock %}
 {% block content %}
   {% set title = subject if subject else sender_name ~ " sent you files" %}
   {{ ui.eyebrow("A new share") }}

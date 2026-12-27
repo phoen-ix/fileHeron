@@ -1,6 +1,6 @@
 Hello,
 
-{{ sender_name }} sent you {{ file_count }} file{% if file_count != 1 %}s{% endif %} via {{ app_name }}{% if subject %} - "{{ subject }}"{% endif %}.
+{{ sender_name }} sent you {{ file_count }} file{% if file_count != 1 %}s{% endif %}{% if subject %} - "{{ subject }}"{% endif %}. {% if file_count != 1 %}They are{% else %}It is{% endif %} on the file exchange site of {{ app_name }}.
 
 {% if message %}Message:
 {{ message }}

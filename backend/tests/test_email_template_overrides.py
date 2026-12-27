@@ -49,7 +49,7 @@ def test_no_override_matches_filesystem(db):
     no_db = email_svc.render_email("en", "share_created", ctx)
     assert with_db == no_db
     # And it's the built-in subject, not a custom one.
-    assert with_db[0].startswith("Ada sent you files")
+    assert with_db[0] == "fileHeron: Ada sent you files"
 
 
 def test_locale_falls_back_to_en_override(db):

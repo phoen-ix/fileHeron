@@ -424,6 +424,31 @@ def render_override(
     return subject, text, html_out
 
 
+def _site_app_name(db: Session | None) -> str | None:
+    """The name an admin gave the instance (`services.site.get_app_name`), for a
+    caller that passed none. The nine account mails in this module and the
+    2FA notice never passed one, so an invitation, a password reset and a
+    verification were signed with the built-in product name whatever the
+    Branding page said - the first mails a company's client receives
+    (promotion analysis, F-018). Opens a short-lived session when ``db`` is
+    None; None on any error, which renders the environment's default."""
+    from . import site as site_svc
+
+    own = db is None
+    try:
+        sess = db or SessionLocal()
+    except Exception:
+        return None
+    try:
+        return site_svc.get_app_name(sess)
+    except Exception:
+        logger.exception("could not read the app name for a mail")
+        return None
+    finally:
+        if own:
+            sess.close()
+
+
 def _load_override(slug: str, locale_code: str, db: Session | None = None):
     """Look up an admin override for (slug, locale), falling back to ``en`` like
     the filesystem path. Opens a short-lived session when ``db`` is None. Returns
@@ -476,6 +501,8 @@ def render_email(
     the HTML (via the layout) and the text body; an Unsubscribe link is added too
     when ``category`` is an opt-outable notification category."""
     code = _resolve_locale(locale)
+    if app_name is None:
+        app_name = _site_app_name(db)
 
     manage_url: str | None = None
     unsub_url: str | None = None

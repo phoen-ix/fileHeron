@@ -256,6 +256,7 @@ def public_config(db: Session = Depends(get_db)) -> dict:
         "show_header": settings_svc.get_bool(db, settings_svc.Keys.BRANDING_SHOW_HEADER, default=False),
         "show_login": settings_svc.get_bool(db, settings_svc.Keys.BRANDING_SHOW_LOGIN, default=False),
         "show_public": settings_svc.get_bool(db, settings_svc.Keys.BRANDING_SHOW_PUBLIC, default=False),
+        "powered_by": settings_svc.get_bool(db, settings_svc.Keys.BRANDING_POWERED_BY, default=True),
     }
     legal = {
         "imprint_enabled": settings_svc.get_bool(db, settings_svc.Keys.LEGAL_IMPRINT_ENABLED, default=False),

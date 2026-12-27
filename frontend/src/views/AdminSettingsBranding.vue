@@ -102,6 +102,7 @@ async function saveBranding() {
       show_public: b.show_public,
       show_email: b.show_email,
       show_client: b.show_client,
+      powered_by: b.powered_by,
       link_url: b.link_url ?? '',
     });
     branding.value = data;
@@ -185,6 +186,16 @@ onMounted(load);
           <label class="check"
             ><input v-model="branding!.show_client" type="checkbox" /><span>{{
               t('admin_branding.surfaces.client')
+            }}</span></label
+          >
+        </fieldset>
+
+        <fieldset class="surfaces">
+          <legend class="fh-field-label">{{ t('admin_branding.public_pages.title') }}</legend>
+          <p class="fh-field-help">{{ t('admin_branding.public_pages.help') }}</p>
+          <label class="check"
+            ><input v-model="branding!.powered_by" type="checkbox" data-testid="branding-powered-by" /><span>{{
+              t('admin_branding.public_pages.powered_by')
             }}</span></label
           >
         </fieldset>

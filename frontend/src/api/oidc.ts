@@ -16,6 +16,9 @@ export interface PublicBranding {
   show_header: boolean;
   show_login: boolean;
   show_public: boolean;
+  /** "powered by file:Heron" at the foot of the public pages; a server before
+   *  v2.42.0 does not send it. */
+  powered_by?: boolean;
 }
 
 export interface PublicLegal {

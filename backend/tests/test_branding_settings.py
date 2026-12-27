@@ -183,3 +183,25 @@ async def test_the_logo_is_stored_and_transcoded_off_the_event_loop(make_user, c
     assert resp.status_code == 201, resp.text
     assert ("finalize", False) in on_loop and ("to_client_png", False) in on_loop, on_loop
     assert not [name for name, looped in on_loop if looped], on_loop
+
+
+@pytest.mark.asyncio
+async def test_the_powered_by_line_is_on_until_an_admin_turns_it_off_and_the_public_pages_are_told(
+    make_user, client, login_as
+):
+    """The pages outsiders see carry the instance's own name at the top and one
+    "powered by" line for the product at the foot (owner's decision D-014): on
+    by default, the admin's to switch off, and read by the public pages from
+    `/api/config-public` without signing in."""
+    token = await _admin_token(make_user, login_as)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    assert (await client.get("/api/admin/settings/branding", headers=headers)).json()["powered_by"] is True
+    assert (await client.get("/api/config-public")).json()["branding"]["powered_by"] is True
+
+    off = await client.put("/api/admin/settings/branding", json={"powered_by": False}, headers=headers)
+    assert off.status_code == 200, off.text
+    assert off.json()["powered_by"] is False
+    assert (await client.get("/api/config-public")).json()["branding"]["powered_by"] is False
+    # The other switches are left as they were.
+    assert off.json()["show_public"] is False

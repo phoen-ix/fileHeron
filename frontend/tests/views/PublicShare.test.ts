@@ -178,3 +178,53 @@ describe('PublicShare preview', () => {
     expect(previewButtons(w)).toHaveLength(n);
   });
 });
+
+/* The page most strangers see said "file:Heron" at the top whatever name the
+ * admin had set, printed the file's technical type, and ran Preview and
+ * Download together as one underlined word 23 px high (promotion analysis
+ * F-017, D-014). */
+describe('PublicShare - whose page it is, and its two actions', () => {
+  async function mounted(over: { name?: string; poweredBy?: boolean; preview?: boolean } = {}) {
+    const { useSiteStore } = await import('@/stores/site');
+    const site = useSiteStore();
+    site.appName = over.name ?? 'Muster GmbH';
+    site.branding = { ...site.branding, powered_by: over.poweredBy ?? true };
+    api.fetchPublicShare.mockResolvedValue({ data: share({ preview_enabled: over.preview ?? false }) });
+    const w = mountView();
+    await flushPromises();
+    return w;
+  }
+
+  it("leads with the company's name and ends with one line for the product", async () => {
+    const w = await mounted();
+    expect(w.get('.fh-eyebrow').text()).toBe('Muster GmbH');
+    const powered = w.get('[data-testid="powered-by"] a');
+    expect(powered.text()).toBe('powered by file:Heron');
+    expect(powered.attributes('href')).toBe('https://github.com/phoen-ix/fileHeron');
+    expect(powered.attributes('rel')).toContain('noopener');
+  });
+
+  it('drops the product line when the admin switched it off, or the name is still the product name', async () => {
+    expect((await mounted({ poweredBy: false })).find('[data-testid="powered-by"]').exists()).toBe(false);
+    const own = await mounted({ name: 'file:Heron' });
+    expect(own.get('.fh-eyebrow').text()).toBe('file:Heron');
+    expect(own.find('[data-testid="powered-by"]').exists()).toBe(false);
+  });
+
+  it('shows the size and not the technical type', async () => {
+    const w = await mounted();
+    expect(w.get('.file-row .sub').text()).toBe('10 B');
+    expect(w.text()).not.toContain('text/plain');
+  });
+
+  it('offers Preview and Download as two buttons of their own', async () => {
+    const w = await mounted({ preview: true });
+    const preview = w.get('[data-testid="public-preview"]');
+    const download = w.get('[data-testid="public-download"]');
+    expect(preview.element).not.toBe(download.element);
+    expect(preview.classes()).toContain('file-action');
+    expect(download.classes()).toContain('file-action');
+    expect(preview.text()).toBe(en.file_preview.open);
+    expect(download.text()).toContain(en.public_share.download);
+  });
+});

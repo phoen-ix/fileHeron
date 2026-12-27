@@ -94,6 +94,7 @@ def _branding_response(db: Session) -> BrandingSettingsResponse:
         show_public=settings_svc.get_bool(db, settings_svc.Keys.BRANDING_SHOW_PUBLIC, default=False),
         show_email=settings_svc.get_bool(db, settings_svc.Keys.BRANDING_SHOW_EMAIL, default=False),
         show_client=settings_svc.get_bool(db, settings_svc.Keys.BRANDING_SHOW_CLIENT, default=False),
+        powered_by=settings_svc.get_bool(db, settings_svc.Keys.BRANDING_POWERED_BY, default=True),
         link_url=settings_svc.get(db, settings_svc.Keys.BRANDING_LINK_URL) or None,
     )
 
@@ -120,6 +121,7 @@ def update_branding_settings(
         "show_public": settings_svc.Keys.BRANDING_SHOW_PUBLIC,
         "show_email": settings_svc.Keys.BRANDING_SHOW_EMAIL,
         "show_client": settings_svc.Keys.BRANDING_SHOW_CLIENT,
+        "powered_by": settings_svc.Keys.BRANDING_POWERED_BY,
     }
     for attr, key in bool_map.items():
         if attr in fields:

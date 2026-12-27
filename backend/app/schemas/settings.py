@@ -104,6 +104,7 @@ class PublicBranding(APIBaseModel):
     show_header: bool
     show_login: bool
     show_public: bool
+    powered_by: bool = True
 
 
 class PublicLegal(APIBaseModel):

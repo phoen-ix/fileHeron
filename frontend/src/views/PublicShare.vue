@@ -9,7 +9,7 @@ import { useRoute } from 'vue-router';
 
 import { fetchPublicShare, getPublicDownloadUrl, publicPreviewUrl, unlockPublicShare } from '@/api/publicLinks';
 import BrandLogo from '@/components/BrandLogo.vue';
-import BrandMark from '@/components/BrandMark.vue';
+import PoweredBy from '@/components/PoweredBy.vue';
 import FilePreviewModal from '@/components/FilePreviewModal.vue';
 import { useApiError } from '@/composables/useApiError';
 import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
@@ -184,27 +184,25 @@ onMounted(load);
 
 <template>
   <div class="fh-prose public-share">
-    <div v-if="showBrand" class="public-brand">
+    <div v-if="showLogo" class="public-brand">
       <BrandLogo
-        v-if="showLogo"
         :src="site.branding.logo_url as string"
         :alt="site.appName"
         :link-url="site.branding.link_url"
         size="sm"
       />
-      <BrandMark size="sm" :linkable="false" />
     </div>
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
 
     <div v-else-if="errorMsg" class="error-state">
-      <span class="fh-eyebrow">{{ t('public_share.eyebrow') }}</span>
+      <span class="fh-eyebrow">{{ site.appName }}</span>
       <h1 class="fh-display-md">{{ errorMsg }}</h1>
       <p v-if="errorDetail" class="fh-field-help">{{ errorDetail }}</p>
     </div>
 
     <template v-else-if="share">
-      <span class="fh-eyebrow fh-rise" data-stagger="1">{{ t('public_share.eyebrow') }}</span>
+      <span class="fh-eyebrow fh-rise" data-stagger="1">{{ site.appName }}</span>
       <h1 class="fh-display fh-rise" data-stagger="2">
         {{ share.subject || t('public_share.no_subject') }}
       </h1>
@@ -267,7 +265,7 @@ onMounted(load);
             <li v-for="f in group.files" :key="f.id" class="file-row" :data-state="f.state">
               <div class="meta">
                 <div class="filename" :title="f.original_filename">{{ f.original_filename }}</div>
-                <div class="sub fh-mono">{{ formatBytes(f.size_bytes) }} · {{ f.mime_type }}</div>
+                <div class="sub fh-mono">{{ formatBytes(f.size_bytes) }}</div>
               </div>
               <div class="state-cell">
                 <span v-if="f.state === 'ready_unscanned'" class="fh-pill" data-state="warn">
@@ -292,13 +290,23 @@ onMounted(load);
                 </span>
               </div>
               <div class="action">
-                <button v-if="canPreview(f)" type="button" class="fh-btn-text" @click="openPreview(f)">
+                <!-- Two actions, two targets: they ran together as one underlined
+                     word 23 px high ("VorschauHerunterladen"), which on a phone
+                     is one small target for two different things. -->
+                <button
+                  v-if="canPreview(f)"
+                  type="button"
+                  class="fh-btn-text file-action"
+                  data-testid="public-preview"
+                  @click="openPreview(f)"
+                >
                   {{ t('file_preview.open') }}
                 </button>
                 <button
                   v-if="fileEnabled(f.state)"
                   type="button"
-                  class="fh-btn-text"
+                  class="fh-btn fh-btn-ghost file-action"
+                  data-testid="public-download"
                   :disabled="downloading !== null"
                   @click="startDownload(f.id)"
                 >
@@ -318,6 +326,7 @@ onMounted(load);
       @close="closePreview"
       @download="onPreviewDownload"
     />
+    <PoweredBy />
   </div>
 </template>
 
@@ -425,7 +434,16 @@ onMounted(load);
 }
 
 .action {
-  text-align: right;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--fh-space-4);
+}
+
+/* A height a thumb can hit, each on its own. */
+.file-action {
+  min-height: 44px;
+  white-space: nowrap;
 }
 
 @media (max-width: 720px) {
@@ -433,7 +451,7 @@ onMounted(load);
     grid-template-columns: 1fr;
   }
   .action {
-    text-align: left;
+    justify-content: flex-start;
   }
 }
 </style>

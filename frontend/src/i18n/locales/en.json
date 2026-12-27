@@ -1761,7 +1761,12 @@
       "lang_de": "German",
       "language_tab_group": "Language"
     },
-    "name_title": "Application name"
+    "name_title": "Application name",
+    "public_pages": {
+      "title": "Pages outsiders see",
+      "help": "The public link page and the two public secret pages carry the name above at the top, where they used to say file:Heron.",
+      "powered_by": "Show a small \"powered by file:Heron\" link at the foot of these pages"
+    }
   },
   "footer": {
     "aria": "Legal",
@@ -2624,7 +2629,6 @@
     "limit_needs_admin": "Only an admin can raise or remove the download limit of this share's link."
   },
   "public_share": {
-    "eyebrow": "file:Heron",
     "no_subject": "Files for you",
     "expires": "Expires",
     "files_heading": "Files ({n})",
@@ -2646,7 +2650,8 @@
       "INVALID_PUBLIC_PASSWORD": "Wrong password.",
       "unlock_failed": "Unlock failed.",
       "generic": "We couldn't load this share."
-    }
+    },
+    "powered_by": "powered by {name}"
   },
   "admin_groups": {
     "new_group": "New group",
@@ -3481,7 +3486,6 @@
     }
   },
   "public_secret": {
-    "eyebrow": "file:Heron",
     "incomplete": "This link is incomplete - the part after the # is missing. Open the link exactly as you received it.",
     "unavailable": "This secret is not available",
     "title": "A secret for you",
@@ -3660,7 +3664,6 @@
     }
   },
   "public_secret_request": {
-    "eyebrow": "file:Heron",
     "incomplete": "This link is incomplete - the part after the # is missing. Open the link exactly as you received it.",
     "unavailable": "This request is not available",
     "closed_title": "This request is closed",

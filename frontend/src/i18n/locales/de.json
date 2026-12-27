@@ -1761,7 +1761,12 @@
       "lang_de": "Deutsch",
       "language_tab_group": "Sprache"
     },
-    "name_title": "Anwendungsname"
+    "name_title": "Anwendungsname",
+    "public_pages": {
+      "title": "Seiten für Außenstehende",
+      "help": "Die Seite eines öffentlichen Links und die beiden öffentlichen Secret-Seiten zeigen oben den Namen von oben, wo früher file:Heron stand.",
+      "powered_by": "Am Fuß dieser Seiten einen kleinen Link „bereitgestellt mit file:Heron“ zeigen"
+    }
   },
   "footer": {
     "aria": "Rechtliches",
@@ -2624,7 +2629,6 @@
     "limit_needs_admin": "Nur ein Administrator kann das Download-Limit des Links dieser Freigabe erhöhen oder entfernen."
   },
   "public_share": {
-    "eyebrow": "file:Heron",
     "no_subject": "Dateien für dich",
     "expires": "Läuft ab",
     "files_heading": "Dateien ({n})",
@@ -2646,7 +2650,8 @@
       "INVALID_PUBLIC_PASSWORD": "Falsches Passwort.",
       "unlock_failed": "Entsperren fehlgeschlagen.",
       "generic": "Diese Freigabe konnte nicht geladen werden."
-    }
+    },
+    "powered_by": "bereitgestellt mit {name}"
   },
   "admin_groups": {
     "new_group": "Neue Gruppe",
@@ -3481,7 +3486,6 @@
     }
   },
   "public_secret": {
-    "eyebrow": "file:Heron",
     "incomplete": "Dieser Link ist unvollständig - der Teil nach dem # fehlt. Öffne den Link genau so, wie du ihn erhalten hast.",
     "unavailable": "Dieses Geheimnis ist nicht verfügbar",
     "title": "Ein Geheimnis für dich",
@@ -3660,7 +3664,6 @@
     }
   },
   "public_secret_request": {
-    "eyebrow": "file:Heron",
     "incomplete": "Dieser Link ist unvollständig - der Teil nach dem # fehlt. Öffne den Link genau so, wie du ihn erhalten hast.",
     "unavailable": "Diese Anfrage ist nicht verfügbar",
     "closed_title": "Diese Anfrage ist geschlossen",

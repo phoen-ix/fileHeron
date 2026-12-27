@@ -245,6 +245,10 @@ class Keys:
     BRANDING_SHOW_PUBLIC = "branding.show_public"  # boolean
     BRANDING_SHOW_EMAIL = "branding.show_email"  # boolean
     BRANDING_SHOW_CLIENT = "branding.show_client"  # boolean (desktop client)
+    # "powered by file:Heron" at the foot of the pages outsiders see (the public
+    # link page and the two public secret pages). On unless an admin turns it
+    # off; the instance's own name stands at the top of those pages either way.
+    BRANDING_POWERED_BY = "branding.powered_by"  # boolean
     BRANDING_LINK_URL = "branding.link_url"  # optional URL the logo links to
     # Legal pages (v1.31.0): admin-editable Imprint + Privacy, per-locale
     # markdown, each independently enabled. Shown as footer links on every page.

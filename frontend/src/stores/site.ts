@@ -28,6 +28,7 @@ const EMPTY_BRANDING: PublicBranding = {
   show_header: false,
   show_login: false,
   show_public: false,
+  powered_by: true,
 };
 const EMPTY_LEGAL: PublicLegal = { imprint_enabled: false, privacy_enabled: false };
 

@@ -12,7 +12,7 @@ import { useRoute } from 'vue-router';
 import { asEnvelope } from '@/api/client';
 import { answerPublicSecretRequest, peekSecretRequest } from '@/api/secretRequests';
 import BrandLogo from '@/components/BrandLogo.vue';
-import BrandMark from '@/components/BrandMark.vue';
+import PoweredBy from '@/components/PoweredBy.vue';
 import SecretAnswerForm from '@/components/SecretAnswerForm.vue';
 import { useApiError } from '@/composables/useApiError';
 import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
@@ -79,18 +79,16 @@ onMounted(load);
 
 <template>
   <div class="fh-prose public-request">
-    <div v-if="showBrand" class="public-brand">
+    <div v-if="showLogo" class="public-brand">
       <BrandLogo
-        v-if="showLogo"
         :src="site.branding.logo_url as string"
         :alt="site.appName"
         :link-url="site.branding.link_url"
         size="sm"
       />
-      <BrandMark size="sm" :linkable="false" />
     </div>
 
-    <span class="fh-eyebrow">{{ t('public_secret_request.eyebrow') }}</span>
+    <span class="fh-eyebrow">{{ site.appName }}</span>
 
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
 
@@ -135,6 +133,7 @@ onMounted(load);
         @sent="sent = true"
       />
     </template>
+    <PoweredBy />
   </div>
 </template>
 

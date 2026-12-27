@@ -869,6 +869,7 @@ export interface BrandingSettingsResponse {
   show_public: boolean;
   show_email: boolean;
   show_client: boolean;
+  powered_by: boolean;
   link_url: string | null;
 }
 
@@ -878,6 +879,7 @@ export interface UpdateBrandingSettingsRequest {
   show_public?: boolean;
   show_email?: boolean;
   show_client?: boolean;
+  powered_by?: boolean;
   link_url?: string | null;
 }
 

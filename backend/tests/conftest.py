@@ -6,8 +6,10 @@ sees test-friendly values, then build a fresh in-memory SQLite DB per test.
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import shutil
+import socket
 import tempfile
 
 # A handful of settings decide what the suite is even TESTING, so they are
@@ -670,6 +672,53 @@ def _reset_storage_backend():
     from app.services.storage_backend import reset_storage_backend_cache
 
     reset_storage_backend_cache()
+
+
+# One global IPv4 address for every name the SSRF guard looks up in a test.
+FIXED_PUBLIC_ADDRESS = "140.82.121.5"
+
+
+class _FixedNameLookup:
+    """What `app.utils.net` sees as `socket` during a test: the real module,
+    except that a NAME resolves without the network. `localhost` is loopback,
+    anything under `.invalid` does not resolve, every other name is
+    FIXED_PUBLIC_ADDRESS; an address literal goes to the real function, which
+    parses it locally."""
+
+    def __getattr__(self, name):
+        return getattr(socket, name)
+
+    @staticmethod
+    def getaddrinfo(host, port, *args, **kwargs):
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            pass
+        else:
+            return socket.getaddrinfo(host, port, *args, **kwargs)
+        name = str(host).rstrip(".").lower()
+        if name == "invalid" or name.endswith(".invalid"):
+            raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+        if name == "localhost" or name.endswith(".localhost"):
+            return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("127.0.0.1", port))]
+        return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (FIXED_PUBLIC_ADDRESS, port))]
+
+
+@pytest.fixture(autouse=True)
+def _fixed_name_lookup(monkeypatch):
+    """The SSRF guard (`utils/net.py`) resolves a host before it judges it, and
+    that lookup was live in every test that did not stub it: the release-check
+    tests asked the runner's resolver for api.github.com, so 22 of them failed
+    on a runner whose resolver answered with an address the guard refuses
+    (2026-12-25), and passed everywhere else. The guard's verdict on an address
+    is what the tests are about; which address a name has today is not.
+
+    Only `app.utils.net` gets this view, so nothing else's sockets change. A
+    test that wants its own answer sets `app.utils.net.socket.getaddrinfo`, as
+    before - that lands on this object and wins."""
+    from app.utils import net
+
+    monkeypatch.setattr(net, "socket", _FixedNameLookup())
 
 
 @pytest.fixture(autouse=True)

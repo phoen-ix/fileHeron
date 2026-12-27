@@ -640,13 +640,13 @@ onMounted(load);
           {{ t('admin_user_detail.live_links_note', { n: live.with_public_link }, live.with_public_link) }}
         </p>
         <div v-if="liveLoading" class="loading">{{ t('common.loading') }}</div>
-        <ul v-else-if="live.items.length > 0" class="file-list" data-testid="live-shares">
-          <li v-for="s in live.items" :key="s.id" class="file-item">
-            <div class="file-info">
-              <RouterLink class="file-name" :to="{ name: 'share-detail', params: { id: s.id } }">
+        <ul v-else-if="live.items.length > 0" class="file-list live-list" data-testid="live-shares">
+          <li v-for="s in live.items" :key="s.id" class="live-item">
+            <div class="live-info">
+              <RouterLink class="live-name" :to="{ name: 'share-detail', params: { id: s.id } }">
                 {{ s.subject || t('share_list.no_subject') }}
               </RouterLink>
-              <span class="fh-mono file-meta">
+              <span class="fh-mono live-meta">
                 <span>{{ t('admin_user_detail.live_files', { n: s.file_count }, s.file_count) }}</span>
                 <span>{{
                   s.expires_at
@@ -925,7 +925,8 @@ onMounted(load);
   margin: var(--fh-space-2) 0 0;
 }
 
-.file-item {
+.file-item,
+.live-item {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -934,7 +935,8 @@ onMounted(load);
   border-top: 1px solid var(--fh-hairline);
 }
 
-.file-info {
+.file-info,
+.live-info {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -949,11 +951,13 @@ onMounted(load);
   color: var(--fh-accent);
 }
 
-.file-name {
+.file-name,
+.live-name {
   color: var(--fh-ink);
 }
 
-.file-meta {
+.file-meta,
+.live-meta {
   display: inline-flex;
   align-items: baseline;
   gap: var(--fh-space-3);

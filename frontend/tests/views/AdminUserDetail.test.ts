@@ -220,7 +220,7 @@ describe('AdminUserDetail - what a person still has out', () => {
     const w = mountPage();
     await flushPromises();
     const rows = w.findAll('[data-testid="live-shares"] li');
-    expect(rows.map((r) => r.find('.file-name').text())).toEqual(['Offer', 'Price list']);
+    expect(rows.map((r) => r.find('.live-name').text())).toEqual(['Offer', 'Price list']);
     expect(rows.map((r) => r.find('.fh-pill').exists())).toEqual([false, true]);
     expect(w.get('[data-testid="live-links-note"]').text()).toContain('1 of them');
 

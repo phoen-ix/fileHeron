@@ -964,6 +964,7 @@ def _shim_job(
     digest: str = "sha256:" + _DIGEST,
     identity_re: str = "",
     subject: str = "",
+    probe_rc: int = 0,
 ):
     """The real shim.sh against a fake `docker` (inspect answers the running
     backend's version label, pull succeeds, run records its argv and leaves the
@@ -997,7 +998,10 @@ def _shim_job(
         'case "$1" in\n'
         "  inspect) printf '%s\\n' \"$FAKE_RUNNING\" ;;\n"
         "  pull) exit 0 ;;\n"
-        f'  run) jq \'. + {{status: "healthy"}}\' "{state}" > "{state}.new" && mv "{state}.new" "{state}" ;;\n'
+        # The host-path check runs the image for its shell (--entrypoint); it
+        # answers FAKE_PROBE_RC. Any other run is the executor.
+        '  run) case "$*" in *--entrypoint*) exit "$FAKE_PROBE_RC" ;; esac\n'
+        f'       jq \'. + {{status: "healthy"}}\' "{state}" > "{state}.new" && mv "{state}.new" "{state}" ;;\n'
         "esac\n"
     )
     (fake / "cosign").write_text(
@@ -1033,6 +1037,7 @@ def _shim_job(
         "FAKE_COSIGN_OK": "1" if cosign_ok else "0",
         "FAKE_COSIGN_DIGEST": digest,
         "FAKE_COSIGN_SUBJECT": subject,
+        "FAKE_PROBE_RC": str(probe_rc),
         "SHIM_SIGNER_IDENTITY_RE": identity_re,
     }
     log = tmp_path / "shim.log"
@@ -1074,7 +1079,44 @@ def _shim_job(
 
 
 def _ran(result) -> list[str]:
-    return [c for c in result.docker if c.startswith("run ")]
+    """The executor runs: every `docker run` but the host-path check."""
+    return [c for c in result.docker if c.startswith("run ") and "--entrypoint" not in c]
+
+
+def _probed(result) -> list[str]:
+    return [c for c in result.docker if c.startswith("run ") and "--entrypoint" in c]
+
+
+@pytest.mark.parametrize("probe_rc", [1, 125])
+def test_host_paths_that_are_not_this_install_fail_the_job_before_the_executor(tmp_path, probe_rc):
+    """UPDATER_HOST_WORKSPACE / _STATE shipped as /opt/fileHeron in .env.example,
+    so an install made by hand anywhere else handed the executor a directory
+    docker created empty (125 now: `--mount` refuses a missing source), or
+    another install's checkout (1: the mark is not there)."""
+    r = _shim_job(tmp_path, {"action": "update", "target_tag": "v2.1.0"}, running="v2.0.0", probe_rc=probe_rc)
+    assert r.state["status"] == "failed", r.log
+    assert "UPDATER_HOST_WORKSPACE=" in r.state["error"] and "UPDATER_HOST_STATE=" in r.state["error"], r.state
+    assert "nothing was changed" in r.state["error"]
+    assert len(_probed(r)) == 1 and not _ran(r), r.docker
+    assert not list((tmp_path / "state").glob(".shim-mark-*")), "the mark must not outlive the check"
+
+
+def test_the_host_path_check_sees_a_mark_through_both_paths(tmp_path):
+    r = _shim_job(tmp_path, {"action": "update", "target_tag": "v2.1.0"}, running="v2.0.0")
+    assert r.state["status"] == "healthy", r.log
+    (probe,) = _probed(r)
+    (run,) = _ran(r)
+    assert r.docker.index(probe) < r.docker.index(run)
+    mark = re.search(r"/probe/state/(\.shim-mark-[0-9a-f]{24}) ", probe)
+    assert mark, probe
+    assert f"/probe/workspace/data/updater/{mark.group(1)}" in probe
+    assert "test -f /probe/workspace/docker-compose.yml" in probe
+    assert "--network none" in probe and "--read-only" in probe and "--cap-drop ALL" in probe
+    # --mount refuses a missing source; -v would create it, root-owned, on the host.
+    for call in (probe, run):
+        assert "--mount type=bind,source=" in call
+        assert " -v /opt" not in call and ":/workspace" not in call and ":/state" not in call, call
+    assert "@sha256:" in probe.split("--entrypoint /bin/sh ")[1].split()[0], "the check runs the verified image"
 
 
 def test_an_update_is_verified_pulled_by_digest_and_recorded(tmp_path):

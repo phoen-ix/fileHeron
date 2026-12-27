@@ -188,6 +188,21 @@ treat a record naming the running version as none (`409 NO_ROLLBACK_TARGET`;
 audit 2026-12, B7-04). A shim recreated from an older compose file (a checkout the executor
 could not fast-forward) has no `/private`: it logs that once and binds nothing.
 
+**The shim proves its two host paths before it starts the executor**
+(`host_paths_are_this_install`): it writes a random mark into its own `/state`
+and runs the verified executor image, for its `/bin/sh` only (no network,
+read-only root, `DAC_READ_SEARCH` alone, both paths mounted read-only), to see
+that mark under `UPDATER_HOST_STATE` and under
+`UPDATER_HOST_WORKSPACE/data/updater`, beside a `docker-compose.yml`. A mismatch
+fails the job with both settings named, and nothing else runs. `.env.example`
+shipped the two as `/opt/fileHeron` until 2026-12, so an install made by hand
+elsewhere ran its updates against a directory `docker run -v` had created
+empty, or against another install living there; the example now leaves them
+empty (compose falls back to the directory it is started from) and the shim's
+mounts are `--mount type=bind`, which refuses a missing source where `-v`
+creates it root-owned. The mark, not a comparison of path strings: it holds
+across symlinks.
+
 **The executor verifies what it deploys** (`pull_verified`): for every
 `IMAGES_TO_PULL` ref, `verify_image_signature` → `docker pull <repo>@<digest>`
 → `docker tag <repo>@<digest> <ref>`, so the `compose up` (pull policy

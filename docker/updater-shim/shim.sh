@@ -205,8 +205,44 @@ verify_image() {
     VERIFIED_DIGEST="$digest"
 }
 
+# Whether HOST_STATE and HOST_WORKSPACE - the paths the executor is about to be
+# given - are this install: the state dir this shim reads, inside a checkout.
+# Nothing had checked them. Copied by hand from .env.example they named
+# /opt/fileHeron wherever the install was, so an update ran against a directory
+# `docker run -v` had just created empty, or, with a second install living
+# there, against the OTHER install. A mark written into this shim's own /state
+# must be visible through both paths; that holds across symlinks, which a
+# comparison of path strings does not. `--mount`, not `-v`: it refuses a missing
+# source instead of creating it as a root-owned directory on the host. $1 is the
+# executor image (verified, pulled), run for its /bin/sh only: no network, a
+# read-only root, and one capability to read a checkout its owner keeps private.
+host_paths_are_this_install() {
+    local mark rc=0
+    mark=".shim-mark-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+    [ "${#mark}" -eq 35 ] || return 1
+    if ! (umask 022; set -C; : > "$STATE_DIR/$mark") 2>/dev/null; then
+        log "ERROR could not write into $STATE_DIR"
+        return 1
+    fi
+    docker run --rm --network none --read-only --cap-drop ALL --cap-add DAC_READ_SEARCH \
+        --security-opt no-new-privileges \
+        --mount "type=bind,source=$HOST_STATE,target=/probe/state,readonly" \
+        --mount "type=bind,source=$HOST_WORKSPACE,target=/probe/workspace,readonly" \
+        --entrypoint /bin/sh "$1" -c \
+        "test -e /probe/state/$mark && test -f /probe/workspace/docker-compose.yml && test -e /probe/workspace/data/updater/$mark" \
+        >"$VERIFY_LOG" 2>&1 &
+    wait $! || rc=$?
+    rm -f "$STATE_DIR/$mark"
+    if [ "$rc" != 0 ]; then
+        log "host path check failed (exit $rc): $(tail -n 1 "$VERIFY_LOG" 2>/dev/null | cut -c1-300)"
+        return 1
+    fi
+}
+
 log "fileheron-updater-shim starting (poll=${POLL_INTERVAL_SEC}s, ghcr=$GHCR_OWNER, project=$COMPOSE_PROJECT, signatures=$REQUIRE_SIGNATURE)"
 log "workspace host=$HOST_WORKSPACE state host=$HOST_STATE"
+# A mark host_paths_are_this_install left behind when the shim was killed mid-check.
+rm -f "$STATE_DIR"/.shim-mark-* 2>/dev/null || true
 if [ "$REQUIRE_SIGNATURE" != "true" ]; then
     log "WARN image signature verification is OFF (SHIM_REQUIRE_SIGNATURE=$REQUIRE_SIGNATURE): every update trusts the registry account alone"
 fi
@@ -388,6 +424,12 @@ while true; do
                 continue
             fi
 
+            heartbeat "$STUCK_THRESHOLD_SEC"
+            if ! host_paths_are_this_install "$executor_image"; then
+                fail_job "UPDATER_HOST_WORKSPACE=$HOST_WORKSPACE and UPDATER_HOST_STATE=$HOST_STATE are not this install's directory and its data/updater: correct both in .env, or leave them empty, and run 'docker compose up -d updater-shim' in the install directory; nothing was changed"
+                continue
+            fi
+
             # Spawn the executor. The shim BLOCKS on this - only one
             # job runs at a time, no concurrent updates.
             log "spawning the $executor_tag executor for $action to $target_tag"
@@ -426,8 +468,8 @@ while true; do
                 --pids-limit 256 \
                 --memory "$EXECUTOR_MEM_LIMIT" \
                 -v /var/run/docker.sock:/var/run/docker.sock \
-                -v "$HOST_WORKSPACE:/workspace" \
-                -v "$HOST_STATE:/state" \
+                --mount "type=bind,source=$HOST_WORKSPACE,target=/workspace" \
+                --mount "type=bind,source=$HOST_STATE,target=/state" \
                 -e "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT" \
                 -e "COMPOSE_HOST_ROOT=$HOST_WORKSPACE" \
                 -e "UPDATER_HOST_WORKSPACE=$HOST_WORKSPACE" \

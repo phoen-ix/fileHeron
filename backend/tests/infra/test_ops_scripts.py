@@ -399,25 +399,37 @@ def _resolve(value: str, env: dict[str, str]) -> str:
     return value
 
 
-@pytest.mark.parametrize("host_root", [True, False])
-def test_the_dev_shim_hands_its_executor_this_checkout(host_root: bool) -> None:
-    """.env.example points UPDATER_HOST_WORKSPACE/_STATE at /opt/fileHeron - the
-    reference host's LIVE checkout - and the dev setup is `cp .env.example .env`,
-    so a dev shim's executor worked on that checkout and its job file. The dev
-    shim takes both from the root its own data mounts use (`make dev` pins
-    COMPOSE_HOST_ROOT to the checkout; by hand it is the working directory)."""
-    import yaml
-
-    dotenv = dict(
+def _example_host_paths() -> dict[str, str]:
+    return dict(
         line.split("=", 1)
         for line in (_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
         if line.startswith("UPDATER_HOST_")
     )
-    assert dotenv.get("UPDATER_HOST_WORKSPACE"), "vacuity guard: .env.example no longer sets the host paths"
+
+
+def test_the_example_env_names_no_install_directory() -> None:
+    """.env.example pointed UPDATER_HOST_WORKSPACE/_STATE at /opt/fileHeron, and
+    every setup that is `cp .env.example .env` - the README's by-hand install,
+    the dev stack - handed its executor that path: another install's checkout
+    where one lived there, a directory docker created empty where none did.
+    Empty, compose falls back to the directory it is started from."""
+    assert _example_host_paths() == {"UPDATER_HOST_WORKSPACE": "", "UPDATER_HOST_STATE": ""}
+
+
+@pytest.mark.parametrize("stack", ["base", "dev"])
+@pytest.mark.parametrize("host_root", [True, False])
+def test_a_shim_started_from_the_example_env_hands_its_executor_this_checkout(host_root: bool, stack: str) -> None:
+    """With the example's values, the shim's two host paths are the root its own
+    data mounts use: COMPOSE_HOST_ROOT where set (`make dev` pins it to the
+    checkout, the executor passes it on), else the working directory."""
+    import yaml
+
+    dotenv = _example_host_paths()
     clone = "/home/dev/fileHeron"
     env = {**dotenv, "PWD": clone, **({"COMPOSE_HOST_ROOT": clone} if host_root else {})}
     base = yaml.safe_load((_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]["updater-shim"]
-    shim_env = {**base["environment"], **(_dev_services()["updater-shim"].get("environment") or {})}
+    overlay = (_dev_services()["updater-shim"].get("environment") or {}) if stack == "dev" else {}
+    shim_env = {**base["environment"], **overlay}
     state_mount = next(v.rsplit(":", 1)[0] for v in base["volumes"] if v.endswith(":/state"))
     assert _resolve(shim_env["UPDATER_HOST_WORKSPACE"], env) == clone
     assert _resolve(shim_env["UPDATER_HOST_STATE"], env) == _resolve(state_mount, env) == f"{clone}/data/updater"

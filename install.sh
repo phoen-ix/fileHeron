@@ -23,6 +23,7 @@ APP_URL=""
 FH_TAG=""
 TAG_GIVEN=0
 INSTALL_DIR=""
+BACKUP_TIMER="ask"
 REPO_URL="https://github.com/phoen-ix/fileHeron.git"
 
 for arg in "$@"; do
@@ -30,6 +31,7 @@ for arg in "$@"; do
         --url=*)   APP_URL="${arg#*=}" ;;
         --tag=*)   FH_TAG="${arg#*=}"; TAG_GIVEN=1 ;;
         --dir=*)   INSTALL_DIR="${arg#*=}" ;;
+        --backup=yes|--backup=no) BACKUP_TIMER="${arg#*=}" ;;
         --help|-h)
             cat <<EOF
 fileHeron installer
@@ -41,6 +43,10 @@ fileHeron installer
                the release .env pins. Never older than the running version.
   --dir=DIR    Install directory. Default: the clone this script is run from,
                else /opt/fileHeron (cloned there; it must be empty or absent).
+
+  --backup=yes|no
+               Switch the nightly backup on (a systemd timer, needs root or
+               sudo). Default: asked at the end when run in a terminal.
 
 A second install on the same host needs its own compose project name; it is
 derived from the directory's name, or set COMPOSE_PROJECT_NAME for the run.
@@ -679,6 +685,32 @@ fi
 echo "[install] starting stack"
 docker compose up -d
 
+# ---- nightly backup ---------------------------------------------------
+# An install had no backup until its operator found the manual step in the
+# guide. Offered here; never switched on unasked (it installs systemd units).
+UNITS_SCRIPT="$INSTALL_DIR/scripts/ops/install-units.sh"
+backup_state="off"
+if [ ! -x "$UNITS_SCRIPT" ] || ! command -v systemctl >/dev/null 2>&1; then
+    BACKUP_TIMER="unavailable"
+elif [ "$BACKUP_TIMER" = ask ]; then
+    BACKUP_TIMER="no"
+    if [ -t 0 ]; then
+        read -rp "Switch the nightly backup on now (03:00, the last 7 kept in $INSTALL_DIR/backups)? [Y/n] " _answer
+        case "${_answer:-y}" in [Yy]*) BACKUP_TIMER="yes" ;; esac
+        unset _answer
+    fi
+fi
+if [ "$BACKUP_TIMER" = yes ]; then
+    _sudo=()
+    if [ "$(id -u)" != 0 ]; then _sudo=(sudo); fi
+    if ${_sudo[@]+"${_sudo[@]}"} "$UNITS_SCRIPT"; then
+        backup_state="on"
+    else
+        echo "[install] WARNING: the nightly backup could not be switched on (see above)." >&2
+    fi
+    unset _sudo
+fi
+
 cat <<EOF
 
 ═══════════════════════════════════════════════════════════════════
@@ -696,6 +728,23 @@ cat <<EOF
     docker compose ps          # service status
     docker compose logs -f     # tail logs
     docker compose down        # stop stack
+
+EOF
+case "$backup_state:$BACKUP_TIMER" in
+    on:*)
+        echo "  Nightly backup: ON (03:00, into $INSTALL_DIR/backups, the last 7 kept)." ;;
+    *:unavailable)
+        echo "  Nightly backup: OFF. Nothing is backed up until you schedule"
+        echo "    $INSTALL_DIR/scripts/backup.sh (operator guide, \"Backups\")." ;;
+    *)
+        echo "  Nightly backup: OFF. Nothing is backed up until you switch it on:"
+        echo "    sudo $UNITS_SCRIPT" ;;
+esac
+cat <<EOF
+
+  Keep a copy of $INSTALL_DIR/.env somewhere else, now. It holds the key
+  (JWT_SECRET) everything encrypted hangs on, and it is deliberately NOT part
+  of any backup: without it a restored backup cannot be read.
 ═══════════════════════════════════════════════════════════════════
 
 EOF

@@ -385,12 +385,16 @@ def test_the_unit_runs_the_script_and_alerts_from_the_unit_section() -> None:
 
 
 def test_the_promotion_units_are_not_among_the_operators() -> None:
-    """The operator guide installs `scripts/ops/fileheron-*.{service,timer}` with
-    a glob. A unit that promotes releases must not ride along onto every
-    instance: it lives in scripts/release/."""
+    """`scripts/ops/install-units.sh` installs the operator's units from
+    scripts/ops/ (the guide used to copy that directory with a glob). A unit
+    that promotes releases must not ride along onto every instance: it lives in
+    scripts/release/."""
     assert not [p.name for p in (ROOT / "scripts" / "ops").iterdir() if "promote" in p.name]
+    installer = (ROOT / "scripts" / "ops" / "install-units.sh").read_text(encoding="utf-8")
+    assert '"$SCRIPT_DIR/fileheron-$unit"' in installer, "vacuity guard: the installer reads its units elsewhere"
+    assert "promote" not in installer
     guide = (ROOT / "docs" / "operator-guide.md").read_text(encoding="utf-8")
-    assert "scripts/ops/fileheron-*.{service,timer}" in guide, "vacuity guard: the guide's glob moved"
+    assert "sudo scripts/ops/install-units.sh" in guide, "vacuity guard: the guide installs the units another way"
 
 
 def test_a_held_promotion_is_mailed_under_its_own_name() -> None:

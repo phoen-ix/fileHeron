@@ -511,6 +511,114 @@ def test_a_failed_push_fails_the_run_and_a_good_one_passes(tmp_path: Path) -> No
     assert good.returncode == 0, good.stderr
 
 
+# --- the nightly backup as something an install can switch on -----------------
+#
+# The units carried one server's user and path and had to be edited before
+# `cp`, so a fresh install had no backup until its operator found that step.
+
+_OPS = _SCRIPTS / "ops"
+
+
+def _render_units(tmp_path: Path, *args: str, project: str | None = None):
+    """install-units.sh from a copy of scripts/ in a scratch install."""
+    import os
+    import pwd
+    import shutil
+    import subprocess
+
+    try:
+        pwd.getpwuid(os.getuid())
+    except KeyError:
+        # The script refuses an install owned by a uid without a name, rightly:
+        # a unit needs a User=. CI's runner has one.
+        pytest.skip("this uid has no user name here")
+
+    root = tmp_path / "My-Install"
+    shutil.copytree(_SCRIPTS, root / "scripts")
+    if project:
+        (root / ".env").write_text(f"DB_NAME=x\nCOMPOSE_PROJECT_NAME={project}\n")
+    out = tmp_path / "units"
+    r = subprocess.run(  # noqa: S603 - this repo's own script
+        ["/bin/bash", str(root / "scripts" / "ops" / "install-units.sh"), f"--to={out}", *args],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    return r, root, out
+
+
+def _settings(unit: Path) -> str:
+    """A unit file without its comments (they quote section names and placeholders)."""
+    return "\n" + "\n".join(ln for ln in unit.read_text(encoding="utf-8").splitlines() if not ln.startswith("#")) + "\n"
+
+
+def test_the_unit_templates_name_no_server() -> None:
+    for unit in _OPS.glob("fileheron-*.service"):
+        body = "\n".join(ln for ln in unit.read_text(encoding="utf-8").splitlines() if not ln.startswith("#"))
+        assert "/opt/" not in body and "/home/" not in body, unit.name
+        assert re.search(r"^User=@USER@$", body, re.M) and re.search(r"^Group=@GROUP@$", body, re.M), unit.name
+        assert "@INSTALL_DIR@/scripts/" in body, unit.name
+
+
+def test_the_units_are_written_for_this_install(tmp_path: Path) -> None:
+    import os
+    import pwd
+
+    r, root, out = _render_units(tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert sorted(p.name for p in out.iterdir()) == [
+        "fileheron-alert-failure@.service",
+        "fileheron-backup.service",
+        "fileheron-backup.timer",
+    ]
+    service = _settings(out / "fileheron-backup.service")
+    me = pwd.getpwuid(os.getuid()).pw_name
+    assert f"\nUser={me}\n" in service
+    assert f"\nWorkingDirectory={root}\n" in service and f"\nExecStart={root}/scripts/backup.sh\n" in service
+    unit_section = service.split("[Service]")[0]
+    assert "\nOnFailure=fileheron-alert-failure@%n.service\n" in unit_section, "systemd reads OnFailure in [Unit] only"
+    assert f"ExecStart={root}/scripts/ops/notify_failure.sh %i" in _settings(out / "fileheron-alert-failure@.service")
+    for unit in out.iterdir():
+        assert not re.search(r"@[A-Z_]+@", _settings(unit)), unit.name
+
+
+def test_a_second_installs_units_carry_its_project_name(tmp_path: Path) -> None:
+    r, _, out = _render_units(tmp_path, "--drill", project="kanzlei-test")
+    assert r.returncode == 0, r.stderr
+    assert sorted(p.name for p in out.iterdir()) == [
+        "kanzlei-test-alert-failure@.service",
+        "kanzlei-test-backup.service",
+        "kanzlei-test-backup.timer",
+        "kanzlei-test-restore-drill.service",
+        "kanzlei-test-restore-drill.timer",
+    ]
+    for name in ("backup", "restore-drill"):
+        assert "\nOnFailure=kanzlei-test-alert-failure@%n.service\n" in _settings(out / f"kanzlei-test-{name}.service")
+    # The failure notifier names its alert by what the unit is, whatever its prefix.
+    notify = (_OPS / "notify_failure.sh").read_text(encoding="utf-8")
+    assert "*restore-drill*)" in notify and "*backup*)" in notify
+
+
+def test_installing_units_needs_root_and_says_so(tmp_path: Path) -> None:
+    import os
+    import pwd
+    import shutil
+    import subprocess
+
+    if os.getuid() == 0:
+        pytest.skip("runs as root here")
+    try:
+        pwd.getpwuid(os.getuid())
+    except KeyError:
+        pytest.skip("this uid has no user name here")
+    root = tmp_path / "inst"
+    shutil.copytree(_SCRIPTS, root / "scripts")
+    r = subprocess.run(  # noqa: S603 - this repo's own script
+        ["/bin/bash", str(root / "scripts" / "ops" / "install-units.sh")], capture_output=True, text=True, timeout=30
+    )
+    assert r.returncode == 1 and "sudo" in r.stderr, r.stderr
+
+
 # --- what a backup does not hold, and what a restore proves --------------------
 #
 # Everything the app encrypts hangs on JWT_SECRET in .env, and .env is not in a

@@ -420,17 +420,17 @@ exits **1** after the local backup and its retention are done, so the systemd un
 > The next nightly run then applies keep-daily 7 / weekly 4 / monthly 12 to
 > them. Check what it would drop first with `forget --dry-run`.
 
-Schedule it nightly. A ready-made systemd timer ships in `scripts/ops/` (adapt
-`User=`/paths to your install):
+Schedule it nightly. `install.sh` offers this at its end; at any later time:
 
 ```bash
-sudo cp scripts/ops/fileheron-backup.{service,timer} /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now fileheron-backup.timer
+sudo scripts/ops/install-units.sh
 ```
 
-After upgrading, re-copy the units and run `sudo systemctl daemon-reload`: the backup
-and drill services now carry `TimeoutStartSec=6h` (it was 30 minutes, too short for the
-first full copy).
+It installs a systemd timer (03:00) for this install - its directory, the user who owns
+it and its compose project are filled into the unit templates in `scripts/ops/` - and
+switches it on. Run it again after an upgrade that changes the templates: installed units
+are copies. `scripts/ops/install-units.sh --to=/tmp/units` only writes the units there, to
+read them first.
 
 Or via host cron:
 
@@ -529,16 +529,14 @@ unit (`Environment=`) to use another disk.
 > files look present:
 >
 > ```bash
-> sudo cp scripts/ops/fileheron-*.{service,timer} /etc/systemd/system/
-> sudo systemctl daemon-reload
-> sudo systemctl enable --now fileheron-backup.timer fileheron-restore-drill.timer
-> systemctl list-timers 'fileheron-*'     # confirm both are listed and active
+> sudo scripts/ops/install-units.sh --drill   # the backup timer and the weekly drill
+> systemctl list-timers 'fileheron-*'         # confirm both are listed and active
 > ```
 >
-> The units are copied, not symlinked, so re-copy and `daemon-reload` after
-> changing them or upgrading to a release that changes them. Both carry `OnFailure=fileheron-alert-failure@%n.service`, which
-> emails the app's admins - install that unit too, or a failed backup is only a
-> `failed` unit and a journald line. Set `BACKUP_RESTIC_REPO`/`BACKUP_RESTIC_PASSWORD` if you want the
+> (The unit names start with the install's compose project; `fileheron` is the default.)
+> The units are copied, not symlinked, so run it again after changing a template or
+> upgrading to a release that changes one. Both carry `OnFailure=<project>-alert-failure@%n.service`, which
+> emails the app's admins; the script installs that unit with them. Set `BACKUP_RESTIC_REPO`/`BACKUP_RESTIC_PASSWORD` if you want the
 > archive pushed offsite; unset means local-only.
 
 ## Upgrades

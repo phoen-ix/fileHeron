@@ -913,6 +913,39 @@ def test_run_from_a_clone_the_installer_installs_into_it(tmp_path, install) -> N
     assert "git clone" not in log, log
 
 
+def test_the_installer_ends_on_the_backup_and_the_secret(install) -> None:
+    """A fresh install had no backup, and the operator learnt that .env is in
+    none from a comment inside backup.sh."""
+    rc, out, _, _ = install()
+    assert rc == 0, out
+    assert "Nightly backup: OFF" in out, out
+    assert "Keep a copy of" in out and "/.env somewhere else" in out and "NOT part" in out, out
+
+
+@pytest.mark.parametrize(("flag", "state"), [("--backup=yes", "ON"), ("--backup=no", "OFF"), (None, "OFF")])
+def test_the_installer_switches_the_backup_on_only_when_told(tmp_path, install, flag, state) -> None:
+    """No terminal here, so nothing is asked: without the flag it stays off and
+    the command is printed."""
+    clone = tmp_path / "srv"
+    (clone / ".git").mkdir(parents=True)
+    (clone / "scripts" / "ops").mkdir(parents=True)
+    for name in ("install.sh", "docker-compose.yml", ".env.example"):
+        shutil.copy(_ROOT / name, clone / name)
+    units = clone / "scripts" / "ops" / "install-units.sh"
+    units.write_text('#!/bin/sh\necho "install-units $(id -u)" >> "$FAKE_LOG"\n')
+    units.chmod(0o755)
+    for tool in ("systemctl", "sudo"):
+        fake = tmp_path / "bin" / tool
+        fake.write_text('#!/bin/sh\n[ "$(basename "$0")" = sudo ] && exec "$@"\nexit 0\n')
+        fake.chmod(0o755)
+    rc, out, log, _ = install(*([flag] if flag else []), script=clone / "install.sh", no_dir=True)
+    assert rc == 0, out
+    assert f"Nightly backup: {state}" in out, out
+    assert bool(_lines(log, "install-units")) is (state == "ON"), log
+    if state == "OFF":
+        assert f"sudo {units}" in out, out
+
+
 def test_an_empty_directory_is_cloned_into(install, tmp_path) -> None:
     (tmp_path / "fileHeron").mkdir()
     rc, out, log, _ = install()

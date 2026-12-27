@@ -1,8 +1,8 @@
 # fileHeron nightly backup (oneshot, driven by the .timer).
-# Install: see docs/operator-guide.md "Backups" and "Restore". Adapt User=/paths to your
-# deployment (these match the reference install at /opt/fileHeron).
-#   sudo cp scripts/ops/fileheron-backup.{service,timer} /etc/systemd/system/
-#   sudo systemctl daemon-reload && sudo systemctl enable --now fileheron-backup.timer
+# A TEMPLATE: @INSTALL_DIR@, @USER@, @GROUP@ and @PROJECT@ are filled in by
+#   sudo scripts/ops/install-units.sh
+# which installs it for this install's directory, its owner and its compose
+# project, and switches the timer on. See docs/operator-guide.md "Backups".
 #
 # Runs backup.sh: dumps the DB, copies files+quarantine incrementally (rsync
 # --link-dest against the previous backup - rsync must be installed), snapshots
@@ -20,14 +20,14 @@ Requires=docker.service
 # how this shipped inert in v2.12.0: the unit looked wired and `systemctl show
 # -p OnFailure` returned empty. fileheron-alert-failure@.service mails the app's
 # configured alert recipients; install it alongside this unit.
-OnFailure=fileheron-alert-failure@%n.service
+OnFailure=@PROJECT@-alert-failure@%n.service
 
 [Service]
 Type=oneshot
-User=getafix
-Group=getafix
-WorkingDirectory=/opt/fileHeron
-ExecStart=/opt/fileHeron/scripts/backup.sh
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@INSTALL_DIR@
+ExecStart=@INSTALL_DIR@/scripts/backup.sh
 # A night copies only what changed, but the first run after installing (or
 # after the move from tarballs) copies and hashes the whole store - and a run
 # killed by the timeout leaves nothing to link against, so every later night

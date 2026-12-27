@@ -5,6 +5,9 @@
 # Usage:
 #   ./install.sh [--url=https://files.example.com] [--tag=v1.0.0] [--dir=/opt/fileHeron]
 #
+# Run from a clone of the repository it installs into that clone; fetched on
+# its own it clones into --dir (default /opt/fileHeron).
+#
 # It installs a RELEASE: the images must carry the release workflow's signature
 # for it (the in-app updater's policy; SHIM_REQUIRE_SIGNATURE=false, from the
 # environment or .env, skips that), the checkout is fast-forwarded to the
@@ -19,7 +22,7 @@ set -euo pipefail
 APP_URL=""
 FH_TAG=""
 TAG_GIVEN=0
-INSTALL_DIR="/opt/fileHeron"
+INSTALL_DIR=""
 REPO_URL="https://github.com/phoen-ix/fileHeron.git"
 
 for arg in "$@"; do
@@ -36,7 +39,11 @@ fileHeron installer
   --tag=TAG    Release to install: vX.Y.Z, or latest (the newest stable
                release). Default: latest on a fresh install; a re-run keeps
                the release .env pins. Never older than the running version.
-  --dir=DIR    Install directory. Default: /opt/fileHeron.
+  --dir=DIR    Install directory. Default: the clone this script is run from,
+               else /opt/fileHeron (cloned there; it must be empty or absent).
+
+A second install on the same host needs its own compose project name; it is
+derived from the directory's name, or set COMPOSE_PROJECT_NAME for the run.
 
 After install, visit the printed https://<your-url>/setup?token=... URL for the
 admin bootstrap wizard (the token is SETUP_TOKEN in .env).
@@ -50,6 +57,25 @@ EOF
             ;;
     esac
 done
+
+# ---- where ------------------------------------------------------------
+# The clone this script sits in, when it sits in one: `git clone ... && cd ...
+# && ./install.sh` used to clone a second copy into /opt/fileHeron and install
+# that. Absolute, because the path goes into .env as the updater's host path.
+if [ -z "$INSTALL_DIR" ]; then
+    _self="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)"
+    if [ -n "$_self" ] && [ -d "$_self/.git" ] && [ -f "$_self/docker-compose.yml" ]; then
+        INSTALL_DIR="$_self"
+    else
+        INSTALL_DIR="/opt/fileHeron"
+    fi
+    unset _self
+fi
+case "$INSTALL_DIR" in
+    /*) ;;
+    *) INSTALL_DIR="$PWD/$INSTALL_DIR" ;;
+esac
+INSTALL_DIR="${INSTALL_DIR%/}"
 
 # ---- preflight -------------------------------------------------------
 
@@ -299,6 +325,38 @@ for _k in GHCR_OWNER SHIM_REQUIRE_SIGNATURE SHIM_SIGNER_IDENTITY_RE COMPOSE_PROJ
 done
 unset _k
 
+# One compose project per install. .env.example names `fileheron`, and
+# docker-compose.yml falls back to it, so a second install on a host answered
+# to the first one's name: its `docker compose up` recreated the first install's
+# containers on the second's settings. The name is the caller's, else what an
+# existing .env says, else the install directory's own name; it is written to
+# .env below, where every later compose command and script reads it.
+if [ -z "$COMPOSE_PROJECT_NAME" ]; then
+    COMPOSE_PROJECT_NAME="$(basename "$INSTALL_DIR" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_\n-' '-')"
+    COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME#"${COMPOSE_PROJECT_NAME%%[a-z0-9]*}"}"
+    COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-fileheron}"
+fi
+if ! [[ $COMPOSE_PROJECT_NAME =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+    echo "FATAL: '$COMPOSE_PROJECT_NAME' is not a compose project name (lower-case letters," >&2
+    echo "       digits, '-' and '_', starting with a letter or digit)." >&2
+    exit 1
+fi
+export COMPOSE_PROJECT_NAME
+# A stack of that name whose database lives elsewhere is another install
+# (the data directory, not compose's working-directory label: a stack the
+# in-app updater recreated carries /workspace there).
+_other="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/mysql"}}{{.Source}}{{end}}{{end}}' \
+    "$COMPOSE_PROJECT_NAME-db" 2>/dev/null || true)"
+if [ -n "$_other" ] && [ -e "$_other" ] && ! [ "$_other" -ef "$INSTALL_DIR/data/db" ]; then
+    echo "FATAL: a fileHeron stack named '$COMPOSE_PROJECT_NAME' already runs on this host, with its" >&2
+    echo "       database in $_other. Installing into $INSTALL_DIR under" >&2
+    echo "       the same name would take its containers over. Nothing was changed." >&2
+    echo "       Give this install its own name and ports, for example:" >&2
+    echo "         COMPOSE_PROJECT_NAME=fileheron2 APP_FRONTEND_PORT=8081 APP_BACKEND_PORT=8001 $0 $*" >&2
+    exit 1
+fi
+unset _other
+
 # A re-run without --tag installs what .env pins. It used to write the
 # `latest` default over it: a testing-channel host on an unpromoted release
 # went back to the older stable one, on a database already migrated past it,
@@ -311,6 +369,24 @@ if [ "$FH_TAG" != latest ] && ! [[ $FH_TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "FATAL: install.sh installs releases: --tag=vX.Y.Z or --tag=latest, not '$FH_TAG'." >&2
     echo "       (scripts/deploy.sh deploys development and local builds.)" >&2
     exit 1
+fi
+
+# The published images are built for linux/amd64 only (server-release.yml), and
+# on another processor the first sign was `no matching manifest` from a pull,
+# after the checkout and .env were already written. Asked of the Docker daemon,
+# which is what runs the images; a fork publishes for the platforms it builds.
+if [ "${GHCR_OWNER:-phoen-ix}" = phoen-ix ]; then
+    _arch="$(docker version --format '{{.Server.Arch}}' 2>/dev/null || true)"
+    _arch="${_arch:-$(uname -m)}"
+    case "$_arch" in
+        amd64|x86_64) ;;
+        *)
+            echo "FATAL: this server's processor is $_arch. The published fileHeron images run on" >&2
+            echo "       x86-64 (Intel/AMD, linux/amd64) only. Nothing was changed." >&2
+            exit 1
+            ;;
+    esac
+    unset _arch
 fi
 
 INSTALL_SERVICES=(backend worker frontend updater-shim)
@@ -391,8 +467,8 @@ if [ -d "$INSTALL_DIR/.git" ]; then
         echo "[install] WARNING: the checkout is AHEAD of $RELEASE: docker-compose.yml may carry"
         echo "[install] unreleased infra changes. \`git -C $INSTALL_DIR status\` shows where it is."
     fi
-elif [ -e "$INSTALL_DIR" ]; then
-    echo "FATAL: $INSTALL_DIR exists but is not a git checkout." >&2
+elif [ -e "$INSTALL_DIR" ] && { [ ! -d "$INSTALL_DIR" ] || [ -n "$(ls -A "$INSTALL_DIR" 2>/dev/null)" ]; }; then
+    echo "FATAL: $INSTALL_DIR exists, is not empty and is not a git checkout." >&2
     echo "Move/remove it or specify a different --dir=." >&2
     exit 1
 else
@@ -520,6 +596,12 @@ set_kv() {
 }
 
 set_kv APP_URL "$APP_URL"
+set_kv COMPOSE_PROJECT_NAME "$COMPOSE_PROJECT_NAME"
+# Ports given for this run (a second install on the host) are the install's.
+for _k in APP_FRONTEND_PORT APP_BACKEND_PORT; do
+    if [ -n "${!_k:-}" ]; then set_kv "$_k" "${!_k}"; fi
+done
+unset _k
 # The release installed, never `latest`: a plain `docker compose pull` then
 # cannot move the app, and the in-app updater has a version to roll back to.
 set_kv FH_TAG "$RELEASE"
@@ -603,7 +685,8 @@ cat <<EOF
   token (SETUP_TOKEN in .env) keeps anyone else from claiming the
   instance first; the wizard refuses without it.
 
-  Operator commands:
+  Installed in $INSTALL_DIR as compose project '$COMPOSE_PROJECT_NAME'.
+  Operator commands, run in that directory:
     docker compose ps          # service status
     docker compose logs -f     # tail logs
     docker compose down        # stop stack

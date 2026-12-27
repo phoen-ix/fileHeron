@@ -577,6 +577,7 @@ def test_a_backup_is_written_owner_only(tmp_path: Path) -> None:
     assert "umask" not in src[len(head) :], "a later umask would loosen what the head sets"
     probe = tmp_path / "scripts" / "backup_head.sh"
     probe.parent.mkdir()
+    shutil.copytree(_SCRIPTS / "lib", probe.parent / "lib")
     probe.write_text(head + ': > "$DEST/db.sql"\nstat -c %a "$ROOT/backups" "$DEST" "$DEST/db.sql"\n')
     bash = shutil.which("bash")
     assert bash, "bash is required to exercise backup.sh"
@@ -589,7 +590,8 @@ def test_a_backup_is_written_owner_only(tmp_path: Path) -> None:
         timeout=30,
     )
     assert r.returncode == 0, r.stderr
-    assert r.stdout.split() == ["700", "700", "600"]
+    # The head also says which compose project it acts on; the modes are stat's.
+    assert r.stdout.split()[-3:] == ["700", "700", "600"], r.stdout
 
 
 # --- 2026-09-25: the drill ignored a caller's FH_TAG ------------------------
@@ -671,6 +673,7 @@ case "$*" in
   *"healthcheck.sh"*) [ -z "${STUB_DB_NEVER_READY:-}" ] || exit 1 ;;
   "compose ps -q redis") echo cid ;;
   "inspect --format {{.Image}} cid") echo sha256:the-service-image ;;
+  inspect*/var/lib/mysql*) [ -z "${STUB_DB_DATA:-}" ] || echo "$STUB_DB_DATA" ;;
   *"redis-cli DBSIZE"*) echo "${STUB_DBSIZE:-3}" ;;
   *"valkey-check-rdb"*) [ -n "${STUB_RDB_CHECK:-}" ] && cat "$STUB_RDB_CHECK" ;;
   *"CONFIG SET appendonly yes"*) echo OK ;;
@@ -737,6 +740,65 @@ def _tarball(tmp_path: Path, tree: str, member: str) -> bytes:
         info.size = len(data)
         tar.addfile(info, io.BytesIO(data))
     return buf.getvalue()
+
+
+# --- which install a script acts on -------------------------------------------
+#
+# Two installs on one host both answered to `fileheron`: .env.example ships that
+# name, and backup.sh / restore.sh sourced .env over whatever the caller had set
+# for the run. A backup run in a second install's directory logged into the
+# FIRST install's database (2026-12-26; the password differed, so it was
+# refused), and restore.sh would have stopped that stack and wiped its files.
+
+
+def _db_only_backup(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
+    return _restore_fixture(tmp_path, {"db.sql": b"-- dump\n", "redis.rdb": b"REDIS0011"})
+
+
+def test_restore_refuses_a_stack_that_is_another_installs(tmp_path: Path) -> None:
+    root, backup, env = _db_only_backup(tmp_path)
+    other = tmp_path / "other-install" / "data" / "db"
+    other.mkdir(parents=True)
+    (root / "data" / "db").mkdir()
+    r = _run_restore(root, backup, {**env, "STUB_DB_DATA": str(other)})
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "is not this install" in r.stderr and str(other) in r.stderr, r.stderr
+    assert "Type 'restore'" not in r.stdout, "refused before the prompt"
+    log = Path(env["DOCKER_LOG"]).read_text()
+    assert "compose" not in log and "docker run" not in log, log
+    assert (root / "data" / "files" / "sentinel.bin").exists()
+
+
+def test_restore_names_its_project_and_proceeds_on_its_own_stack(tmp_path: Path) -> None:
+    root, backup, env = _db_only_backup(tmp_path)
+    (root / "data" / "db").mkdir()
+    link = tmp_path / "link-to-root"
+    link.symlink_to(root)
+    r = _run_restore(root, backup, {**env, "STUB_DB_DATA": str(link / "data" / "db")})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "compose project 'fileheron' (database container fileheron-db)" in r.stdout
+    assert r.stdout.index("compose project") < r.stdout.index("WARNING: this will DELETE")
+
+
+@pytest.mark.parametrize(("caller", "expected"), [("second_install", "second_install"), (None, "from_dotenv")])
+def test_the_callers_project_name_beats_dotenv(tmp_path: Path, caller: str | None, expected: str) -> None:
+    root, backup, env = _db_only_backup(tmp_path)
+    (root / ".env").write_text("DB_ROOT_PASSWORD=x\nCOMPOSE_PROJECT_NAME=from_dotenv\n")
+    if caller:
+        env = {**env, "COMPOSE_PROJECT_NAME": caller}
+    r = _run_restore(root, backup, env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"compose project '{expected}' (database container {expected}-db)" in r.stdout
+    assert f"{expected}-db" in Path(env["DOCKER_LOG"]).read_text()
+
+
+def test_backup_and_restore_resolve_the_install_the_same_way() -> None:
+    for name in ("backup.sh", "restore.sh"):
+        src = (_SCRIPTS / name).read_text(encoding="utf-8")
+        assert 'fh_load_env "$ROOT/.env"' in src, name
+        assert "source .env" not in src and ". ./.env" not in src, f"{name} reads .env over the caller's environment"
+        guard = src.index("fh_require_own_stack")
+        assert guard < src.index("docker compose"), f"{name} runs compose before it knows whose stack it is"
 
 
 def test_a_database_backup_restores_without_touching_the_files(tmp_path: Path) -> None:

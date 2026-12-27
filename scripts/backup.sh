@@ -48,11 +48,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
 
-# Load env (best-effort).
-if [ -f .env ]; then
-    # shellcheck disable=SC1091
-    set -a; source .env; set +a
-fi
+# The install's settings (the caller's environment wins) and its own stack.
+# shellcheck source=lib/install-env.sh
+. "$SCRIPT_DIR/lib/install-env.sh"
+fh_load_env "$ROOT/.env"
+fh_require_own_stack backup "$ROOT" || exit 1
 
 : "${DB_NAME:=fileheron}"
 : "${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD must be set in .env or environment}"

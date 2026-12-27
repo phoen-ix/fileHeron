@@ -41,10 +41,10 @@ if [ ! -f "$BACKUP/manifest.txt" ]; then
     exit 2
 fi
 
-if [ -f .env ]; then
-    # shellcheck disable=SC1091
-    set -a; source .env; set +a
-fi
+# The install's settings; the caller's environment wins.
+# shellcheck source=lib/install-env.sh
+. "$SCRIPT_DIR/lib/install-env.sh"
+fh_load_env "$ROOT/.env"
 # shellcheck source=lib/backup-tree.sh
 . "$SCRIPT_DIR/lib/backup-tree.sh"
 : "${DB_NAME:=fileheron}"
@@ -87,6 +87,10 @@ fi
 if [ -f "$BACKUP/KIND" ]; then
     echo "[restore] backup: $(tr '\n' ' ' < "$BACKUP/KIND")"
 fi
+
+# Which stack this is about to stop and wipe: said before the prompt, and
+# refused when the project .env names is another install's.
+fh_require_own_stack restore "$ROOT" || exit 2
 
 echo
 if [ "$MODE" = full ]; then

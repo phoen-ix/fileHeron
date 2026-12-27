@@ -41,6 +41,7 @@ empty `docker images` aborted both scripts under `set -o pipefail`.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -60,6 +61,9 @@ _FAKE_DOCKER = """#!/usr/bin/env bash
 #                            images - the case that tripped `pipefail`
 #   FAKE_RUNNING=vX.Y.Z   -> the version label of the running backend
 #   FAKE_LATEST=vX.Y.Z    -> the version label of an image pulled as :latest
+#   FAKE_ARCH=arm64       -> the daemon's architecture (default amd64)
+#   FAKE_DB_DATA=/path    -> where the project's database container keeps its
+#                            data (unset: no such container)
 # `docker run ... sh -c SCRIPT ARGS` runs SCRIPT - the signature verifier -
 # with this directory's fake cosign on PATH, so the scripts' own verifier is
 # what is tested.
@@ -83,8 +87,10 @@ case "$1 $2" in
       for p in ${FAKE_PRESENT:-}; do [ "$p" = "$3" ] && exit 0; done; exit 1 ;;
 esac
 case "$1" in
+  version) echo "${FAKE_ARCH:-amd64}"; exit 0 ;;
   inspect)
       case "$*" in
+        */var/lib/mysql*) [ -z "${FAKE_DB_DATA:-}" ] || echo "$FAKE_DB_DATA" ;;
         *image.version*) [ -n "${FAKE_RUNNING:-}" ] || exit 1; echo "$FAKE_RUNNING" ;;
         *) echo healthy ;;
       esac
@@ -688,8 +694,9 @@ def install(tmp_path: Path):
     target = tmp_path / "fileHeron"
     log = tmp_path / "log"
 
-    def run(*args: str, dotenv: str | None = None, **env: str):
-        """dotenv: an existing install's .env (a checkout is made for it)."""
+    def run(*args: str, dotenv: str | None = None, script: Path | None = None, no_dir: bool = False, **env: str):
+        """dotenv: an existing install's .env (a checkout is made for it).
+        script / no_dir: a copy of install.sh run without --dir."""
         if dotenv is not None:
             (target / ".git").mkdir(parents=True, exist_ok=True)
             shutil.copy(_ROOT / ".env.example", target / ".env.example")
@@ -709,7 +716,13 @@ def install(tmp_path: Path):
         assert bash
         # S603: an absolute bash running this repo's own installer, in a scratch tree.
         p = subprocess.run(  # noqa: S603
-            [bash, str(_ROOT / "install.sh"), "--url=https://files.example.test", f"--dir={target}", *args],
+            [
+                bash,
+                str(script or _ROOT / "install.sh"),
+                "--url=https://files.example.test",
+                *([] if no_dir else [f"--dir={target}"]),
+                *args,
+            ],
             capture_output=True,
             text=True,
             env=e,
@@ -732,7 +745,14 @@ def _existing_env(tag: str) -> str:
 
 def _acted(log: str) -> list[str]:
     """What changed the host: everything but the preflight and the check."""
-    quiet = ("compose version", "run verifier", "wget https://ghcr.io/", "cosign verify", "inspect --format")
+    quiet = (
+        "compose version",
+        "version --format",
+        "run verifier",
+        "wget https://ghcr.io/",
+        "cosign verify",
+        "inspect --format",
+    )
     return [line for line in log.splitlines() if not line.startswith(quiet)]
 
 
@@ -778,6 +798,118 @@ def test_an_unsigned_image_stops_the_install_before_it_clones(install, tmp_path)
     assert rc == 1, out
     assert not (tmp_path / "fileHeron").exists()
     assert not _lines(log, "git ") and not _acted(log)
+
+
+@pytest.mark.parametrize("arch", ["arm64", "arm", "riscv64"])
+def test_another_processor_stops_the_install_before_anything_is_checked_or_written(install, tmp_path, arch) -> None:
+    """The images are linux/amd64 only. On an ARM server the installer cloned,
+    wrote .env and then failed in a pull with `no matching manifest`."""
+    rc, out, log, _ = install(FAKE_ARCH=arch)
+    assert rc == 1, out
+    assert f"processor is {arch}" in out and "x86-64" in out and "Nothing was changed" in out, out
+    assert not (tmp_path / "fileHeron").exists()
+    assert not _lines(log, "git ") and not _lines(log, "cosign") and not _acted(log), log
+
+
+def test_a_forks_images_are_not_held_to_the_published_platform(install) -> None:
+    rc, out, _, _ = install(FAKE_ARCH="arm64", GHCR_OWNER="acme")
+    assert rc == 0, out
+
+
+# --- one compose project per install ------------------------------------------
+
+
+def _kv(dotenv: str, key: str) -> str:
+    return [line for line in dotenv.splitlines() if line.startswith(f"{key}=")][-1].split("=", 1)[1]
+
+
+def test_the_install_writes_the_project_name_it_used(install) -> None:
+    """Derived from the install directory, where the example's fixed `fileheron`
+    made every second install on a host answer to the first one's name."""
+    rc, out, log, dotenv = install()
+    assert rc == 0, out
+    assert _kv(dotenv, "COMPOSE_PROJECT_NAME") == "fileheron", "the harness installs into .../fileHeron"
+    assert "compose project 'fileheron'" in out
+    rc, out, log, dotenv = install(COMPOSE_PROJECT_NAME="acme_files", APP_FRONTEND_PORT="8081")
+    assert rc == 0, out
+    assert _kv(dotenv, "COMPOSE_PROJECT_NAME") == "acme_files"
+    assert _kv(dotenv, "APP_FRONTEND_PORT") == "8081"
+    assert _lines(log, "inspect --format")[-1].endswith(" acme_files-backend"), log
+
+
+def test_a_rerun_keeps_the_project_name_dotenv_holds(install) -> None:
+    before = _existing_env("v2.42.0").replace("COMPOSE_PROJECT_NAME=fileheron", "COMPOSE_PROJECT_NAME=kanzlei")
+    rc, out, _, dotenv = install(dotenv=before, FAKE_RUNNING="v2.42.0")
+    assert rc == 0, out
+    assert _kv(dotenv, "COMPOSE_PROJECT_NAME") == "kanzlei"
+
+
+def test_an_install_does_not_take_over_another_installs_stack(install, tmp_path) -> None:
+    """A stack of this name whose database lives in another directory is another
+    install: `docker compose up` here would recreate its containers."""
+    other = tmp_path / "first-install" / "data" / "db"
+    other.mkdir(parents=True)
+    rc, out, log, _ = install(FAKE_DB_DATA=str(other))
+    assert rc == 1, out
+    assert "already runs on this host" in out and str(other) in out and "COMPOSE_PROJECT_NAME=" in out, out
+    assert not (tmp_path / "fileHeron").exists()
+    assert not _lines(log, "git ") and not _lines(log, "cosign") and not _acted(log), log
+
+
+def test_a_rerun_in_its_own_directory_is_not_mistaken_for_another_install(install, tmp_path) -> None:
+    own = tmp_path / "fileHeron" / "data" / "db"
+    own.mkdir(parents=True)
+    rc, out, _, _ = install(dotenv=_existing_env("v2.42.0"), FAKE_RUNNING="v2.42.0", FAKE_DB_DATA=str(own))
+    assert rc == 0, out
+
+
+def test_an_odd_directory_name_still_gives_a_project_name() -> None:
+    """The derivation in install.sh, run on names a directory can have."""
+    src = (_ROOT / "install.sh").read_text()
+    start = src.index('    COMPOSE_PROJECT_NAME="$(basename "$INSTALL_DIR"')
+    derive = src[start : src.index("fi\n", start)]
+    bash = shutil.which("bash")
+    assert bash
+    for directory, expected in [
+        ("/opt/fileHeron", "fileheron"),
+        ("/srv/File Heron (test)", "file-heron--test-"),
+        ("/srv/_kunden.files", "kunden-files"),
+        ("/srv/---", "fileheron"),
+    ]:
+        # S603: bash running three lines of this repo's installer.
+        out = subprocess.run(  # noqa: S603
+            [bash, "-c", f'INSTALL_DIR="$1"\n{derive}\nprintf %s "$COMPOSE_PROJECT_NAME"', "x", directory],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        ).stdout
+        assert out == expected, (directory, out)
+        assert re.fullmatch(r"[a-z0-9][a-z0-9_-]*", out)
+
+
+def test_run_from_a_clone_the_installer_installs_into_it(tmp_path, install) -> None:
+    """`git clone ... && cd fileHeron && ./install.sh` cloned a second copy into
+    /opt/fileHeron and installed that one."""
+    clone = tmp_path / "my-clone"
+    (clone / ".git").mkdir(parents=True)
+    shutil.copy(_ROOT / "install.sh", clone / "install.sh")
+    shutil.copy(_ROOT / "docker-compose.yml", clone / "docker-compose.yml")
+    shutil.copy(_ROOT / ".env.example", clone / ".env.example")
+    rc, out, log, _ = install(script=clone / "install.sh", no_dir=True)
+    assert rc == 0, out
+    assert (clone / ".env").exists() and f"Installed in {clone} as compose project 'my-clone'" in out, out
+    assert "git clone" not in log, log
+
+
+def test_an_empty_directory_is_cloned_into(install, tmp_path) -> None:
+    (tmp_path / "fileHeron").mkdir()
+    rc, out, log, _ = install()
+    assert rc == 0, out
+    assert "git clone" in log
+    (tmp_path / "fileHeron" / "stray.txt").write_text("x")
+    (tmp_path / "fileHeron" / ".git").rmdir()
+    rc, out, _, _ = install()
+    assert rc == 1 and "is not empty and is not a git checkout" in out, out
 
 
 def test_install_installs_releases_only(install) -> None:

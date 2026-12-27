@@ -24,6 +24,7 @@ docstring omitted it while the code 220 lines below enforced it.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import timedelta
 from typing import NamedTuple
 
@@ -141,6 +142,7 @@ def create_link(
     password: str | None,
     download_limit: int | None,
     notify_on_download: bool,
+    slug: str | None = None,
     request=None,
 ) -> CreatedLink:
     """Create the (single) public link for a share. Refuses if the share
@@ -218,6 +220,8 @@ def create_link(
         },
         request=request,
     )
+    if slug and slug.strip():
+        set_slug(db, actor=actor, share=share, link=record, raw=slug, request=request)
     return CreatedLink(record=record, plaintext_token=plaintext)
 
 
@@ -225,9 +229,89 @@ def get_active_link_for_share(db: Session, share_id: str) -> PublicLink | None:
     return db.query(PublicLink).filter(PublicLink.share_id == share_id, PublicLink.revoked_at.is_(None)).one_or_none()
 
 
+SLUG_MIN, SLUG_MAX = 3, declared_width(PublicLink.slug)
+_SLUG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+_WRITTEN_OUT = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+
+
+def normalize_slug(raw: str) -> str:
+    """The name a link's address carries, from what its sender typed: lowered,
+    umlauts written out, everything that is not a-z or 0-9 turned into a hyphen
+    ("Preisliste März" -> "preisliste-maerz"). Such an address survives every
+    mail program and can be read aloud. Raises 400 LINK_NAME_INVALID when what
+    is left is shorter than 3 or longer than 60 characters."""
+    name = re.sub(r"[^a-z0-9]+", "-", raw.strip().lower().translate(_WRITTEN_OUT)).strip("-")
+    if not (SLUG_MIN <= len(name) <= SLUG_MAX) or _SLUG_RE.fullmatch(name) is None:
+        raise AppError(
+            400,
+            "LINK_NAME_INVALID",
+            f"A link name has {SLUG_MIN} to {SLUG_MAX} letters, digits or hyphens.",
+            details={"min": SLUG_MIN, "max": SLUG_MAX},
+        )
+    return name
+
+
+def _is_ended(db: Session, link: PublicLink) -> bool:
+    """A link nobody can use any more: revoked, or its share is over."""
+    if link.revoked_at is not None:
+        return True
+    share = link.share or db.get(Share, link.share_id)
+    if share is None or share.state not in (ShareState.active, ShareState.pending_approval):
+        return True
+    return share.expires_at is not None and share.expires_at < utc_now()
+
+
+def set_slug(db: Session, *, actor: User, share: Share, link: PublicLink, raw: str | None, request=None) -> PublicLink:
+    """Give a link a readable address, change it, or (`raw` None or empty) take
+    it away. The random address keeps working either way.
+
+    A name leads to one link. One that a LIVE link carries is refused (409
+    LINK_NAME_TAKEN); one left on a link that has ended is taken over - "this
+    year's price list" under last year's address is what the name is for
+    (owner's decision, 2026-12-27). Whoever may create a link may name one: a
+    readable address can be guessed, which the form says beside the field, so
+    it passes the checks publishing does. Caller commits."""
+    if share.created_by_id != actor.id and actor.role != UserRole.admin:
+        raise AppError(403, "FORBIDDEN", "Only the share owner or an admin can do that.")
+    name = normalize_slug(raw) if raw and raw.strip() else None
+    if name == link.slug:
+        return link
+    if name is not None:
+        if not is_allowed_to_create(db, actor):
+            raise AppError(403, "PUBLIC_LINK_NOT_ALLOWED", "Your administrator has restricted public links.")
+        holder = db.query(PublicLink).filter(PublicLink.slug == name, PublicLink.id != link.id).one_or_none()
+        if holder is not None:
+            if not _is_ended(db, holder):
+                raise AppError(409, "LINK_NAME_TAKEN", "Another link uses this name. Choose a different one.")
+            holder.slug = None
+            db.flush()
+    old = link.slug
+    link.slug = name
+    db.flush()
+    record_audit_event(
+        db,
+        event_type=AuditEventType.public_link_updated,
+        actor_user_id=actor.id,
+        target_type="public_link",
+        target_id=link.id,
+        metadata={"share_id": share.id, "old_name": old, "new_name": name},
+        request=request,
+    )
+    return link
+
+
+def named_url(db: Session, link: PublicLink) -> str | None:
+    """The readable address of a link that has a name."""
+    return public_url(db, link.slug) if link.slug else None
+
+
 def get_link_by_token(db: Session, token: str) -> PublicLink:
-    """Look up by hashed token. Raises 404 PUBLIC_LINK_NOT_FOUND."""
+    """Look up what stands in a link's address: its random token (by hash), or
+    the name its sender gave it. The token first - nothing a sender can type
+    may shadow another link's token. Raises 404 PUBLIC_LINK_NOT_FOUND."""
     record = db.query(PublicLink).filter(PublicLink.token_hash == sha256_hex(token)).one_or_none()
+    if record is None and len(token) <= SLUG_MAX and _SLUG_RE.fullmatch(token):
+        record = db.query(PublicLink).filter(PublicLink.slug == token).one_or_none()
     if record is None:
         raise AppError(404, "PUBLIC_LINK_NOT_FOUND", "Public link not found.")
     return record
@@ -420,7 +504,13 @@ def decrement_counter(db: Session, *, link: PublicLink) -> tuple[bool, int | Non
       see the post-update value (used by ``notify_owner_on_download`` to
       report the correct count to the share owner).
     """
+    # Every charged download is counted, limit or none: an unlimited link (the
+    # usual newsletter link) had no number its owner could read.
     if link.downloads_remaining is None:
+        db.execute(
+            update(PublicLink).where(PublicLink.id == link.id).values(download_count=PublicLink.download_count + 1)
+        )
+        db.flush()
         return True, None
     stmt = (
         update(PublicLink)
@@ -428,7 +518,10 @@ def decrement_counter(db: Session, *, link: PublicLink) -> tuple[bool, int | Non
             PublicLink.id == link.id,
             PublicLink.downloads_remaining > 0,
         )
-        .values(downloads_remaining=PublicLink.downloads_remaining - 1)
+        .values(
+            downloads_remaining=PublicLink.downloads_remaining - 1,
+            download_count=PublicLink.download_count + 1,
+        )
     )
     result = db.execute(stmt)
     db.flush()

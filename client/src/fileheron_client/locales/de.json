@@ -659,6 +659,8 @@
     "GROUP_NOT_FOUND": "Eine oder mehrere ausgewählte Gruppen existieren nicht mehr.",
     "GROUP_NOT_MEMBER": "Sie können nur Gruppen verwenden, denen Sie angehören.",
     "SERVER_BUSY": "Der Server ist gerade ausgelastet. Bitte versuchen Sie es gleich noch einmal.",
+    "LINK_NAME_TAKEN": "Ein anderer Link verwendet diesen Namen bereits. Wählen Sie einen anderen.",
+    "LINK_NAME_INVALID": "Ein Linkname hat 3 bis 60 Buchstaben, Ziffern oder Bindestriche.",
     "HOME_PAGE_DISABLED": "Die Startseite wurde von deiner Administration deaktiviert.",
     "HOOK_HANDLER_ERROR": "Der Upload-Hook konnte nicht verarbeitet werden.",
     "HTTP_ERROR": "Der Server hat mit einem unerwarteten Fehler geantwortet (HTTP {status}). Bitte erneut versuchen; wenn es wieder passiert, wenden Sie sich an Ihre Administration.",

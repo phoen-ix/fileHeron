@@ -376,7 +376,9 @@
     "PASSKEY_SIGNIN_FAILED": "Mit diesem Passkey konntest du nicht angemeldet werden.",
     "PASSKEY_ALREADY_PRESENTED": "Diese Anmeldung hat deinen Passkey schon verwendet. Gib stattdessen deinen Code ein.",
     "WEBAUTHN_REQUIRED": "Schließ die Anmeldung mit deinem Passkey ab.",
-    "SERVER_BUSY": "Der Server ist gerade ausgelastet. Bitte versuche es gleich noch einmal."
+    "SERVER_BUSY": "Der Server ist gerade ausgelastet. Bitte versuche es gleich noch einmal.",
+    "LINK_NAME_INVALID": "Ein Linkname hat 3 bis 60 Buchstaben, Ziffern oder Bindestriche.",
+    "LINK_NAME_TAKEN": "Ein anderer Link verwendet diesen Namen bereits. Wähle einen anderen."
   },
   "form_errors": {
     "intro": "Bitte prüfen:",
@@ -2626,7 +2628,19 @@
     "limit_new_label": "Erlaubte Downloads insgesamt",
     "limit_edit_help": "Bereits erfolgte Downloads zählen weiter. Ein höheres Limit öffnet einen aufgebrauchten Link wieder unter derselben Adresse.",
     "limit_saved_toast": "Download-Limit gespeichert. Die Adresse des Links bleibt gleich.",
-    "limit_needs_admin": "Nur ein Administrator kann das Download-Limit des Links dieser Freigabe erhöhen oder entfernen."
+    "limit_needs_admin": "Nur ein Administrator kann das Download-Limit des Links dieser Freigabe erhöhen oder entfernen.",
+    "count_label": "Heruntergeladen",
+    "count_value": "{n}-mal | {n}-mal",
+    "name_label": "Lesbare Adresse",
+    "name_add": "Dem Link eine lesbare Adresse geben",
+    "name_change": "Namen ändern",
+    "name_field": "Name in der Adresse (optional)",
+    "name_placeholder": "z. B. preisliste-2027",
+    "name_help": "3 bis 60 Buchstaben, Ziffern oder Bindestriche. Großbuchstaben werden klein, Umlaute ausgeschrieben. Die zufällige Adresse funktioniert weiter.",
+    "name_warning": "Eine solche Adresse lässt sich erraten: Wer den Namen ausprobiert, erreicht die Seite. Verwende sie für Dateien, die öffentlich sein dürfen, oder setze ein Passwort.",
+    "name_remove": "Namen entfernen",
+    "name_saved_toast": "Lesbare Adresse gespeichert. Die zufällige Adresse funktioniert weiter.",
+    "name_removed_toast": "Lesbare Adresse entfernt."
   },
   "public_share": {
     "no_subject": "Dateien für dich",

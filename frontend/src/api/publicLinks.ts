@@ -27,6 +27,13 @@ export function updatePublicLink(shareId: string, opts: { limit: number | null; 
   return api.patch<PublicLinkResponse>(`/shares/${shareId}/public-link`, body);
 }
 
+/** Give the link a readable address beside its random one, change it, or
+ *  (null) take it away. The server lowers the name and writes umlauts out. */
+export function namePublicLink(shareId: string, name: string | null) {
+  const body: UpdatePublicLinkRequest = name === null ? { slug_clear: true } : { slug: name };
+  return api.patch<PublicLinkResponse>(`/shares/${shareId}/public-link`, body);
+}
+
 export function revokePublicLink(shareId: string) {
   return api.delete(`/shares/${shareId}/public-link`);
 }

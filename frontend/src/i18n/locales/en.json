@@ -376,7 +376,9 @@
     "PASSKEY_SIGNIN_FAILED": "That passkey could not sign you in.",
     "PASSKEY_ALREADY_PRESENTED": "This sign-in already used your passkey. Enter your code instead.",
     "WEBAUTHN_REQUIRED": "Finish signing in with your passkey.",
-    "SERVER_BUSY": "The server is busy right now. Please try again in a moment."
+    "SERVER_BUSY": "The server is busy right now. Please try again in a moment.",
+    "LINK_NAME_INVALID": "A link name has 3 to 60 letters, digits or hyphens.",
+    "LINK_NAME_TAKEN": "Another link already uses this name. Choose a different one."
   },
   "form_errors": {
     "intro": "Please check:",
@@ -2626,7 +2628,19 @@
     "limit_new_label": "Downloads allowed in total",
     "limit_edit_help": "Downloads already made still count. Raising the limit opens a used-up link again under the same address.",
     "limit_saved_toast": "Download limit saved. The link's address is unchanged.",
-    "limit_needs_admin": "Only an admin can raise or remove the download limit of this share's link."
+    "limit_needs_admin": "Only an admin can raise or remove the download limit of this share's link.",
+    "count_label": "Downloaded",
+    "count_value": "{n} time | {n} times",
+    "name_label": "Readable address",
+    "name_add": "Give the link a readable address",
+    "name_change": "Change name",
+    "name_field": "Name in the address (optional)",
+    "name_placeholder": "e.g. preisliste-2027",
+    "name_help": "3 to 60 letters, digits or hyphens. Capitals become lowercase and umlauts are written out. The random address keeps working.",
+    "name_warning": "An address like this can be guessed: anyone who tries the name reaches the page. Use it for files that may be public, or set a password.",
+    "name_remove": "Remove the name",
+    "name_saved_toast": "Readable address saved. The random address keeps working.",
+    "name_removed_toast": "Readable address removed."
   },
   "public_share": {
     "no_subject": "Files for you",

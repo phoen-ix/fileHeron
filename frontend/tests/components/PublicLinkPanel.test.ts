@@ -15,12 +15,14 @@ const api = vi.hoisted(() => ({
   createPublicLink: vi.fn(),
   revokePublicLink: vi.fn(),
   updatePublicLink: vi.fn(),
+  namePublicLink: vi.fn<(id: string, name: string | null) => Promise<unknown>>(),
 }));
 vi.mock('@/api/publicLinks', () => ({
   getPublicLink: (id: string) => api.getPublicLink(id),
   createPublicLink: (id: string, p: unknown) => api.createPublicLink(id, p),
   revokePublicLink: (id: string) => api.revokePublicLink(id),
   updatePublicLink: (id: string, o: unknown) => api.updatePublicLink(id, o),
+  namePublicLink: (id: string, name: string | null) => api.namePublicLink(id, name),
 }));
 
 import PublicLinkPanel from '@/components/PublicLinkPanel.vue';
@@ -194,5 +196,66 @@ describe('PublicLinkPanel load failure', () => {
     const w = await mountPanel();
     expect(w.find('form.create-form').exists()).toBe(true);
     expect(w.find('[data-testid="public-link-load-error"]').exists()).toBe(false);
+  });
+});
+
+/* A link without a limit - the usual newsletter link - showed its owner no
+ * download count; and a link could only be found by 43 random characters
+ * (promotion analysis F-016, D-008). */
+describe('PublicLinkPanel - how often, and under which name', () => {
+  beforeEach(() => api.namePublicLink.mockReset());
+
+  it('says how often an unlimited link was downloaded', async () => {
+    api.getPublicLink.mockResolvedValue({ data: { ...stored(), download_limit: null, download_count: 3 } });
+    const w = await mountPanel();
+    expect(w.get('[data-testid="public-link-count"]').text()).toContain('3 times');
+  });
+
+  it('shows no count for a server that does not count yet', async () => {
+    api.getPublicLink.mockResolvedValue({ data: stored() });
+    const w = await mountPanel();
+    expect(w.find('[data-testid="public-link-count"]').exists()).toBe(false);
+  });
+
+  it('gives the link a readable address, warning that it can be guessed, and takes it away again', async () => {
+    api.getPublicLink.mockResolvedValue({ data: { ...stored(), slug: null, named_url: null } });
+    const w = await mountPanel();
+    expect(w.find('[data-testid="public-link-named"]').exists()).toBe(false);
+
+    await w.get('[data-testid="public-link-edit-name"]').trigger('click');
+    const editor = w.get('[data-testid="public-link-name-editor"]');
+    expect(w.get('[data-testid="public-link-name-warning"]').text()).toBe(en.public_link.name_warning);
+    const save = editor.findAll('button').find((b) => b.text() === en.common.save);
+    if (!save) throw new Error('no Save button');
+    expect(save.attributes('disabled')).toBeDefined();
+
+    api.namePublicLink.mockResolvedValue({
+      data: { ...stored(), slug: 'preisliste-2027', named_url: 'https://files.example/d/preisliste-2027' },
+    });
+    await editor.get('input').setValue('  Preisliste 2027 ');
+    await save.trigger('click');
+    await flushPromises();
+    expect(api.namePublicLink).toHaveBeenCalledWith('s1', 'Preisliste 2027');
+    expect(w.get('[data-testid="public-link-named"]').text()).toContain('/d/preisliste-2027');
+
+    api.namePublicLink.mockResolvedValue({ data: { ...stored(), slug: null, named_url: null } });
+    await w.get('[data-testid="public-link-edit-name"]').trigger('click');
+    await w.get('[data-testid="public-link-remove-name"]').trigger('click');
+    await flushPromises();
+    expect(api.namePublicLink).toHaveBeenLastCalledWith('s1', null);
+    expect(w.find('[data-testid="public-link-named"]').exists()).toBe(false);
+  });
+
+  it('offers the name when a link is made, and sends it as typed', async () => {
+    api.getPublicLink.mockRejectedValue(noLink);
+    api.createPublicLink.mockResolvedValue({
+      data: { ...stored(), named_url: 'https://files.example/d/rundbrief' },
+    });
+    const w = await mountPanel();
+    await w.get('[data-testid="public-link-new-name"]').setValue('Rundbrief');
+    await w.get('form.create-form').trigger('submit');
+    await flushPromises();
+    expect(api.createPublicLink.mock.calls[0][1]).toMatchObject({ slug: 'Rundbrief' });
+    expect(w.get('[data-testid="public-link-named"]').text()).toContain('/d/rundbrief');
   });
 });

@@ -307,6 +307,8 @@ export interface InlinePublicLinkResult {
   id: string;
   url: string;
   qr_svg?: string | null;
+  /** The readable address, when the link was given a name. */
+  named_url?: string | null;
   download_limit: number | null;
   downloads_remaining: number | null;
   notify_on_download: boolean;
@@ -403,6 +405,8 @@ export interface PublicLinkOnCreate {
   password?: string | null;
   download_limit?: number | null;
   notify_on_download?: boolean;
+  /** A readable name for the link's address, as typed. */
+  slug?: string | null;
 }
 
 export interface UpdateShareRequest {
@@ -465,6 +469,12 @@ export interface PublicLinkResponse {
   qr_svg?: string | null;
   download_limit: number | null;
   downloads_remaining: number | null;
+  /** How often the link was downloaded, with or without a limit (a server
+   *  before v2.42.0 does not count). */
+  download_count?: number;
+  /** The readable name its sender gave it, and the address that carries it. */
+  slug?: string | null;
+  named_url?: string | null;
   notify_on_download: boolean;
   has_password: boolean;
   locked_until: string | null;
@@ -481,6 +491,7 @@ export interface CreatePublicLinkResponse {
   /** Always set on create, unlike the nullable url on PublicLinkResponse. */
   url: string;
   qr_svg?: string | null;
+  named_url?: string | null;
   download_limit: number | null;
   downloads_remaining: number | null;
   notify_on_download: boolean;
@@ -490,14 +501,18 @@ export interface CreatePublicLinkResponse {
 
 /** PATCH /api/shares/{id}/public-link: `download_limit` null = no change. */
 export interface UpdatePublicLinkRequest {
-  download_limit: number | null;
-  download_limit_clear: boolean;
+  download_limit?: number | null;
+  download_limit_clear?: boolean;
+  /** A readable name for the address; `slug_clear` takes it away. */
+  slug?: string | null;
+  slug_clear?: boolean;
 }
 
 export interface CreatePublicLinkRequest {
   password?: string | null;
   download_limit?: number | null;
   notify_on_download?: boolean;
+  slug?: string | null;
 }
 
 export interface PublicShareFile {

@@ -324,6 +324,7 @@ def create_share(
             password=payload.public_link.password,
             download_limit=payload.public_link.download_limit,
             notify_on_download=payload.public_link.notify_on_download,
+            slug=payload.public_link.slug,
             request=request,
         )
         inline_url = public_link_svc.public_url(db, created.plaintext_token)
@@ -333,6 +334,7 @@ def create_share(
             id=created.record.id,
             url=inline_url,
             qr_svg=render_qr_svg(inline_url),
+            named_url=public_link_svc.named_url(db, created.record),
             download_limit=created.record.download_limit,
             downloads_remaining=created.record.downloads_remaining,
             notify_on_download=created.record.notify_on_download,

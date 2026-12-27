@@ -36,6 +36,7 @@ Three things make a resume safe rather than merely possible:
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Iterator
 from functools import partial
 from pathlib import Path
@@ -45,6 +46,7 @@ from fastapi.responses import Response, StreamingResponse
 from ..models.file import File
 from ..utils.columns import declared_width
 from ..utils.paths import safe_relative_dir
+from .storage_backend import _content_disposition
 from .zip_writer import SizedZipStream
 
 logger = logging.getLogger("fileheron.zip_stream")
@@ -235,6 +237,22 @@ def zip_identity(files: list[File], *, mtime: float | None = None) -> tuple[str,
     return zs.signature(), len(zs)
 
 
+_NOT_IN_A_FILE_NAME = re.compile(r'[\x00-\x1f\x7f/\\:*?"<>|]+')
+_ARCHIVE_NAME_MAX = 100
+
+
+def archive_name_for(share) -> str:
+    """What a share's archive is called when it is saved: its subject, made safe
+    as a file name on every system (no path separators, none of the characters
+    Windows refuses, no trailing dot or space), else `share-<id>`. It was always
+    `share-d0ec8837`, an internal id, also for the stranger who pressed
+    "Download all" on a public link. Only the name the browser saves under: the
+    archive's bytes, and so its resume, do not change."""
+    name = _NOT_IN_A_FILE_NAME.sub("-", (share.subject or "").strip())
+    name = re.sub(r"\s+", " ", name)[:_ARCHIVE_NAME_MAX].strip(" .-")
+    return name or f"share-{share.id[:8]}"
+
+
 def zip_streaming_response(
     files: list[File],
     archive_basename: str,
@@ -273,7 +291,7 @@ def zip_streaming_response(
     status = 200
     start, length = 0, total
     headers = {
-        "Content-Disposition": f'attachment; filename="{archive_basename}.zip"',
+        "Content-Disposition": _content_disposition("attachment", f"{archive_basename}.zip"),
         "Accept-Ranges": "bytes",
     }
     if etag is not None:

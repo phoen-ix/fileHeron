@@ -48,6 +48,9 @@ def _to_metadata(link, db: Session) -> PublicLinkResponse:
         qr_svg=_qr_for(url),
         download_limit=link.download_limit,
         downloads_remaining=link.downloads_remaining,
+        download_count=link.download_count,
+        slug=link.slug,
+        named_url=public_link_svc.named_url(db, link),
         notify_on_download=link.notify_on_download,
         has_password=link.password_hash is not None,
         locked_until=in_force(link.locked_until),
@@ -76,6 +79,7 @@ def create_public_link(
         password=payload.password,
         download_limit=payload.download_limit,
         notify_on_download=payload.notify_on_download,
+        slug=payload.slug,
         request=request,
     )
     db.commit()
@@ -84,6 +88,7 @@ def create_public_link(
         id=created.record.id,
         url=created_url,
         qr_svg=_qr_for(created_url),
+        named_url=public_link_svc.named_url(db, created.record),
         download_limit=created.record.download_limit,
         downloads_remaining=created.record.downloads_remaining,
         notify_on_download=created.record.notify_on_download,
@@ -117,8 +122,8 @@ def update_public_link(
     user: User = Depends(require_scope("public_links:write")),
     db: Session = Depends(get_db),
 ) -> PublicLinkResponse:
-    """Change the link's download limit and keep its URL - the one already
-    mailed keeps working."""
+    """Change the link's download limit or its readable name and keep its URL -
+    the one already mailed keeps working."""
     share = share_svc.get_share_or_404(db, share_id)
     if share.created_by_id != user.id and user.role != UserRole.admin:
         raise AppError(403, "FORBIDDEN", "Only the share owner or an admin can do that.")
@@ -131,6 +136,8 @@ def update_public_link(
     link = public_link_svc.get_active_link_for_share(db, share.id)
     if link is None:
         raise AppError(404, "PUBLIC_LINK_NOT_FOUND", "No active public link for this share.")
+    if payload.slug_clear and payload.slug:
+        raise AppError(400, "INVALID_INPUT", "Cannot supply both slug and slug_clear; they are mutually exclusive.")
     public_link_svc.update_limit(
         db,
         actor=user,
@@ -140,6 +147,10 @@ def update_public_link(
         clear=payload.download_limit_clear,
         request=request,
     )
+    if payload.slug_clear or payload.slug:
+        public_link_svc.set_slug(
+            db, actor=user, share=share, link=link, raw=None if payload.slug_clear else payload.slug, request=request
+        )
     db.commit()
     db.refresh(link)
     return _to_metadata(link, db)

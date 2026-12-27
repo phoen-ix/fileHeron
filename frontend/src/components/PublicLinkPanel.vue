@@ -34,6 +34,59 @@
       <p v-else class="fh-field-help token-note">
         {{ t('public_link.url_legacy_hint') }}
       </p>
+      <!-- A readable address beside the random one. It can be guessed, which
+           the editor says where the name is typed. -->
+      <div v-if="active.named_url && !editingName" class="url-row" data-testid="public-link-named">
+        <span class="kv-label">{{ t('public_link.name_label') }}</span>
+        <pre class="url fh-mono">{{ active.named_url }}</pre>
+        <button type="button" class="fh-btn-text" @click="copyNamedUrl">
+          {{ copiedNamed ? t('public_link.url_copied') : t('public_link.url_copy') }}
+        </button>
+        <button type="button" class="fh-btn-text" data-testid="public-link-edit-name" @click="startEditName">
+          {{ t('public_link.name_change') }}
+        </button>
+      </div>
+      <div v-else-if="!editingName" class="name-offer">
+        <button type="button" class="fh-btn-text" data-testid="public-link-edit-name" @click="startEditName">
+          {{ t('public_link.name_add') }}
+        </button>
+      </div>
+      <div v-if="editingName" class="limit-editor" data-testid="public-link-name-editor">
+        <label class="fh-field">
+          <span class="fh-field-label">{{ t('public_link.name_field') }}</span>
+          <input
+            v-model="nameValue"
+            class="fh-field-input fh-field-mono"
+            type="text"
+            maxlength="200"
+            autocomplete="off"
+            spellcheck="false"
+            :placeholder="t('public_link.name_placeholder')"
+          />
+          <span class="fh-field-help">{{ t('public_link.name_help') }}</span>
+        </label>
+        <p class="fh-notice" data-tone="info" data-testid="public-link-name-warning">
+          {{ t('public_link.name_warning') }}
+        </p>
+        <div class="actions">
+          <button type="button" class="fh-btn" :disabled="savingName || nameValue.trim().length < 3" @click="saveName">
+            {{ savingName ? t('common.loading') : t('common.save') }}
+          </button>
+          <button
+            v-if="active.slug"
+            type="button"
+            class="fh-btn-text"
+            :disabled="savingName"
+            data-testid="public-link-remove-name"
+            @click="removeName"
+          >
+            {{ t('public_link.name_remove') }}
+          </button>
+          <button type="button" class="fh-btn-text" :disabled="savingName" @click="editingName = false">
+            {{ t('common.cancel') }}
+          </button>
+        </div>
+      </div>
       <div v-if="active.qr_svg" class="qr-section">
         <span class="kv-label">{{ t('public_link.qr_label') }}</span>
         <!-- eslint-disable-next-line vue/no-v-html -- server-rendered, deterministic QR SVG (no user input) -->
@@ -70,6 +123,14 @@
           >
             {{ t('public_link.edit_limit') }}
           </button>
+        </div>
+        <!-- With or without a limit: an unlimited link, the usual newsletter
+             link, showed its owner no number at all. -->
+        <div v-if="active.download_count !== undefined" class="kv" data-testid="public-link-count">
+          <span class="kv-label">{{ t('public_link.count_label') }}</span>
+          <span class="kv-value fh-mono">{{
+            t('public_link.count_value', { n: active.download_count }, active.download_count)
+          }}</span>
         </div>
         <div v-if="active.locked_until" class="kv">
           <span class="kv-label">{{ t('public_link.locked') }}</span>
@@ -141,6 +202,21 @@
         <span class="fh-field-help">{{ t('public_link.limit_help') }}</span>
       </label>
 
+      <label class="fh-field">
+        <span class="fh-field-label">{{ t('public_link.name_field') }}</span>
+        <input
+          v-model="newName"
+          class="fh-field-input fh-field-mono"
+          type="text"
+          maxlength="200"
+          autocomplete="off"
+          spellcheck="false"
+          :placeholder="t('public_link.name_placeholder')"
+          data-testid="public-link-new-name"
+        />
+        <span class="fh-field-help">{{ t('public_link.name_help') }} {{ t('public_link.name_warning') }}</span>
+      </label>
+
       <label class="checkbox">
         <input v-model="newNotify" type="checkbox" />
         <span>
@@ -168,7 +244,7 @@ import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { asEnvelope } from '@/api/client';
-import { createPublicLink, getPublicLink, revokePublicLink, updatePublicLink } from '@/api/publicLinks';
+import { createPublicLink, getPublicLink, namePublicLink, revokePublicLink, updatePublicLink } from '@/api/publicLinks';
 import { useApiError } from '@/composables/useApiError';
 import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
 import { useCopyToClipboard } from '@/composables/useCopyToClipboard';
@@ -195,7 +271,9 @@ const loadError = ref<string | null>(null);
 const newPassword = ref('');
 const newLimit = ref<number | null>(null);
 const newNotify = ref(false);
+const newName = ref('');
 const { copy, copied } = useCopyToClipboard();
+const { copy: copyNamed, copied: copiedNamed } = useCopyToClipboard();
 
 async function load() {
   loading.value = true;
@@ -219,11 +297,15 @@ async function onCreate() {
       password: newPassword.value || null,
       download_limit: newLimit.value || null,
       notify_on_download: newNotify.value,
+      slug: newName.value.trim() || null,
     });
     active.value = {
       id: data.id,
       url: data.url,
       qr_svg: data.qr_svg,
+      named_url: data.named_url ?? null,
+      slug: data.named_url ? data.named_url.slice(data.named_url.lastIndexOf('/') + 1) : null,
+      download_count: 0,
       download_limit: data.download_limit,
       downloads_remaining: data.downloads_remaining,
       notify_on_download: data.notify_on_download,
@@ -239,6 +321,7 @@ async function onCreate() {
     newPassword.value = '';
     newLimit.value = null;
     newNotify.value = false;
+    newName.value = '';
     ui.pushToast(t('public_link.created_toast'), 'success');
   } catch (err) {
     errorMsg.value = describe(err);
@@ -277,6 +360,37 @@ async function saveLimit() {
   } finally {
     savingLimit.value = false;
   }
+}
+
+/* A readable address beside the random one. */
+const editingName = ref(false);
+const nameValue = ref('');
+const savingName = ref(false);
+
+function startEditName() {
+  nameValue.value = active.value?.slug ?? '';
+  editingName.value = true;
+}
+
+async function writeName(name: string | null) {
+  savingName.value = true;
+  try {
+    const { data } = await namePublicLink(props.shareId, name);
+    active.value = data;
+    editingName.value = false;
+    ui.pushToast(name === null ? t('public_link.name_removed_toast') : t('public_link.name_saved_toast'), 'success');
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    savingName.value = false;
+  }
+}
+
+const saveName = () => writeName(nameValue.value.trim());
+const removeName = () => writeName(null);
+
+async function copyNamedUrl() {
+  if (active.value?.named_url) await copyNamed(active.value.named_url);
 }
 
 async function onRevoke() {

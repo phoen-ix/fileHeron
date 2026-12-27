@@ -16,13 +16,19 @@ class CreatePublicLinkRequest(APIBaseModel):
     password: str | None = Field(default=None, min_length=1, max_length=255)
     download_limit: int | None = Field(default=None, gt=0, le=100_000)
     notify_on_download: bool = False
+    # A readable name for the link's address, as typed; the server lowers it
+    # and writes umlauts out (`public_link.normalize_slug`).
+    slug: str | None = Field(default=None, max_length=200)
 
 
 class UpdatePublicLinkRequest(APIBaseModel):
-    """PATCH: `download_limit` omitted = no change; `download_limit_clear` = unlimited."""
+    """PATCH: `download_limit` omitted = no change; `download_limit_clear` =
+    unlimited. `slug` omitted = no change; `slug_clear` takes the name away."""
 
     download_limit: int | None = Field(default=None, gt=0, le=100_000)
     download_limit_clear: bool = False
+    slug: str | None = Field(default=None, max_length=200)
+    slug_clear: bool = False
 
 
 class CreatePublicLinkResponse(APIBaseModel):
@@ -34,6 +40,8 @@ class CreatePublicLinkResponse(APIBaseModel):
     url: str  # absolute or path-relative; depends on APP_URL config
     # Inline SVG QR encoding `url` (no secret beyond the public URL itself).
     qr_svg: str | None = None
+    # The readable address, when the link was given a name.
+    named_url: str | None = None
     download_limit: int | None
     downloads_remaining: int | None
     notify_on_download: bool
@@ -54,6 +62,11 @@ class PublicLinkResponse(APIBaseModel):
     qr_svg: str | None = None
     download_limit: int | None
     downloads_remaining: int | None
+    # How often it was downloaded, with or without a limit (counted since
+    # v2.42.0), and the readable address its sender gave it, if any.
+    download_count: int = 0
+    slug: str | None = None
+    named_url: str | None = None
     notify_on_download: bool
     has_password: bool
     locked_until: datetime | None

@@ -659,6 +659,8 @@
     "GROUP_NOT_FOUND": "One or more selected groups do not exist anymore.",
     "GROUP_NOT_MEMBER": "You can only use groups you belong to.",
     "SERVER_BUSY": "The server is busy right now. Please try again in a moment.",
+    "LINK_NAME_TAKEN": "Another link already uses this name. Choose a different one.",
+    "LINK_NAME_INVALID": "A link name has 3 to 60 letters, digits or hyphens.",
     "HOME_PAGE_DISABLED": "The home page is disabled by your administrator.",
     "HOOK_HANDLER_ERROR": "The upload hook could not be processed.",
     "HTTP_ERROR": "The server answered with an unexpected error (HTTP {status}). Try again; if it keeps happening, tell your administrator.",

@@ -67,6 +67,14 @@ class PublicLink(Base):
     download_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
     downloads_remaining: Mapped[int | None] = mapped_column(Integer, nullable=True)
     notify_on_download: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # How often the link was downloaded (each charged download, a ZIP once),
+    # with or without a limit. Counted since migration 202612280001.
+    download_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # The readable name its sender gave it: `/d/<slug>` leads here beside the
+    # random address. Lowercase a-z, 0-9 and hyphens (`public_link.normalize_slug`).
+    # Unique; a name whose link has ended is taken over by the next link that
+    # asks for it (`public_link.set_slug`).
+    slug: Mapped[str | None] = mapped_column(String(60), nullable=True, unique=True)
 
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)

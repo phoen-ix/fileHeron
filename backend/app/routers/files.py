@@ -651,7 +651,7 @@ def download_share_zip(
 
     return zip_stream_svc.zip_streaming_response(
         files,
-        f"share-{share.id[:8]}",
+        zip_stream_svc.archive_name_for(share),
         count=True,
         mtime=mtime,
         byte_range=byte_range,

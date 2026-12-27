@@ -49,6 +49,9 @@ class PublicLinkOnCreate(APIBaseModel):
     password: str | None = Field(default=None, min_length=1, max_length=255)
     download_limit: int | None = Field(default=None, gt=0, le=100_000)
     notify_on_download: bool = False
+    # A readable name for the link's address, as typed (see
+    # `CreatePublicLinkRequest.slug`).
+    slug: str | None = Field(default=None, max_length=200)
 
 
 class CreateShareRequest(APIBaseModel):
@@ -205,6 +208,7 @@ class InlinePublicLinkResult(APIBaseModel):
     id: str
     url: str
     qr_svg: str | None = None
+    named_url: str | None = None
     download_limit: int | None
     downloads_remaining: int | None
     notify_on_download: bool

@@ -128,6 +128,54 @@ def test_a_data_migration_runs_against_rows_that_exist():
 
 
 @_SKIP
+def test_the_previous_release_can_still_create_a_group_after_the_uploads_switch_migration():
+    """A Rollback starts the previous release's image on THIS schema, and its
+    `Group` model does not know `members_see_uploads`: its INSERT names every
+    other column and leaves that one out. Without a server default the column
+    (NOT NULL) would refuse the row and no group could be made until the next
+    update - so the migration carries one, and a group made that way is closed.
+    Also the state of every group that existed before the migration."""
+    import sqlalchemy as sa
+    from alembic.command import upgrade
+    from alembic.config import Config
+
+    from app.config import settings
+
+    cfg = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
+    upgrade(cfg, "head")
+    engine = sa.create_engine(settings.database_url)
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO users (email, password_hash, display_name, role, is_disabled, "
+                    "email_verified, locale, created_at) VALUES "
+                    "('rollback-group@test.invalid', 'x', 'Rollback', 'admin', 0, 1, 'en', NOW())"
+                )
+            )
+            # The statement the v2.40.0 model emits.
+            conn.execute(
+                sa.text(
+                    "INSERT INTO `groups` (name, name_normalized, description, is_company_inbox, "
+                    "created_by_id, created_at) SELECT 'Made by v2.40', 'made by v2.40', NULL, 0, id, NOW() "
+                    "FROM users WHERE email = 'rollback-group@test.invalid'"
+                )
+            )
+        with engine.connect() as conn:
+            assert (
+                conn.execute(
+                    sa.text("SELECT members_see_uploads FROM `groups` WHERE name_normalized = 'made by v2.40'")
+                ).scalar()
+                == 0
+            )
+    finally:
+        with engine.begin() as conn:
+            conn.execute(sa.text("DELETE FROM `groups` WHERE name_normalized = 'made by v2.40'"))
+            conn.execute(sa.text("DELETE FROM users WHERE email = 'rollback-group@test.invalid'"))
+        engine.dispose()
+
+
+@_SKIP
 def test_the_email_collation_migration_lowercases_before_it_goes_binary():
     """202609240001 turns `users.email` binary. A row stored before
     normalize_email existed, in mixed case, would then match no lookup at all -

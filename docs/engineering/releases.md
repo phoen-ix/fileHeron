@@ -9,7 +9,12 @@ summary and points here. Read this before changing the code listed below.
 
 Backend **`v2.38.2`** is the newest tag (2026-12-25): dependency and image updates. axios 1.22.0 (GHSA-26pv-57r2-4g6r), a
 Python lock refresh with Starlette 1.11.2, whose `FileResponse` opens the file itself (`_EncryptedFileResponse` now
-overrides `_open_file`), Alpine 3.25.1, Node 26.15.1 and Valkey 9.2.2's rebuilt image. No migration; a patch.
+overrides `_open_file`), Alpine 3.25.1, Node 26.15.1 and Valkey 9.2.2's rebuilt image. One fix: the SSRF guard (`utils/net.py`) judges a NAT64 answer
+(`64:ff9b::/96`, what an IPv6-only host's resolver gives for an IPv4-only name) by the IPv4 address it carries and names a
+refused address in its message - `ipaddress` files that range as reserved, so the release check, webhooks, OIDC discovery and
+the mail tests were refused on such a host. The backend suite resolves no name on the network any more
+(`conftest._fixed_name_lookup`): 22 tests had failed on a CI runner whose resolver gave api.github.com an address the guard refuses (the log does not show which). One audit exception,
+pinned by `tests/infra/test_audit_exceptions.py`. No migration; a patch.
 **`v2.38.1`** (2026-12-13): release tooling only - the testing host asks for the promotion of the pre-release it has soaked (`scripts/promote_when_soaked.sh`, `scripts/release/fileheron-promote.{service,timer}`, alert `PROMOTION_HELD`; see §Cutting a release). No change to the app, the images' behaviour or `docker-compose.yml`; a patch.
 **`v2.38.0`** (2026-12-13): the audit of the reference host's logs. `WorkerSettings.keep_result
 = 0` (arq kept a sent mail's kwargs - the whole mail - for an hour, and every backup copies `dump.rdb`); a direct Update

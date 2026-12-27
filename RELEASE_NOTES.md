@@ -1,12 +1,24 @@
 # file:Heron v2.38.2
 
-**Security and dependency updates.** Nothing changes in how the app looks or
-works.
+**Security and dependency updates, and a fix for servers that reach the
+internet over IPv6 only.** Nothing else changes in how the app looks or works.
 
 **Security**
 
 - **axios 1.22.0** in the web app (GHSA-26pv-57r2-4g6r, medium): a base address
   consisting only of a slash could be bypassed by an absolute address.
+
+**Fixed**
+
+- **On an IPv6-only server the update check, webhooks, single sign-on and the
+  mail test were refused.** Such a server reaches hosts that have no IPv6
+  address, GitHub's API among them, through addresses its provider translates
+  (NAT64, `64:ff9b::/96`), and the check that keeps the app from calling
+  internal addresses took every one of them for an internal address: no update
+  was ever offered, and no webhook or sign-in provider without IPv6 could be
+  saved. A translated address is now judged by the address it stands for.
+- A refused address is named in the message ("Host resolves to a non-routable
+  address (...)"), so the cause can be seen.
 
 **Changed**
 

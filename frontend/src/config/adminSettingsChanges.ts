@@ -11,6 +11,7 @@ import type { AdminAuditRow } from '@/types/api';
 export const SETTINGS_TARGET_ROUTES: Readonly<Record<string, string>> = {
   api_token_policy: 'admin-settings-api-tokens',
   auto_update: 'admin-system',
+  backup_copy: 'admin-system',
   updates: 'admin-system',
   branding: 'admin-settings-branding',
   branding_logo: 'admin-settings-branding',

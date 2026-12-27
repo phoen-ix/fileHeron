@@ -30,6 +30,9 @@ class Keys:
     # keeps the anonymous /setup wizard from re-opening if the instance ever
     # reaches zero enabled admins (audit 2026-07-30).
     SETUP_COMPLETED_AT = "setup.completed_at"
+    # When an admin confirmed that a copy of .env is kept apart from the
+    # backups (services/backup_status.py). Unset = not confirmed.
+    OPS_ENV_COPY_CONFIRMED_AT = "ops.env_copy_confirmed_at"
     API_TOKEN_POLICY_MODE = "api_token.policy_mode"
     API_TOKEN_ALLOWED_USERS = "api_token.allowed_user_ids"  # JSON list[int]
     API_TOKEN_ALLOWED_GROUPS = "api_token.allowed_group_ids"  # JSON list[int]

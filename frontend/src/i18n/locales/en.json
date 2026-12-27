@@ -746,6 +746,22 @@
       "job": "Job",
       "at": "At",
       "error": "Error"
+    },
+    "backup": {
+      "heading": "Backups",
+      "last": "Last backup",
+      "stale": "Older than two days: the nightly backup has missed a run.",
+      "never": "none yet",
+      "never_help": "Nothing on this server is backed up. Switch the nightly backup on from the host: sudo scripts/ops/install-units.sh (Operator guide, \"Backups\").",
+      "offsite": "Offsite copy",
+      "offsite_ok": "written",
+      "offsite_failed": "failed",
+      "offsite_none": "not configured: the backups are on the same disk as the data",
+      "env_copy": "Copy of .env",
+      "env_confirmed": "confirmed {when}",
+      "env_open": "not confirmed",
+      "env_confirm": "I have stored a copy of the settings file (.env) somewhere else",
+      "env_help": "It holds the key everything encrypted hangs on (two-factor secrets, the mail password, public links, secrets, encrypted files) and is not part of any backup. Without it a restored backup cannot be read. Settings > Backup can export it under a passphrase."
     }
   },
   "admin_settings_email_change": {
@@ -3112,6 +3128,12 @@
     "check_redis": "Redis",
     "check_av": "Antivirus",
     "check_worker": "Background worker",
+    "backup": "Backup",
+    "backup_ok": "up to date",
+    "backup_never": "none yet",
+    "backup_stale": "older than two days",
+    "backup_offsite_failed": "offsite copy failed",
+    "backup_env_open": "copy of .env not confirmed",
     "unavailable": "unavailable",
     "changes_heading": "Recently changed settings",
     "changes_empty": "No settings have been changed yet.",

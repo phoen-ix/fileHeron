@@ -108,6 +108,16 @@
           </template>
           <template v-else>{{ statusFailed ? t('admin_overview.unavailable') : '…' }}</template>
         </RouterLink>
+        <RouterLink
+          v-if="status?.backup"
+          :to="{ name: 'admin-system', hash: '#backups' }"
+          class="ov-health-item"
+          data-testid="ov-backup"
+        >
+          <span class="dot" :class="backupNote ? 'warn' : 'ok'"></span>
+          {{ t('admin_overview.backup') }}
+          <span class="ov-health-sub">{{ backupNote ?? t('admin_overview.backup_ok') }}</span>
+        </RouterLink>
         <span v-for="c in checks" :key="c.key" class="ov-health-item">
           <span class="dot" :class="c.ok === null ? 'unknown' : c.ok ? 'ok' : 'warn'"></span>{{ t(c.labelKey) }}
         </span>
@@ -269,6 +279,19 @@ const checks = computed(() => {
     { key: 'av', labelKey: 'admin_overview.check_av', ok: ok(live?.av.status) },
     { key: 'worker', labelKey: 'admin_overview.check_worker', ok: ok(live?.worker.status) },
   ];
+});
+
+/** What is wrong with the backups, most serious first; null when nothing is.
+ * A fresh install has no backup and no copy of the one file a backup lacks,
+ * and nothing on the first page an admin sees said so. */
+const backupNote = computed(() => {
+  const b = status.value?.backup;
+  if (!b) return null;
+  if (!b.last) return t('admin_overview.backup_never');
+  if (b.stale) return t('admin_overview.backup_stale');
+  if (b.last.offsite === false) return t('admin_overview.backup_offsite_failed');
+  if (!b.env_copy_confirmed_at) return t('admin_overview.backup_env_open');
+  return null;
 });
 
 /* ---- recently changed settings ----------------------------------------- */

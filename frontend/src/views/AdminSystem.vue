@@ -7,6 +7,7 @@ import {
   applyUpdate,
   cancelPendingUpdate,
   checkUpdatesNow,
+  confirmEnvCopy,
   forcePendingUpdate,
   getSystemStatus,
   getTransferActivity,
@@ -165,6 +166,21 @@ async function onRunLiveChecks() {
     ui.pushToast(describe(err), 'error');
   } finally {
     liveRunning.value = false;
+  }
+}
+
+// "I have stored a copy of .env": the statement is the admin's; the server keeps
+// when it was made and ends the reminder here and on the Overview.
+const envCopySaving = ref(false);
+async function onEnvCopy(confirmed: boolean) {
+  envCopySaving.value = true;
+  try {
+    const { data } = await confirmEnvCopy(confirmed);
+    if (status.value) status.value.backup = data;
+  } catch (err) {
+    ui.pushToast(describe(err), 'error');
+  } finally {
+    envCopySaving.value = false;
   }
 }
 
@@ -688,6 +704,61 @@ const headlineFailures = computed(() => {
             </span>
           </dd>
         </dl>
+      </section>
+
+      <!-- backups: what scripts/backup.sh recorded on the host, and the one
+           file no backup holds -->
+      <section v-if="status.backup" id="backups" class="card" data-testid="backup-card">
+        <div class="card-header">
+          <h2>{{ t('admin_system.backup.heading') }}</h2>
+        </div>
+        <dl class="kv-grid">
+          <dt>{{ t('admin_system.backup.last') }}</dt>
+          <dd data-testid="backup-last">
+            <template v-if="status.backup.last">
+              <span :class="status.backup.stale ? 'pill warn' : 'pill ok'">
+                {{ fmtTime(status.backup.last.finished_at) }}
+              </span>
+              <span v-if="status.backup.stale" class="error-line">{{ t('admin_system.backup.stale') }}</span>
+            </template>
+            <template v-else>
+              <span class="pill danger">{{ t('admin_system.backup.never') }}</span>
+              <span class="error-line">{{ t('admin_system.backup.never_help') }}</span>
+            </template>
+          </dd>
+          <template v-if="status.backup.last">
+            <dt>{{ t('admin_system.backup.offsite') }}</dt>
+            <dd data-testid="backup-offsite">
+              <span v-if="status.backup.last.offsite === true" class="pill ok">
+                {{ t('admin_system.backup.offsite_ok') }}
+              </span>
+              <span v-else-if="status.backup.last.offsite === false" class="pill danger">
+                {{ t('admin_system.backup.offsite_failed') }}
+              </span>
+              <span v-else>{{ t('admin_system.backup.offsite_none') }}</span>
+            </dd>
+          </template>
+          <dt>{{ t('admin_system.backup.env_copy') }}</dt>
+          <dd data-testid="backup-env-copy">
+            <span v-if="status.backup.env_copy_confirmed_at" class="pill ok">
+              {{ t('admin_system.backup.env_confirmed', { when: fmtTime(status.backup.env_copy_confirmed_at) }) }}
+            </span>
+            <span v-else class="pill warn">{{ t('admin_system.backup.env_open') }}</span>
+          </dd>
+        </dl>
+        <label class="checkbox backup-check">
+          <input
+            type="checkbox"
+            data-testid="backup-env-confirm"
+            :checked="!!status.backup.env_copy_confirmed_at"
+            :disabled="envCopySaving"
+            @change="onEnvCopy(($event.target as HTMLInputElement).checked)"
+          />
+          <span>
+            <span class="cb-label">{{ t('admin_system.backup.env_confirm') }}</span>
+            <span class="cb-help">{{ t('admin_system.backup.env_help') }}</span>
+          </span>
+        </label>
       </section>
 
       <!-- headline counters -->

@@ -32,9 +32,11 @@ from ...models.cron_run import CronRun, CronRunStatus
 from ...models.user import User, UserRole
 from ...redis_client import get_redis
 from ...schemas.system import (
+    BackupStatus,
     CancelPendingUpdateResponse,
     CheckUpdatesResult,
     CronRunListResponse,
+    EnvCopyConfirmRequest,
     LiveChecksResponse,
     RunCronNowResponse,
     SystemStatusResponse,
@@ -44,6 +46,7 @@ from ...schemas.system import (
     UpdaterStatus,
 )
 from ...services import admin_alerts, cron_schedule, cron_tracker
+from ...services import backup_status as backup_status_svc
 from ...utils.timeutil import utc_now
 
 logger = logging.getLogger("fileheron.admin.system")
@@ -186,7 +189,34 @@ def system_status(
             "release_published_at": cached.get("latest_published_at"),
             "latest_prerelease": cached["latest_prerelease"],
         },
+        "backup": backup_status_svc.status(db),
     }
+
+
+@router.put("/system/env-copy-confirmed", response_model=BackupStatus)
+def confirm_env_copy(
+    payload: EnvCopyConfirmRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> dict:
+    """An admin states that a copy of `.env` is kept apart from the backups, or
+    takes that back. It ends the reminder on the status page; nothing checks
+    the statement - the file is on the host, out of this process's reach."""
+    from ...services.audit import record_audit_event
+
+    backup_status_svc.set_env_copy_confirmed(db, confirmed=payload.confirmed, actor=admin)
+    record_audit_event(
+        db,
+        event_type=AuditEventType.settings_changed,
+        actor_user_id=admin.id,
+        target_type="settings",
+        target_id="backup_copy",
+        metadata={"confirmed": payload.confirmed},
+        request=request,
+    )
+    db.commit()
+    return backup_status_svc.status(db)
 
 
 @stream_router.get("/system/stream")

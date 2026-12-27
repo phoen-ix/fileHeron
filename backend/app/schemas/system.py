@@ -81,12 +81,36 @@ class VersionInfo(APIBaseModel):
     latest_prerelease: bool
 
 
+class LastBackup(APIBaseModel):
+    finished_at: str
+    name: str
+    # None: no offsite copy is configured (BACKUP_RESTIC_REPO unset).
+    offsite: bool | None = None
+
+
+class BackupStatus(APIBaseModel):
+    """`services/backup_status.status`. `last` is None until scripts/backup.sh
+    has recorded a run; `stale` is true then, and when the last one is older
+    than two days."""
+
+    last: LastBackup | None = None
+    stale: bool
+    env_copy_confirmed_at: str | None = None
+
+
+class EnvCopyConfirmRequest(APIBaseModel):
+    confirmed: bool
+
+
 class SystemStatusResponse(APIBaseModel):
     live: LiveChecks
     crons: list[CronSummary]
     recent_failures: list[CronRunDTO]
     email_undeliverable_24h: int
     version: VersionInfo
+    # Optional like `UpdaterStatus.auto_update`: a page newer than the server
+    # it talks to (a tab open across an update) gets no block and shows no card.
+    backup: BackupStatus | None = None
 
 
 class CronRunListResponse(APIBaseModel):

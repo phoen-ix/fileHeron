@@ -327,6 +327,24 @@ export interface SystemStatusResponse {
     /** The offered release is a GitHub pre-release (Testing channel). */
     latest_prerelease: boolean;
   };
+  /** Absent from a server older than this page - a tab open across an update. */
+  backup?: BackupStatus | null;
+}
+
+/** What the status page says about backups. `last` is null until
+ * `scripts/backup.sh` has recorded a run on the host; `stale` is true then, and
+ * when the last one is older than two days. `offsite` null = no offsite copy
+ * is configured. */
+export interface BackupStatus {
+  last: { finished_at: string; name: string; offsite: boolean | null } | null;
+  stale: boolean;
+  env_copy_confirmed_at: string | null;
+}
+
+/** An admin states that a copy of `.env` is kept apart from the backups, or
+ * takes that back. */
+export function confirmEnvCopy(confirmed: boolean) {
+  return api.put<BackupStatus>('/admin/system/env-copy-confirmed', { confirmed });
 }
 
 export function getSystemStatus() {

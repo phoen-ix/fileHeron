@@ -746,6 +746,22 @@
       "job": "Job",
       "at": "Zeitpunkt",
       "error": "Fehler"
+    },
+    "backup": {
+      "heading": "Backups",
+      "last": "Letztes Backup",
+      "stale": "Älter als zwei Tage: Das nächtliche Backup hat einen Lauf ausgelassen.",
+      "never": "noch keines",
+      "never_help": "Auf diesem Server wird nichts gesichert. Das nächtliche Backup wird am Host eingeschaltet: sudo scripts/ops/install-units.sh (Operator guide, „Backups“).",
+      "offsite": "Kopie außer Haus",
+      "offsite_ok": "geschrieben",
+      "offsite_failed": "fehlgeschlagen",
+      "offsite_none": "nicht eingerichtet: Die Backups liegen auf derselben Platte wie die Daten",
+      "env_copy": "Kopie der .env",
+      "env_confirmed": "bestätigt {when}",
+      "env_open": "nicht bestätigt",
+      "env_confirm": "Eine Kopie der Einstellungsdatei (.env) ist an einem anderen Ort abgelegt",
+      "env_help": "Sie enthält den Schlüssel, an dem alles Verschlüsselte hängt (2FA-Geheimnisse, das Mail-Passwort, öffentliche Links, Secrets, verschlüsselte Dateien), und ist in keinem Backup enthalten. Ohne sie lässt sich ein wiederhergestelltes Backup nicht lesen. Unter Einstellungen > Backup kann sie mit einer Passphrase exportiert werden."
     }
   },
   "admin_settings_email_change": {
@@ -3112,6 +3128,12 @@
     "check_redis": "Redis",
     "check_av": "Antivirus",
     "check_worker": "Hintergrund-Worker",
+    "backup": "Backup",
+    "backup_ok": "aktuell",
+    "backup_never": "noch keines",
+    "backup_stale": "älter als zwei Tage",
+    "backup_offsite_failed": "Kopie außer Haus fehlgeschlagen",
+    "backup_env_open": "Kopie der .env nicht bestätigt",
     "unavailable": "nicht verfügbar",
     "changes_heading": "Zuletzt geänderte Einstellungen",
     "changes_empty": "Bisher wurde keine Einstellung geändert.",

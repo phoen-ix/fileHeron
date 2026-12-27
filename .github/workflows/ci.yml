@@ -509,10 +509,19 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.15'
+      # An exception is one advisory, for the one locked version it was read
+      # against, with the reason it does not reach this app - all three pinned
+      # by backend/tests/infra/test_audit_exceptions.py, so a bump of the
+      # package or a first use of the affected API fails there.
+      #   GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, 2026-12-22): pillow <= 13.0.0,
+      #   ImageMath's integer divide/modulo traps on INT32_MIN by -1. No fixed
+      #   release exists (13.0.0 is the newest); nothing here, in reportlab or
+      #   in qrcode calls ImageMath (read 2026-12-27).
       - name: pip-audit (backend, hash-locked deps)
         run: |
           pip install pip-audit
-          pip-audit -r backend/requirements.lock --progress-spinner off
+          pip-audit -r backend/requirements.lock --progress-spinner off \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9
       # The desktop client's runtime deps are BUNDLED into a distributed .exe -
       # end users cannot patch them, only a new release can - and nothing here
       # or in client-release.yml was auditing them. The same Python as the leg

@@ -1,3 +1,72 @@
+# file:Heron v2.39.0
+
+**Installing, and the first day of an install.** The installer installs a
+release again, a second install on one server no longer collides with the
+first, a backup says what it does not contain and a restore checks itself.
+
+**Fixed**
+
+- **The installer could not install any release.** `install.sh` and
+  `scripts/deploy.sh` read the release an image was signed for from a field the
+  signing tool (cosign 3.1) no longer prints, and took every signed image for
+  an unsigned one. The tool now checks the release itself. A fork that signs
+  under its own identity was refused the same way by the in-app updater.
+- **An install made by hand pointed its updater at `/opt/fileHeron`**, because
+  the example settings file named that directory. The example leaves the two
+  settings empty, and the updater checks before each update that the
+  directories it was given are this install's; if not, the update fails with a
+  message naming `UPDATER_HOST_WORKSPACE` and `UPDATER_HOST_STATE`.
+- **A second install on the same server answered to the first one's name.**
+  The installer now derives the compose project name from the install
+  directory, writes it into `.env` and refuses a name another install uses.
+  `scripts/backup.sh` and `scripts/restore.sh` say which project and database
+  they act on and refuse a stack that is not their directory's.
+- **A restore reported success on a server with another secret.**
+  `scripts/restore.sh` now checks what it restored and, when `JWT_SECRET` in
+  `.env` is not the one the backup was made under, says so and how to put it
+  right.
+- On an ARM or other non-x86-64 server the installer failed late, in a pull.
+  It now stops at the start with one sentence: the images are built for x86-64.
+
+**New**
+
+- **The nightly backup can be switched on by the installer** (asked at its end,
+  or `--backup=yes`), and at any time with `sudo scripts/ops/install-units.sh`
+  (`--drill` adds the weekly restore drill). The service files are filled in for
+  your install directory, its owner and its project name.
+- **Status & updates shows the backups:** when the last one finished, whether
+  its offsite copy was written, and a tick for "I have stored a copy of the
+  settings file (.env)". The Overview shows an amber item until a backup has
+  run and that copy is confirmed. `.env` holds the key everything encrypted
+  hangs on and is in no backup; every backup run now says so.
+- **`scripts/set_password_link.py <email>`** prints a one-time set-password
+  link from the server, for an account that cannot use "Forgot password"
+  because mail is not set up or does not arrive.
+- **Any reverse proxy.** The operator guide lists what a proxy must do and
+  gives tested examples for Caddy, nginx and Traefik. The quick start in the
+  README is two lines that fetch and run the installer.
+
+## On this update
+
+- A minor release: automatic updates install it where their scope includes
+  minors. No migration; `docker-compose.yml` is unchanged.
+- **If you installed the backup or drill timers by copying the unit files:**
+  they keep running. The files in `scripts/ops/` are templates now, so do not
+  copy them again; run `sudo scripts/ops/install-units.sh` (add `--drill` if
+  you run the drill) to renew them. `--to=/tmp/units` writes them there first
+  if you want to compare with units you edited.
+- `scripts/restore.sh` ends with a check and exits 1 when it fails. A wrapper
+  that treats any non-zero exit as "restore failed" should read its last lines.
+- `scripts/backup.sh` and `scripts/restore.sh` now let a `COMPOSE_PROJECT_NAME`
+  set for the run win over the one in `.env`, as the installer and
+  `scripts/deploy.sh` already did.
+- The updater's check of its two directories starts with the update after this
+  one (this update is still run by the previous updater). If that later update
+  fails naming `UPDATER_HOST_WORKSPACE`, set both to the install directory and
+  its `data/updater` in `.env`, or empty them, and run
+  `docker compose up -d updater-shim`.
+- No desktop client release.
+
 # file:Heron v2.38.2
 
 **Security and dependency updates, and a fix for servers that reach the

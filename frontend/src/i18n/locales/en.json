@@ -3122,6 +3122,8 @@
     "search_empty": "Nothing matches.",
     "search_results": "Search results",
     "attention_heading": "Needs attention",
+    "no_mail": "Mail is not set up. Invitations, password resets and notifications are created, but no mail is sent.",
+    "no_mail_action": "Set up mail",
     "tile_unread_inbox": "Unread inbox messages",
     "tile_quarantined": "Quarantined files",
     "tile_live_blocks": "Live blocks",

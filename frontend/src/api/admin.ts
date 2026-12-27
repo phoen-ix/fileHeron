@@ -329,6 +329,8 @@ export interface SystemStatusResponse {
   };
   /** Absent from a server older than this page - a tab open across an update. */
   backup?: BackupStatus | null;
+  /** False in production with no mail server: nothing the app mails leaves. */
+  sends_mail?: boolean | null;
 }
 
 /** What the status page says about backups. `last` is null until

@@ -47,6 +47,7 @@ from ...schemas.system import (
 )
 from ...services import admin_alerts, cron_schedule, cron_tracker
 from ...services import backup_status as backup_status_svc
+from ...services import email as email_svc
 from ...utils.timeutil import utc_now
 
 logger = logging.getLogger("fileheron.admin.system")
@@ -190,6 +191,8 @@ def system_status(
             "latest_prerelease": cached["latest_prerelease"],
         },
         "backup": backup_status_svc.status(db),
+        # Outside production an unsent mail is printed to the log: the dev flow.
+        "sends_mail": email_svc.resolve_smtp_config(db).is_configured or not settings.is_production,
     }
 
 

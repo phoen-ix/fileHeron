@@ -168,5 +168,28 @@ async def test_only_an_admin_confirms(client, login_as, make_user, state):
     assert r.status_code == 403, r.text
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("environment", "host", "sends"),
+    [("production", "", False), ("production", "smtp.example.org", True), ("development", "", True)],
+)
+async def test_the_status_says_whether_mail_leaves(
+    client, login_as, make_user, state, monkeypatch, environment, host, sends
+):
+    """False only in production with no mail server: the Overview then says
+    first thing that nothing the app mails is sent (F-025)."""
+    from app.config import settings
+    from app.services import email as email_svc
+    from app.utils.emailing import SmtpConfig
+
+    cfg = SmtpConfig(host=host, port=587, user="", password="", from_email="f@example.org", from_name="F")
+    _, headers = await _status(client, login_as, make_user)
+    monkeypatch.setattr(settings, "ENVIRONMENT", environment)
+    monkeypatch.setattr(email_svc, "resolve_smtp_config", lambda _db: cfg)
+    r = await client.get("/api/admin/system/status", headers=headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["sends_mail"] is sends
+
+
 def test_another_instances_confirmation_does_not_travel_in_a_config_backup():
     assert config_backup._is_transient(settings_svc.Keys.OPS_ENV_COPY_CONFIRMED_AT)

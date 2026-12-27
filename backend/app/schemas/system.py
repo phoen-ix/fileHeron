@@ -111,6 +111,9 @@ class SystemStatusResponse(APIBaseModel):
     # Optional like `UpdaterStatus.auto_update`: a page newer than the server
     # it talks to (a tab open across an update) gets no block and shows no card.
     backup: BackupStatus | None = None
+    # False in production with no mail server: nothing the app mails leaves.
+    # Optional for the same reason as `backup`.
+    sends_mail: bool | None = None
 
 
 class CronRunListResponse(APIBaseModel):

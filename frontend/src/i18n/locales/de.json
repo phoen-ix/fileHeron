@@ -3122,6 +3122,8 @@
     "search_empty": "Keine Treffer.",
     "search_results": "Suchergebnisse",
     "attention_heading": "Braucht Aufmerksamkeit",
+    "no_mail": "Der Mailversand ist nicht eingerichtet. Einladungen, Passwort-Zurücksetzungen und Benachrichtigungen werden angelegt, aber es wird keine E-Mail gesendet.",
+    "no_mail_action": "Mailversand einrichten",
     "tile_unread_inbox": "Ungelesene Posteingangs-Nachrichten",
     "tile_quarantined": "Dateien in Quarantäne",
     "tile_live_blocks": "Aktive Sperren",

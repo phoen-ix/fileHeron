@@ -73,6 +73,13 @@
       </ul>
     </div>
 
+    <!-- The first thing a new admin has to know: until a mail server is set,
+         invitations, resets and notifications are created and reach nobody. -->
+    <p v-if="status?.sends_mail === false" class="fh-notice" data-tone="accent" data-testid="ov-no-mail">
+      {{ t('admin_overview.no_mail') }}
+      <RouterLink :to="{ name: 'admin-settings-email' }">{{ t('admin_overview.no_mail_action') }}</RouterLink>
+    </p>
+
     <section class="ov-section" aria-labelledby="ov-attention-h">
       <h2 id="ov-attention-h" class="ov-h2">{{ t('admin_overview.attention_heading') }}</h2>
       <div class="ov-tiles">

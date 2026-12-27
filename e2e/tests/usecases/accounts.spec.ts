@@ -84,7 +84,12 @@ test.describe('an invitation', () => {
     await expect(page.locator('.recipient-picker .chip')).toHaveCount(2);
 
     // The admin sees an account, no longer an open invitation.
+    // The list has to be on screen before it can be read as "no such row":
+    // that is true of a page that has not rendered yet, and it passed there by
+    // accident. Going on at once also cut the page's session refresh off
+    // mid-way, which ended the admin's session (seen once, 2026-12-27).
     await adminPage.reload();
+    await expect(adminPage.locator('.user-table tbody tr').first()).toBeVisible();
     await expect(inviteRow(adminPage, email)).toHaveCount(0);
     await openUser(adminPage, email);
     await expect(adminPage.getByLabel('Role')).toHaveValue('employee');

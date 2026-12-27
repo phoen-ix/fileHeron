@@ -2,11 +2,14 @@
 
 Part of the [file:Heron](../README.md) documentation.
 
-Audience: whoever runs the server. Linux host, Docker + Compose, Traefik on the host
-(not in compose).
+Audience: whoever runs the server. Linux host, Docker + Compose, and a reverse proxy of
+your choice on the host for HTTPS (not in compose).
 
 ## System requirements
 
+- A Linux server with an **x86-64 (Intel/AMD) processor**. The published images are built
+  for `linux/amd64` only; `install.sh` stops on ARM and other processors.
+- `git` and `openssl` on the host (the install directory is a git clone, see below).
 - Linux host with Docker Engine ≥ 24 and **Docker Compose ≥ 2.24**. The
   compose file uses the long-form `env_file:` with `required: false`, which
   older Compose v2 releases reject outright - so "Compose v2" was not a
@@ -21,10 +24,51 @@ Audience: whoever runs the server. Linux host, Docker + Compose, Traefik on the 
 
 ## First install
 
+**With the installer** (recommended). As a user who may run `docker`:
+
 ```bash
-git clone <repo> fileHeron && cd fileHeron
+curl -fsSLO https://raw.githubusercontent.com/phoen-ix/fileHeron/main/install.sh
+bash install.sh --url=https://files.example.com --dir="$HOME/fileHeron"
+```
+
+`--url` is the address people will open; `--dir` is where the install lives (default
+`/opt/fileHeron`, which usually needs root to create). The installer:
+
+1. checks the newest stable release's image signatures (nothing is pulled before that),
+2. clones the repository into the directory at that release's tag,
+3. writes `.env` with generated secrets, production settings, the release it installed and
+   the compose project name it used,
+4. starts the stack on `127.0.0.1` and prints the address of the setup wizard:
+
+```
+  fileHeron vX.Y.Z is starting.
+
+  Once the backend is healthy (typically ~30s), visit:
+    https://files.example.com/setup?token=...
+
+  Installed in /home/you/fileHeron as compose project 'fileheron'.
+```
+
+Then put your reverse proxy in front ([Behind a reverse proxy](#behind-a-reverse-proxy))
+and open that address to create the first admin. Run from inside an existing clone
+(`./install.sh --url=...`), the installer installs into that clone.
+
+**The install directory is a git clone and must stay one.** The in-app updater moves it to
+each release's tag, which is how changes to `docker-compose.yml` (a new database or
+ClamAV version, a changed setting) reach your server. A copy without `.git`, or a ZIP
+download, runs but stops receiving those.
+
+**A second install on the same server** needs its own compose project name and ports,
+otherwise it would take over the first one's containers; the installer refuses that. The
+name is derived from the directory, or set it for the run:
+`COMPOSE_PROJECT_NAME=fileheron-test APP_FRONTEND_PORT=8081 APP_BACKEND_PORT=8001 bash install.sh --url=... --dir=...`.
+
+**By hand**, without the installer:
+
+```bash
+git clone https://github.com/phoen-ix/fileHeron.git && cd fileHeron
 git checkout vX.Y.Z                     # a release tag, never main
-cp .env.example .env                    # then set FH_TAG=vX.Y.Z in it
+cp .env.example .env                    # then set FH_TAG=vX.Y.Z and APP_URL in it
 ```
 
 `docker compose up -d` below checks no image signature; `install.sh` checks them,
@@ -54,13 +98,62 @@ curl http://127.0.0.1:8000/api/health
 
 ## Compose ports
 
-Everything binds to **127.0.0.1**; no service is publicly exposed - the host's Traefik
-terminates TLS and routes.
+Everything binds to **127.0.0.1**; no service is publicly exposed - the reverse proxy on
+the host terminates TLS and forwards to one port.
 
-- `127.0.0.1:${APP_BACKEND_PORT}` (default 8000) → FastAPI
-- `127.0.0.1:${APP_FRONTEND_PORT}` (default 8080) → nginx (SPA + tusd proxy)
+- `127.0.0.1:${APP_FRONTEND_PORT}` (default 8080) → the web container: the web app, the
+  API (`/api`) and resumable uploads (`/uploads`). **This is the port to proxy to.**
+- `127.0.0.1:${APP_BACKEND_PORT}` (default 8000) → FastAPI directly, for health checks and
+  scripts on the host.
 
-## Traefik on the host
+## Behind a reverse proxy
+
+Any reverse proxy works. It needs one site with these five properties:
+
+1. **Everything goes to the web container's port** (`127.0.0.1:8080` by default). It
+   serves the web app and passes `/api` and `/uploads` on itself.
+2. **The original host name is passed on unchanged**, port included if you use one.
+3. **`X-Forwarded-For` carries the visitor's address, set by your proxy** - overwritten,
+   never appended to what the visitor sent - and `X-Forwarded-Proto` says `https`. The
+   audit log, the sign-in limits and the scan guard all read that address.
+4. **No limit on the size of a request**, and
+5. **requests are not buffered**: an upload is streamed through in 8 MB parts, and files
+   may be 30 GB.
+
+Three tested examples for `files.example.com`:
+
+**Caddy** (`Caddyfile`) - its defaults meet all five, and it fetches the certificate:
+
+```
+files.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+**nginx** (inside your `server { listen 443 ssl; server_name files.example.com; ... }`):
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 0;
+    proxy_request_buffering off;
+}
+```
+
+With nginx's defaults (`$host`, a 1 MB body limit, buffering on) small uploads work and
+large ones fail, which is easy to miss in a first test.
+
+**Traefik** - a sample is in the block below; `docker/traefik/README.md` has the full host
+configuration.
+
+**Before going live, upload one file larger than 100 MB through the proxy** and download
+it again. Files above 100 MB take the resumable path, which is the one a proxy setting
+breaks.
+
+### Traefik on the host
 
 <details>
 <summary>Sample static + dynamic config</summary>
@@ -129,7 +222,7 @@ write `.env` by hand, confirm each of these before going live:
 - **No dev test account** - leave `TEST_ACCOUNT_*` blank (only seeded outside production).
 - **Reverse proxy** - terminate TLS at Traefik (or equivalent); it MUST overwrite,
   not append, `X-Forwarded-For`, and the backend/tusd ports stay bound to
-  `127.0.0.1` (never exposed publicly). See [Traefik on the host](#traefik-on-the-host).
+  `127.0.0.1` (never exposed publicly). See [Behind a reverse proxy](#behind-a-reverse-proxy).
 - **Defense-in-depth (recommended)** - set `METRICS_BEARER_TOKEN` (else `/api/metrics`
   is disabled). The internal hook surface is already restricted to tusd:
   `TUS_HOOK_ALLOWED_IPS` defaults to `tusd`, the service name, resolved on every

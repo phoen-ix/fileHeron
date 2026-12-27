@@ -52,25 +52,43 @@ admin console included: [the screenshot gallery](docs/screenshots/README.md).**<
 
 ## Quick start
 
-**Production target** (the host's Traefik terminates TLS and routes to the
-loopback-bound compose stack):
+**What you need:** a Linux server with an x86-64 (Intel/AMD) processor and about 2 GB of
+RAM, Docker Engine 24+ with the Compose plugin 2.24+, `git`, `openssl`, and a reverse
+proxy on the host that terminates HTTPS for your domain (Caddy, nginx, Traefik - any).
 
-The supported path is `./install.sh --url=https://files.example.com`, which
-generates all four secrets, sets `ENVIRONMENT=production` and hardens the rest
-of `.env` for you. To do it by hand instead:
+**Install** the newest stable release, as a user who may run `docker`:
 
 ```bash
-cp .env.example .env
-# 1. .env.example ships ENVIRONMENT=production, and compose refuses a .env
-#    without the key - keep it; development is for a local stack only.
-# 2. REQUIRED - replace all four placeholders with real random values.
-#    The backend refuses to boot in production while any of them is still a
-#    placeholder, which is the intended behaviour, not a bug.
+curl -fsSLO https://raw.githubusercontent.com/phoen-ix/fileHeron/main/install.sh
+bash install.sh --url=https://files.example.com --dir="$HOME/fileHeron"
+```
+
+The installer verifies the release's image signatures, clones the repository at that
+release, writes `.env` with generated secrets and starts everything on `127.0.0.1`. It
+ends with the address of the setup wizard:
+
+```
+  Once the backend is healthy (typically ~30s), visit:
+    https://files.example.com/setup?token=...
+```
+
+**Then** point your reverse proxy at `127.0.0.1:8080`
+([three tested examples](docs/operator-guide.md#behind-a-reverse-proxy)) and open that
+address to create the first admin account.
+
+Without the installer, by hand:
+
+```bash
+git clone https://github.com/phoen-ix/fileHeron.git && cd fileHeron
+git checkout vX.Y.Z        # a release tag, never main
+cp .env.example .env       # set FH_TAG=vX.Y.Z and APP_URL in it
+# REQUIRED - replace all four placeholders with real random values. The
+# backend refuses to boot in production while one is still a placeholder.
 for k in DB_PASSWORD DB_ROOT_PASSWORD JWT_SECRET TUS_HOOK_SECRET; do
     sed -i "s|^${k}=.*|${k}=$(openssl rand -hex 32)|" .env
 done
-# 3. Set ADMIN_BOOTSTRAP_EMAIL, then bring it up.
-docker compose up -d       # binds everything to 127.0.0.1; add a Traefik route on the host
+sed -i "s|^SETUP_TOKEN=.*|SETUP_TOKEN=$(openssl rand -hex 32)|" .env   # then open /setup?token=<that>
+docker compose up -d       # binds everything to 127.0.0.1
 ```
 
 **Development** (auto-reload + HMR + DB exposed on `127.0.0.1:3307`, override with `DB_EXTERNAL_PORT`),
@@ -141,7 +159,7 @@ admin mail log keeps a masked copy. Full operator walkthrough: [First install](d
 | Upload | tusd (Go) + Uppy (browser) + any TUS client (API) |
 | Frontend | Vue 3, Vite, Pinia, Vue Router, vue-i18n, axios, dayjs, vitest - **no UI framework** (native `<input type=datetime-local>`); rich text via MIT ProseMirror |
 | Antivirus | ClamAV (clamd) |
-| Reverse proxy / TLS | Traefik on the host; nginx:alpine serves the SPA internally |
+| Reverse proxy / TLS | Any reverse proxy on the host (Caddy, nginx, Traefik); nginx:alpine serves the SPA internally |
 | Email / docs | aiosmtplib (SMTP), stdlib imaplib (inbound), reportlab (erasure-receipt PDF) |
 
 ## Highlights
@@ -213,7 +231,7 @@ The admin console under `/admin`, page by page: [Admin guide](docs/admin-guide.m
 Installing and running the server: [Operator guide](docs/operator-guide.md).
 
 - **[System requirements](docs/operator-guide.md#system-requirements)** and **[First install](docs/operator-guide.md#first-install)** - Docker Compose ≥ 2.24, `install.sh`, the first admin.
-- **[Compose ports](docs/operator-guide.md#compose-ports)** and **[Traefik on the host](docs/operator-guide.md#traefik-on-the-host)** - everything binds to `127.0.0.1`; sample static and dynamic Traefik config.
+- **[Compose ports](docs/operator-guide.md#compose-ports)** and **[Behind a reverse proxy](docs/operator-guide.md#behind-a-reverse-proxy)** - everything binds to `127.0.0.1`; sample static and dynamic Traefik config.
 - **[Production hardening checklist](docs/operator-guide.md#production-hardening-checklist)** - what `install.sh` sets and what is left to you.
 - **[Storage layout](docs/operator-guide.md#storage-layout)** and **[Encryption at rest](docs/operator-guide.md#encryption-at-rest)** - `./data/`, the S3 backend, per-file AES-256-GCM.
 - **[Restore](docs/operator-guide.md#restore)** - `scripts/restore.sh`, pre-update backups, restore drills.

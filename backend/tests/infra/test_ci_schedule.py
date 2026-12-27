@@ -3,9 +3,13 @@
 
 ci.yml ran pip-audit and npm audit on pushes, PRs and the release gate only, so
 an advisory published against a locked runtime dependency in a quiet week turned
-nothing red. The weekly run is for `dependency-audit` alone: the test suites
-have nothing new to say without a push. Version freshness is not CI's job here
-(`fleet outdated` / `fleet images`, outside the repo; there is no update bot).
+nothing red. The weekly run is for the two jobs that watch something a push does
+not change: `dependency-audit`, and `first-day`, which installs a published
+release with the real installer - it fetches cosign fresh on every run, and a
+new cosign left it unable to install any release while every suite stayed green
+(2026-12). The test suites have nothing new to say without a push. Version
+freshness is not CI's job here (`fleet outdated` / `fleet images`, outside the
+repo; there is no update bot).
 """
 
 from __future__ import annotations
@@ -31,13 +35,32 @@ def test_ci_runs_on_a_weekly_schedule() -> None:
     assert (dom, month) == ("*", "*") and dow.isdigit(), f"not weekly: {crons[0]}"
 
 
-def test_only_the_dependency_audit_runs_on_the_schedule() -> None:
+_ON_SCHEDULE = ("dependency-audit", "first-day")
+
+
+def test_only_the_audit_and_the_first_day_check_run_on_the_schedule() -> None:
     jobs = _ci()["jobs"]
-    assert "dependency-audit" in jobs
-    assert _SKIP_ON_SCHEDULE not in str(jobs["dependency-audit"].get("if", "")), "the audit must run on the schedule"
-    others = {name: job.get("if") for name, job in jobs.items() if name != "dependency-audit"}
+    for name in _ON_SCHEDULE:
+        assert name in jobs
+        assert _SKIP_ON_SCHEDULE not in str(jobs[name].get("if", "")), f"{name} must run on the schedule"
+    others = {name: job.get("if") for name, job in jobs.items() if name not in _ON_SCHEDULE}
     assert others, "vacuity guard: ci.yml has no other job"
     assert all(cond == _SKIP_ON_SCHEDULE for cond in others.values()), others
+
+
+def test_the_first_day_check_runs_the_real_installer_and_scripts() -> None:
+    """Against stand-ins the installer could install no release and the restore
+    passed under the wrong secret. The job must run the script, and the script
+    the real install.sh, backup.sh and restore.sh - twice, the second time under
+    another JWT_SECRET, expecting a refusal."""
+    steps = _ci()["jobs"]["first-day"]["steps"]
+    assert any("scripts/first_day_check.sh" in str(step.get("run", "")) for step in steps)
+    script = (_CI.parents[2] / "scripts" / "first_day_check.sh").read_text(encoding="utf-8")
+    assert 'bash "$ROOT/install.sh"' in script and "SHIM_REQUIRE_SIGNATURE" not in script
+    assert "every image is signed for it by the release workflow" in script
+    assert "bash scripts/backup.sh" in script and script.count("bash scripts/restore.sh") == 2
+    assert "JWT_SECRET does not match" in script and "reported success" in script
+    assert script.index("install.sh") < script.index("scripts/backup.sh") < script.index("scripts/restore.sh")
 
 
 def test_the_weekly_run_shares_no_concurrency_group_with_a_push() -> None:

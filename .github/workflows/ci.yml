@@ -27,9 +27,12 @@ on:
   # and PRs but never a tag, so a red main could still publish images to GHCR
   # and cut a GitHub release (audit 2026-07-30).
   workflow_call: {}
-  # Weekly, for `dependency-audit` ALONE (every other job carries
-  # `if: github.event_name != 'schedule'`): an advisory published against a
-  # locked dependency in a week without pushes turned nothing red. Version
+  # Weekly, for `dependency-audit` and `first-day` ALONE (every other job
+  # carries `if: github.event_name != 'schedule'`). Both watch something that
+  # changes without a push: an advisory published against a locked dependency,
+  # and the tools an install fetches at run time - the installer installs
+  # cosign fresh on every run, and a new cosign release left it unable to
+  # install anything with nothing here turning red (2026-12). Version
   # freshness is not this workflow's job - it comes from `fleet outdated` /
   # `fleet images`, outside the repo; there is no update bot (audit 2026-12).
   schedule:
@@ -494,6 +497,24 @@ jobs:
               -v "$PWD/docker/frontend/templates:/etc/nginx/templates:ro" \
               nginx:1.31.11-alpine3.24 nginx -t
           done
+
+  # The first day of an install, done for real (scripts/first_day_check.sh):
+  # this checkout's install.sh installs the newest PUBLISHED release with the
+  # image signature check on, the first admin is created, backup.sh and
+  # restore.sh run, and a restore under another JWT_SECRET must fail and say
+  # why. Every suite hands these scripts stand-ins; the real registry, the real
+  # cosign and a real stack are met only here. As root: the runner's uid is not
+  # the uid 1000 the release's data directories belong to. Runs on the weekly
+  # schedule too (see `on.schedule`).
+  first-day:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the published release, set it up, back it up, restore it
+        run: sudo -E bash scripts/first_day_check.sh
 
   # Supply-chain audit of the deps that actually ship. Python: the hash-locked
   # requirements.lock is the source of truth. Node: --omit=dev so dev-only tool

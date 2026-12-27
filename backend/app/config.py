@@ -47,7 +47,10 @@ class Settings(BaseSettings):
     # `max_connections` >= app_replicas * (DB_POOL_SIZE + DB_POOL_MAX_OVERFLOW).
     DB_POOL_SIZE: int = 10
     DB_POOL_MAX_OVERFLOW: int = 20
-    DB_POOL_TIMEOUT_SEC: int = 30
+    # How long a request waits for a connection when all are in use, before it
+    # is answered `503 SERVER_BUSY`. It was 30: under overload every request
+    # hung half a minute and then failed as a 500.
+    DB_POOL_TIMEOUT_SEC: int = 5
 
     # --- Redis ---------------------------------------------------------------
     REDIS_HOST: str = "localhost"

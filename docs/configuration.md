@@ -25,7 +25,7 @@ via `/admin/settings/advanced`.
 | `DB_HOST`/`DB_PORT` | `db`/`3306` | MariaDB location. |
 | `DB_NAME`/`DB_USER` | `fileheron`/`fileheron_app` | Database + app user. |
 | `DB_PASSWORD` / `DB_ROOT_PASSWORD` | - (**required**) | App / root passwords. |
-| `DB_POOL_SIZE` / `DB_POOL_MAX_OVERFLOW` / `DB_POOL_TIMEOUT_SEC` | `10`/`20`/`30` | SQLAlchemy pool. |
+| `DB_POOL_SIZE` / `DB_POOL_MAX_OVERFLOW` / `DB_POOL_TIMEOUT_SEC` | `10`/`20`/`5` | The database connection pool: connections kept, extra ones under load, and how many seconds a request waits for one before it is answered `503 SERVER_BUSY` (with `Retry-After`). At most `DB_POOL_SIZE + DB_POOL_MAX_OVERFLOW - 5` requests are handled at once, so MariaDB's `max_connections` must cover the pool plus one for the health check. |
 | `REDIS_HOST`/`REDIS_PORT` | `redis`/`6379` | ARQ queue, rate limits, quota Lua, SSE pubsub. |
 | `JWT_SECRET` | - (**required**, ≥32) | HS256 + HMAC key. |
 | `JWT_ALGORITHM` | `HS256` | Access-token algorithm. |

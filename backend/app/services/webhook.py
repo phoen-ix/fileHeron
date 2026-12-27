@@ -92,7 +92,10 @@ def _subscribed(wh: Webhook, event_type: str) -> bool:
 
 
 def emit_after_commit(db: Session, event_type: str, payload: dict) -> None:
-    """Fan out AFTER the caller's commit, from a session of its own.
+    """Fan out AFTER the caller's commit, from a session of its own - and only
+    once the caller's session has given its connection back
+    (`database.run_after_release`): taking a second connection while the request
+    still held its first locked the whole app at 100 concurrent downloads.
 
     `run_after_commit` fires inside SQLAlchemy's `after_commit` event, where the
     originating session is in `committed` state and raises InvalidRequestError
@@ -108,7 +111,7 @@ def emit_after_commit(db: Session, event_type: str, payload: dict) -> None:
     minutes "late", with a different time per attempt) and without an offset,
     which a receiver parsing local time filed hours off.
     """
-    from ..database import SessionLocal, run_after_commit
+    from ..database import SessionLocal, run_after_release
 
     payload = {**payload, "occurred_at": utc_now_aware().isoformat()}
 
@@ -119,7 +122,7 @@ def emit_after_commit(db: Session, event_type: str, payload: dict) -> None:
         finally:
             s.close()
 
-    run_after_commit(db, _fan_out)
+    run_after_release(db, _fan_out)
 
 
 def emit(db: Session, event_type: str, payload: dict) -> int:

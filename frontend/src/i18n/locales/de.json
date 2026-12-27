@@ -375,7 +375,8 @@
     "PASSKEY_SIGNIN_DISABLED": "Die Passkey-Anmeldung ist ausgeschaltet. Melde dich erneut an.",
     "PASSKEY_SIGNIN_FAILED": "Mit diesem Passkey konntest du nicht angemeldet werden.",
     "PASSKEY_ALREADY_PRESENTED": "Diese Anmeldung hat deinen Passkey schon verwendet. Gib stattdessen deinen Code ein.",
-    "WEBAUTHN_REQUIRED": "Schließ die Anmeldung mit deinem Passkey ab."
+    "WEBAUTHN_REQUIRED": "Schließ die Anmeldung mit deinem Passkey ab.",
+    "SERVER_BUSY": "Der Server ist gerade ausgelastet. Bitte versuche es gleich noch einmal."
   },
   "form_errors": {
     "intro": "Bitte prüfen:",

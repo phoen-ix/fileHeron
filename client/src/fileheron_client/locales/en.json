@@ -658,6 +658,7 @@
     "GROUP_NAME_TAKEN": "A group with that name already exists.",
     "GROUP_NOT_FOUND": "One or more selected groups do not exist anymore.",
     "GROUP_NOT_MEMBER": "You can only use groups you belong to.",
+    "SERVER_BUSY": "The server is busy right now. Please try again in a moment.",
     "HOME_PAGE_DISABLED": "The home page is disabled by your administrator.",
     "HOOK_HANDLER_ERROR": "The upload hook could not be processed.",
     "HTTP_ERROR": "The server answered with an unexpected error (HTTP {status}). Try again; if it keeps happening, tell your administrator.",

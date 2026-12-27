@@ -139,3 +139,83 @@ def test_every_deferred_webhook_emit_uses_the_session_safe_helper():
         "a webhook emit is deferred with the raw helper and will run against a "
         "committed session; use webhook.emit_after_commit"
     )
+
+
+# ---------------------------------------------------------------------------
+# ... and must not take a second connection while the request holds its own
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def one_connection(tmp_path, monkeypatch):
+    """A database whose pool holds exactly ONE connection and waits a second for
+    it: whatever asks for another while one is checked out gets a timeout. The
+    suite's own engine is a StaticPool, which hands the same connection to
+    everyone and so can never show this."""
+    import sqlalchemy as sa
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import QueuePool
+
+    from app import database
+
+    engine = sa.create_engine(
+        f"sqlite:///{tmp_path / 'one.db'}",
+        poolclass=QueuePool,
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=1,
+        connect_args={"check_same_thread": False},
+    )
+    database.Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr(database, "SessionLocal", factory)
+    yield factory
+    engine.dispose()
+
+
+def test_the_fan_out_waits_until_the_request_has_given_its_connection_back(one_connection, collected):
+    """Promotion analysis F-028. The fan-out opened its session inside
+    `after_commit`, where the request's session still holds its connection - a
+    second connection per request. With more requests at that point than the
+    pool has connections, each held one and waited for another: at 100
+    concurrent downloads the app answered nobody for minutes. It runs after
+    every download, whether or not a webhook exists. With ONE connection in the
+    pool the old shape cannot work even once: the fan-out times out, emit's
+    never-raise guard swallows it, and nothing is queued."""
+    db = one_connection()
+    try:
+        _active_wildcard(db)
+        db.commit()
+        record_audit_event(db, event_type=AuditEventType.share_created, target_type="share", target_id="s1")
+        db.commit()
+        # The request goes on using its own session afterwards.
+        assert db.query(Webhook).count() == 1
+    finally:
+        db.close()
+
+    assert [job[0] for job in collected] == ["webhook_deliver"]
+
+
+def test_what_waits_for_the_connection_is_dropped_on_rollback_and_fires_once(one_connection):
+    from app.database import run_after_release
+
+    fired: list[str] = []
+    db = one_connection()
+    try:
+        _active_wildcard(db)
+        run_after_release(db, lambda: fired.append("rolled back"))
+        db.rollback()
+        db.commit()
+        assert fired == []
+
+        _active_wildcard(db)
+        run_after_release(db, lambda: fired.append("committed"))
+        db.flush()
+        assert fired == []  # not before the commit
+        db.commit()
+        assert fired == ["committed"]
+        db.commit()
+        db.rollback()
+        assert fired == ["committed"]
+    finally:
+        db.close()

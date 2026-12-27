@@ -13,16 +13,19 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
+import anyio.to_thread
 from fastapi import Depends, FastAPI
+from sqlalchemy.exc import TimeoutError as SAPoolTimeout
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import settings
-from .database import SessionLocal, engine
+from .database import SessionLocal, engine, request_thread_limit
 from .middleware.body_limit import BodyLimitMiddleware
 from .middleware.errors import (
     AppError,
     app_error_handler,
     http_exception_handler,
+    pool_busy_handler,
     unhandled_exception_handler,
 )
 from .middleware.gzip import SelectiveGZipMiddleware
@@ -68,6 +71,9 @@ from .version import VERSION as _APP_VERSION
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     configure_logging(settings.LOG_LEVEL)
+    # Fewer handlers at once than the pool has connections - see
+    # `database.request_thread_limit`.
+    anyio.to_thread.current_default_thread_limiter().total_tokens = request_thread_limit()
     db = SessionLocal()
     try:
         bootstrap_admin_if_configured(db)
@@ -143,6 +149,8 @@ app.add_middleware(SecurityHeadersMiddleware, is_production=settings.is_producti
 # Exception handlers - AppError + framework HTTPException → envelope (the latter
 # also reaches the error-capture path); everything else → 500 with envelope.
 app.add_exception_handler(AppError, app_error_handler)
+# A pool checkout that timed out (sqlalchemy.exc.TimeoutError): busy, not broken.
+app.add_exception_handler(SAPoolTimeout, pool_busy_handler)
 app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)
 

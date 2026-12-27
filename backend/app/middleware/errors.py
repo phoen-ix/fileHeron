@@ -281,6 +281,21 @@ async def http_exception_handler(request: Request, exc: Exception) -> JSONRespon
     return JSONResponse(status_code=status_code, content=body, headers=getattr(exc, "headers", None))
 
 
+async def pool_busy_handler(request: Request, _exc: Exception) -> JSONResponse:
+    """Every database connection is in use and none came free within
+    `DB_POOL_TIMEOUT_SEC`: say so, quickly and retryably. It was an unhandled
+    500 after 30 seconds, and writing its error-log row asked for yet another
+    connection - so this is deliberately not captured; the warning line and
+    `db_pool` in the health check are its trace."""
+    request_id = getattr(request.state, "request_id", None)
+    logger.warning("database pool exhausted: answered 503 SERVER_BUSY", extra={"request_id": request_id})
+    request.state.error_code = "SERVER_BUSY"
+    body: dict[str, Any] = {"error": "The server is busy. Please try again in a moment.", "code": "SERVER_BUSY"}
+    if request_id:
+        body["request_id"] = request_id
+    return JSONResponse(status_code=503, content=body, headers={"Retry-After": "2"})
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     request_id = getattr(request.state, "request_id", None)
     # exc_info from the argument, not from `.exception()`: that reads

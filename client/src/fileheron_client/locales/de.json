@@ -658,6 +658,7 @@
     "GROUP_NAME_TAKEN": "Eine Gruppe mit diesem Namen existiert bereits.",
     "GROUP_NOT_FOUND": "Eine oder mehrere ausgewählte Gruppen existieren nicht mehr.",
     "GROUP_NOT_MEMBER": "Sie können nur Gruppen verwenden, denen Sie angehören.",
+    "SERVER_BUSY": "Der Server ist gerade ausgelastet. Bitte versuchen Sie es gleich noch einmal.",
     "HOME_PAGE_DISABLED": "Die Startseite wurde von deiner Administration deaktiviert.",
     "HOOK_HANDLER_ERROR": "Der Upload-Hook konnte nicht verarbeitet werden.",
     "HTTP_ERROR": "Der Server hat mit einem unerwarteten Fehler geantwortet (HTTP {status}). Bitte erneut versuchen; wenn es wieder passiert, wenden Sie sich an Ihre Administration.",

@@ -7,15 +7,15 @@ from __future__ import annotations
 import ipaddress
 import logging
 import socket
+import threading
 from functools import lru_cache
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from .. import database
 from ..config import settings
-from ..database import SessionLocal
 from ..dependencies import get_db
 from ..schemas.settings import PublicConfigResponse
 from ..services import oidc_admin as oidc_admin_svc
@@ -33,6 +33,34 @@ router = APIRouter(tags=["health"])
 # cannot amplify into a burst of Redis/clamd connections.
 _PROBE_CACHE_TTL_SEC = 5.0
 _probe_cache: tuple[float, list[str]] | None = None
+
+
+_DB_PROBE_TTL_SEC = 2.0
+_db_probe: tuple[float, float | None] | None = None
+_db_probe_lock = threading.Lock()
+
+
+def _cached_db_probe() -> float | None:
+    """The database's answer time in ms, or None when it does not answer;
+    remembered for `_DB_PROBE_TTL_SEC`. The probe has a connection of its own
+    (`database.probe_latency_ms`), so a full pool cannot fail it - and since
+    this route is anonymous, one caller at a time may open that connection."""
+    global _db_probe
+    import time as _time
+
+    now = _time.monotonic()
+    if _db_probe is not None and (now - _db_probe[0]) < _DB_PROBE_TTL_SEC:
+        return _db_probe[1]
+    with _db_probe_lock:
+        if _db_probe is not None and (_time.monotonic() - _db_probe[0]) < _DB_PROBE_TTL_SEC:
+            return _db_probe[1]
+        latency: float | None
+        try:
+            latency = database.probe_latency_ms()
+        except Exception:
+            latency = None
+        _db_probe = (_time.monotonic(), latency)
+        return latency
 
 
 def _cached_dependency_probes() -> list[str]:
@@ -149,18 +177,8 @@ def health_check(request: Request) -> JSONResponse:
     render only for loopback / compose-network callers - see
     `_peer_is_operator`; the public path gets bare liveness."""
     detailed = _peer_is_operator(request)
-    db_latency_ms: float | None = None
-    try:
-        import time
-
-        db = SessionLocal()
-        try:
-            t0 = time.monotonic()
-            db.execute(text("SELECT 1"))
-            db_latency_ms = round((time.monotonic() - t0) * 1000, 2)
-        finally:
-            db.close()
-    except Exception:
+    db_latency_ms = _cached_db_probe()
+    if db_latency_ms is None:
         body_503: dict = {"status": "db_unavailable"}
         if detailed:
             body_503["running_version"] = VERSION
@@ -177,9 +195,10 @@ def health_check(request: Request) -> JSONResponse:
     # connection and a clamd TCP session - so anyone could drive unbounded
     # backend work from an unauthenticated endpoint, and a slow dependency
     # multiplied it (audit 2026-07-30). A liveness signal a few seconds stale is
-    # exactly as useful, and container HEALTHCHECK/uptime pollers are unaffected
-    # because the DB check (the one that decides 200 vs 503) still runs every
-    # call.
+    # exactly as useful. The DB check (the one that decides 200 vs 503) is
+    # remembered for two seconds for the same reason, and runs on a connection
+    # outside the app's pool so that a busy pool is not reported as a dead
+    # database.
     degraded.extend(_cached_dependency_probes())
 
     body: dict = {
@@ -188,9 +207,7 @@ def health_check(request: Request) -> JSONResponse:
         "running_sha": GIT_SHA,
     }
 
-    from ..database import pool_stats
-
-    pool = pool_stats()
+    pool = database.pool_stats()
     if pool is not None:
         pool["latency_ms"] = db_latency_ms
         body["db_pool"] = pool

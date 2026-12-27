@@ -12,7 +12,7 @@ import logging
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
-from sqlalchemy.pool import QueuePool
+from sqlalchemy.pool import NullPool, QueuePool
 
 from .config import settings
 
@@ -67,6 +67,28 @@ def run_after_commit(db: Session, thunk) -> None:
     db.info.setdefault(_AFTER_COMMIT_KEY, []).append(thunk)
 
 
+_AFTER_RELEASE_KEY = "_fh_after_release"
+_RELEASE_READY_KEY = "_fh_release_ready"
+
+
+def run_after_release(db: Session, thunk) -> None:
+    """Like `run_after_commit`, for a side-effect that needs a DATABASE
+    CONNECTION OF ITS OWN: fired after this session's next successful commit
+    AND after the session has given its connection back to the pool.
+
+    `after_commit` fires while the session still holds its connection, so a
+    thunk that opens a session there takes a SECOND one while the request keeps
+    its first. With more requests at that point than the pool has connections,
+    each holds one and waits for another until each gives up after the pool
+    timeout: at 100 concurrent downloads the app answered nobody for minutes,
+    its health check included (promotion analysis F-028; the thunk was the
+    webhook fan-out, which runs after every download whether or not a webhook
+    exists). SQLAlchemy closes the transaction's connections before it
+    dispatches `after_transaction_end`, which is where these fire. Dropped on
+    rollback. `thunk` is a zero-arg callable and must not use `db`."""
+    db.info.setdefault(_AFTER_RELEASE_KEY, []).append(thunk)
+
+
 _AFTER_ROLLBACK_KEY = "_fh_after_rollback"
 
 
@@ -100,6 +122,11 @@ def _fh_fire_after_rollback(session: Session) -> None:
 def _fh_fire_after_commit(session: Session) -> None:
     # A successful commit means the compensations are no longer wanted.
     session.info.pop(_AFTER_ROLLBACK_KEY, None)
+    # What waits for the connection to be given back is now due: it fires in
+    # `_fh_fire_after_release`, once this transaction has ended.
+    released = session.info.pop(_AFTER_RELEASE_KEY, None)
+    if released:
+        session.info.setdefault(_RELEASE_READY_KEY, []).extend(released)
     thunks = session.info.pop(_AFTER_COMMIT_KEY, None)
     if not thunks:
         return
@@ -114,6 +141,59 @@ def _fh_fire_after_commit(session: Session) -> None:
 @event.listens_for(Session, "after_rollback")
 def _fh_drop_after_commit(session: Session) -> None:
     session.info.pop(_AFTER_COMMIT_KEY, None)
+    session.info.pop(_AFTER_RELEASE_KEY, None)
+
+
+@event.listens_for(Session, "after_transaction_end")
+def _fh_fire_after_release(session: Session, transaction) -> None:
+    # Only the outermost transaction gives the connection back; a SAVEPOINT
+    # ending inside it does not.
+    if transaction.parent is not None:
+        return
+    thunks = session.info.pop(_RELEASE_READY_KEY, None)
+    if not thunks:
+        return
+    log = logging.getLogger("fileheron.after_release")
+    for thunk in thunks:
+        try:
+            thunk()
+        except Exception:
+            log.exception("after-release side-effect failed")
+
+
+def request_thread_limit() -> int:
+    """How many requests may run in the thread pool at once: fewer than the pool
+    has connections, so that a handler which needs a second connection for a
+    moment (an error-log row, a mail-log row) always finds one free and the
+    handlers can never all hold one and wait for another. Starlette's own
+    default is 40, above the 30 connections."""
+    return max(4, settings.DB_POOL_SIZE + settings.DB_POOL_MAX_OVERFLOW - 5)
+
+
+_probe_engine = None
+
+
+def probe_latency_ms() -> float:
+    """Ask the database for an answer on a connection OUTSIDE the app's pool,
+    and return how long it took. Raises when it does not answer.
+
+    The health check used a pooled connection, so with every connection busy it
+    waited with everyone else, failed, and the container was reported unhealthy
+    while the database was fine (promotion analysis F-028). Callers cache the
+    result: this opens a connection of its own each time."""
+    import time
+
+    global _probe_engine
+    # The engine the sessions are bound to (the suite rebinds them to its own).
+    target = SessionLocal.kw.get("bind") or engine
+    if target.dialect.name == "mysql":
+        if _probe_engine is None or _probe_engine.url != target.url:
+            _probe_engine = create_engine(target.url, poolclass=NullPool, connect_args={"connect_timeout": 3})
+        target = _probe_engine
+    t0 = time.monotonic()
+    with target.connect() as conn:
+        conn.exec_driver_sql("SELECT 1")
+    return round((time.monotonic() - t0) * 1000, 2)
 
 
 def pool_stats() -> dict | None:

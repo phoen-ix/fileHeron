@@ -29,7 +29,7 @@ from ..database import SessionLocal
 from ..models.email_log import EmailLog, EmailStatus, EmailVia
 from ..services import mail_log
 from ..services.email import resolve_smtp_config
-from ..utils.emailing import send_email
+from ..utils.emailing import NOT_CONFIGURED_ERROR_CLASS, NOT_CONFIGURED_MESSAGE, Delivery, send_email
 
 logger = logging.getLogger("fileheron.workers.send_email")
 
@@ -234,7 +234,7 @@ async def send_email_job(
     finally:
         db.close()
     try:
-        await send_email(
+        delivery = await send_email(
             cfg=cfg,
             to=to,
             subject=subject,
@@ -242,13 +242,28 @@ async def send_email_job(
             html_body=html_body,
             list_unsubscribe=list_unsubscribe,
         )
-        # `send_email` returns without sending when SMTP is unconfigured (it
-        # logs to stdout) - surface that distinctly in the mail log.
+        if delivery is Delivery.not_configured:
+            # Production with no mail server: nothing left, and the log says
+            # so. It said "sent" (as the dev printout does), so a fresh
+            # install's first invitation looked delivered. Not a retry and not
+            # an `email_undeliverable` audit: nothing is wrong with the
+            # address, and the Overview carries the one notice that mail is
+            # not set up.
+            _finalize_log(
+                email_log_id,
+                EmailStatus.failed,
+                ctx.get("job_try", 1),
+                error_class=NOT_CONFIGURED_ERROR_CLASS,
+                error_message=NOT_CONFIGURED_MESSAGE,
+            )
+            return _outcome(email_log_id, "failed")
+        # Outside production `send_email` prints the mail instead of sending
+        # it - surface that distinctly in the mail log.
         _finalize_log(
             email_log_id,
             EmailStatus.sent,
             ctx.get("job_try", 1),
-            via=None if cfg.is_configured else EmailVia.dev_fallback,
+            via=EmailVia.dev_fallback if delivery is Delivery.printed else None,
         )
         return _outcome(email_log_id, "sent")
     except _TRANSIENT_ERRORS as e:

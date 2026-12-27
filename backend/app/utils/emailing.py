@@ -15,6 +15,7 @@ Phase 6a wraps this in an ARQ worker with retry + backoff.
 
 from __future__ import annotations
 
+import enum
 import logging
 from dataclasses import dataclass
 from email.message import EmailMessage
@@ -25,6 +26,22 @@ import aiosmtplib
 from .timeutil import utc_now_aware
 
 logger = logging.getLogger("fileheron.email")
+
+
+class Delivery(str, enum.Enum):
+    """What `send_email` did with a mail. It used to return None for all three,
+    and both callers logged every one as "sent": a fresh production install
+    with no mail server showed its first invitation as sent, and nothing had
+    left (promotion analysis, F-025)."""
+
+    sent = "sent"  # handed to the SMTP server
+    printed = "printed"  # no SMTP host, outside production: printed to the log
+    not_configured = "not_configured"  # no SMTP host, in production: nothing left
+
+
+# The mail log's account of a `Delivery.not_configured` mail.
+NOT_CONFIGURED_ERROR_CLASS = "MailNotConfigured"
+NOT_CONFIGURED_MESSAGE = "No mail server is configured, so nothing was sent. Set one under Admin > Settings > Email."
 
 
 @dataclass(frozen=True)
@@ -135,10 +152,11 @@ async def send_email(
     text_body: str,
     html_body: str | None = None,
     list_unsubscribe: str | None = None,
-) -> None:
-    """Send (or log) one email. Raises aiosmtplib exceptions on
-    failure when SMTP is configured; logs-fallback on the dev path
-    never raises.
+) -> Delivery:
+    """Send (or log) one email and say which (`Delivery`). Raises aiosmtplib
+    exceptions on failure when SMTP is configured; the two paths without an
+    SMTP host never raise - a caller's flow (an invitation, a reset) goes on,
+    and the mail log records that nothing left.
 
     ``list_unsubscribe``: when set, adds the RFC 8058 one-click
     unsubscribe headers (``List-Unsubscribe`` + ``List-Unsubscribe-Post``)."""
@@ -156,7 +174,7 @@ async def send_email(
                 "EMAIL NOT SENT: SMTP unconfigured in production - body suppressed",
                 extra={"to": to, "subject": subject},
             )
-            return
+            return Delivery.not_configured
         # Dev logs-fallback: print the email body block to stdout for visibility.
         logger.info(
             "EMAIL DEV (no SMTP_HOST configured) - would send",
@@ -173,7 +191,7 @@ async def send_email(
         print("-" * 72)
         print(text_body)
         print("=" * 72 + "\n", flush=True)
-        return
+        return Delivery.printed
 
     domain = cfg.from_email.rpartition("@")[2].strip().lower()
     if "." not in domain or domain.endswith(".local") or domain in ("example.com", "example.org", "example.net"):
@@ -206,3 +224,4 @@ async def send_email(
         local_hostname=cfg.helo_hostname or domain,
         timeout=20,
     )
+    return Delivery.sent

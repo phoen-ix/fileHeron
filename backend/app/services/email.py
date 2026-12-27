@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..database import SessionLocal
 from ..models.user import Locale
-from ..utils.emailing import SmtpConfig, send_email
+from ..utils.emailing import NOT_CONFIGURED_ERROR_CLASS, NOT_CONFIGURED_MESSAGE, Delivery, SmtpConfig, send_email
 from ..version import VERSION
 from . import richtext
 
@@ -618,8 +618,9 @@ async def send_resolved(
         db.close()
 
     err: Exception | None = None
+    delivery: Delivery | None = None
     try:
-        await send_email(cfg=cfg, to=to, subject=subject, text_body=text_body, html_body=html_body)
+        delivery = await send_email(cfg=cfg, to=to, subject=subject, text_body=text_body, html_body=html_body)
     except Exception as exc:  # re-raised below after logging
         err = exc
 
@@ -628,9 +629,20 @@ async def send_resolved(
         from . import mail_log
         from .user_lookup import user_id_by_email
 
-        if err is None:
+        smtp_code: int | None
+        error_class: str | None
+        error_message: str | None
+        if delivery is Delivery.not_configured:
+            # Production with no mail server: nothing left. The flow that
+            # called goes on (an admin is handed the invitation link on screen),
+            # and the log no longer calls this mail sent.
+            status = EmailStatus.failed
+            via = EmailVia.direct
+            smtp_code = None
+            error_class, error_message = NOT_CONFIGURED_ERROR_CLASS, NOT_CONFIGURED_MESSAGE
+        elif err is None:
             status = EmailStatus.sent
-            via = EmailVia.direct if cfg.is_configured else EmailVia.dev_fallback
+            via = EmailVia.dev_fallback if delivery is Delivery.printed else EmailVia.direct
             smtp_code = error_class = error_message = None
         else:
             status = EmailStatus.failed

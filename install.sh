@@ -318,9 +318,12 @@ env_value() {
 # The environment beats .env, as in docker compose and scripts/deploy.sh. A
 # fork sets them in the environment for the first install, and in .env (which
 # the stack and the in-app updater read) for good.
+_FROM_CALLER=" "
 for _k in GHCR_OWNER SHIM_REQUIRE_SIGNATURE SHIM_SIGNER_IDENTITY_RE COMPOSE_PROJECT_NAME; do
     if [ -z "${!_k+set}" ]; then
         printf -v "$_k" '%s' "$(env_value "$_k")"
+    else
+        _FROM_CALLER+="$_k "
     fi
 done
 unset _k
@@ -607,8 +610,11 @@ unset _k
 set_kv FH_TAG "$RELEASE"
 
 # Read from the environment for this run only; everything after reads .env.
+# Only what the caller really set: on a fresh install the three were read from
+# an .env that did not exist yet, and the note fired for every one the example
+# gives a value ("SHIM_REQUIRE_SIGNATURE='' came from the environment").
 for _k in GHCR_OWNER SHIM_REQUIRE_SIGNATURE SHIM_SIGNER_IDENTITY_RE; do
-    if [ "${!_k}" != "$(env_value "$_k")" ]; then
+    if [[ $_FROM_CALLER == *" $_k "* ]] && [ "${!_k}" != "$(env_value "$_k")" ]; then
         echo "[install] NOTE: $_k='${!_k}' came from the environment, but .env says"
         echo "[install] '$(env_value "$_k")' - and the stack and the in-app updater read .env. Set it there."
     fi

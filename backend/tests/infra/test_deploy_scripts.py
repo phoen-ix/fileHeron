@@ -837,6 +837,18 @@ def test_the_install_writes_the_project_name_it_used(install) -> None:
     assert _lines(log, "inspect --format")[-1].endswith(" acme_files-backend"), log
 
 
+def test_a_fresh_install_does_not_blame_the_environment_for_the_examples_values(install) -> None:
+    """Every fresh install printed "SHIM_REQUIRE_SIGNATURE='' came from the
+    environment, but .env says 'true'": nobody had set it, .env did not exist
+    when it was read. A value the caller did set, and .env lacks, is still said."""
+    rc, out, _, _ = install()
+    assert rc == 0, out
+    assert "came from the environment" not in out, out
+    rc, out, _, _ = install(SHIM_REQUIRE_SIGNATURE="false", FAKE_LATEST="v2.41.0")
+    assert rc == 0, out
+    assert "SHIM_REQUIRE_SIGNATURE='false' came from the environment" in out, out
+
+
 def test_a_rerun_keeps_the_project_name_dotenv_holds(install) -> None:
     before = _existing_env("v2.42.0").replace("COMPOSE_PROJECT_NAME=fileheron", "COMPOSE_PROJECT_NAME=kanzlei")
     rc, out, _, dotenv = install(dotenv=before, FAKE_RUNNING="v2.42.0")

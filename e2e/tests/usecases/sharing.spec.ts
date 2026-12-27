@@ -406,3 +406,95 @@ test('U32 a client is told how long the company keeps an upload, and an employee
   await expect(page.locator('.fh-kv', { hasText: 'Expires' })).toContainText('Never');
   await theirs.context().close();
 });
+
+
+test('U34 a newsletter link gets a readable address and a count, and its file is replaced without the link breaking', async ({
+  page,
+  browser,
+}) => {
+  const sender = await given.user('employee', 'newsletter');
+  const s = uid();
+  const name = `rundbrief-${s}`;
+  const share = await given.share(sender, {
+    subject: `Rundbrief ${s}`,
+    files: { 'ausgabe-1.txt': 'issue one' },
+    publicLink: {},
+  });
+
+  // The sender names the link on the share's page; the form says what that means.
+  await signIn(page, sender);
+  await page.goto(`/share/${share.id}`);
+  await page.getByTestId('public-link-edit-name').click();
+  await expect(page.getByTestId('public-link-name-warning')).toContainText('can be guessed');
+  await page.getByLabel('Name in the address (optional)').fill(`Rundbrief ${s}`);
+  await page.getByTestId('public-link-name-editor').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('public-link-named')).toContainText(`/d/${name}`);
+
+  // A visitor opens the readable address and downloads. Two buttons per file.
+  const visitor = await browserOf(browser);
+  await visitor.goto(`/d/${name}`);
+  await expect(visitor.getByText('ausgabe-1.txt')).toBeVisible();
+  expect((await download(visitor, visitor.getByTestId('public-download'))).text).toBe('issue one');
+
+  // The sender reads how often it was downloaded, though the link has no limit.
+  await page.reload();
+  await expect(page.getByTestId('public-link-count')).toContainText('1 time');
+
+  // The next issue replaces the file; the old one goes only once the new one is in.
+  await page.getByTestId('file-replace').click();
+  await expect(page.getByTestId('replace-note')).toContainText('ausgabe-1.txt');
+  await page.locator('input.dropzone-input').setInputFiles(file('ausgabe-2.txt', 'issue two'));
+  await page.getByTestId('add-files-submit').click();
+  await expect(toast(page, /ausgabe-1\.txt.* was replaced/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.file-row', { hasText: 'ausgabe-1.txt' })).toHaveCount(0);
+  await expect(page.locator('.file-row', { hasText: 'ausgabe-2.txt' })).toBeVisible();
+
+  // Both addresses still open, and give the new file.
+  const randomAddress = pathOf(share.linkUrl ?? '');
+  expect(randomAddress).toMatch(/^\/d\//);
+  for (const address of [`/d/${name}`, randomAddress]) {
+    await visitor.goto(address);
+    await expect(visitor.getByText('ausgabe-2.txt')).toBeVisible();
+    await expect(visitor.getByText('ausgabe-1.txt')).toHaveCount(0);
+  }
+  await visitor.context().close();
+});
+
+test("U35 the page a stranger sees carries the company's name, and the product's line can be switched off", async ({
+  page,
+  browser,
+}) => {
+  const sender = await given.user('employee', 'branded');
+  const company = `Muster GmbH ${uid()}`;
+  const share = await given.share(sender, { subject: 'Preisliste', files: { 'preise.txt': 'prices' }, publicLink: {} });
+  const address = pathOf(share.linkUrl ?? '');
+  const putBack = await given.brandingKept();
+  const adminPage = await browserOf(browser, THE_ADMIN);
+  const nameField = adminPage.locator('[id="tunable-branding.app_name"]');
+  const saveName = adminPage.locator('form', { has: nameField }).getByRole('button', { name: 'Save' });
+  await adminPage.goto('/admin/settings/branding');
+  const before = await nameField.inputValue();
+  try {
+    await nameField.fill(company);
+    await saveName.click();
+    await expect(toast(adminPage, 'Advanced settings saved.')).toBeVisible();
+
+    await page.goto(address);
+    await expect(page.locator('.fh-eyebrow').first()).toHaveText(company);
+    await expect(page.getByTestId('powered-by')).toHaveText('powered by file:Heron');
+
+    await adminPage.getByTestId('branding-powered-by').uncheck();
+    await adminPage.locator('.settings-section').first().getByRole('button', { name: 'Save' }).click();
+    await expect(toast(adminPage, 'Saved.')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('.fh-eyebrow').first()).toHaveText(company);
+    await expect(page.getByTestId('powered-by')).toHaveCount(0);
+  } finally {
+    await adminPage.goto('/admin/settings/branding');
+    await nameField.fill(before);
+    await saveName.click();
+    await expect(toast(adminPage, 'Advanced settings saved.')).toBeVisible();
+    await putBack();
+    await adminPage.context().close();
+  }
+});

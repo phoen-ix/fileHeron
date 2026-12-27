@@ -173,9 +173,11 @@ test.describe('U19 a policy decides what a person is offered', () => {
 
       await signIn(page, denied);
       await page.goto('/account');
-      const panel = page.locator('#api-tokens');
-      await expect(panel.getByText('Your administrator has restricted API token creation.')).toBeVisible();
-      await expect(panel.getByRole('button', { name: 'Create token' })).toHaveCount(0);
+      // Someone who may not create a token and has none is not shown the
+      // section at all: it explained scripts to people it does not concern.
+      await expect(page.getByRole('heading', { name: 'Active sessions' })).toBeVisible();
+      await expect(page.locator('#api-tokens')).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Create token' })).toHaveCount(0);
 
       const theirs = await browserOf(browser, allowed);
       await theirs.goto('/account');

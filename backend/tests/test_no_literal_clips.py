@@ -26,9 +26,7 @@ _LITERAL_CLIP = re.compile(r"\[:[0-9]+\]|\[-[0-9]+:\]")
 _KNOWN_NON_COLUMN_CLIPS: set[tuple[str, str]] = {
     ("routers/admin/imap.py", '"attachments": filenames[:20],'),
     ("routers/admin/settings/branding.py", "content_type = _sniff_image_type(content[:16])"),
-    ("routers/files.py", 'f"share-{share.id[:8]}",'),
     ("routers/oidc_connect.py", 'return f"…{sub[-4:]}"'),
-    ("routers/public.py", 'f"share-{share.id[:8]}",'),
     ("services/admin_alerts.py", 'payload = {"reason": reason, "detail": detail[:500], "at": utc_now().isoformat()}'),
     ("services/api_token.py", "last4=secret[-4:],"),
     ("services/auto_update.py", 'f"starts once running ones finish, at the latest {deadline[:16]} UTC."'),
@@ -65,6 +63,7 @@ _KNOWN_NON_COLUMN_CLIPS: set[tuple[str, str]] = {
     ("services/share_approval.py", "return hashlib.sha256(raw.encode()).hexdigest()[:16]"),
     ("services/storage_backend.py", '"message": f"stored file {ref} failed authentication: {exc}"[:500],'),
     ("services/storage_backend.py", 'metadata={"error": str(exc)[:200]},'),
+    ("services/zip_stream.py", 'return name or f"share-{share.id[:8]}"'),
     ("services/zip_writer.py", "return h.hexdigest()[:32]"),
     # app/workers: JSON payload / result-dict caps and a batch cap, no column.
     ("workers/auto_update.py", 'return {CRON_FAILED_KEY: True, "error": f"{type(exc).__name__}: {exc}"[:500]}'),

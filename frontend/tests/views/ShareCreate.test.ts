@@ -16,13 +16,17 @@ const api = vi.hoisted(() => ({
   deleteShare: vi.fn<(id: string) => Promise<unknown>>(),
   registerFilesAdded: vi.fn(),
   inviteUser: vi.fn(),
+  getInviteInfo: vi.fn<() => Promise<unknown>>(),
 }));
 vi.mock('@/api/shares', () => ({
   createShare: (p: unknown) => api.createShare(p),
   deleteShare: (id: string) => api.deleteShare(id),
   registerFilesAdded: (...a: unknown[]) => api.registerFilesAdded(...a),
 }));
-vi.mock('@/api/account', () => ({ inviteUser: (p: unknown) => api.inviteUser(p) }));
+vi.mock('@/api/account', () => ({
+  inviteUser: (p: unknown) => api.inviteUser(p),
+  getInviteInfo: () => api.getInviteInfo(),
+}));
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }));
 vi.mock('@/composables/useUploadLeaveGuard', () => ({ useUploadLeaveGuard: () => {} }));
 vi.mock('@/composables/useUpload', async () => {
@@ -113,6 +117,8 @@ beforeEach(() => {
   api.registerFilesAdded.mockResolvedValue({ data: {} });
   api.createShare.mockResolvedValue({ data: { id: 's1', state: 'active', public_link: null } });
   api.inviteUser.mockResolvedValue({ data: { ok: true } });
+  api.getInviteInfo.mockReset();
+  api.getInviteInfo.mockResolvedValue({ data: { valid_hours: 168, sends_mail: true } });
 });
 
 describe('ShareCreate', () => {
@@ -273,6 +279,28 @@ describe('ShareCreate', () => {
       email: 'b@example.com',
       target_role: 'client',
     });
+  });
+
+  it('says beside the invite offer when no invitation mail would leave', async () => {
+    // Production with no mail server: the invitation is created and nothing is
+    // sent. The form said nothing and the toast said "sent" (F-025).
+    const offered = async (sendsMail: boolean | 'unknown') => {
+      if (sendsMail === 'unknown') api.getInviteInfo.mockRejectedValue(new Error('offline'));
+      else api.getInviteInfo.mockResolvedValue({ data: { valid_hours: 168, sends_mail: sendsMail } });
+      const w = mountView({ can_share_external: true, offer_invite_on_external: true });
+      await flushPromises();
+      picker(w).vm.$emit('update:modelValue', { user_ids: [], group_ids: [], emails: ['a@example.com'] });
+      await flushPromises();
+      expect(w.find('[data-testid="invite-offer"]').exists()).toBe(true);
+      const note = w.find('[data-testid="invite-offer-no-mail"]');
+      w.unmount();
+      return note;
+    };
+    const note = await offered(false);
+    expect(note.exists()).toBe(true);
+    expect(note.text()).toBe(en.share_create.invite.no_mail);
+    expect((await offered(true)).exists()).toBe(false);
+    expect((await offered('unknown')).exists()).toBe(false);
   });
 
   it('sends a preset as a duration from ready, and a typed time as exact', async () => {

@@ -13,7 +13,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
-import { inviteUser } from '@/api/account';
+import { getInviteInfo, inviteUser } from '@/api/account';
 import { createShare, deleteShare, registerFilesAdded } from '@/api/shares';
 import ExpiryPicker from '@/components/ExpiryPicker.vue';
 import FileUploadArea from '@/components/FileUploadArea.vue';
@@ -92,6 +92,20 @@ const canShareExternal = computed(() => auth.user?.can_share_external === true);
 const externalEmails = computed(() => recipients.value.emails ?? []);
 const hasExternal = computed(() => externalEmails.value.length > 0);
 const offerInvite = computed(() => auth.user?.offer_invite_on_external === true && hasExternal.value);
+// Whether an invitation mail would leave at all (false with no mail server in
+// production). Asked once the offer shows; unknown reads as "it does".
+const inviteSendsMail = ref(true);
+watch(
+  offerInvite,
+  (shown) => {
+    if (!shown) return;
+    getInviteInfo().then(
+      ({ data }) => (inviteSendsMail.value = data.sends_mail),
+      () => (inviteSendsMail.value = true),
+    );
+  },
+  { immediate: true },
+);
 // Addresses the sender ticked to ALSO invite as a client account. Unticked by
 // default: an account is a bigger step than a link, so it is asked, not assumed.
 const inviteChoices = ref<Record<string, boolean>>({});
@@ -449,6 +463,9 @@ function onCreateAnother() {
         <hr class="fh-rule" />
         <span class="toggle-name">{{ t('share_create.invite.question') }}</span>
         <span class="toggle-help">{{ t('share_create.invite.help') }}</span>
+        <p v-if="!inviteSendsMail" class="fh-notice" data-tone="accent" data-testid="invite-offer-no-mail">
+          {{ t('share_create.invite.no_mail') }}
+        </p>
         <label v-for="email in externalEmails" :key="email" class="public-link-toggle compact">
           <input v-model="inviteChoices[email]" type="checkbox" :disabled="submitting || upload.isActive.value" />
           <span>{{ t('share_create.invite.option', { email }) }}</span>

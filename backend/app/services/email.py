@@ -950,6 +950,7 @@ async def send_invite_email(
     display_name_hint: str,
     inviter_display_name: str,
     token: str,
+    expires_at: datetime,
     app_url: str | None = None,
     site_timezone: str | None = None,
     db: Session | None = None,
@@ -960,6 +961,9 @@ async def send_invite_email(
         "display_name_hint": display_name_hint,
         "inviter_display_name": inviter_display_name,
         "register_url": register_url(base, token),
+        # The fact, for each language to word: the mail said "24 hours" in its
+        # text while the validity is the admin's setting.
+        "expires_at": expires_at,
     }
     subject, body, html = render_email(
         locale,

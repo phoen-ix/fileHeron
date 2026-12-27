@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
@@ -57,11 +57,21 @@ const {
   selectedGroupIds,
   createDirectly,
   invitePassword,
+  inviteInfo,
   openInviteForm,
   closeInviteForm,
   toggleGroup,
   onInvite,
 } = useInviteForm({ onUserCreated: load, onInviteSent: loadInvites });
+
+// "It is valid for 7 days." - in days when the setting is whole days.
+const inviteValidity = computed(() => {
+  const hours = inviteInfo.value?.valid_hours;
+  if (!hours) return '';
+  return hours % 24 === 0
+    ? t('admin_users.invite_valid_days', { n: hours / 24 }, hours / 24)
+    : t('admin_users.invite_valid_hours', { n: hours }, hours);
+});
 
 // --- Pending invites section ---------------------------------------------
 
@@ -255,10 +265,20 @@ onMounted(() => {
           autocomplete="off"
           required
         />
-        <span class="fh-field-help">{{
-          createDirectly ? t('admin_users.invite_email_help_direct') : t('admin_users.invite_email_help')
+        <span class="fh-field-help" data-testid="invite-email-help">{{
+          createDirectly
+            ? t('admin_users.invite_email_help_direct')
+            : `${t('admin_users.invite_email_help')} ${inviteValidity}`.trim()
         }}</span>
       </label>
+      <p
+        v-if="inviteInfo && !inviteInfo.sends_mail && !createDirectly"
+        class="fh-notice"
+        data-tone="accent"
+        data-testid="invite-no-mail"
+      >
+        {{ t('admin_users.invite_no_mail') }}
+      </p>
       <label class="fh-field">
         <span class="fh-field-label">{{ t('admin_users.invite_display_name_label') }}</span>
         <input v-model.trim="inviteDisplayName" class="fh-field-input" type="text" maxlength="120" required />

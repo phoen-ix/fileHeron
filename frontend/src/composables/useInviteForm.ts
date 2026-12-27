@@ -1,7 +1,7 @@
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { inviteUser } from '@/api/account';
+import { getInviteInfo, type InviteInfoResponse, inviteUser } from '@/api/account';
 import { createUserDirect } from '@/api/admin';
 import { listGroups } from '@/api/groups';
 import { useApiError } from '@/composables/useApiError';
@@ -37,6 +37,9 @@ export function useInviteForm(opts: { onUserCreated?: () => void; onInviteSent?:
   // "Skip invite" mode: create the account now with this password.
   const createDirectly = ref(false);
   const invitePassword = ref('');
+  // How long a link stays valid, and whether a mail leaves at all. Null until
+  // loaded, and when the request fails: the form then says neither.
+  const inviteInfo = ref<InviteInfoResponse | null>(null);
 
   function resetInviteForm() {
     inviteEmail.value = '';
@@ -55,6 +58,11 @@ export function useInviteForm(opts: { onUserCreated?: () => void; onInviteSent?:
 
   async function openInviteForm() {
     showInviteForm.value = true;
+    // Every time: an admin may have set up mail since the form was last open.
+    getInviteInfo().then(
+      ({ data }) => (inviteInfo.value = data),
+      () => (inviteInfo.value = null),
+    );
     // Lazy-load groups the first time the form is opened.
     if (availableGroups.value.length === 0) {
       try {
@@ -102,13 +110,13 @@ export function useInviteForm(opts: { onUserCreated?: () => void; onInviteSent?:
         target_role: inviteRole.value,
         initial_group_ids: selectedGroupIds.value,
       });
-      ui.pushToast(
-        t('admin_users.invite_sent', {
-          hint: data.email,
-          expires: _formatDate(data.expires_at),
-        }),
-        'success',
-      );
+      const said = { hint: data.email, expires: _formatDate(data.expires_at) };
+      if (inviteInfo.value && !inviteInfo.value.sends_mail) {
+        // Created, and nothing left: "sent" would be the old lie in a toast.
+        ui.pushToast(t('admin_users.invite_created_no_mail', said), 'warn', 8000);
+      } else {
+        ui.pushToast(t('admin_users.invite_sent', said), 'success');
+      }
       closeInviteForm();
       opts.onInviteSent?.();
     } catch (err) {
@@ -128,6 +136,7 @@ export function useInviteForm(opts: { onUserCreated?: () => void; onInviteSent?:
     inviteError,
     availableGroups,
     selectedGroupIds,
+    inviteInfo,
     createDirectly,
     invitePassword,
     // methods

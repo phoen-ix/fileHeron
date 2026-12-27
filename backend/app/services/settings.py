@@ -222,6 +222,7 @@ class Keys:
     # a real download_log row - not by the shape of a Range header.
     DOWNLOAD_RESUME_CREDIT_HOURS = "downloads.resume_credit_hours"
     HIBP_ENABLED = "security.hibp_enabled"
+    INVITE_TTL_HOURS = "security.invite_ttl_hours"
     APP_NAME = "branding.app_name"
     # Site branding (v1.31.0): an admin-uploaded logo + where it shows + an
     # optional link. Logo bytes live in the storage backend; these keep the

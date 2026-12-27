@@ -108,6 +108,7 @@ via `/admin/settings/advanced`.
 |---|---|---|
 | `REQUIRE_2FA` | `none` | Env fallback (`none`/`admins`/`all`); kv policy overrides. |
 | `HIBP_ENABLED` | `true` | HaveIBeenPwned k-anonymity check. ↻ |
+| `INVITE_TTL_HOURS` | `168` | How long an invitation link stays valid (new and renewed invitations), 1 to 720 hours. Admin: Sign-in policies. ↻ |
 | `WEBAUTHN_RP_ID` / `WEBAUTHN_RP_NAME` / `WEBAUTHN_ORIGINS` | `localhost` / `fileHeron` / empty | Passkey RP id (= public hostname), name, allowed origins (empty → `APP_URL`). |
 | `ANOMALY_ENABLED` | `true` | Hourly heuristic anomaly scan (alert-only). ↻ |
 | `ANOMALY_MASS_DOWNLOAD_THRESHOLD` / `ANOMALY_MULTI_NETWORK_THRESHOLD` / `ANOMALY_LOGIN_FAILURE_THRESHOLD` | `100`/`4`/`50` | Anomaly thresholds: downloads per user per 15 min, distinct networks per user per 30 min, failed logins per address (IPv6: per /64) per 15 min. ↻ |

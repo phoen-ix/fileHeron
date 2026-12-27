@@ -450,6 +450,9 @@ REGISTRY: dict[str, TemplateSpec] = {
                 required=True,
                 auth_link=True,
             ),
+            Placeholder(
+                "[EXPIRES_AT]", "Valid until", "When the invitation link stops working.", "expires_at", kind="datetime"
+            ),
         ),
     ),
     "lockout_warning": TemplateSpec(

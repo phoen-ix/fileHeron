@@ -26,7 +26,10 @@ vi.mock('@/api/admin', () => ({
   revokeInvite: vi.fn(),
   createUserDirect: vi.fn(),
 }));
-vi.mock('@/api/account', () => ({ inviteUser: vi.fn() }));
+vi.mock('@/api/account', () => ({
+  inviteUser: vi.fn(),
+  getInviteInfo: vi.fn(() => Promise.resolve({ data: { valid_hours: 168, sends_mail: true } })),
+}));
 vi.mock('@/api/groups', () => ({ listGroups: vi.fn(async () => ({ data: { items: [] } })) }));
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn() }),

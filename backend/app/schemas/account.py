@@ -226,6 +226,16 @@ class CreateInviteResponse(APIBaseModel):
     expires_at: str
 
 
+class InviteInfoResponse(APIBaseModel):
+    """What the invitation form says before anything is sent: how long a link
+    stays valid (the admin's setting), and whether this instance sends the mail
+    at all - false in production with no mail server, where the invitation is
+    created and nothing leaves."""
+
+    valid_hours: int
+    sends_mail: bool
+
+
 class StreamTokenResponse(APIBaseModel):
     """Signed `?token=` for EventSource, which cannot send an Authorization
     header. See services/sse_token."""

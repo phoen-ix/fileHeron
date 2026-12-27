@@ -857,7 +857,8 @@
         "resume_credit_hours": "Fortsetzungs-Guthaben für Downloads (Stunden)"
       },
       "security": {
-        "hibp_enabled": "Passwörter gegen Have I Been Pwned prüfen"
+        "hibp_enabled": "Passwörter gegen Have I Been Pwned prüfen",
+        "invite_ttl_hours": "Gültigkeit einer Einladung (Stunden)"
       },
       "branding": {
         "app_name": "Anwendungs-/Markenname"
@@ -940,7 +941,8 @@
         "ip_block_days": "Wie lange aufgehobene und abgelaufene Sperren in der Historie der gesperrten Quellen bleiben."
       },
       "security": {
-        "hibp_enabled": "Neue Passwörter gegen die Have-I-Been-Pwned-Datenbank prüfen (k-Anonymität, kein Passwort verlässt den Server). Fällt bei Nichterreichbarkeit offen aus."
+        "hibp_enabled": "Neue Passwörter gegen die Have-I-Been-Pwned-Datenbank prüfen (k-Anonymität, kein Passwort verlässt den Server). Fällt bei Nichterreichbarkeit offen aus.",
+        "invite_ttl_hours": "Wie lange ein Einladungslink gültig bleibt, für neue und erneuerte Einladungen. 168 Stunden sind 7 Tage."
       },
       "updates": {
         "drain_max_wait_min": "Wenn ein Admin ein Self-Update verschiebt, wie lange der Wartungsmodus auf laufende Übertragungen wartet, bevor das Update trotzdem angewendet wird. (1-1440 Min., Standard 30.)",
@@ -1741,7 +1743,10 @@
     "invite_button": "Benutzer einladen",
     "invite_heading": "Neuen Benutzer einladen",
     "invite_email_label": "E-Mail",
-    "invite_email_help": "Wir senden einen einmaligen Einladungslink (24 Stunden gültig).",
+    "invite_email_help": "Wir senden einen einmaligen Einladungslink.",
+    "invite_valid_days": "Er ist {n} Tag gültig. | Er ist {n} Tage gültig.",
+    "invite_valid_hours": "Er ist {n} Stunde gültig. | Er ist {n} Stunden gültig.",
+    "invite_no_mail": "Es ist kein Mailserver eingerichtet, daher wird keine Einladungs-E-Mail gesendet. Die Einladung wird trotzdem angelegt: Unter „Offene Einladungen“ liefert „Neuer Link“ einen Link zum Weitergeben. Der Mailversand wird unter Einstellungen > E-Mail eingerichtet.",
     "invite_email_help_direct": "Es wird keine E-Mail gesendet - das Konto wird sofort erstellt.",
     "invite_display_name_label": "Anzeigename",
     "invite_display_name_help": "Wie sie in der Einladungs-E-Mail angesprochen werden.",
@@ -1755,6 +1760,7 @@
     "invite_create_submit": "Benutzer erstellen",
     "invite_submit": "Einladung senden",
     "invite_sent": "Einladung an {hint} gesendet, läuft am {expires} ab.",
+    "invite_created_no_mail": "Einladung für {hint} angelegt, gültig bis {expires}. Es wurde keine E-Mail gesendet.",
     "user_created": "{email} erstellt - Anmeldung ist sofort möglich.",
     "invites": {
       "heading": "Offene Einladungen",
@@ -2408,7 +2414,8 @@
       "help": "Diese Adressen haben kein Konto. Wähle eine aus, um ihr zusätzlich eine Einladung als Kunde zu senden. Der Download-Link geht in jedem Fall raus.",
       "option": "{email} als Kunde einladen",
       "sent": "Einladung an {email} gesendet.",
-      "failed": "{email} konnte nicht eingeladen werden: {reason}"
+      "failed": "{email} konnte nicht eingeladen werden: {reason}",
+      "no_mail": "Es ist kein Mailserver eingerichtet: Die Einladung wird angelegt, aber es wird keine E-Mail gesendet. Ein Admin kann den Link unter Benutzer > Offene Einladungen weitergeben."
     },
     "public_link": {
       "toggle_label": "Auch einen öffentlichen Download-Link erstellen",

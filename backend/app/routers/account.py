@@ -17,6 +17,7 @@ from ..schemas.account import (
     ChangePasswordRequest,
     ChangePasswordResponse,
     CreateInviteResponse,
+    InviteInfoResponse,
     InviteRequest,
     MeResponse,
     PendingEmailChangeResponse,
@@ -429,6 +430,25 @@ def cancel_own_email_change(
     return {"ok": True, "cancelled": count}
 
 
+@router.get("/invite-info", response_model=InviteInfoResponse)
+def invite_info(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """For the invitation form, of anyone who may invite. On a fresh install
+    with no mail server an invitation was created, reported as sent and reached
+    nobody; the form now says so before the inviter relies on it."""
+    if user.role not in (UserRole.admin, UserRole.employee):
+        raise AppError(403, "FORBIDDEN", "Only employees and admins can invite.")
+    from ..services import email as email_svc
+
+    return {
+        "valid_hours": int(invite_svc.default_ttl(db).total_seconds() // 3600),
+        # Outside production an unsent mail is printed to the log: the dev flow.
+        "sends_mail": email_svc.resolve_smtp_config(db).is_configured or not settings.is_production,
+    }
+
+
 @router.post("/invite", response_model=CreateInviteResponse, status_code=status.HTTP_201_CREATED)
 async def create_invite(
     payload: InviteRequest,
@@ -541,6 +561,7 @@ async def create_invite(
         display_name_hint=payload.display_name_hint,
         inviter_display_name=user.display_name,
         token=plaintext,
+        expires_at=record.expires_at,
         app_url=site_svc.get_site_url(db),
         site_timezone=site_svc.get_site_timezone(db),
         db=db,

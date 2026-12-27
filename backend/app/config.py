@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     # are kept indefinitely (proof-of-onboarding for the resulting
     # user row). Default 14 days from created_at.
     INVITE_RETENTION_DAYS: int = 14
+    # How long an invitation link stays valid. It was a fixed 24 hours, which an
+    # invitation sent on a Friday afternoon did not survive.
+    INVITE_TTL_HOURS: int = 168
 
     # --- Operational retention (operational audit Wave 3) --------------------
     # The prune_history cron deletes rows older than these windows. Audit log

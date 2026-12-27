@@ -4,6 +4,6 @@ Hallo {{ display_name_hint }},
 
 {{ register_url }}
 
-Die Einladung ist 24 Stunden gültig. Wenn du das nicht erwartet hast, ignoriere diese E-Mail.
+Die Einladung ist bis {{ expires_at|dt_locale(locale) }} gültig. Wenn du das nicht erwartet hast, ignoriere diese E-Mail.
 
 - {{ app_name }}

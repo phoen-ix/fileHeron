@@ -104,6 +104,7 @@ TUNABLES: list[Tunable] = [
     Tunable(K.UPDATES_BACKUP_MAX_AGE_DAYS, "UPDATES_BACKUP_MAX_AGE_DAYS", "int", "updates", 0, 3650),
     Tunable(K.UPDATES_INFRA_SYNC, "UPDATES_INFRA_SYNC", "bool", "updates"),
     Tunable(K.HIBP_ENABLED, "HIBP_ENABLED", "bool", "security"),
+    Tunable(K.INVITE_TTL_HOURS, "INVITE_TTL_HOURS", "int", "security", 1, 720),
     Tunable(K.APP_NAME, "APP_NAME", "str", "branding"),
     # --- Secrets (v2.24.0) ---
     # Ceilings on what a sender may choose. The lifetime ceiling also ends a

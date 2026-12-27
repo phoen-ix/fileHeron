@@ -25,6 +25,15 @@ from .erasure import is_reserved_address
 logger = logging.getLogger("fileheron.invite")
 
 
+def default_ttl(db: Session) -> timedelta:
+    """How long a new or regenerated invitation stays valid: the admin's
+    setting (`security.invite_ttl_hours`, 7 days unless changed). It was a
+    fixed 24 hours in three signatures here."""
+    from . import settings_registry
+
+    return timedelta(hours=settings_registry.effective(db, settings_registry.K.INVITE_TTL_HOURS))
+
+
 def create_invite(
     db: Session,
     *,
@@ -32,7 +41,7 @@ def create_invite(
     target_role: UserRole,
     created_by: User,
     initial_group_ids: list[int] | None = None,
-    ttl: timedelta = timedelta(hours=24),
+    ttl: timedelta | None = None,
 ) -> tuple[InviteToken, str]:
     """Create a new invite. Returns (record, plaintext_token). The plaintext
     is only available here - store the hash, send the plaintext over email.
@@ -45,7 +54,7 @@ def create_invite(
     if is_reserved_address(normalize_email(email)):
         raise AppError(400, "INVALID_EMAIL", "This address is reserved for erased accounts.")
     plaintext = random_token(32)
-    expires_at = utc_now() + ttl
+    expires_at = utc_now() + (ttl or default_ttl(db))
 
     record = InviteToken(
         token_hash=sha256_hex(plaintext),
@@ -200,7 +209,7 @@ def regenerate_invite(
     *,
     invite: InviteToken,
     actor: User,
-    ttl: timedelta = timedelta(hours=24),
+    ttl: timedelta | None = None,
     request=None,
     audit: bool = True,
 ) -> str:
@@ -225,7 +234,7 @@ def regenerate_invite(
     now = utc_now()
     invite.token_hash = sha256_hex(plaintext)
     invite.created_at = now
-    invite.expires_at = now + ttl
+    invite.expires_at = now + (ttl or default_ttl(db))
     # Defensive reset of the lifecycle fields on the existing row - no
     # row in the post-v1.1.5 DB should have used_at set without
     # used_user_id, but we don't want stale state on an in-flight
@@ -256,7 +265,7 @@ async def resend_invite(
     *,
     invite: InviteToken,
     actor: User,
-    ttl: timedelta = timedelta(hours=24),
+    ttl: timedelta | None = None,
     request=None,
 ) -> datetime:
     """Mint a fresh plaintext + email it to the invitee.
@@ -298,6 +307,7 @@ async def resend_invite(
         to=invite.email,
         locale=actor.locale,
         display_name_hint=hint,
+        expires_at=invite.expires_at,
         inviter_display_name=actor.display_name,
         token=plaintext,
         app_url=site_svc.get_site_url(db),

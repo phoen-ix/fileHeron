@@ -857,7 +857,8 @@
         "resume_credit_hours": "Download resume credit (hours)"
       },
       "security": {
-        "hibp_enabled": "Check passwords against Have I Been Pwned"
+        "hibp_enabled": "Check passwords against Have I Been Pwned",
+        "invite_ttl_hours": "Invitation validity (hours)"
       },
       "branding": {
         "app_name": "Application / brand name"
@@ -940,7 +941,8 @@
         "ip_block_days": "How long released and expired blocks stay in the Blocked sources history."
       },
       "security": {
-        "hibp_enabled": "Check new passwords against the Have I Been Pwned breach corpus (k-anonymity, no password leaves the server). Fails open if the service is unreachable."
+        "hibp_enabled": "Check new passwords against the Have I Been Pwned breach corpus (k-anonymity, no password leaves the server). Fails open if the service is unreachable.",
+        "invite_ttl_hours": "How long an invitation link stays valid, for new and renewed invitations. 168 hours are 7 days."
       },
       "updates": {
         "drain_max_wait_min": "When an admin postpones a self-update, how long maintenance mode waits for in-flight transfers to finish before applying the update anyway. (1-1440 min, default 30.)",
@@ -1741,7 +1743,10 @@
     "invite_button": "Invite user",
     "invite_heading": "Invite a new user",
     "invite_email_label": "Email",
-    "invite_email_help": "We'll send a 24h single-use invite link.",
+    "invite_email_help": "We'll send a single-use invite link.",
+    "invite_valid_days": "It is valid for {n} day. | It is valid for {n} days.",
+    "invite_valid_hours": "It is valid for {n} hour. | It is valid for {n} hours.",
+    "invite_no_mail": "No mail server is set up, so no invitation mail will be sent. The invitation is still created: under “Pending invites”, “New link” gives you a link to hand over yourself. Mail is set up under Settings > Email.",
     "invite_email_help_direct": "No email is sent - the account is created immediately.",
     "invite_display_name_label": "Display name",
     "invite_display_name_help": "How they'll be addressed in the invite email.",
@@ -1755,6 +1760,7 @@
     "invite_create_submit": "Create user",
     "invite_submit": "Send invite",
     "invite_sent": "Invite sent to {hint}, expires {expires}.",
+    "invite_created_no_mail": "Invite for {hint} created, valid until {expires}. No mail was sent.",
     "user_created": "{email} created - they can sign in now.",
     "invites": {
       "heading": "Pending invites",
@@ -2408,7 +2414,8 @@
       "help": "These addresses have no account. Tick one to also send it an invitation as a client. The download link goes out either way.",
       "option": "Invite {email} as a client",
       "sent": "Invitation sent to {email}.",
-      "failed": "Could not invite {email}: {reason}"
+      "failed": "Could not invite {email}: {reason}",
+      "no_mail": "No mail server is set up: an invitation is created, but no mail is sent. An admin can pass its link on from Users > Pending invites."
     },
     "public_link": {
       "toggle_label": "Also create a public download link",

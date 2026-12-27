@@ -103,3 +103,15 @@ export function revokeOtherSessions() {
 export function inviteUser(payload: InviteRequest) {
   return api.post<InviteResponse>('/account/invite', payload);
 }
+
+/** What an invitation form says before anything is sent: how long a link stays
+ * valid (the admin's setting) and whether this instance sends the mail at all
+ * (false in production with no mail server set up). */
+export interface InviteInfoResponse {
+  valid_hours: number;
+  sends_mail: boolean;
+}
+
+export function getInviteInfo() {
+  return api.get<InviteInfoResponse>('/account/invite-info');
+}

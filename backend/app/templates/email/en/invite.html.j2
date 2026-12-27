@@ -7,5 +7,5 @@
   {{ ui.para("Hello " ~ display_name_hint ~ ",") }}
   {{ ui.para("To accept, set a password and finish your account.", gap=24) }}
   {{ ui.button(register_url, "Accept the invite", gap=24) }}
-  {{ ui.note("This invite expires in 24 hours. If you weren't expecting it, you can ignore this email.", gap=0) }}
+  {{ ui.note("This invite is valid until " ~ expires_at|dt_locale(locale) ~ ". If you weren't expecting it, you can ignore this email.", gap=0) }}
 {% endblock %}

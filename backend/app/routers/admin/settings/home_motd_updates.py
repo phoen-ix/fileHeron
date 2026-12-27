@@ -37,6 +37,7 @@ from ....schemas.updates_settings import (
 from ....services import auto_update as auto_update_svc
 from ....services import release_check as release_check_svc
 from ....services import settings as settings_svc
+from ....services import site as site_svc
 from ....services.audit import record_audit_event
 
 router = APIRouter()
@@ -50,7 +51,7 @@ def get_home_page_settings(
     db: Session = Depends(get_db),
     _admin: User = Depends(get_current_admin),
 ) -> HomePageSettingsResponse:
-    enabled = settings_svc.get_bool(db, settings_svc.Keys.HOME_PAGE_ENABLED, default=True)
+    enabled = site_svc.home_page_enabled(db)
     return HomePageSettingsResponse(enabled=enabled)
 
 

@@ -81,6 +81,7 @@ def _me_response(db: Session, user: User) -> MeResponse:
     return the same shape."""
     from ..services import public_link as public_link_svc
     from ..services import settings as settings_svc
+    from ..services import site as site_svc
     from ..services import twofa_policy as twofa_policy_svc
 
     me_resp = MeResponse.model_validate(user)
@@ -89,7 +90,7 @@ def _me_response(db: Session, user: User) -> MeResponse:
 
     me_resp.can_share_external = external_svc.may_send(db, user)
     me_resp.offer_invite_on_external = external_svc.may_offer_invite(db, user)
-    me_resp.home_page_enabled = settings_svc.get_bool(db, settings_svc.Keys.HOME_PAGE_ENABLED, default=True)
+    me_resp.home_page_enabled = site_svc.home_page_enabled(db)
     me_resp.requires_2fa = twofa_policy_svc.is_2fa_required(db, user)
     me_resp.share_notify_recipients_default = settings_svc.get_bool(
         db, settings_svc.Keys.SHARE_NOTIFY_RECIPIENTS_DEFAULT, default=True
@@ -198,7 +199,7 @@ def update_default_landing_page(
     name must be in `ALLOWED_LANDING_ROUTES`, and must not be `home`
     when the admin has disabled the home page."""
     from ..services import account_prefs
-    from ..services import settings as settings_svc
+    from ..services import site as site_svc
 
     name = payload.default_landing_page
     if name is not None:
@@ -209,7 +210,7 @@ def update_default_landing_page(
                 "Unknown landing page name.",
                 details={"value": name},
             )
-        if name == "home" and not settings_svc.get_bool(db, settings_svc.Keys.HOME_PAGE_ENABLED, default=True):
+        if name == "home" and not site_svc.home_page_enabled(db):
             raise AppError(
                 400,
                 "HOME_PAGE_DISABLED",

@@ -17,8 +17,8 @@ depending on what the admin configured:
 
 Five wrong passwords in a row **locks the account for 15 minutes** (you get one email,
 deduplicated to once per 6 h). The lock stops password sign-in only: a passkey (while
-passkey sign-in is on) or SSO still signs you in. After login you land on your **default landing page**
-(set in `/account`).
+passkey sign-in is on) or SSO still signs you in. After login you land on **Received**, unless you chose
+another **default landing page** in `/account` or the admin switched the start page on.
 
 ## The page layout
 

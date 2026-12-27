@@ -44,6 +44,15 @@ def get_app_name(db: Session) -> str:
     return override if override not in (None, "") else _env.APP_NAME
 
 
+def home_page_enabled(db: Session) -> bool:
+    """Whether `/` shows the start page. Off unless an admin switched it on: it
+    shipped on, and the first thing every person saw after signing in was a
+    page with their name, their role and two links (promotion analysis, F-014).
+    Off, people land on what was sent to them. The one default - /me, the
+    landing-page check and the settings page all read it here."""
+    return settings_svc.get_bool(db, settings_svc.Keys.HOME_PAGE_ENABLED, default=False)
+
+
 def get_site_timezone(db: Session) -> str:
     """Return the effective site-wide display timezone as an IANA name.
     Defaults to ``"UTC"`` when unset. Falls back to ``"UTC"`` on a

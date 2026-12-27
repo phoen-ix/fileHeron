@@ -238,7 +238,7 @@ always pass.
 | Email-change policy | `/admin/settings/email-change` (the *Email change* tab of **Sign-in policies**) | Whether users may change their own sign-in email and the verification mode (`immediate` / `verify_new` / `verify_both`) + what happens to an OIDC binding on change. |
 | Branding & legal | `/admin/settings/branding` · `/admin/settings/legal` | Two tabs. Branding: logo (magic-byte-validated; per-surface toggles), optional logo link, application name. Legal pages: the imprint/privacy pages (per-language ProseMirror, nh3-sanitised). |
 | Site | `/admin/settings/general` | Site URL (overrides `APP_URL` for links) + IANA timezone (drives 24-h timestamps). A section of **General**, not its own route. |
-| Quarantine alerts / Home / MOTD | the Quarantine page's *Alerts & scanner* tab (`/admin/settings/quarantine`), and sections of `/admin/settings/general` | Single-knob toggles. Home page and MOTD are sections of **General**. |
+| Quarantine alerts / Home / MOTD | the Quarantine page's *Alerts & scanner* tab (`/admin/settings/quarantine`), and sections of `/admin/settings/general` | Single-knob toggles. Home page and MOTD are sections of **General**. The start page (`/`) is **off** unless you switch it on; off, people land on Received after signing in. Admins are told of a quarantined file unless you switch that off. |
 | Sign-in policies | `/admin/settings/sign-in` | Account lockout, per-address sign-in/registration limits, the HIBP breach check; *Email change* is its second tab. |
 | Files & transfers | `/admin/settings/transfers` | Share defaults, the direct-upload size cap, signed-URL lifetime + resume credit, in-browser preview. |
 | Anomaly detection | `/admin/settings/anomaly` | The four heuristic thresholds; advisory only. |

@@ -27,6 +27,9 @@ const ROUTE_NAME_TO_PATH: Record<LandingRouteName, string> = {
   account: '/account',
 };
 
+/** Where a person lands when nothing else decides it. */
+const FALLBACK_LANDING: LandingRouteName = 'inbox';
+
 /** Resolve the path the user should land on when there's no explicit
  *  redirect intent (no `?redirect=` query param). This is the sole owner
  *  of post-login landing resolution; the backend only validates the saved
@@ -35,8 +38,10 @@ const ROUTE_NAME_TO_PATH: Record<LandingRouteName, string> = {
  *  Priority:
  *    1. Saved pref if reachable. ("home" is reachable only when
  *       `home_page_enabled` is true.)
- *    2. Else home if enabled.
- *    3. Else fallback to share-create.
+ *    2. Else home if the admin switched the start page on.
+ *    3. Else Received: what was sent to this person is the reason they came.
+ *       It was the new-share form, and before the start page was off by
+ *       default an empty page with their name and role (F-014).
  */
 export function effectiveLandingPath(user: MeResponse | null): string {
   if (!user) return '/';
@@ -44,7 +49,7 @@ export function effectiveLandingPath(user: MeResponse | null): string {
   const pref = user.default_landing_page as LandingRouteName | null;
   if (pref) {
     if (pref === 'home') {
-      return user.home_page_enabled ? '/' : ROUTE_NAME_TO_PATH['share-create'];
+      return user.home_page_enabled ? '/' : ROUTE_NAME_TO_PATH[FALLBACK_LANDING];
     }
     if (ALLOWED_LANDING_ROUTES.includes(pref)) {
       return ROUTE_NAME_TO_PATH[pref];
@@ -52,5 +57,5 @@ export function effectiveLandingPath(user: MeResponse | null): string {
     // Stale / unknown pref → fall through to defaults.
   }
   if (user.home_page_enabled) return '/';
-  return ROUTE_NAME_TO_PATH['share-create'];
+  return ROUTE_NAME_TO_PATH[FALLBACK_LANDING];
 }

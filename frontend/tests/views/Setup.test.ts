@@ -103,6 +103,16 @@ describe('Setup', () => {
     });
   });
 
+  it('leads the new admin to the Overview, which says what is still to do', async () => {
+    tokenRequired = false;
+    push.mockClear();
+    const w = makeWrapper();
+    await flushPromises();
+    await fillAndSubmit(w);
+    expect(login).toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith({ name: 'admin-overview' });
+  });
+
   it('sends no name and no zone when both are left empty', async () => {
     tokenRequired = false;
     const w = makeWrapper();

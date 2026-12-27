@@ -82,7 +82,9 @@ async function onSubmit() {
     await auth.login(email.value.trim(), password.value);
     // Flip the cached flag so the router stops redirecting here.
     auth.setupRequired = false;
-    await router.push({ name: 'home' });
+    // To the admin Overview, which says what is still to do on a fresh install
+    // (mail, backup). It was the start page: a name, a role and two links.
+    await router.push({ name: 'admin-overview' });
   } catch (err) {
     errorMsg.value = describe(err);
   } finally {

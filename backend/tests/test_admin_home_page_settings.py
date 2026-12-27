@@ -9,7 +9,8 @@ from app.models.user import UserRole
 
 
 @pytest.mark.asyncio
-async def test_get_default_is_enabled(make_user, client, login_as):
+async def test_get_default_is_off(make_user, client, login_as):
+    """The settings page shows the same default /me acts on: off (F-014)."""
     make_user(email="a@test.local", role=UserRole.admin, password="Pass12345678!")
     token, _ = await login_as("a@test.local", "Pass12345678!")
     resp = await client.get(
@@ -17,7 +18,7 @@ async def test_get_default_is_enabled(make_user, client, login_as):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 200
-    assert resp.json()["enabled"] is True
+    assert resp.json()["enabled"] is False
 
 
 @pytest.mark.asyncio

@@ -89,5 +89,27 @@ async def test_me_response_carries_new_fields(make_user, db, client, login_as):
     body = resp.json()
     assert "default_landing_page" in body
     assert body["default_landing_page"] is None
-    assert "home_page_enabled" in body
-    assert body["home_page_enabled"] is True
+    # Off unless an admin switched it on (F-014): people land on Received.
+    assert body["home_page_enabled"] is False
+
+
+@pytest.mark.asyncio
+async def test_the_start_page_is_a_landing_page_only_where_the_admin_switched_it_on(make_user, db, client, login_as):
+    admin = make_user(email="a@test.local", role=UserRole.admin)
+    make_user(email="u@test.local", role=UserRole.client, password="Pass12345678!")
+    token, _ = await login_as("u@test.local", "Pass12345678!")
+    headers = {"Authorization": f"Bearer {token}"}
+    # Nothing stored: off, and "home" cannot be chosen.
+    refused = await client.patch(
+        "/api/account/default-landing-page", json={"default_landing_page": "home"}, headers=headers
+    )
+    assert refused.status_code == 400 and refused.json()["code"] == "HOME_PAGE_DISABLED"
+
+    settings_svc.set_value(db, key=settings_svc.Keys.HOME_PAGE_ENABLED, value="true", actor=admin)
+    db.commit()
+    me = await client.get("/api/account/me", headers=headers)
+    assert me.json()["home_page_enabled"] is True
+    chosen = await client.patch(
+        "/api/account/default-landing-page", json={"default_landing_page": "home"}, headers=headers
+    )
+    assert chosen.status_code == 200 and chosen.json()["default_landing_page"] == "home"

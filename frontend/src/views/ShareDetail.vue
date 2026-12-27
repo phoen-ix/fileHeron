@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 
 import { asEnvelope } from '@/api/client';
-import { getDownloadUrl, getPreviewUrl, getShareZipUrl } from '@/api/files';
+import { deleteFile, getDownloadUrl, getPreviewUrl, getShareZipUrl } from '@/api/files';
 import {
   approveShare,
   decideAddedFiles,
@@ -73,6 +73,8 @@ const newLimitClear = ref(false);
 const savingLimit = ref(false);
 
 const isOwner = computed(() => share.value?.created_by_id === auth.user?.id);
+// The one file left: deleting it ends the share, and its public link with it.
+const isLastFile = computed(() => (share.value?.files ?? []).filter((f) => f.state !== 'deleted').length === 1);
 const canManage = computed(() => isOwner.value || auth.user?.role === 'admin');
 // Who may move the expiry or the download limit, and who may end the share,
 // is the server's rule and it says so on the share (`share.may_change_lifetime`
@@ -288,13 +290,44 @@ const addBlockedByMaintenance = computed(() => site.maintenance?.enabled === tru
 function startAddFiles() {
   addRegistrar.clear();
   addUpload.reset();
+  replacing.value = null;
   notifyOnAdd.value = auth.user?.share_notify_recipients_default ?? true;
   showAddFiles.value = true;
+}
+
+// "Replace" on a file: the same upload as Add files, and once the new file
+// is in, the old one is taken away. In that order, so the share - and a
+// public link on it - never stands without a file: deleting first ended a
+// one-file share and its link for good (promotion analysis F-016).
+const replacing = ref<FileInShareResponse | null>(null);
+let filesBeforeReplace = new Set<string>();
+
+function startReplace(f: FileInShareResponse) {
+  startAddFiles();
+  replacing.value = f;
+  filesBeforeReplace = new Set((share.value?.files ?? []).map((x) => x.id));
+  // The recipients already have this file; its replacement is not news.
+  notifyOnAdd.value = false;
+}
+
+/** Take the replaced file away - unless what came in still waits for its own
+ *  approval, in which case the old one must stay until that is decided. */
+async function finishReplace(old: FileInShareResponse): Promise<void> {
+  const added = (share.value?.files ?? []).filter((x) => !filesBeforeReplace.has(x.id));
+  if (added.length === 0) return;
+  if (added.some((x) => x.approval_state === 'pending_review')) {
+    ui.pushToast(t('share_detail.replace_waits', { name: old.original_filename }), 'info');
+    return;
+  }
+  await deleteFile(old.id);
+  await load();
+  ui.pushToast(t('share_detail.replaced_toast', { name: old.original_filename }), 'success');
 }
 
 function cancelAddFiles() {
   addRegistrar.clear();
   addUpload.reset();
+  replacing.value = null;
   showAddFiles.value = false;
 }
 
@@ -311,10 +344,13 @@ async function onUploadAdded() {
       return;
     }
     const added = addRegistrar.count;
+    const replaced = replacing.value;
     addRegistrar.clear();
     addUpload.reset();
+    replacing.value = null;
     showAddFiles.value = false;
-    ui.pushToast(t('share_detail.files_added_toast', { n: added }, added), 'success');
+    if (replaced) await finishReplace(replaced);
+    else ui.pushToast(t('share_detail.files_added_toast', { n: added }, added), 'success');
   } catch (err) {
     ui.pushToast(describe(err), 'error');
   } finally {
@@ -805,6 +841,9 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-if="showAddFiles" class="edit-expiry-panel add-files-panel">
+        <p v-if="replacing" class="fh-notice" data-tone="info" data-testid="replace-note">
+          {{ t('share_detail.replace_note', { name: replacing.original_filename }) }}
+        </p>
         <FileUploadArea
           :items="addUpload.items.value"
           :disabled="addingBusy"
@@ -857,9 +896,12 @@ onBeforeUnmount(() => {
             :key="f.id"
             :file="f"
             :can-delete="isOwner && f.state !== 'infected'"
+            :can-replace="isOwner && share.state === 'active' && f.state === 'clean' && !showAddFiles"
+            :ends-share="isLastFile ? (share.public_link_summary ? 'link' : 'share') : null"
             :no-fetch="!canFetchFiles"
             @deleted="onFileDeleted"
             @preview="openPreview"
+            @replace="startReplace"
           />
         </template>
       </ul>

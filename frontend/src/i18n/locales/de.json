@@ -2322,7 +2322,10 @@
     "actions": {
       "download": "Herunterladen",
       "delete": "Löschen",
-      "delete_confirm": "Diese Datei löschen? Das kann nicht rückgängig gemacht werden."
+      "delete_confirm": "Diese Datei löschen? Das kann nicht rückgängig gemacht werden.",
+      "replace": "Ersetzen",
+      "delete_last_confirm": "Das ist die letzte Datei der Freigabe. Wenn du sie löschst, endet die Freigabe für alle Empfänger. Um die Datei auszutauschen, nimm stattdessen Ersetzen. Trotzdem löschen?",
+      "delete_last_link_confirm": "Das ist die letzte Datei der Freigabe. Wenn du sie löschst, endet die Freigabe und ihr öffentlicher Link funktioniert endgültig nicht mehr - eine neue Datei bringt dieselbe Adresse nicht zurück. Um die Datei auszutauschen und den Link zu behalten, nimm stattdessen Ersetzen. Trotzdem löschen?"
     },
     "av_unscanned": "ungeprüft",
     "av_unscanned_hint": "Der Virenscanner konnte diese Datei nicht prüfen: Sie ist zu groß, verschlüsselt oder passwortgeschützt, oder ein Archiv jenseits der Grenzen des Scanners. Öffnen Sie sie nur, wenn Sie dem Absender vertrauen."
@@ -2587,7 +2590,10 @@
     "add_files_notify": "Empfänger über die neuen Dateien benachrichtigen",
     "add_files_cta": "Hochladen",
     "add_files_has_errors": "Einige Uploads sind fehlgeschlagen - wiederholen oder entfernen, dann erneut versuchen.",
-    "files_added_toast": "{n} Datei zur Freigabe hinzugefügt. | {n} Dateien zur Freigabe hinzugefügt."
+    "files_added_toast": "{n} Datei zur Freigabe hinzugefügt. | {n} Dateien zur Freigabe hinzugefügt.",
+    "replace_note": "„{name}“ wird ersetzt: Wähle die neue Datei. Sie wird zuerst hochgeladen, dann wird die alte entfernt - Freigabe und Link funktionieren dabei durchgehend.",
+    "replaced_toast": "„{name}“ wurde ersetzt.",
+    "replace_waits": "Die neue Datei wartet auf Freigabe. „{name}“ bleibt, bis du sie entfernst."
   },
   "public_link": {
     "title": "Öffentlicher Link",

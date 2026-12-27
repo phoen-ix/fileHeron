@@ -4,12 +4,13 @@
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '@/i18n/locales/en.json';
 
 import FileRow from '@/components/FileRow.vue';
 import { useAuthStore } from '@/stores/auth';
+import { useUiStore } from '@/stores/ui';
 import type { MeResponse } from '@/types/api';
 
 const FILE = {
@@ -44,5 +45,50 @@ describe('FileRow', () => {
   // FILE_NOT_SCANNED): the button could only ever answer with a toast.
   it('offers no Preview for a file clamd never read, only Download', () => {
     expect(buttons(false, { ...FILE, av_unscanned: true })).toEqual([en.files.actions.download]);
+  });
+});
+
+/* Swapping a file meant "delete, then add" - and deleting the only file of a
+ * share ended it, and its public link for good, with the plain "Delete this
+ * file?" in front of it (promotion analysis F-016). */
+describe('FileRow - replacing a file, and deleting the last one', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    useAuthStore().user = { id: 1, role: 'employee', file_preview_enabled: true } as MeResponse;
+  });
+
+  function row(props: { canReplace?: boolean; canDelete?: boolean; endsShare?: 'share' | 'link' } = {}) {
+    const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en } });
+    return mount(FileRow, { props: { file: FILE, ...props }, global: { plugins: [i18n] } });
+  }
+
+  it('offers Replace only where the page allows it, and hands the file to the page', async () => {
+    expect(row().find('[data-testid="file-replace"]').exists()).toBe(false);
+    const w = row({ canReplace: true });
+    await w.get('[data-testid="file-replace"]').trigger('click');
+    expect(w.emitted('replace')).toEqual([[FILE]]);
+  });
+
+  it('says what deleting the last file ends, before it deletes', async () => {
+    const asked: string[] = [];
+    vi.spyOn(useUiStore(), 'confirm').mockImplementation((opts) => {
+      asked.push(opts.message);
+      return Promise.resolve(false);
+    });
+    const press = async (w: ReturnType<typeof row>) => {
+      const del = w.findAll('button').find((b) => b.text() === en.files.actions.delete);
+      if (!del) throw new Error('no Delete button');
+      await del.trigger('click');
+    };
+
+    await press(row({ canDelete: true }));
+    await press(row({ canDelete: true, endsShare: 'share' }));
+    await press(row({ canDelete: true, endsShare: 'link' }));
+
+    expect(asked).toEqual([
+      en.files.actions.delete_confirm,
+      en.files.actions.delete_last_confirm,
+      en.files.actions.delete_last_link_confirm,
+    ]);
   });
 });

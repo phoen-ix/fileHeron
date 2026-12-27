@@ -36,6 +36,15 @@
       >
         {{ downloading ? t('common.loading') : t('files.actions.download') }}
       </button>
+      <button
+        v-if="canReplace"
+        type="button"
+        class="fh-btn-text"
+        data-testid="file-replace"
+        @click="emit('replace', file)"
+      >
+        {{ t('files.actions.replace') }}
+      </button>
       <button v-if="canDelete" type="button" class="fh-btn-text danger" :disabled="deleting" @click="onDelete">
         {{ deleting ? t('common.loading') : t('files.actions.delete') }}
       </button>
@@ -58,6 +67,12 @@ import { formatBytes } from '@/utils/bytes';
 const props = defineProps<{
   file: FileInShareResponse;
   canDelete?: boolean;
+  /** Offer "Replace": upload a new file and take this one away in one step. */
+  canReplace?: boolean;
+  /** Deleting this file ends the share (it is the last one) - and, when
+   *  'link', the public link with it. The confirmation says so: deleting the
+   *  only file of a newsletter share killed its link for good, unwarned. */
+  endsShare?: 'share' | 'link' | null;
   /** The server will not hand this viewer the bytes (a spent download budget,
    *  an approver without content review): offer no Download or Preview. A
    *  negative flag, so a caller that passes nothing keeps them. */
@@ -67,6 +82,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   deleted: [fileId: string];
   preview: [file: FileInShareResponse];
+  replace: [file: FileInShareResponse];
 }>();
 
 const { t } = useI18n();
@@ -121,7 +137,13 @@ function pillForFile(state: FileState): 'active' | 'warn' | 'danger' | undefined
 }
 
 async function onDelete() {
-  if (!(await ui.confirm({ message: t('files.actions.delete_confirm'), danger: true }))) return;
+  const message =
+    props.endsShare === 'link'
+      ? t('files.actions.delete_last_link_confirm')
+      : props.endsShare === 'share'
+        ? t('files.actions.delete_last_confirm')
+        : t('files.actions.delete_confirm');
+  if (!(await ui.confirm({ message, danger: true }))) return;
   deleting.value = true;
   try {
     await deleteFile(props.file.id);

@@ -2322,7 +2322,10 @@
     "actions": {
       "download": "Download",
       "delete": "Delete",
-      "delete_confirm": "Delete this file? This cannot be undone."
+      "delete_confirm": "Delete this file? This cannot be undone.",
+      "replace": "Replace",
+      "delete_last_confirm": "This is the last file of the share. Deleting it ends the share for everyone it was sent to. To swap the file, use Replace instead. Delete anyway?",
+      "delete_last_link_confirm": "This is the last file of the share. Deleting it ends the share and its public link stops working for good - a new file cannot bring the same address back. To swap the file and keep the link, use Replace instead. Delete anyway?"
     },
     "av_unscanned": "unscanned",
     "av_unscanned_hint": "The virus scanner could not check this file: it is too large, encrypted or password-protected, or an archive beyond the scanner's limits. Open it only if you trust the sender."
@@ -2587,7 +2590,10 @@
     "add_files_notify": "Also notify recipients of the new files",
     "add_files_cta": "Upload",
     "add_files_has_errors": "Some uploads failed - retry or remove them, then try again.",
-    "files_added_toast": "Added {n} file to the share. | Added {n} files to the share."
+    "files_added_toast": "Added {n} file to the share. | Added {n} files to the share.",
+    "replace_note": "Replacing \"{name}\": choose the new file. It is uploaded first, then the old one is removed, so the share and its link keep working throughout.",
+    "replaced_toast": "\"{name}\" was replaced.",
+    "replace_waits": "The new file waits for approval. \"{name}\" stays until you remove it."
   },
   "public_link": {
     "title": "Public link",

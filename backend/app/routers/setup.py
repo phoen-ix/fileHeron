@@ -63,6 +63,9 @@ async def complete_setup(
         display_name=payload.display_name,
         setup_token=payload.setup_token,
         locale=payload.locale,
+        company_name=payload.company_name,
+        timezone=payload.timezone,
+        features=payload.features,
     )
     db.commit()
     return CompleteSetupResponse(user_id=user.id, email=user.email)

@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import AuthCanvas from '@/components/AuthCanvas.vue';
-import { completeSetup, getSetupStatus } from '@/api/setup';
+import { completeSetup, getSetupStatus, SETUP_FEATURES, type SetupFeature } from '@/api/setup';
 import { useApiError } from '@/composables/useApiError';
 import { useAuthStore } from '@/stores/auth';
 
@@ -20,6 +20,23 @@ const password = ref('');
 const passwordConfirm = ref('');
 const submitting = ref(false);
 const errorMsg = ref<string | null>(null);
+
+// What a fresh install lacked from its first minute: its own name (every mail
+// to the company's clients was signed "fileHeron"), the company's time zone
+// (every time was shown in UTC) and a word about the optional features, which
+// ship switched off. All optional; an empty name keeps the product's.
+const companyName = ref('');
+function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch {
+    return '';
+  }
+}
+const timeZone = ref(browserTimeZone());
+const timeZones: readonly string[] =
+  typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
+const features = ref<SetupFeature[]>([]);
 
 // install.sh prints /setup?token=...; the backend refuses the wizard without it
 // when SETUP_TOKEN is configured. Taken from the URL once and then dropped from
@@ -57,6 +74,9 @@ async function onSubmit() {
       display_name: displayName.value.trim(),
       setup_token: setupToken.value.trim() || null,
       locale: locale.value === 'de' ? 'de' : 'en',
+      company_name: companyName.value.trim() || null,
+      timezone: timeZone.value.trim() || null,
+      features: features.value,
     });
     // Auto-login the new admin so they go straight into the app.
     await auth.login(email.value.trim(), password.value);
@@ -77,6 +97,7 @@ async function onSubmit() {
     <p class="fh-field-help setup-intro">{{ t('setup.intro') }}</p>
 
     <form class="setup-form" @submit.prevent="onSubmit">
+      <h2 class="setup-h2">{{ t('setup.account_heading') }}</h2>
       <label class="fh-field">
         <span class="fh-field-label">{{ t('common.email') }}</span>
         <input v-model.trim="email" type="email" class="fh-field-input" autocomplete="username" required autofocus />
@@ -119,6 +140,48 @@ async function onSubmit() {
         <span class="fh-field-help">{{ t('setup.token_help') }}</span>
       </label>
 
+      <h2 class="setup-h2">{{ t('setup.company_heading') }}</h2>
+      <label class="fh-field">
+        <span class="fh-field-label">{{ t('setup.company_name') }}</span>
+        <input
+          v-model.trim="companyName"
+          type="text"
+          class="fh-field-input"
+          maxlength="120"
+          autocomplete="organization"
+          data-testid="setup-company"
+        />
+        <span class="fh-field-help">{{ t('setup.company_name_help') }}</span>
+      </label>
+
+      <label class="fh-field">
+        <span class="fh-field-label">{{ t('setup.timezone') }}</span>
+        <input
+          v-model.trim="timeZone"
+          type="text"
+          class="fh-field-input"
+          list="setup-timezones"
+          maxlength="64"
+          autocomplete="off"
+          spellcheck="false"
+          data-testid="setup-timezone"
+        />
+        <datalist id="setup-timezones">
+          <option v-for="zone in timeZones" :key="zone" :value="zone"></option>
+        </datalist>
+        <span class="fh-field-help">{{ t('setup.timezone_help') }}</span>
+      </label>
+
+      <h2 class="setup-h2">{{ t('setup.features_heading') }}</h2>
+      <p class="fh-field-help setup-features-intro">{{ t('setup.features_intro') }}</p>
+      <label v-for="feature in SETUP_FEATURES" :key="feature" class="setup-feature">
+        <input v-model="features" type="checkbox" :value="feature" :data-testid="`setup-feature-${feature}`" />
+        <span>
+          <span class="setup-feature-label">{{ t(`setup.feature.${feature}.label`) }}</span>
+          <span class="setup-feature-help">{{ t(`setup.feature.${feature}.help`) }}</span>
+        </span>
+      </label>
+
       <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="error">{{ errorMsg }}</div>
 
       <button type="submit" class="fh-btn" :disabled="submitting || !email || !password">
@@ -140,6 +203,37 @@ async function onSubmit() {
   display: flex;
   flex-direction: column;
   gap: var(--fh-space-3);
-  max-width: 24rem;
+  max-width: 28rem;
+}
+.setup-h2 {
+  margin: var(--fh-space-4) 0 0;
+  font-size: var(--fh-text-body-md);
+  font-weight: 600;
+}
+.setup-h2:first-child {
+  margin-top: 0;
+}
+.setup-features-intro {
+  margin: 0;
+}
+/* One click target per feature: the box, its name and its explanation. */
+.setup-feature {
+  display: flex;
+  gap: var(--fh-space-3);
+  align-items: flex-start;
+  cursor: pointer;
+}
+.setup-feature input {
+  margin-top: 0.3em;
+  flex: none;
+}
+.setup-feature-label {
+  display: block;
+  font-weight: 500;
+}
+.setup-feature-help {
+  display: block;
+  font-size: var(--fh-text-body-sm);
+  color: var(--fh-ink-soft);
 }
 </style>

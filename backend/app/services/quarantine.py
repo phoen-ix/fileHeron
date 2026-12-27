@@ -45,6 +45,17 @@ def _safe_filename(name: str) -> str:
     return scrubbed
 
 
+def notify_admins_enabled(db: Session) -> bool:
+    """Whether admins are told when a file is quarantined. On unless an admin
+    switched it off: it shipped off, so a client's upload could be flagged and
+    removed with only the uploader told and nobody at the company hearing of it
+    (promotion analysis, D-013). The one default - the settings page reads it
+    here too."""
+    from . import settings as settings_svc
+
+    return settings_svc.get_bool(db, settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, default=True)
+
+
 def quarantine_file(db: Session, *, file: File, signature: str | None = None) -> str | None:
     """Move the file into quarantine + revoke the share. Returns the
     quarantine locator on success; None if the file was already gone.
@@ -144,7 +155,6 @@ def quarantine_file(db: Session, *, file: File, signature: str | None = None) ->
         from ..models.notification import NotificationCategory
         from ..models.user import User
         from . import notification as notif_svc
-        from . import settings as settings_svc
 
         uploader = db.query(User).filter(User.id == file.uploaded_by_id).one_or_none()
         payload = {
@@ -165,7 +175,7 @@ def quarantine_file(db: Session, *, file: File, signature: str | None = None) ->
         # email IS stored in users.email (the early hash+hint design was
         # retired), so we pass `email_to=admin.email` and let each admin's
         # per-category preference (default `both`) decide channel.
-        if settings_svc.get_bool(db, settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, default=False):
+        if notify_admins_enabled(db):
             from . import admin_alerts
 
             fanout = admin_alerts.notify_admins(

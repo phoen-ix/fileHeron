@@ -35,6 +35,32 @@
     "password_confirm": "Passwort bestätigen",
     "token_label": "Einrichtungs-Token",
     "token_help": "install.sh hat einen /setup-Link mit diesem Token ausgegeben; er steht auch als SETUP_TOKEN in der .env des Servers.",
+    "account_heading": "Dein Konto",
+    "company_heading": "Deine Firma",
+    "company_name": "Firmenname",
+    "company_name_help": "Steht oben auf jeder Seite und in den E-Mails an deine Kunden, anstelle von „fileHeron“. Später unter Branding änderbar.",
+    "timezone": "Zeitzone",
+    "timezone_help": "Zeiten auf Seiten und in E-Mails werden in dieser Zone angezeigt. Aus deinem Browser übernommen; ändere sie, wenn die Firma woanders sitzt.",
+    "features_heading": "Optionale Funktionen",
+    "features_intro": "Alle vier sind anfangs ausgeschaltet. Wähle, was du vom ersten Tag an haben möchtest. Jede lässt sich später im Admin-Bereich ein- oder ausschalten.",
+    "feature": {
+      "secrets": {
+        "label": "Secrets: Passwörter sicher senden",
+        "help": "Ein Passwort oder ein anderes kurzes Geheimnis kann an jemanden mit Konto gesendet werden. Der Empfänger kann es begrenzt oft oder bis zu einem Datum öffnen; danach wird es vernichtet. Die E-Mail enthält nur einen Link, nie das Geheimnis."
+      },
+      "external_recipients": {
+        "label": "An Personen ohne Konto senden",
+        "help": "Mitarbeiter können Dateien an jede E-Mail-Adresse senden. Die Person erhält einen Download-Link und braucht kein Konto. Ohne diese Funktion muss jeder Empfänger zuerst eingeladen werden."
+      },
+      "share_approval": {
+        "label": "Freigabe nach dem Vier-Augen-Prinzip",
+        "help": "Was ein Mitarbeiter an Kunden sendet, wartet, bis ein Admin es freigegeben hat. Sinnvoll, wenn nichts ungeprüft das Haus verlassen darf. Es braucht jedes Mal jemanden, der freigibt."
+      },
+      "passkey_signin": {
+        "label": "Anmeldung mit Passkey",
+        "help": "Personen können sich mit Fingerabdruck, Gesichtserkennung oder einem Sicherheitsschlüssel statt mit ihrem Passwort anmelden, sobald sie in ihrem Konto einen Passkey registriert haben. Das Passwort funktioniert weiterhin."
+      }
+    },
     "submit": "Admin-Konto erstellen",
     "error": {
       "password_mismatch": "Passwörter stimmen nicht überein.",

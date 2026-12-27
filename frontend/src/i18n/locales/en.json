@@ -35,6 +35,32 @@
     "password_confirm": "Confirm password",
     "token_label": "Setup token",
     "token_help": "install.sh printed a /setup link containing this token; it is also SETUP_TOKEN in the server's .env.",
+    "account_heading": "Your account",
+    "company_heading": "Your company",
+    "company_name": "Company name",
+    "company_name_help": "Shown at the top of every page and in the mails your clients receive, in place of “fileHeron”. You can change it later under Branding.",
+    "timezone": "Time zone",
+    "timezone_help": "Times on pages and in mails are shown in this zone. Taken from your browser; change it if the company sits elsewhere.",
+    "features_heading": "Optional features",
+    "features_intro": "All four start switched off. Tick what you want from the first day. Each can be switched on or off later in the admin area.",
+    "feature": {
+      "secrets": {
+        "label": "Secrets: send passwords safely",
+        "help": "A password or another short secret can be sent to someone with an account. The recipient can open it a limited number of times or until a date; then it is destroyed. The mail carries only a link, never the secret."
+      },
+      "external_recipients": {
+        "label": "Send to people without an account",
+        "help": "Staff can send files to any email address. The person gets a download link and needs no account. Without this, every recipient has to be invited first."
+      },
+      "share_approval": {
+        "label": "Share approval (four eyes)",
+        "help": "What an employee sends to clients waits until an admin has approved it. Choose this if nothing may leave the company unchecked. It needs someone who approves, every time."
+      },
+      "passkey_signin": {
+        "label": "Sign in with a passkey",
+        "help": "People can sign in with a fingerprint, face recognition or a security key instead of their password, once they have registered a passkey in their account. The password keeps working."
+      }
+    },
     "submit": "Create admin account",
     "error": {
       "password_mismatch": "Passwords don't match.",

@@ -63,16 +63,41 @@ def _quarantined_rows_for(db, user_id: int) -> list[Notification]:
 
 
 def test_notify_admins_off_only_uploader_gets_row(make_user, db, tmp_path, monkeypatch):
-    """Default (toggle off) - only the uploader sees a notification row."""
+    """Switched off by an admin - only the uploader sees a notification row."""
     sender = make_user(email="up@test.local", role=UserRole.employee)
     admin1 = make_user(email="ad1@test.local", role=UserRole.admin)
     admin2 = make_user(email="ad2@test.local", role=UserRole.admin)
+    settings_svc.set_value(db, key=settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, value="false", actor=None)
+    db.commit()
 
     _seed_and_quarantine(db, sender, tmp_path, monkeypatch)
 
     assert len(_quarantined_rows_for(db, sender.id)) == 1
     assert _quarantined_rows_for(db, admin1.id) == []
     assert _quarantined_rows_for(db, admin2.id) == []
+
+
+def test_admins_are_told_of_a_quarantine_unless_they_switched_it_off(make_user, db, tmp_path, monkeypatch):
+    """Nothing stored: on. It shipped off, so a client's upload could be flagged
+    and removed with only the uploader told and nobody at the company hearing
+    of it (promotion analysis, D-013)."""
+    sender = make_user(email="up@test.local", role=UserRole.client)
+    admin = make_user(email="ad1@test.local", role=UserRole.admin)
+    assert settings_svc.get(db, settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS) is None
+
+    _seed_and_quarantine(db, sender, tmp_path, monkeypatch)
+
+    assert len(_quarantined_rows_for(db, sender.id)) == 1
+    assert len(_quarantined_rows_for(db, admin.id)) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_settings_page_shows_the_same_default(make_user, client, login_as):
+    make_user(email="adm@test.local", password="LongCorrectHorse123!", role=UserRole.admin)
+    token, _ = await login_as("adm@test.local", "LongCorrectHorse123!")
+    r = await client.get("/api/admin/settings/quarantine", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 200, r.text
+    assert r.json()["notify_admins"] is True
 
 
 def test_notify_admins_on_each_admin_gets_row(make_user, db, tmp_path, monkeypatch):

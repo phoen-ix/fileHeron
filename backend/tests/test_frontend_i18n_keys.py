@@ -134,6 +134,7 @@ DYNAMIC_PREFIXES = (
     "notif_prefs.group.",  # ... and the heading of a topic's group
     "admin_webhooks.event.",  # per event id (dots -> underscores)
     "api_tokens.scopes.",  # utils/tokenScopes scopeLabelKey
+    "setup.feature.",  # Setup.vue: per SETUP_FEATURES entry (label + help)
     "api_tokens.scope_group_",
     "expiry.presets.",  # ExpiryPicker presets
     "admin_imap.action_",  # per post-fetch action

@@ -18,6 +18,7 @@ from ....schemas.quarantine import (
     QuarantineSettingsResponse,
     UpdateQuarantineSettingsRequest,
 )
+from ....services import quarantine as quarantine_svc
 from ....services import settings as settings_svc
 from ....services.audit import record_audit_event
 
@@ -32,9 +33,7 @@ def get_quarantine_settings(
     db: Session = Depends(get_db),
     _admin: User = Depends(get_current_admin),
 ) -> QuarantineSettingsResponse:
-    return QuarantineSettingsResponse(
-        notify_admins=settings_svc.get_bool(db, settings_svc.Keys.QUARANTINE_NOTIFY_ADMINS, default=False)
-    )
+    return QuarantineSettingsResponse(notify_admins=quarantine_svc.notify_admins_enabled(db))
 
 
 @router.put("/settings/quarantine", response_model=QuarantineSettingsResponse)

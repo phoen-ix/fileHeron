@@ -12,7 +12,23 @@ export interface CompleteSetupRequest {
   setup_token?: string | null;
   /** The language the wizard was shown in; the first admin's account locale. */
   locale?: 'en' | 'de';
+  /** The name every page and mail carries (the app name setting). */
+  company_name?: string | null;
+  /** IANA zone the times are shown in, e.g. Europe/Vienna. */
+  timezone?: string | null;
+  /** Optional features to start switched on. */
+  features?: SetupFeature[];
 }
+
+/** The optional features the wizard offers; mirrors `SetupFeature` in
+ * backend/app/schemas/setup.py. */
+export type SetupFeature = 'secrets' | 'external_recipients' | 'share_approval' | 'passkey_signin';
+export const SETUP_FEATURES: readonly SetupFeature[] = [
+  'secrets',
+  'external_recipients',
+  'share_approval',
+  'passkey_signin',
+];
 
 export interface CompleteSetupResponse {
   user_id: number;

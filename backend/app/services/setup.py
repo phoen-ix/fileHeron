@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Iterable
 
 from sqlalchemy.orm import Session
 
@@ -107,10 +108,17 @@ async def complete_setup(
     display_name: str,
     setup_token: str | None = None,
     locale: str | None = None,
+    company_name: str | None = None,
+    timezone: str | None = None,
+    features: Iterable[str] = (),
 ) -> User:
     """Create the first admin via the web wizard. Race-safe via the
     is_setup_complete check + the unique email constraint - second
     submission gets 409.
+
+    `company_name`, `timezone` and `features` are the wizard's first choices
+    (`_apply_first_choices`): the name every mail and page carries, the zone
+    times are shown in, and which optional features start switched on.
 
     Caller commits."""
     if is_setup_complete(db):
@@ -165,5 +173,40 @@ async def complete_setup(
         target_id=user.id,
         metadata={"reason": "setup_wizard"},
     )
+    _apply_first_choices(db, admin=user, company_name=company_name, timezone=timezone, features=features)
     logger.warning("setup wizard created admin %s (id=%d)", user.email, user.id)
     return user
+
+
+# Wizard feature -> the one switch behind it. Everything else about each feature
+# keeps its default (approvers: admins; who may send a secret: staff; ...).
+FEATURE_SWITCHES: dict[str, str] = {
+    "secrets": settings_svc.Keys.SECRETS_ENABLED,
+    "external_recipients": settings_svc.Keys.SHARE_EXTERNAL_RECIPIENTS_ENABLED,
+    "share_approval": settings_svc.Keys.SHARE_APPROVAL_ENABLED,
+    "passkey_signin": settings_svc.Keys.PASSKEY_SIGNIN,
+}
+_COMPANY_NAME_MAX = 120
+
+
+def _apply_first_choices(
+    db: Session, *, admin: User, company_name: str | None, timezone: str | None, features: Iterable[str]
+) -> None:
+    """Write what the wizard asked beside the account, as the new admin, and
+    leave one settings-change audit row naming the keys (never the values)."""
+    written: list[str] = []
+    name = (company_name or "").strip()[:_COMPANY_NAME_MAX]
+    if name:
+        settings_svc.set_value(db, key=settings_svc.Keys.APP_NAME, value=name, actor=admin)
+        written.append(settings_svc.Keys.APP_NAME)
+    if timezone:
+        settings_svc.set_value(db, key=settings_svc.Keys.SITE_TIMEZONE, value=timezone, actor=admin)
+        written.append(settings_svc.Keys.SITE_TIMEZONE)
+    for feature in dict.fromkeys(features):
+        key = FEATURE_SWITCHES.get(feature)
+        if key is None:
+            raise AppError(400, "INVALID_FEATURE", f"Unknown optional feature: {feature}")
+        settings_svc.set_value(db, key=key, value="true", actor=admin)
+        written.append(key)
+    if written:
+        settings_svc.audit_settings_change(db, actor=admin, changed_keys=written)

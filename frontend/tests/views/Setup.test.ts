@@ -20,7 +20,9 @@ let tokenRequired = true;
 const completeSetup = vi.fn(async (_payload: Record<string, unknown>) => ({
   data: { user_id: 1, email: 'a@b.test' },
 }));
-vi.mock('@/api/setup', () => ({
+vi.mock('@/api/setup', async (original) => ({
+  // The feature list is the real one: the wizard renders what the API offers.
+  ...(await original<typeof import('@/api/setup')>()),
   getSetupStatus: vi.fn(async () => ({ data: { required: true, token_required: tokenRequired } })),
   completeSetup: (payload: Record<string, unknown>) => completeSetup(payload),
 }));
@@ -79,5 +81,53 @@ describe('Setup', () => {
     expect(w.text()).not.toContain(en.setup.token_label);
     await fillAndSubmit(w);
     expect(completeSetup.mock.calls[0][0]).toMatchObject({ setup_token: null });
+  });
+
+  /* What a fresh install lacked from its first minute: the company's name (every
+   * mail to its clients was signed "fileHeron"), its time zone (every time was
+   * UTC) and a word about the optional features, which ship switched off
+   * (promotion analysis, D-013 and F-004). */
+  it("asks for the company name and offers the browser's time zone", async () => {
+    tokenRequired = false;
+    const w = makeWrapper();
+    await flushPromises();
+    const zone = w.get<HTMLInputElement>('[data-testid="setup-timezone"]');
+    expect(zone.element.value).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    await w.get('[data-testid="setup-company"]').setValue('  Muster GmbH ');
+    await zone.setValue('Europe/Vienna');
+    await fillAndSubmit(w);
+    expect(completeSetup.mock.calls[0][0]).toMatchObject({
+      company_name: 'Muster GmbH',
+      timezone: 'Europe/Vienna',
+      features: [],
+    });
+  });
+
+  it('sends no name and no zone when both are left empty', async () => {
+    tokenRequired = false;
+    const w = makeWrapper();
+    await flushPromises();
+    await w.get('[data-testid="setup-timezone"]').setValue('');
+    await fillAndSubmit(w);
+    expect(completeSetup.mock.calls[0][0]).toMatchObject({ company_name: null, timezone: null });
+  });
+
+  it('explains each optional feature, ticks none, and sends the ones chosen', async () => {
+    tokenRequired = false;
+    const w = makeWrapper();
+    await flushPromises();
+    const offered = ['secrets', 'external_recipients', 'share_approval', 'passkey_signin'] as const;
+    for (const feature of offered) {
+      const box = w.get<HTMLInputElement>(`[data-testid="setup-feature-${feature}"]`);
+      expect(box.element.checked).toBe(false);
+      const row = box.element.closest('label')?.textContent ?? '';
+      expect(row).toContain(en.setup.feature[feature].label);
+      expect(row).toContain(en.setup.feature[feature].help);
+      expect(en.setup.feature[feature].help.length).toBeGreaterThan(60);
+    }
+    await w.get('[data-testid="setup-feature-secrets"]').setValue(true);
+    await w.get('[data-testid="setup-feature-share_approval"]').setValue(true);
+    await fillAndSubmit(w);
+    expect(completeSetup.mock.calls[0][0]).toMatchObject({ features: ['secrets', 'share_approval'] });
   });
 });

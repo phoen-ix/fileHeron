@@ -176,6 +176,68 @@ def test_the_previous_release_can_still_create_a_group_after_the_uploads_switch_
 
 
 @_SKIP
+def test_the_previous_release_can_still_create_a_public_link_after_the_name_and_count_migration():
+    """The same Rollback case for `public_links.slug` and `download_count`
+    (migration 202612280001): the v2.41.0 model names neither column. The
+    count carries a server default and the name is nullable, and the unique
+    index on the name admits any number of links without one."""
+    import sqlalchemy as sa
+    from alembic.command import upgrade
+    from alembic.config import Config
+
+    from app.config import settings
+
+    cfg = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
+    upgrade(cfg, "head")
+    engine = sa.create_engine(settings.database_url)
+    share_ids = ("00000000-0000-0000-0000-0000000rb001", "00000000-0000-0000-0000-0000000rb002")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO users (email, password_hash, display_name, role, is_disabled, "
+                    "email_verified, locale, created_at) VALUES "
+                    "('rollback-link@test.invalid', 'x', 'Rollback', 'employee', 0, 1, 'en', NOW())"
+                )
+            )
+            for n, share_id in enumerate(share_ids):
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO shares (id, created_by_id, kind, state, created_at) "
+                        "SELECT :sid, id, 'outbound', 'active', NOW() FROM users "
+                        "WHERE email = 'rollback-link@test.invalid'"
+                    ),
+                    {"sid": share_id},
+                )
+                # The statement the v2.41.0 model emits.
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO public_links (id, share_id, token_hash, token_encrypted, password_hash, "
+                        "download_limit, downloads_remaining, notify_on_download, locked_until, revoked_at, "
+                        "created_by_id, created_at) SELECT :lid, :sid, :th, NULL, NULL, NULL, NULL, 0, NULL, NULL, "
+                        "id, NOW() FROM users WHERE email = 'rollback-link@test.invalid'"
+                    ),
+                    {"lid": f"00000000-0000-0000-0000-0000000rl00{n}", "sid": share_id, "th": f"{n}" * 64},
+                )
+        with engine.connect() as conn:
+            rows = conn.execute(
+                sa.text("SELECT download_count, slug FROM public_links WHERE share_id IN :ids").bindparams(
+                    sa.bindparam("ids", expanding=True)
+                ),
+                {"ids": list(share_ids)},
+            ).all()
+        assert sorted(tuple(r) for r in rows) == [(0, None), (0, None)]
+    finally:
+        with engine.begin() as conn:
+            conn.execute(
+                sa.text("DELETE FROM shares WHERE id IN :ids").bindparams(sa.bindparam("ids", expanding=True)),
+                {"ids": list(share_ids)},
+            )
+            conn.execute(sa.text("DELETE FROM users WHERE email = 'rollback-link@test.invalid'"))
+        engine.dispose()
+
+
+@_SKIP
 def test_the_email_collation_migration_lowercases_before_it_goes_binary():
     """202609240001 turns `users.email` binary. A row stored before
     normalize_email existed, in mixed case, would then match no lookup at all -

@@ -714,8 +714,17 @@ stale.
   the app still serves requests with rate-limit and AV fail-open semantics.
   **Alert on the presence of `degraded`, not on `status`.** Build identifiers,
   pool stats and `degraded` are returned only to loopback / compose-network
-  callers; a public caller gets bare liveness.
+  callers; a public caller gets bare liveness. The database is asked on a connection
+  of its own, outside the app's pool, and the answer is remembered for two seconds - so
+  a pool that is fully in use does not read as a database outage.
   Each container also has its own Docker healthcheck (`docker compose ps`).
+- **Under overload the app answers `503 SERVER_BUSY`** (with `Retry-After: 2`) to a request
+  that finds no free database connection within `DB_POOL_TIMEOUT_SEC` (5 s), instead of
+  holding it. Roughly 35 small downloads a second were measured on a small VM; past the
+  pool the rest are told to retry and the app keeps answering. A warning line
+  `database pool exhausted` in the backend log and `db_pool.checked_out` at the pool's
+  total in the health check are the signs; raise `DB_POOL_SIZE` / `DB_POOL_MAX_OVERFLOW`
+  (and MariaDB's `max_connections`) or the host's capacity if it happens in normal use.
 - **The background worker's healthcheck is its own heartbeat**: the worker writes the time
   to Redis every minute, and the check fails once that is five minutes old. An
   `unhealthy` `fileheron-worker` therefore means the worker is stopped or stuck - no mail

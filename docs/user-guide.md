@@ -35,7 +35,7 @@ another **default landing page** in `/account` or the admin switched the start p
 2. **Drop files** - under 100 MB go via one multipart POST; larger use resumable TUS: a dropped connection carries on by itself, and **Retry** on a failed file continues where it stopped (a file added again - after a reload or on another share - starts over). A failed file you remove - on its own, with **Create another** after sending, or with **Cancel** when adding files to a share - is ended on the server too, so it no longer holds back the recipients' email. Total is capped by your quota. **Folders** keep their structure: drop a folder, or use **Choose a folder**, and the share page lists the files under their folders, the public link page too, and **Download all (ZIP)** recreates the tree.
 3. **Subject** (optional) - defaults to the first file's name.
 4. **Expiry** (required; staff only) - a client is not asked: the form says how long the company keeps the upload (the admin's setting, 30 days unless changed), and no download limit applies. For staff: a preset ("1 hour", "7 days", ...) counts from when the files are **ready to download**, so a long upload never eats into it; a date and time you type stays exact. A share is never expired while an upload into it is still running. After the expiry passes, the hourly cleanup deletes the bytes.
-5. **Public link** (optional, if allowed) - set password, download-count limit, and "notify me on download". The URL is shown when the share is created and stays available on the share's page (owner and admins), with a QR code.
+5. **Public link** (optional, if allowed) - set password, download-count limit, and "notify me on download". On the share's page the link's panel also shows **how often it was downloaded** (with or without a limit) and lets you give it a **readable address** such as `/d/preisliste-2027` beside its random one (3 to 60 letters, digits or hyphens; capitals become lowercase, umlauts are written out). Such an address can be guessed: use it for files that may be public, or set a password. A name whose link has ended can be used again. The URL is shown when the share is created and stays available on the share's page (owner and admins), with a QR code.
 
 Recipients are emailed once the files can actually be downloaded - after the upload **and** the virus scan - so the link never answers "scan in progress". Files added to a share later are announced the same way.
 
@@ -82,7 +82,10 @@ Click column headers to **sort**; **filter** by recipient/sender/state (default 
 active only)/free text; **group** by recipient or group. On a share's detail page:
 **Edit expiry** (also while the share awaits approval, if its expiry is a date you
 typed - a preset only starts counting once the files are ready), **End share**
-(deletes bytes immediately), **Add files** (creator-only, while active), and the
+(deletes bytes immediately), **Add files** and **Replace** on a file (creator-only, while active;
+Replace uploads the new file first and then removes the old one, so the share and its public link
+keep working - deleting a share's last file ends the share and its link for good, and the page
+asks before it does), and the
 **Public link panel** (sender and admins, while active: create / view / copy / change
 the limit / revoke). The page names who the share went to - **People**, **Groups** and addresses
 without an account - to its sender, to admins and to approvers; a recipient sees only
@@ -95,7 +98,9 @@ fetch the files, and not once the share's download limit is used up.
 
 <img src="screenshots/public-link.png" alt="What an anonymous recipient sees after unlocking a password-protected public link: the message, the files and the downloads left" width="800">
 
-The recipient opens `/d/{token}` - subject + file list, no login. A password prompts
+The recipient opens `/d/{token}` (or the readable address the sender gave the link) - the
+company's name at the top, subject + file list, no login; **Preview** and **Download** are two
+buttons per file, and **Download all** saves an archive named after the subject. A password prompts
 to unlock first (10 wrong tries in 15 min *from at least 3 different addresses*,
 an IPv6 /64 network counting as one, locks the **link** for everyone; a single address just gets rate-limited, so one
 attacker cannot lock your recipients out). Each

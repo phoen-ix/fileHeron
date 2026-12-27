@@ -1,3 +1,60 @@
+# file:Heron v2.42.0
+
+**What outsiders see.** The pages a stranger lands on carry your company's
+name, a link can have an address people can read, and the app no longer locks
+up when more visitors arrive at once than it can serve.
+
+**Fixed**
+
+- **The whole app locked up under many simultaneous downloads.** At about 100
+  visitors downloading at once the app answered nobody for minutes - signed-in
+  people included - and was reported unhealthy, with an idle processor. After
+  every download the app looked up webhooks on a second database connection
+  while still holding its first, so the requests blocked each other. That
+  lookup now waits until the first connection is given back. A request that
+  still finds no free connection is told "the server is busy, try again"
+  within 5 seconds (`503`, with `Retry-After`), and the health check no longer
+  mistakes a busy app for a database outage.
+- **On the public link page, "Preview" and "Download" ran together** as one
+  underlined word. They are two buttons with space between them and a height a
+  thumb can hit; the file's technical type is gone from the page.
+- **Deleting the last file of a share ended it, and its public link for good,
+  without a warning.** The confirmation now says so, and **Replace** on a file
+  uploads the new one first and removes the old one after, so the share and
+  its link keep working.
+- **A client's pages spoke the company's language.** In Received a share from
+  the company was labelled "outgoing", the share page opened with an internal
+  ID, files showed their technical type and checksum, and the account page
+  listed an API token section and notification rows that cannot concern a
+  client. A client now reads "From the company", "From another client" or "To
+  the company", and sees only what applies to them.
+
+**New**
+
+- **Your company's name on the pages outsiders see.** The public link page and
+  the two public secret pages carry the name set under Branding at the top,
+  where they said "file:Heron", and a small "powered by file:Heron" link at the
+  foot. That link can be switched off under Branding.
+- **A readable address for a public link.** The sender may give a link a name,
+  so its address reads `/d/preisliste-2027`; the random address keeps working.
+  3 to 60 letters, digits or hyphens; capitals are lowered and umlauts written
+  out. The form warns that such an address can be guessed. A name whose link
+  has ended can be used for a new link.
+- **Every link shows how often it was downloaded**, with or without a limit
+  (counted from this release on).
+- **"Download all" saves an archive named after the share's subject** instead
+  of an internal id.
+
+**Changed defaults**
+
+- **A request waits at most 5 seconds for a free database connection** (it was
+  30) before it is answered "busy". `DB_POOL_TIMEOUT_SEC` in `.env` changes it.
+
+**Upgrading**
+
+- One database migration adds two columns to `public_links`; it takes no time.
+- Nothing to do on the host. `docker-compose.yml` is unchanged.
+
 # file:Heron v2.41.0
 
 **Who sees whom.** Staff reach every client, a client's uploads are seen by

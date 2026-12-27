@@ -1,3 +1,61 @@
+# file:Heron v2.40.0
+
+**The first day inside the app.** A new install says its own name, tells its
+admin what is not set up yet, and no longer reports mails as sent that never
+left.
+
+**Fixed**
+
+- **A mail that could not leave was logged as sent.** On a server with no mail
+  server set up, an invitation or a password reset was created, listed as
+  "sent" in the mail log and reached nobody. Such a mail is now logged as
+  failed, with the reason. The invitation form says before sending that no
+  mail will leave, and the admin Overview opens with a notice until mail is
+  set up.
+- **Account mails ignored the name set under Branding.** The invitation, the
+  password reset, the address verification and six other mails were signed
+  "fileHeron" whatever name an admin had given the instance. Every mail uses
+  that name now.
+- **Sign-in and accepting an invitation answered "Something didn't work"** for
+  an empty or mistyped field. Both forms now say which field is wrong, and so
+  does every other form the server refuses for a missing or too long value.
+
+**New**
+
+- **The setup wizard asks more than the account:** the company name (shown on
+  every page and in the mails your clients receive), the time zone (taken from
+  the browser), and which optional features to switch on: Secrets, sending to
+  people without an account, share approval and passkey sign-in, each with a
+  short explanation. It then leads the new admin to the Overview.
+- **The first mails a client receives say who is writing.** Their subject leads
+  with the instance's name ("Muster GmbH: Sarah Baumgartner sent you files"),
+  the invitation says what the site is for, and the notice to someone without
+  an account says on whose site the files are.
+- **Invitation validity is a setting** (Sign-in policies), and the invitation
+  mail states the date the link ends.
+
+**Changed defaults**
+
+- **An invitation is valid for 7 days** (it was 24 hours).
+- **People land on Received after signing in**, and the start page (`/`) is
+  off unless you switch it on under General. It was on, and showed a name, a
+  role and two links. Whoever picked another first page keeps it.
+- **Admins are told when a file is quarantined**, unless you switch that off
+  on the Quarantine page. It was off, so a client's upload could be flagged
+  with only the uploader hearing of it.
+- A setting you saved yourself is not touched by any of the three.
+
+## On this update
+
+- A minor release: automatic updates install it where their scope includes
+  minors. No migration; `docker-compose.yml` is unchanged.
+- If you rely on the start page, switch it on again after the update:
+  Admin, Site & appearance, General.
+- If you customised the mail templates for the invitation or the two file
+  notices, yours stay as they are. The new placeholder `[EXPIRES_AT]` is
+  available for the invitation.
+- No desktop client release.
+
 # file:Heron v2.39.0
 
 **Installing, and the first day of an install.** The installer installs a

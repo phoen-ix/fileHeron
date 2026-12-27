@@ -485,7 +485,11 @@ test('U33 a person leaves: what they sent stays for the client until the admin e
   const leaver = await given.user('employee', 'leaving');
   const client = await given.user('client', 'kept-informed');
   const s = uid();
-  const plain = await given.share(leaver, { users: [client.id], subject: `Offer ${s}`, files: { 'offer.txt': 'the offer' } });
+  const plain = await given.share(leaver, {
+    users: [client.id],
+    subject: `Offer ${s}`,
+    files: { 'offer.txt': 'the offer' },
+  });
   const linked = await given.share(leaver, {
     users: [client.id],
     subject: `Price list ${s}`,
@@ -505,8 +509,10 @@ test('U33 a person leaves: what they sent stays for the client until the admin e
   await signIn(page, client);
   await page.goto(`/share/${plain.id}`);
   await expect(page.getByRole('button', { name: 'Download', exact: true })).toBeVisible();
+  const linkPath = pathOf(linked.linkUrl ?? '');
+  expect(linkPath).toMatch(/^\/d\//);
   const visitor = await browserOf(browser);
-  await visitor.goto(pathOf(linked.linkUrl!));
+  await visitor.goto(linkPath);
   await expect(visitor.getByText('prices.txt')).toBeVisible();
 
   // The admin sees what is still out, which of it hangs on a link, and ends it.
@@ -525,7 +531,7 @@ test('U33 a person leaves: what they sent stays for the client until the admin e
   await page.goto(`/share/${plain.id}`);
   await expect(page.getByRole('button', { name: 'Download', exact: true })).toHaveCount(0);
   await expect(page.getByText(/expired/i).first()).toBeVisible();
-  await visitor.goto(pathOf(linked.linkUrl!));
+  await visitor.goto(linkPath);
   await expect(visitor.getByText('prices.txt')).toHaveCount(0);
   await visitor.context().close();
   await adminPage.context().close();

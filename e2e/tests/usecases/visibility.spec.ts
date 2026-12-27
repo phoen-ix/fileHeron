@@ -203,7 +203,7 @@ test('V5 what a client hands in: staff see it; another client only through a gro
 
   // The admin opens the customer's own group, on the group's page.
   const adminPage = await browserOf(browser, THE_ADMIN);
-  await adminPage.goto(`/admin/groups/${teamId}`);
+  await adminPage.goto(`/admin/groups/${String(teamId)}`);
   await adminPage.getByRole('button', { name: 'Edit', exact: true }).click();
   await adminPage.getByRole('checkbox', { name: /members see each other's uploads/i }).check();
   await adminPage.getByRole('button', { name: 'Save' }).click();

@@ -25,6 +25,11 @@ first, a backup says what it does not contain and a restore checks itself.
   `scripts/restore.sh` now checks what it restored and, when `JWT_SECRET` in
   `.env` is not the one the backup was made under, says so and how to put it
   right.
+- **A restore run by an account that is neither root nor the containers' user
+  (number 1000) stopped halfway**: it stopped the stack and then could not
+  delete the old files. It now empties the two data directories through a
+  helper container, as it already did for their ownership. A backup run by
+  such an account records its run for the status page the same way.
 - On an ARM or other non-x86-64 server the installer failed late, in a pull.
   It now stops at the start with one sentence: the images are built for x86-64.
 

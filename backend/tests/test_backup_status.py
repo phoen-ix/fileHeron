@@ -114,7 +114,7 @@ def test_what_the_backup_script_writes_is_read(state):
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[2] / "scripts" / "backup.sh").read_text(encoding="utf-8")
-    fmt = re.search(r"printf '(\{\"finished_at\".*?)' \\", src)
+    fmt = re.search(r"printf '(\{\"finished_at\".*?)' ", src)
     assert fmt, "backup.sh no longer writes the record with this printf"
     sh = shutil.which("sh")
     assert sh

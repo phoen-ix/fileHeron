@@ -343,11 +343,17 @@ echo "[backup] Keep a copy apart from the backups; Admin -> Settings -> Backup e
 LAST_BACKUP="$ROOT/data/updater/last_backup.json"
 if [ -z "${BACKUP_RESTIC_REPO:-}" ]; then offsite=null; elif [ "$OFFSITE_OK" = 1 ]; then offsite=true; else offsite=false; fi
 # chmod, not a wider mask: the backend's uid has to read it, and nothing else
-# this script writes may be readable by anyone but its owner.
-if { printf '{"finished_at":"%s","name":"%s","offsite":%s}\n' \
-         "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$STAMP" "$offsite" > "$LAST_BACKUP.tmp" \
+# this script writes may be readable by anyone but its owner. data/updater
+# belongs to uid 1000; an account with another uid writes through a container,
+# as restore.sh does for the data directories.
+RECORD="$(printf '{"finished_at":"%s","name":"%s","offsite":%s}' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$STAMP" "$offsite")"
+if { printf '%s\n' "$RECORD" > "$LAST_BACKUP.tmp" \
      && chmod 644 "$LAST_BACKUP.tmp" \
      && mv "$LAST_BACKUP.tmp" "$LAST_BACKUP"; } 2>/dev/null; then
+    :
+elif printf '%s\n' "$RECORD" | docker run --rm -i -v "$ROOT/data/updater":/d alpine:3.25.1 sh -c \
+        'cat > /d/last_backup.json.tmp && chmod 644 /d/last_backup.json.tmp && mv /d/last_backup.json.tmp /d/last_backup.json' \
+        >/dev/null 2>&1; then
     :
 else
     rm -f "$LAST_BACKUP.tmp" 2>/dev/null || true

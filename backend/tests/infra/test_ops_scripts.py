@@ -449,13 +449,16 @@ def _offsite_section(dest: Path) -> str:
     return f"set -euo pipefail\nROOT={dest.parent}\nDEST={dest}\nSTAMP=stamp\n" + push + verdict
 
 
-def _run_offsite(tmp_path: Path, env: dict[str, str], restic_exit: int | None):
+def _run_offsite(tmp_path: Path, env: dict[str, str], restic_exit: int | None, docker: str = "exit 1"):
+    """`docker`: the body of a stand-in docker (the record's fallback writer)."""
     import os
     import shutil
     import subprocess
 
     bindir = tmp_path / "bin"
     bindir.mkdir(parents=True)
+    (bindir / "docker").write_text(f"#!/bin/sh\n{docker}\n")
+    (bindir / "docker").chmod(0o755)
     dest = tmp_path / "backup"
     dest.mkdir()
     (dest / "manifest.txt").write_text("x")
@@ -660,6 +663,50 @@ def test_a_backup_that_cannot_record_its_run_still_succeeds(tmp_path: Path) -> N
     assert r.returncode == 0, r.stderr
     assert "could not record this run" in r.stdout
     assert not list(state.iterdir())
+
+
+def test_an_account_that_cannot_write_the_state_directory_records_through_a_container(tmp_path: Path) -> None:
+    """data/updater belongs to uid 1000. Run by another account, the backup
+    could not leave its record and the status page said "no backup yet" for
+    good. The stand-in docker does what the helper container does."""
+    state = tmp_path / "data" / "updater"
+    state.mkdir(parents=True)
+    state.chmod(0o555)
+    seen = tmp_path / "record-from-container.json"
+    try:
+        r = _run_offsite(tmp_path, {}, restic_exit=None, docker=f'echo "$*" > "{seen}.args"; cat > "{seen}"')
+    finally:
+        state.chmod(0o755)
+    assert r.returncode == 0, r.stderr
+    assert "could not record this run" not in r.stdout
+    args = Path(f"{seen}.args").read_text()
+    assert (
+        args.startswith(f"run --rm -i -v {state}:/d alpine:")
+        and "mv /d/last_backup.json.tmp /d/last_backup.json" in args
+    )
+    assert json.loads(seen.read_text())["name"] == "stamp"
+
+
+def test_restore_empties_the_data_directories_through_a_container(tmp_path: Path) -> None:
+    """The files belong to uid 1000. `rm -rf` as the account that ran the script
+    failed for any other account that is not root - after `docker compose down`,
+    so the stack was stopped and nothing was restored (F-046)."""
+    import os
+
+    root, backup, env = _tree_backup(tmp_path, {"a.bin": b"a"})
+    r = _run_restore(root, backup, env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    log = Path(env["DOCKER_LOG"]).read_text().splitlines()
+    wipe = next(i for i, line in enumerate(log) if "rm -rf /d/files /d/quarantine" in line)
+    assert log[wipe].startswith(f"docker run --rm -v {root}/data:/d alpine:"), log[wipe]
+    assert log[wipe].endswith(f" {os.getuid()}:{os.getgid()}"), (
+        "the empty directories go to the caller, who copies next"
+    )
+    assert log.index("docker compose down") < wipe
+    src = (_SCRIPTS / "restore.sh").read_text(encoding="utf-8")
+    assert "rm -rf data/" not in src, "restore.sh deletes data as the calling account again"
+    assert (root / "data" / "files" / "a.bin").read_bytes() == b"a"
+    assert not (root / "data" / "files" / "sentinel.bin").exists()
 
 
 def test_restore_checks_what_it_restored(tmp_path: Path) -> None:
@@ -868,6 +915,10 @@ case "$*" in
   "compose ps -q redis") echo cid ;;
   "inspect --format {{.Image}} cid") echo sha256:the-service-image ;;
   inspect*/var/lib/mysql*) [ -z "${STUB_DB_DATA:-}" ] || echo "$STUB_DB_DATA" ;;
+  # The wipe of data/files and data/quarantine runs in a helper container;
+  # the stub does what that container does, on the mounted directory ($4).
+  "run --rm -v "*":/d alpine:"*" sh -c rm -rf /d/files /d/quarantine"*)
+      d=${4%:/d}; rm -rf "$d/files" "$d/quarantine"; mkdir -p "$d/files" "$d/quarantine" ;;
   "inspect -f {{.State.Health.Status}} "*-backend) echo "${STUB_BACKEND_HEALTH:-healthy}" ;;
   *"python scripts/restore_validate.py") echo "${STUB_VALIDATE_OUT:-  PASS: all checks}"; exit "${STUB_VALIDATE_RC:-0}" ;;
   *"redis-cli DBSIZE"*) echo "${STUB_DBSIZE:-3}" ;;

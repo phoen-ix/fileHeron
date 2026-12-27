@@ -110,8 +110,14 @@ docker compose down
 
 if [ "$MODE" = full ]; then
     echo "[restore] wiping local data …"
-    rm -rf data/files data/quarantine
-    mkdir -p data/files data/quarantine
+    # Through a container, like the ownership fix below. The files belong to
+    # uid 1000 (the containers'), and a plain `rm -rf` as whoever ran this
+    # script failed for any account that is neither that uid nor root - after
+    # `down`, so the stack was stopped and nothing was restored. The two empty
+    # directories are handed to the caller, who copies into them next.
+    docker run --rm -v "$ROOT/data":/d alpine:3.25.1 sh -c \
+        'rm -rf /d/files /d/quarantine && mkdir -p /d/files /d/quarantine && chown "$0" /d/files /d/quarantine' \
+        "$(id -u):$(id -g)"
 
     if [ "$LAYOUT" = tree ]; then
         # A copy, never hard links: the restored tree is the app's to change,

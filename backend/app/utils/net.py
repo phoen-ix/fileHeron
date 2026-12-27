@@ -19,6 +19,10 @@ bridge addresses, not loopback, and the bridge gateway is the docker host.
 `refuse_own_networks=True` (the webhook policy) refuses those as well, see
 `own_networks`; the other callers do not set it yet.
 
+A NAT64 answer (`64:ff9b::/96`, RFC 6052) is judged by the IPv4 address it
+carries, see `_judged_address`: it is what an IPv6-only host's resolver returns
+for every IPv4-only name.
+
 This is resolve-then-check: it stops the common static-IP / DNS-to-internal
 cases. A determined TOCTOU DNS-rebind between this check and httpx's own
 resolution is out of scope (would require pinning the connection to the
@@ -165,9 +169,30 @@ def _in_own_network(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     return any(addr in net for net in own_networks())
 
 
+# RFC 6052's well-known prefix. On an IPv6-only host the resolver (DNS64)
+# answers for an IPv4-only name with the IPv4 address in the last 32 bits of
+# this prefix, and the provider's NAT64 gateway carries the connection there.
+# `ipaddress` files the whole of ::/8 as reserved, so judged as it stands every
+# such answer was refused: no release check, webhook, SSO discovery or mail
+# test for any IPv4-only target, api.github.com among them.
+_NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
+
+_Address = ipaddress.IPv4Address | ipaddress.IPv6Address
+
+
+def _judged_address(ip: _Address) -> _Address:
+    """The address the policy applies to: the IPv4 address a NAT64 answer
+    carries, else the address itself. A NAT64 answer for 127.0.0.1 or 10.0.0.5
+    is therefore refused or allowed exactly as that IPv4 address would be."""
+    if isinstance(ip, ipaddress.IPv6Address) and ip in _NAT64:
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return ip
+
+
 def _assert_addresses_allowed(infos, *, allow_private: bool, refuse_own_networks: bool = False) -> None:
     for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
+        resolved = ipaddress.ip_address(info[4][0])
+        ip = _judged_address(resolved)
         # Always blocked - never a legitimate IdP / release / mail host.
         if (
             ip.is_loopback
@@ -176,12 +201,12 @@ def _assert_addresses_allowed(infos, *, allow_private: bool, refuse_own_networks
             or ip.is_reserved
             or ip.is_unspecified
         ):
-            raise AppError(400, "URL_BLOCKED", "Host resolves to a non-routable address.")
+            raise AppError(400, "URL_BLOCKED", f"Host resolves to a non-routable address ({resolved}).")
         # Private LAN ranges: blocked unless explicitly permitted.
         if not allow_private and ip.is_private:
-            raise AppError(400, "URL_BLOCKED", "Host resolves to a private address.")
+            raise AppError(400, "URL_BLOCKED", f"Host resolves to a private address ({resolved}).")
         if refuse_own_networks and _in_own_network(ip):
-            raise AppError(400, "URL_BLOCKED", "Host resolves to this server's own network.")
+            raise AppError(400, "URL_BLOCKED", f"Host resolves to this server's own network ({resolved}).")
 
 
 def assert_public_http_url(

@@ -236,7 +236,7 @@ class ForcedReset(NamedTuple):
 
 
 def force_password_reset(
-    db: Session, *, actor: User, target: User, request=None, forced_by_admin: bool = True
+    db: Session, *, actor: User | None, target: User, request=None, forced_by_admin: bool = True
 ) -> ForcedReset:
     """Generate a fresh password-reset token for `target`. Returns the
     plaintext (admin can share via out-of-band channel; in dev SMTP-less
@@ -245,6 +245,10 @@ def force_password_reset(
     `forced_by_admin=False` for the set-password link a user's OWN email change
     mints when it unlinks their SSO: that was audited as a reset an admin
     forced, which no admin had done.
+
+    `actor=None` is the operator at the host (`scripts/set_password_link.py`):
+    no signed-in account stands behind it, and the audit row says
+    `via: host-cli`, as the other host commands do.
 
     Caller commits."""
     from ..models.password_reset_token import PasswordResetToken
@@ -262,10 +266,10 @@ def force_password_reset(
     record_audit_event(
         db,
         event_type=AuditEventType.password_reset_requested,
-        actor_user_id=actor.id,
+        actor_user_id=actor.id if actor is not None else None,
         target_type="user",
         target_id=target.id,
-        metadata={"forced_by_admin": forced_by_admin},
+        metadata={"forced_by_admin": forced_by_admin} | ({} if actor is not None else {"via": "host-cli"}),
         request=request,
     )
     # The record's own expiry, not a second utc_now() + 1h in the router that

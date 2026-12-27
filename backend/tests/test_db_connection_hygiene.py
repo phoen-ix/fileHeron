@@ -178,7 +178,13 @@ def _disposes_in_a_finally(tree) -> bool:
 
 def test_the_scan_sees_the_scripts_it_is_about():
     names = {p.name for p in _SESSION_SCRIPTS}
-    assert {"send_ops_alert.py", "create_admin.py", "reset_2fa.py", "restore_validate.py"} <= names, names
+    assert {
+        "send_ops_alert.py",
+        "create_admin.py",
+        "reset_2fa.py",
+        "set_password_link.py",
+        "restore_validate.py",
+    } <= names, names
 
 
 @pytest.mark.parametrize("script", _SESSION_SCRIPTS, ids=lambda p: p.name)

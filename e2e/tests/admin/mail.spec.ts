@@ -216,14 +216,9 @@ test.describe('admin inbox', () => {
 
     const att = page.locator('.att', { hasText: 'note.txt' });
     await expect(att).toBeVisible();
-    const dl = att.getByRole('button', { name: 'Download' });
-    if (await dl.count()) {
-      const d = page.waitForEvent('download');
-      await dl.click();
-      expect(readFileSync(await (await d).path(), 'utf8')).toContain('attached text');
-    } else {
-      await expect(att.locator('.att-state')).toBeVisible();
-    }
+    const d = page.waitForEvent('download');
+    await att.getByRole('button', { name: 'Download' }).click();
+    expect(readFileSync(await (await d).path(), 'utf8')).toContain('attached text');
 
     await page.getByRole('button', { name: 'Archive' }).click();
     await expect(toast(page, 'Updated')).toBeVisible();

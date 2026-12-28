@@ -276,7 +276,7 @@ test('a disabled account cannot sign in', async ({ page }) => {
     'disable',
   );
   await fillCreds(page, p.email, p.password);
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('This account has been disabled. Contact an administrator.');
   await expect(page).toHaveURL(/\/login$/);
 });
 

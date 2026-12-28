@@ -215,14 +215,12 @@ test.describe('encryption at rest (page)', () => {
     await expect(page.getByTestId('encryption-files-plaintext')).toBeVisible();
     await expect(page.getByTestId('encryption-custody')).toBeVisible();
     const on = page.getByTestId('encryption-turn-on');
-    if (await on.count()) {
-      await expect(on).toBeDisabled();
-      await page.getByTestId('encryption-ack').check();
-      await expect(on).toBeEnabled();
-      // Cancelling the password prompt changes nothing.
-      await on.click();
-      await page.getByTestId('step-up-dialog').getByRole('button', { name: 'Cancel' }).click();
-      await expect(page.getByTestId('encryption-state')).toHaveText(/off/i);
-    }
+    await expect(on).toBeDisabled();
+    await page.getByTestId('encryption-ack').check();
+    await expect(on).toBeEnabled();
+    // Cancelling the password prompt changes nothing.
+    await on.click();
+    await page.getByTestId('step-up-dialog').getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByTestId('encryption-state')).toHaveText(/off/i);
   });
 });

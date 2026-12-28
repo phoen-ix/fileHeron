@@ -1,6 +1,6 @@
 # E2E coverage, part b: the admin console (`/admin/**`)
 
-Part a (`COVERAGE.md`) owns everything outside `/admin` and the index; this file
+Part a (`COVERAGE.a.md`) owns everything outside `/admin`, `COVERAGE.md` is the index; this file
 maps every admin route and every admin feature to a test in `e2e/tests/admin/`.
 
 - **Extraction** (2026-10-31, unchanged since 2026-10-24): `grep -oE "name: 'admin-[a-z0-9-]+'" frontend/src/router/index.ts | sort -u`
@@ -134,7 +134,7 @@ Every route below is visited by the parameterised sweep (`sweep.spec.ts`):
 
 | Feature | Test |
 |---|---|
-| Create (name, description, company inbox), list, open | ✅ `groups.spec.ts › create a group from the list, then open it` |
+| Create (name, description, members see each other's uploads), list, open | ✅ `groups.spec.ts › create a group from the list, then open it` |
 | Create form cancel | ✅ `groups.spec.ts › cancel closes the create form` |
 | Edit name/description; add a member (search); remove a member (confirm) | ✅ `groups.spec.ts › edit a group, add and remove members` |
 | Delete group; refused while an active share targets it (error state) | ✅ `groups.spec.ts › delete a group; a group an active share targets cannot be deleted` |

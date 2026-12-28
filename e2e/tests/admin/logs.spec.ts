@@ -41,12 +41,10 @@ test.describe('audit log', () => {
     // The actor links to their user page.
     await expect(rows.first().getByRole('link')).toHaveAttribute('href', /\/admin\/users\/\d+$/);
     const toggle = rows.first().getByRole('button', { name: 'Show details' });
-    if (await toggle.count()) {
-      await toggle.click();
-      await expect(page.locator('.extra-row')).toBeVisible();
-      await toggle.click();
-      await expect(page.locator('.extra-row')).toHaveCount(0);
-    }
+    await toggle.click();
+    await expect(page.locator('.extra-row')).toContainText('members_see_uploads');
+    await toggle.click();
+    await expect(page.locator('.extra-row')).toHaveCount(0);
     await page.getByRole('textbox', { name: 'target_type' }).fill('nothing-has-this-type');
     await expect(rows).toHaveCount(0);
 

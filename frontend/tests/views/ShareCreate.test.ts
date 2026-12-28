@@ -201,7 +201,7 @@ describe('ShareCreate', () => {
     queueOneFile();
     await w.find('.public-link-section input[type="checkbox"]').setValue(true);
     picker(w).vm.$emit('update:pending', {
-      text: 'michael.fiedler@syncore.at',
+      text: 'lena.huber@outside.example',
       noAccount: true,
     });
     await flushPromises();
@@ -215,7 +215,7 @@ describe('ShareCreate', () => {
     const w = mountView({ role: 'admin' });
     await flushPromises();
     picker(w).vm.$emit('update:pending', {
-      text: 'michael.fiedler@syncore.at',
+      text: 'lena.huber@outside.example',
       noAccount: true,
     });
     await flushPromises();

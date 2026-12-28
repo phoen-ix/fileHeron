@@ -33,7 +33,7 @@ and now hands over a set-password link (U3); the share form sent during maintena
 empty share (U20); the uploader was never told how a quarantine ended (U15).
 
 - **Run:** `npx playwright test tests/usecases` against a stack from `scripts/e2e.sh`.
-- **Items:** 31 hand-overs - ✅ 30 · ❌ 1 (c) - and 7 visibility chains (✅ 7), in 43 tests, plus 5 left out below.
+- **Items:** 36 hand-overs - ✅ 35 · ❌ 1 (c) - and 7 visibility chains (✅ 7), in 48 tests, plus 5 left out below.
 
 ## Accounts - `accounts.spec.ts`
 
@@ -51,6 +51,7 @@ empty share (U20); the uploader was never told how a quarantine ended (U15).
 | U9 | Admin revokes one session, then all | that device is signed out, then the rest | `U9 a session the admin revokes signs that device out; "Revoke all" signs out the rest` |
 | U10 | Admin erases a person | they cannot sign in; their share is off the recipient's list, and under "Any state" it is revoked, from "[erased]", with no file | `U10 an erased person can no longer sign in, and what they sent is gone for its recipient` |
 | U28 | A mail with an unsubscribe link, and an email change with its confirm and cancel links, are opened by a mail link scanner | the scanner opens each link and presses nothing: the person's notification setting on their account page is unchanged, the new address does not sign in and the old one does; then the person presses the button on the same links - they are unsubscribed, and the change is confirmed (so it was not cancelled either) | `U28 a link in a mail acts when its reader presses the button; a scanner that only opens it changes nothing` |
+| U33 | Admin switches off a person who left | the client still has what they were sent and the public link still opens; the admin's page lists what is out and what hangs on a link; "End all" - the share is ended for the client and the link shows no file | `U33 a person leaves: what they sent stays for the client until the admin ends it all` |
 
 ## Sharing - `sharing.spec.ts`
 
@@ -63,6 +64,9 @@ empty share (U20); the uploader was never told how a quarantine ended (U15).
 | U15 | The scanner stops a file; the admin releases it | the sender's bell names the file; the recipient's share is off their list and, under "Any state", revoked with nothing to download; released, the recipient downloads, and the sender is told in the bell (its entry opens the share) and by mail | `U15 a file the scanner stops: the sender is told, the recipient gets it once the admin releases it, and the sender is told that too` |
 | U15 | ... the admin purges it | the sender is told in the bell and by mail, their share is empty; the recipient's is revoked, with no file, under "Any state" | `U15 a file the scanner stops and the admin purges is gone for good: the sender sees an empty share, the recipient none` |
 | U16 | Admin makes a customer's group and puts its contact in | an employee who is not in it sends to it, and to a client they never worked with (found by the full address); both download | `U16 an employee sends to a group they are not in and to a client they never worked with` |
+| U32 | A client hands files in | the client is told "kept for 30 days" and asked for no expiry or limit, and on the share's page can withdraw but not change either; an employee keeps it longer from its page; the client sees the new date | `U32 a client is told how long the company keeps an upload, and an employee keeps one longer` |
+| U34 | An employee's newsletter link | the sender gives it a readable address (the form warns it can be guessed); a visitor opens that address and downloads; the sender reads "1 time"; Replace swaps the file; both addresses then give the new file and not the old | `U34 a newsletter link gets a readable address and a count, and its file is replaced without the link breaking` |
+| U35 | Admin sets the company's name; switches the product line off | a visitor of a public link reads the company's name at the top and "powered by file:Heron" at the foot; after the switch the line is gone and the name stays | `U35 the page a stranger sees carries the company's name, and the product's line can be switched off` |
 
 The e2e stack runs without ClamAV, so `given.infectedShare` quarantines the file with the worker's own
 call after the share was announced. The order a real scan produces - flagged BEFORE the announcement,
@@ -111,10 +115,11 @@ already decided before the hand-over - the share approved, the file added - come
 | U29 | A share approved without a public link: its sender is refused one and told to ask an admin; the admin opens the page the sender points them to and attaches the link there, its downloads to be mailed to the sender | the sender finds the link on their page and hands it on; a visitor without an account downloads; the SENDER is mailed and told in the bell (not the admin who made the link), and revokes it; the visitor's link is dead | `U29 a public link only an admin may attach: the admin attaches it on the sender's page, the sender hands it on, is told of its downloads, and revokes it` |
 | U30 | A held share whose expiry passed while it waited: Approve is refused, the approver told the sender must extend it | the sender extends it on their page while it is held; the approver approves; the recipient downloads | `U30 a held share whose expiry passed: the approver is told to ask its sender, who extends it, and then it is approved` |
 | U31 | Files added to an approved share, discarded by the approver with a reason (a second, explicit click) | the sender reads the reason in their mail; their share holds only the approved file | `U31 files added to an approved share and discarded with a reason: their sender reads the reason, and they are gone` |
-| U32 | A client hands files in | the client is told "kept for 30 days" and asked for no expiry or limit, and on the share's page can withdraw but not change either; an employee keeps it longer from its page; the client sees the new date | `U32 a client is told how long the company keeps an upload, and an employee keeps one longer` |
-| U33 | Admin switches off a person who left | the client still has what they were sent and the public link still opens; the admin's page lists what is out and what hangs on a link; "End all" - the share is ended for the client and the link shows no file | `U33 a person leaves: what they sent stays for the client until the admin ends it all` |
-| U34 | An employee's newsletter link | the sender gives it a readable address (the form warns it can be guessed); a visitor opens that address and downloads; the sender reads "1 time"; Replace swaps the file; both addresses then give the new file and not the old | `U34 a newsletter link gets a readable address and a count, and its file is replaced without the link breaking` |
-| U35 | Admin sets the company's name; switches the product line off | a visitor of a public link reads the company's name at the top and "powered by file:Heron" at the foot; after the switch the line is gone and the name stays | `U35 the page a stranger sees carries the company's name, and the product's line can be switched off` |
+
+## Language - `language.spec.ts`
+
+| # | Hand-over | Followed to | Test |
+|---|---|---|---|
 | U36 | Admin switches the instance to "du"; a person chose "Sie" | a visitor's German sign-in page says "Ihr Passwort" before and "Dein Passwort" after the switch; the person who picked Deutsch (Sie) in her account still reads "Sie" on her page after a reload, and the mail about a share sent to her says "hat Ihnen" |
 
 ## Who sees what - `visibility.spec.ts`

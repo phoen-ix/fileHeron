@@ -294,7 +294,7 @@ test('U6 a disabled account is signed out and refused, and signs in again once r
   await page.goto('/inbox');
   await expect(page).toHaveURL(/\/login/);
   await tryToSignIn(page, person.email, person.password);
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('This account has been disabled. Contact an administrator.');
   await expect(page).toHaveURL(/\/login/);
 
   await adminPage.getByLabel('Disabled (revoke all sessions)').uncheck();
@@ -443,7 +443,7 @@ test('U10 an erased person can no longer sign in, and what they sent is gone for
   await expect(toast(adminPage, 'User erased')).toBeVisible();
 
   await tryToSignIn(page, sender.email, sender.password);
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText(WRONG);
   await expect(page).toHaveURL(/\/login/);
 
   // The recipient's copy: off the list of what they can still use; under

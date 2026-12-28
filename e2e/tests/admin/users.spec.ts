@@ -51,7 +51,8 @@ test.describe('invites', () => {
     await page.getByRole('textbox', { name: /^Email/ }).fill(existing.email);
     await page.getByRole('textbox', { name: /^Display name/ }).fill('Duplicate');
     await page.getByRole('button', { name: 'Send invite' }).click();
-    await expect(page.locator('.invite-form [role="alert"]')).toBeVisible();
+    await expect(page.locator('.invite-form [role="alert"]')).toHaveText('An account already exists for this email.');
+    await expect(inviteRow(page, existing.email)).toHaveCount(0);
   });
 
   test('cancel closes the invite form without inviting', async ({ admin: page }) => {
@@ -179,7 +180,7 @@ test.describe('a user page', () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: u.email, password: u.password }),
     });
-    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect([r.status, ((await r.json()) as { code: string }).code]).toEqual([403, 'ACCOUNT_DISABLED']);
     // Re-enable.
     await page.getByLabel('Disabled (revoke all sessions)').uncheck();
     await page.getByRole('button', { name: 'Save' }).click();

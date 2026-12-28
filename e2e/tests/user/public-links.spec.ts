@@ -119,9 +119,7 @@ test('an exhausted link, an ended share and an unknown token each say so', async
   ).toBeVisible();
 
   await page.goto(new URL(ended.linkUrl!).pathname);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    /This share has expired\.|This share is no longer active\.|This link has been revoked\./,
-  );
+  await expect(page.getByRole('heading', { level: 1, name: 'This share is no longer active.' })).toBeVisible();
 
   await page.goto('/d/this-token-does-not-exist');
   await expect(page.getByRole('heading', { level: 1, name: 'This link is invalid.' })).toBeVisible();

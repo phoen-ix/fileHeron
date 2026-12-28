@@ -74,14 +74,15 @@ test('the allowlist takes an entry directly; a non-global address cannot be bloc
   await expect(toast(page, `${ip} will never be blocked.`)).toBeVisible();
   const allow = await api<{ entries: string[] }>('/api/admin/scan-guard/allowlist');
   expect(JSON.stringify(allow)).toContain(ip);
-  await api('/api/admin/scan-guard/allowlist', {
+  const left = await api<{ entries: unknown[] }>(`/api/admin/scan-guard/allowlist?entry=${encodeURIComponent(ip)}`, {
     method: 'DELETE',
-    body: JSON.stringify({ entry: ip }),
-  }).catch(() => undefined);
+  });
+  expect(JSON.stringify(left)).not.toContain(ip);
 
   await block(page, '10.1.2.3', 'private');
-  await confirm(page).catch(() => undefined);
-  await expect(page.locator('.toast[data-tone="error"], .block-form [role="alert"]').first()).toBeVisible();
+  await confirm(page);
+  await expect(toast(page, 'Only globally routable addresses can be blocked.')).toHaveAttribute('data-tone', 'error');
+  await expect(page.locator('tbody tr', { hasText: '10.1.2.3' })).toHaveCount(0);
 });
 
 test('release all lifts every block in force', async ({ admin: page }) => {
@@ -101,11 +102,21 @@ test('release all lifts every block in force', async ({ admin: page }) => {
   await expect(page.getByRole('combobox', { name: 'Status' })).toHaveValue('all');
 });
 
-test('the watchlist explains why it is empty', async ({ admin: page }) => {
-  await page.goto('/admin/ip-blocks');
-  await expect(
-    page
-      .getByText('The watchlist is turned off in the scan-guard settings.')
-      .or(page.getByText('Nothing is being watched right now.')),
-  ).toBeVisible();
+test('the watchlist says whether it is switched off or just empty', async ({ admin: page }) => {
+  const before = await api<Record<string, unknown>>('/api/admin/scan-guard');
+  const watchlist = (on: boolean) =>
+    api('/api/admin/scan-guard', { method: 'PUT', body: JSON.stringify({ ...before, watchlist: on }) });
+  try {
+    await watchlist(false);
+    await page.goto('/admin/ip-blocks');
+    await expect(page.getByText('The watchlist is turned off in the scan-guard settings.')).toBeVisible();
+    await expect(page.getByText('Nothing is being watched right now.')).toHaveCount(0);
+
+    await watchlist(true);
+    await page.reload();
+    await expect(page.getByText('Nothing is being watched right now.')).toBeVisible();
+    await expect(page.getByText('The watchlist is turned off in the scan-guard settings.')).toHaveCount(0);
+  } finally {
+    await api('/api/admin/scan-guard', { method: 'PUT', body: JSON.stringify(before) });
+  }
 });

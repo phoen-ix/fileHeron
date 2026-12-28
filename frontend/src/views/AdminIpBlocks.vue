@@ -395,7 +395,7 @@ onMounted(() => {
       <p v-if="!watchEnabled" class="fh-field-help">
         {{ t('admin_ip_blocks.watch_disabled') }}
       </p>
-      <p v-else-if="!watchAvailable" class="fh-notice" data-tone="warning">
+      <p v-else-if="!watchAvailable" class="fh-notice" data-tone="warn">
         {{ t('admin_ip_blocks.watch_unavailable') }}
       </p>
       <p v-else-if="!watchRows.length" class="fh-field-help">
@@ -616,7 +616,7 @@ onMounted(() => {
 
       <template v-if="allowInvalid.length">
         <h3 class="sec-h3">{{ t('admin_ip_blocks.allowlist_invalid_title') }}</h3>
-        <p class="fh-notice" data-tone="warning">
+        <p class="fh-notice" data-tone="warn">
           {{ t('admin_ip_blocks.allowlist_invalid_help') }}
         </p>
         <ul class="allow-list">

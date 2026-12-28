@@ -678,7 +678,12 @@
     "run_queued": "{name} queued",
     "disabled": "disabled",
     "alert_on_failure": "Email admins on failure",
-    "testing_cap": "On the testing channel this check runs at least every {n} minutes; the schedule above applies again on stable."
+    "testing_cap": "On the testing channel this check runs at least every {n} minutes; the schedule above applies again on stable.",
+    "status": {
+      "running": "Running",
+      "success": "Succeeded",
+      "failure": "Failed"
+    }
   },
   "admin_system": {
     "sub": "Live status, recent cron runs, and operational alerts.",
@@ -791,7 +796,13 @@
       "worker_never": "No sign of life on record. While it is down no mail is sent, uploads wait for their virus scan and no scheduled task runs.",
       "checked": "checked {when}",
       "rerun": "Re-run",
-      "rerun_done": "Live checks refreshed."
+      "rerun_done": "Live checks refreshed.",
+      "status": {
+        "ok": "OK",
+        "down": "Down",
+        "skipped": "Skipped",
+        "unknown": "Unknown"
+      }
     },
     "counters": {
       "cron_failures_24h": "Cron failures (24h)",
@@ -2073,6 +2084,11 @@
       "secret_created": "Secret sent",
       "secret_viewed": "Secret viewed",
       "secret_burned": "Secret used up"
+    },
+    "delivery_status": {
+      "pending": "Pending",
+      "sent": "Delivered",
+      "failed": "Failed"
     }
   },
   "admin_analytics": {

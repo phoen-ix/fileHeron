@@ -206,7 +206,7 @@ async function onImport(password: string) {
         </label>
       </fieldset>
 
-      <div v-if="secretMode === 'passphrase'" class="fh-notice" data-tone="warning">
+      <div v-if="secretMode === 'passphrase'" class="fh-notice" data-tone="warn">
         {{ t('admin_backup.plaintext_warning') }}
       </div>
 
@@ -229,7 +229,7 @@ async function onImport(password: string) {
     <!-- IMPORT --------------------------------------------------------- -->
     <section class="card">
       <h2 class="sec-h2">{{ t('admin_backup.import_title') }}</h2>
-      <div class="fh-notice" data-tone="warning">{{ t('admin_backup.import_warning') }}</div>
+      <div class="fh-notice" data-tone="warn">{{ t('admin_backup.import_warning') }}</div>
 
       <fieldset class="group">
         <legend>{{ t('admin_backup.import_file_label') }}</legend>
@@ -265,7 +265,7 @@ async function onImport(password: string) {
           {{ preview.dry_run ? t('admin_backup.preview_heading') : t('admin_backup.result_heading') }}
         </h3>
 
-        <div v-if="preview.version_warning" class="fh-notice" data-tone="warning">
+        <div v-if="preview.version_warning" class="fh-notice" data-tone="warn">
           {{ preview.version_warning }}
         </div>
 
@@ -339,7 +339,7 @@ async function onImport(password: string) {
           </li>
         </ul>
 
-        <div v-if="preview.warnings.length" class="fh-notice" data-tone="warning">
+        <div v-if="preview.warnings.length" class="fh-notice" data-tone="warn">
           <ul class="sum-list">
             <li v-for="(w, i) in preview.warnings" :key="i">{{ w }}</li>
           </ul>

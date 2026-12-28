@@ -85,7 +85,7 @@ onMounted(load);
   <div class="msg-page" data-density="operator">
     <AdminPageHeader hide-title :back-to="{ name: 'admin-inbox' }" />
 
-    <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="danger">{{ errorMsg }}</div>
+    <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="error">{{ errorMsg }}</div>
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
 
     <article v-else-if="msg" class="msg">

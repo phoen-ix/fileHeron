@@ -141,7 +141,7 @@ async function onRun(it: CronScheduleItem) {
 }
 
 function statusTone(it: CronScheduleItem): string {
-  if (it.last_status === 'success') return 'ok';
+  if (it.last_status === 'success') return 'active';
   if (it.last_status === 'running') return 'warn';
   if (it.last_status === 'failure') return 'danger';
   return '';
@@ -177,7 +177,7 @@ onBeforeUnmount(() => {
     <AdminPageHeader />
     <p class="fh-field-help intro">{{ t('admin_scheduled_tasks.intro', { tz: siteTz }) }}</p>
 
-    <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="danger">{{ errorMsg }}</div>
+    <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="error">{{ errorMsg }}</div>
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
 
     <template v-else>
@@ -259,7 +259,9 @@ onBeforeUnmount(() => {
                   </p>
                 </td>
                 <td class="status-cell">
-                  <span v-if="it.last_status" class="fh-pill" :data-tone="statusTone(it)">{{ it.last_status }}</span>
+                  <span v-if="it.last_status" class="fh-pill" :data-state="statusTone(it)">{{
+                    t(`admin_scheduled_tasks.status.${it.last_status}`)
+                  }}</span>
                   <span v-else class="muted">-</span>
                   <span class="counts fh-mono">
                     <span class="ok">{{ it.last_24h.success }}</span>

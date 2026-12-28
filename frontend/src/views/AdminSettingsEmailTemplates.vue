@@ -293,7 +293,7 @@ onBeforeRouteLeave(async () => {
           </button>
         </div>
 
-        <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="danger">{{ errorMsg }}</div>
+        <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="error">{{ errorMsg }}</div>
 
         <div v-if="detailLoading" class="loading">{{ t('common.loading') }}</div>
 

@@ -247,7 +247,7 @@ onMounted(load);
             <td class="numeric fh-mono">{{ formatBytes(it.size_bytes) }}</td>
             <td>
               <span class="fh-pill" :data-state="pillForFileState(it.state)">
-                {{ it.state }}
+                {{ t(`files.state.${it.state}`) }}
               </span>
               <span v-if="it.is_orphaned" class="fh-pill orphan-badge" data-state="warn">
                 {{ t('admin_file_history.orphaned_badge') }}

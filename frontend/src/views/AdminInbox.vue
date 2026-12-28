@@ -115,7 +115,7 @@ onMounted(load);
       </select>
     </div>
 
-    <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="danger">{{ errorMsg }}</div>
+    <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="error">{{ errorMsg }}</div>
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
     <p v-else-if="!items.length" class="empty">{{ t('admin_inbox.empty') }}</p>
 

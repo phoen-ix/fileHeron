@@ -209,7 +209,7 @@ async function onExport() {
         <h2 class="card-h2">{{ t('admin_analytics.file_states') }}</h2>
         <ul class="state-list">
           <li v-for="s in fileStates" :key="s.state">
-            <span class="state-name fh-mono">{{ s.state }}</span>
+            <span class="state-name fh-mono">{{ t(`files.state.${s.state}`) }}</span>
             <span class="state-track">
               <span class="state-fill" :style="{ width: (s.count / fileStateMax) * 100 + '%' }" />
             </span>

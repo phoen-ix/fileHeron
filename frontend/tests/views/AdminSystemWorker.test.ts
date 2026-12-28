@@ -99,7 +99,7 @@ describe('AdminSystem - the background worker', () => {
   it('shows a running worker like the other checks, with nothing to add', async () => {
     const w = await page({ status: 'ok', error_type: null, last_seen: '2026-12-13T07:41:00' });
     const pill = w.get('[data-testid="live-worker"]');
-    expect(pill.text()).toBe('ok');
+    expect(pill.text()).toBe('OK');
     expect(pill.classes()).toContain('ok');
     expect(w.text()).toContain(en.admin_system.live.worker);
     expect(w.find('[data-testid="live-worker-down"]').exists()).toBe(false);

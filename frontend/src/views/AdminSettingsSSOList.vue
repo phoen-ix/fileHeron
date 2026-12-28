@@ -81,7 +81,7 @@ onMounted(load);
               <span class="fh-pill" :data-state="p.preset">{{ p.preset }}</span>
             </td>
             <td>
-              <span v-if="!p.client_secret_set" class="fh-pill" data-state="warning">
+              <span v-if="!p.client_secret_set" class="fh-pill" data-state="warn">
                 {{ t('admin_sso_list.status.no_secret') }}
               </span>
               <span v-else-if="p.enabled" class="fh-pill" data-state="active">

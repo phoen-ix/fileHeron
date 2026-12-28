@@ -419,6 +419,16 @@ hr {
   border-left-color: var(--fh-success);
 }
 
+/* A warning. 21 notices asked for `warn` or `warning` and five error messages
+   for `danger`, none of which had a rule, so each rendered as a plain note;
+   the tones are error, warn, success and accent, and `info` / `muted` are the
+   plain box (pinned by backend/tests/test_frontend_notice_tones.py). */
+.fh-notice[data-tone='warn'] {
+  border-left-color: var(--fh-warning);
+  background: var(--fh-accent-soft);
+  color: var(--fh-ink);
+}
+
 .fh-notice[data-tone='accent'] {
   border-left-color: var(--fh-accent);
   background: var(--fh-accent-soft);

@@ -435,6 +435,12 @@ const workerDownLine = computed(() => {
     : t('admin_system.live.worker_never');
 });
 
+// The word for a check's result; a value this page does not know stays as sent.
+function liveStatus(s: string): string {
+  const key = `admin_system.live.status.${s}`;
+  return te(key) ? t(key) : s;
+}
+
 function statusClass(s: string): string {
   if (s === 'ok') return 'pill ok';
   if (s === 'skipped') return 'pill warn';
@@ -648,7 +654,7 @@ const headlineFailures = computed(() => {
               {{ t('admin_system.update.job.backup_dir', { dir: activeJob.backup_dir }) }}
             </span>
           </div>
-          <div v-if="activeJob.warnings?.length" class="fh-notice job-warnings" data-tone="warning">
+          <div v-if="activeJob.warnings?.length" class="fh-notice job-warnings" data-tone="warn">
             <strong>{{ t('admin_system.update.job.warnings') }}</strong>
             <ul>
               <li v-for="(w, i) in activeJob.warnings" :key="i">{{ w }}</li>
@@ -680,23 +686,23 @@ const headlineFailures = computed(() => {
         <dl class="kv-grid">
           <dt>{{ t('admin_system.live.db') }}</dt>
           <dd>
-            <span :class="statusClass(status.live.db.status)">{{ status.live.db.status }}</span>
+            <span :class="statusClass(status.live.db.status)">{{ liveStatus(status.live.db.status) }}</span>
             <span v-if="status.live.db.error_type" class="error-line">{{ status.live.db.error_type }}</span>
           </dd>
           <dt>{{ t('admin_system.live.redis') }}</dt>
           <dd>
-            <span :class="statusClass(status.live.redis.status)">{{ status.live.redis.status }}</span>
+            <span :class="statusClass(status.live.redis.status)">{{ liveStatus(status.live.redis.status) }}</span>
             <span v-if="status.live.redis.error_type" class="error-line">{{ status.live.redis.error_type }}</span>
           </dd>
           <dt>{{ t('admin_system.live.av') }}</dt>
           <dd>
-            <span :class="statusClass(status.live.av.status)">{{ status.live.av.status }}</span>
+            <span :class="statusClass(status.live.av.status)">{{ liveStatus(status.live.av.status) }}</span>
             <span v-if="status.live.av.error_type" class="error-line">{{ status.live.av.error_type }}</span>
           </dd>
           <dt>{{ t('admin_system.live.worker') }}</dt>
           <dd>
             <span :class="statusClass(status.live.worker.status)" data-testid="live-worker">
-              {{ status.live.worker.status }}
+              {{ liveStatus(status.live.worker.status) }}
             </span>
             <span v-if="status.live.worker.error_type" class="error-line">{{ status.live.worker.error_type }}</span>
             <span v-else-if="workerDownLine" class="error-line" data-testid="live-worker-down">
@@ -804,11 +810,11 @@ const headlineFailures = computed(() => {
         <div
           v-if="confirming === 'rollback' && updaterStatus?.rollback_alembic_head_known === false"
           class="fh-notice"
-          data-tone="warning"
+          data-tone="warn"
         >
           {{ t('admin_system.update.rollback_head_unknown_confirm') }}
         </div>
-        <div v-if="confirming === 'update' && activeTransfers > 0" class="fh-notice" data-tone="warning">
+        <div v-if="confirming === 'update' && activeTransfers > 0" class="fh-notice" data-tone="warn">
           {{
             t('admin_system.update.postpone.active_notice', {
               up: transferActivity?.active_uploads ?? 0,

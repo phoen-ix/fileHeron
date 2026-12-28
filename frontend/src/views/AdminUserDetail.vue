@@ -683,7 +683,9 @@ onMounted(load);
             <span class="file-name">{{ f.filename }}</span>
             <span class="fh-mono file-meta">
               <span>{{ formatBytes(f.size_bytes) }}</span>
-              <span class="fh-pill" :data-state="f.state === 'clean' ? 'active' : 'warn'">{{ f.state }}</span>
+              <span class="fh-pill" :data-state="f.state === 'clean' ? 'active' : 'warn'">{{
+                t(`files.state.${f.state}`)
+              }}</span>
               <span v-if="f.share_subject">{{ f.share_subject }}</span>
             </span>
           </div>
@@ -726,7 +728,7 @@ onMounted(load);
               <span
                 class="fh-pill"
                 :data-state="m.status === 'sent' ? 'active' : m.status === 'queued' ? 'warn' : 'danger'"
-                >{{ m.status }}</span
+                >{{ t(`admin_mail.status.${m.status}`) }}</span
               >
               <span>{{ m.category }}</span>
             </span>

@@ -245,7 +245,7 @@ function submit() {
         </fieldset>
       </template>
 
-      <div v-if="validationError" class="fh-notice" data-tone="warning">{{ validationError }}</div>
+      <div v-if="validationError" class="fh-notice" data-tone="warn">{{ validationError }}</div>
       <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="error">{{ errorMsg }}</div>
 
       <div class="actions">

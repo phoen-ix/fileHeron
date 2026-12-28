@@ -678,7 +678,12 @@
     "run_queued": "{name} eingereiht",
     "disabled": "deaktiviert",
     "alert_on_failure": "Administratoren bei Fehler benachrichtigen",
-    "testing_cap": "Im Testing-Kanal läuft diese Prüfung mindestens alle {n} Minuten; auf Stable gilt wieder der Zeitplan oben."
+    "testing_cap": "Im Testing-Kanal läuft diese Prüfung mindestens alle {n} Minuten; auf Stable gilt wieder der Zeitplan oben.",
+    "status": {
+      "running": "Läuft",
+      "success": "Erfolgreich",
+      "failure": "Fehlgeschlagen"
+    }
   },
   "admin_system": {
     "sub": "Live-Status, letzte Cron-Läufe und Betriebs-Alarme.",
@@ -791,7 +796,13 @@
       "worker_never": "Bisher kein Lebenszeichen. Solange er steht, werden keine E-Mails versendet, Uploads warten auf ihren Virenscan und keine geplante Aufgabe läuft.",
       "checked": "geprüft {when}",
       "rerun": "Erneut prüfen",
-      "rerun_done": "Live-Prüfungen aktualisiert."
+      "rerun_done": "Live-Prüfungen aktualisiert.",
+      "status": {
+        "ok": "OK",
+        "down": "Ausgefallen",
+        "skipped": "Übersprungen",
+        "unknown": "Unbekannt"
+      }
     },
     "counters": {
       "cron_failures_24h": "Cron-Fehler (24h)",
@@ -2073,6 +2084,11 @@
       "secret_created": "Geheimnis gesendet",
       "secret_viewed": "Geheimnis angesehen",
       "secret_burned": "Geheimnis aufgebraucht"
+    },
+    "delivery_status": {
+      "pending": "Ausstehend",
+      "sent": "Zugestellt",
+      "failed": "Fehlgeschlagen"
     }
   },
   "admin_analytics": {

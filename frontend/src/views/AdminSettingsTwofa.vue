@@ -121,7 +121,7 @@ const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
           <span>{{ t('admin_twofa_policy.passkey_label') }}</span>
         </label>
         <p class="fh-field-help">{{ t('admin_twofa_policy.passkey_help') }}</p>
-        <div v-if="passkeySignin" class="fh-notice" data-tone="warning">
+        <div v-if="passkeySignin" class="fh-notice" data-tone="warn">
           {{ t('admin_twofa_policy.passkey_desktop_warning') }}
         </div>
       </fieldset>

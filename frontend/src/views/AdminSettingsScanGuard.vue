@@ -156,7 +156,7 @@ function submit() {
           >
         </label>
         <!-- The false-positive warning belongs next to the switch, not in a doc. -->
-        <p class="fh-notice" data-tone="warning">{{ t('admin_scan_guard.api_404_help') }}</p>
+        <p class="fh-notice" data-tone="warn">{{ t('admin_scan_guard.api_404_help') }}</p>
 
         <label class="toggle">
           <input v-model="signalAuthFailure" type="checkbox" />
@@ -219,7 +219,7 @@ function submit() {
             ><strong>{{ t('admin_scan_guard.network_label') }}</strong></span
           >
         </label>
-        <p class="fh-notice" data-tone="warning">{{ t('admin_scan_guard.network_help') }}</p>
+        <p class="fh-notice" data-tone="warn">{{ t('admin_scan_guard.network_help') }}</p>
         <template v-if="networkEscalation">
           <label class="num-field">
             <span>{{ t('admin_scan_guard.network_threshold_label') }}</span>
@@ -235,7 +235,7 @@ function submit() {
           </label>
           <!-- The tenancy reality, not "one site". Widening this is the single
                most collateral-prone control on the page. -->
-          <p class="fh-notice" data-tone="warning">{{ t('admin_scan_guard.v6_prefix_help') }}</p>
+          <p class="fh-notice" data-tone="warn">{{ t('admin_scan_guard.v6_prefix_help') }}</p>
         </template>
       </fieldset>
 
@@ -271,7 +271,7 @@ function submit() {
         </label>
       </fieldset>
 
-      <div v-if="validationError" class="fh-notice" data-tone="warning">
+      <div v-if="validationError" class="fh-notice" data-tone="warn">
         {{ validationError }}
       </div>
       <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="error">

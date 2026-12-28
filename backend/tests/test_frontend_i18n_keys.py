@@ -170,6 +170,9 @@ DYNAMIC_PREFIXES = (
     "admin_error_log.source.",  # per error source
     "admin_mail.status.",  # per mail status
     "admin_scheduled_tasks.group.",  # per cron group
+    "admin_scheduled_tasks.status.",  # per last run status
+    "admin_webhooks.delivery_status.",  # per delivery status
+    "admin_system.live.status.",  # per live check result (AdminSystem liveStatus)
     "notif_prefs.channel.",  # per channel
     "password_strength.",  # per strength label
     "admin_inbox.tag_",  # per classification

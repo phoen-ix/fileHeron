@@ -231,7 +231,7 @@ describe('AdminScheduledTasks - live status', () => {
 
     expect(value(w, 'input[type="number"]')).toBe('30');
     expect(value(w, 'input[type="time"]')).toBe('03:10');
-    expect(pills(w)).toEqual(['running', 'success']);
+    expect(pills(w)).toEqual(['Running', 'Succeeded']);
   });
 
   it("Run now's refresh keeps another row's unsaved edit", async () => {
@@ -247,7 +247,7 @@ describe('AdminScheduledTasks - live status', () => {
 
     expect(getCrons).toHaveBeenCalledTimes(2);
     expect(value(w, 'input[type="time"]')).toBe('04:15');
-    expect(pills(w)).toEqual(['running']);
+    expect(pills(w)).toEqual(['Running']);
   });
 
   it('a saved row follows the server again', async () => {
@@ -303,7 +303,7 @@ describe('AdminScheduledTasks - live status', () => {
     await flushPromises();
     answers[0](server((l) => (l.items[0].last_status = 'running')));
     await flushPromises();
-    expect(pills(w)).toEqual(['failure']);
+    expect(pills(w)).toEqual(['Failed']);
   });
 
   // The snapshot was taken after v-model had already written the edit into the

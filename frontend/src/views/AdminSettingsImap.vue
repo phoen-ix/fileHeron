@@ -185,7 +185,7 @@ onMounted(load);
         </span>
       </label>
 
-      <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="danger">{{ errorMsg }}</div>
+      <div v-if="errorMsg" class="fh-notice" role="alert" data-tone="error">{{ errorMsg }}</div>
 
       <h2 class="form-h2">{{ t('admin_imap.connection') }}</h2>
 
@@ -295,7 +295,7 @@ onMounted(load);
         </button>
       </div>
 
-      <div v-if="testResult" class="fh-notice" :data-tone="testResult.ok ? 'success' : 'danger'">
+      <div v-if="testResult" class="fh-notice" :data-tone="testResult.ok ? 'success' : 'error'">
         <strong>{{ testResult.ok ? t('admin_imap.test_ok') : t('admin_imap.test_fail') }}</strong>
         <template v-if="testResult.ok">
           <span> - {{ t('admin_imap.folders') }}: {{ testResult.folders.join(', ') }}</span>

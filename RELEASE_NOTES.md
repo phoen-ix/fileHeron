@@ -1,3 +1,36 @@
+# file:Heron v2.45.1
+
+**From reading every test.** Admin pages no longer carry English sentences the
+server wrote, the product's name is spelt one way, and a connection test's
+result is read out. Nothing changes in how file:Heron works.
+
+**Fixed**
+
+- **English sentences from the server on German admin pages.** File history
+  and Quarantine printed who a file went to as the server worded it ("Anna
+  (client), Team (group), +2 more"), the Email templates page listed every
+  placeholder's name and help in English, and the hint under a failed mail
+  test was English too. Each is worded in the admin's language, "Sie" or "du".
+- **The product was called "fileHeron" in a dozen texts**, among them the
+  setup wizard's welcome, the single sign-on messages and the update notice,
+  beside 13 that said "file:Heron". All say file:Heron.
+- **A connection test's result was not read out.** "Test connection" for
+  outgoing mail, inbound mail and a single sign-on provider showed its result
+  in a coloured box that a screen reader did not announce.
+- **Texts sent admins to pages that do not exist.** "Set one under Admin >
+  Settings > Email" is now "Email & notifications > Outgoing mail (SMTP)", and
+  the question before "Sign out all other sessions" names the section "API
+  tokens" (it said "Connected API clients").
+
+**Upgrading**
+
+- A patch release: automatic updates install it. No migration, no default
+  change; `docker-compose.yml` is unchanged.
+- For API users: each file in `GET /api/admin/files` carries `recipients`
+  (the first person and their role, the first group, how many more) beside the
+  English `recipients_summary`, which stays.
+- No desktop client release.
+
 # file:Heron v2.45.0
 
 **From reading every page and mail line by line.** Nothing new to learn: pages

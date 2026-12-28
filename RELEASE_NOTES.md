@@ -1,3 +1,59 @@
+# file:Heron v2.45.0
+
+**From reading every page and mail line by line.** Nothing new to learn: pages
+that looked unfinished or showed internal words are put right, mails say sizes
+in words a reader uses, and a first install that was interrupted can be started
+again.
+
+**Fixed**
+
+- **A person's role and other states were shown as English code words.** Beside
+  a name the pages printed `client`, `employee`, `admin` as stored, the role and
+  file-state pick lists offered those words, the user pages said "2FA on", and
+  the status of a scheduled task, a live check, a webhook delivery or a file
+  read `success`, `ok`, `sent`, `ready_unscanned`. They show the translated
+  word ("Kunde", "Mitarbeiter", "Erfolgreich", "Wird geprüft").
+- **Warnings and some error messages looked like plain notes.** 21 warnings,
+  among them the one that approving a share also publishes its public link and
+  the one before importing a configuration backup, and the error messages on
+  five admin pages were drawn as a grey box. Warnings are amber and errors red
+  on every page; the badge for a task's last run is green, amber or red.
+- **Three admin pages drew their fields and tables with the browser's
+  defaults.** Blocked sources, Errors & alerts and the scan guard rules use the
+  same fields as every other form; the admin inbox, the watch list and the list
+  of blocks are tables with spacing and row lines. The backup import's Preview
+  button no longer looks like the main action, and Delete on a mailed-in
+  message is red.
+- **Sortable columns were not announced to screen readers** on File history and
+  Sessions: nine column headers were built as buttons, so neither the column's
+  name nor its sort direction was read out. Two form labels that labelled
+  nothing (language on the invitation page, the expiry presets) name their
+  group of buttons.
+- **A file's size in the "downloaded from your public link" mail was a bare
+  number of bytes.** It reads "46 MB", written the reader's way, also where an
+  admin changed the mail's text.
+- **The mail about a new version named a page by its address** and had no
+  button to it. It has one, to Status & updates.
+- **Three English mail wordings.** The mail to the person who sent an
+  invitation says that the invitation was accepted (it read like a stranger
+  had registered); the reminder before a share expires says that the files are
+  then deleted for good.
+- **A first install interrupted while the database was being set up could not
+  be started again.** Each later start failed with "Table 'users' already
+  exists", and the only way out was to delete the database. The 21 oldest
+  upgrade steps now ask before they create a table, an index or a column, like
+  all later ones. An existing install is not affected.
+
+**Upgrading**
+
+- One database migration removes the unused column `groups.is_company_inbox`
+  and its index, as announced with v2.44.0. It takes no time. A Rollback to
+  v2.44.0 works: that release no longer reads the column.
+- Nothing to do on the host. `docker-compose.yml` is unchanged.
+- If a mail filter or a script reads the German or English wording of the
+  status words above from a page, it needs the new words. The API is unchanged:
+  it still answers the stored values.
+
 # file:Heron v2.44.0
 
 **Large installs and housekeeping.** The admin pages cope with hundreds of

@@ -153,11 +153,13 @@ def test_the_previous_release_can_still_create_a_group_after_the_uploads_switch_
                     "('rollback-group@test.invalid', 'x', 'Rollback', 'admin', 0, 1, 'en', NOW())"
                 )
             )
-            # The statement the v2.40.0 model emits.
+            # A statement that does not name `members_see_uploads`, as a release
+            # from before that column emits (without the inbox column, which
+            # `202612280003` has dropped since).
             conn.execute(
                 sa.text(
-                    "INSERT INTO `groups` (name, name_normalized, description, is_company_inbox, "
-                    "created_by_id, created_at) SELECT 'Made by v2.40', 'made by v2.40', NULL, 0, id, NOW() "
+                    "INSERT INTO `groups` (name, name_normalized, description, "
+                    "created_by_id, created_at) SELECT 'Made by v2.40', 'made by v2.40', NULL, id, NOW() "
                     "FROM users WHERE email = 'rollback-group@test.invalid'"
                 )
             )
@@ -176,12 +178,11 @@ def test_the_previous_release_can_still_create_a_group_after_the_uploads_switch_
 
 
 @_SKIP
-def test_a_group_is_created_with_and_without_the_retired_inbox_column_named():
-    """`groups.is_company_inbox` leaves in two steps (migration `202612280002`).
-    This release's model no longer maps the column, so its INSERT does not name
-    it - the column is NOT NULL and needs the server default the migration
-    gives it. The previous release, which a Rollback starts on this schema,
-    still names it and still reads it: both must work."""
+def test_the_retired_inbox_column_is_gone_and_the_previous_release_still_creates_a_group():
+    """`groups.is_company_inbox` left in two steps: `202612280002` stopped the
+    model writing it and gave it a server default, `202612280003` drops the
+    column and its index. The release a Rollback starts on this schema is the
+    one from between the two: its INSERT does not name the column."""
     import sqlalchemy as sa
     from alembic.command import upgrade
     from alembic.config import Config
@@ -192,6 +193,9 @@ def test_a_group_is_created_with_and_without_the_retired_inbox_column_named():
     upgrade(cfg, "head")
     engine = sa.create_engine(settings.database_url)
     try:
+        insp = sa.inspect(engine)
+        assert "is_company_inbox" not in {c["name"] for c in insp.get_columns("groups")}
+        assert "ix_groups_is_company_inbox" not in {i["name"] for i in insp.get_indexes("groups")}
         with engine.begin() as conn:
             conn.execute(
                 sa.text(
@@ -200,33 +204,22 @@ def test_a_group_is_created_with_and_without_the_retired_inbox_column_named():
                     "('inbox-column@test.invalid', 'x', 'Inbox', 'admin', 0, 1, 'en', NOW())"
                 )
             )
-            # What this release's model emits: the column is not named.
-            conn.execute(
-                sa.text(
-                    "INSERT INTO `groups` (name, name_normalized, description, members_see_uploads, "
-                    "created_by_id, created_at) SELECT 'Made now', 'made now', NULL, 0, id, NOW() "
-                    "FROM users WHERE email = 'inbox-column@test.invalid'"
-                )
-            )
             # What the previous release's model emits after a Rollback.
             conn.execute(
                 sa.text(
-                    "INSERT INTO `groups` (name, name_normalized, description, is_company_inbox, "
-                    "members_see_uploads, created_by_id, created_at) SELECT 'Made by v2.43', 'made by v2.43', "
-                    "NULL, 0, 0, id, NOW() FROM users WHERE email = 'inbox-column@test.invalid'"
+                    "INSERT INTO `groups` (name, name_normalized, description, members_see_uploads, "
+                    "created_by_id, created_at) SELECT 'Made by v2.44', 'made by v2.44', NULL, 0, id, NOW() "
+                    "FROM users WHERE email = 'inbox-column@test.invalid'"
                 )
             )
         with engine.connect() as conn:
-            rows = conn.execute(
-                sa.text(
-                    "SELECT name_normalized, is_company_inbox FROM `groups` "
-                    "WHERE name_normalized IN ('made now', 'made by v2.43') ORDER BY name_normalized"
-                )
-            ).all()
-        assert [tuple(r) for r in rows] == [("made by v2.43", 0), ("made now", 0)]
+            made = conn.execute(
+                sa.text("SELECT COUNT(*) FROM `groups` WHERE name_normalized = 'made by v2.44'")
+            ).scalar()
+        assert made == 1
     finally:
         with engine.begin() as conn:
-            conn.execute(sa.text("DELETE FROM `groups` WHERE name_normalized IN ('made now', 'made by v2.43')"))
+            conn.execute(sa.text("DELETE FROM `groups` WHERE name_normalized = 'made by v2.44'"))
             conn.execute(sa.text("DELETE FROM users WHERE email = 'inbox-column@test.invalid'"))
         engine.dispose()
 
@@ -359,7 +352,7 @@ _STRUCTURAL_OPS = frozenset({"add_table", "remove_table", "add_column", "remove_
 # schema and that release still reads it. The first release stops mapping it
 # (and lists it here); the next drops it - and must delete its line, or the
 # stale-entry check below fails.
-_RETIRING_COLUMNS = frozenset({("groups", "is_company_inbox")})
+_RETIRING_COLUMNS: frozenset[tuple[str, str]] = frozenset()
 
 
 @_SKIP

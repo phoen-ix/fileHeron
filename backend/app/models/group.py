@@ -4,13 +4,6 @@ Staff send to a group; everyone in it receives the share. A client addresses
 no group: a client's upload goes to the whole company. Whether the CLIENTS of a
 group also see each other's uploads is the group's `members_see_uploads`, off
 unless an admin turns it on.
-
-The table still has a column `is_company_inbox` that this model no longer maps:
-the mark decides nothing since v2.41.0. It leaves in two steps, because a
-Rollback starts the previous release on this schema and THAT release's model
-still reads and writes the column - migration `202612280002` gave it a server
-default so that an INSERT from here, which does not name it, is accepted, and
-the release after this one drops it.
 """
 
 from __future__ import annotations

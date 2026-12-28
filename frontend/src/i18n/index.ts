@@ -26,6 +26,9 @@ interface Language {
   /** How a date's month is written: 'short' gives "Dec 27, 2026", '2-digit'
    *  the all-numeric "27.12.2026" German uses in business letters. */
   month: 'short' | '2-digit';
+  /** What a search field's placeholder contains in this language: how the
+   *  "/" shortcut finds the page's search field. */
+  searchWord: string;
   messages: Messages;
   /** A language with two forms of address (German "Sie" / "du"): the informal
    *  wording as an overlay on `messages`, and what a picker calls the two. */
@@ -37,13 +40,14 @@ interface Language {
  *  language is one entry (and its file) - `docs/adding-a-language.md`. A
  *  language whose file is incomplete falls back to English text by text. */
 export const LANGUAGES: readonly Language[] = [
-  { code: 'en', name: 'English', short: 'EN', intl: 'en-US', month: 'short', messages: en },
+  { code: 'en', name: 'English', short: 'EN', intl: 'en-US', month: 'short', searchWord: 'search', messages: en },
   {
     code: 'de',
     name: 'Deutsch',
     short: 'DE',
     intl: 'de-DE',
     month: '2-digit',
+    searchWord: 'such',
     messages: de,
     informal: { overlay: deDu, formalName: 'Deutsch (Sie)', informalName: 'Deutsch (du)' },
   },

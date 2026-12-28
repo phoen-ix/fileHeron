@@ -8,7 +8,7 @@
     {{ ui.para("Hallo " ~ display_name ~ ",") }}
     {% call ui.para() %}Die E-Mail-Adresse deines {{ app_name }}-Kontos wurde {% if by_admin %}von einem Administrator {% endif %}geändert auf:{% endcall %}
     {% call ui.specs() %}
-      {{ ui.spec("neue Adresse", new_email) }}
+      {{ ui.spec("Neue Adresse", new_email) }}
     {% endcall %}
     {{ ui.para("Dein Konto meldet sich ab sofort mit dieser Adresse an, und alle angemeldeten Sitzungen wurden beendet. Eine Bestätigung von der neuen Adresse war nicht erforderlich.") }}
     {{ ui.note("Diese Nachricht ist ein Sicherheitsnachweis an deine bisherige Adresse.") }}
@@ -19,7 +19,7 @@
     {{ ui.para("Hallo " ~ display_name ~ ",") }}
     {% call ui.para() %}Es wurde gerade angefordert, die E-Mail-Adresse deines {{ app_name }}-Kontos zu ändern{% if by_admin %} (durch einen Administrator){% endif %}.{% endcall %}
     {% call ui.specs() %}
-      {{ ui.spec("angefragte Adresse", new_email) }}
+      {{ ui.spec("Angefragte Adresse", new_email) }}
     {% endcall %}
     {% call ui.para() %}Deine aktuelle Adresse funktioniert weiter, und die Änderung wird <strong>nicht</strong> wirksam, solange sie nicht von der neuen Adresse bestätigt wird.{% endcall %}
     {% if cancel_url %}{{ ui.button(cancel_url, "Änderung abbrechen") }}{% endif %}

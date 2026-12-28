@@ -15,7 +15,7 @@
     {%- if count %}{{ ui.spec("Anzahl", count) }}{% endif %}
     {%- if target_tag %}{{ ui.spec("Release", target_tag) }}{% endif %}
     {%- if via %}{{ ui.spec("Auslöser", via) }}{% endif %}
-    {%- if actor %}{{ ui.spec("durch", actor) }}{% endif %}
+    {%- if actor %}{{ ui.spec("Durch", actor) }}{% endif %}
     {%- if error %}{{ ui.spec("Fehler", error, wrap=true) }}{% endif %}
     {%- if detail %}{{ ui.spec("Detail", detail, wrap=true) }}{% endif %}
     {%- if at %}{{ ui.spec("Zeitpunkt", at|dt_locale(locale)) }}{% endif %}

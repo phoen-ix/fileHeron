@@ -11,12 +11,16 @@ import en from '@/i18n/locales/en.json';
 
 import NotificationItem from '@/components/NotificationItem.vue';
 
-function headline(payload: Record<string, unknown>, locale: 'en' | 'de' = 'en') {
+function headline(
+  payload: Record<string, unknown>,
+  locale: 'en' | 'de' = 'en',
+  category: 'share_rejected' | 'ops_alert' = 'share_rejected',
+) {
   setActivePinia(createPinia());
   const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages: { en, de } });
   const item = {
     id: 1,
-    category: 'share_rejected' as const,
+    category,
     payload,
     link_url: '/share/abc',
     created_at: new Date().toISOString(),
@@ -39,5 +43,20 @@ describe('NotificationItem share_rejected', () => {
 
   it('a share-level rejection (no outcome) keeps "Share rejected"', () => {
     expect(headline({ subject: 'Q4' })).toBe(en.notif_bell.headline.share_rejected.generic);
+  });
+});
+
+describe('NotificationItem ops_alert about a scheduled task', () => {
+  it('names the task by what it does, as the server worded it for this reader', () => {
+    const payload = { reason: 'cron_failed', job_name: 'expire_files', job_title: 'Abgelaufene Freigaben beenden' };
+    expect(headline(payload, 'de', 'ops_alert')).toBe(
+      'Die geplante Aufgabe „Abgelaufene Freigaben beenden“ ist fehlgeschlagen.',
+    );
+  });
+
+  it('falls back to the code name for a row written before tasks had names', () => {
+    expect(headline({ reason: 'cron_failed', job_name: 'expire_files' }, 'en', 'ops_alert')).toBe(
+      'The scheduled task “expire_files” failed.',
+    );
   });
 });

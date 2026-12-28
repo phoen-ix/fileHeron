@@ -7,7 +7,7 @@
   {{ ui.para("Guten Tag " ~ display_name ~ ",") }}
   {% call ui.para() %}{% if by_admin %}Ein Administrator hat eine Änderung der E-Mail-Adresse Ihres {{ app_name }}-Kontos auf diese Adresse angefordert.{% else %}Sie haben angefordert, die E-Mail-Adresse Ihres {{ app_name }}-Kontos auf diese Adresse zu ändern.{% endif %}{% endcall %}
   {% call ui.specs() %}
-    {{ ui.spec("neue Adresse", new_email) }}
+    {{ ui.spec("Neue Adresse", new_email) }}
   {% endcall %}
   {{ ui.button(confirm_url, "Adresse bestätigen", gap=24) }}
   {{ ui.note("Der Link ist 24 Stunden gültig und kann nur einmal verwendet werden. Ihre aktuelle E-Mail-Adresse funktioniert weiter, bis Sie bestätigen - es ändert sich nichts, solange dieser Link nicht angeklickt wird.", gap=0) }}

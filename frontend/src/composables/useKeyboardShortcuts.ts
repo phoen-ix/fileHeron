@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { LANGUAGES } from '@/i18n';
 import { useAuthStore } from '@/stores/auth';
 
 const SEQUENCE_TIMEOUT_MS = 800;
@@ -19,9 +20,9 @@ function focusFirstSearch(): boolean {
     'input[role="searchbox"]',
     'input[name="search"]',
     'input[name="q"]',
-    'input[placeholder*="search" i]',
-    'input[placeholder*="suchen" i]',
-    'input[placeholder*="search by" i]',
+    // "Search …" in every language of the app (i18n LANGUAGES) - the words
+    // were written out here for exactly two.
+    ...LANGUAGES.map((lang) => `input[placeholder*="${lang.searchWord}" i]`),
   ];
   for (const sel of candidates) {
     const el = document.querySelector<HTMLInputElement>(sel);

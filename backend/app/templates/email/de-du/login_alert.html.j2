@@ -7,9 +7,9 @@
   {% call ui.para() %}Hallo {{ display_name|default("zusammen") }},{% endcall %}
   {% call ui.para() %}An deinem {{ app_name }}-Konto erfolgte gerade eine Anmeldung von einem unbekannten Gerät.{% endcall %}
   {% call ui.specs() %}
-    {{ ui.spec("wann", at|dt_locale(locale)) }}
-    {{ ui.spec("methode", via|default("passwort")) }}
-    {{ ui.spec("browser", ua_summary|default("unbekannt")) }}
+    {{ ui.spec("Wann", at|dt_locale(locale)) }}
+    {{ ui.spec("Methode", via|default("passwort")) }}
+    {{ ui.spec("Browser", ua_summary|default("unbekannt")) }}
     {{ ui.spec("IP-Adresse", ip_address|default("unbekannt")) }}
     {% if user_agent %}{{ ui.spec("User-Agent", user_agent, wrap=true) }}{% endif %}
   {% endcall %}

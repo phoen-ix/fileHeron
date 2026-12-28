@@ -5,10 +5,10 @@
   {{ ui.eyebrow("Öffentlicher Link") }}
   {{ ui.headline("Eine Datei aus Ihrem öffentlichen Link wurde heruntergeladen") }}
   {% call ui.specs() %}
-    {{ ui.spec("datei", filename) }}
-    {{ ui.spec("größe", size_bytes ~ " Bytes") }}
-    {{ ui.spec("wann", at|dt_locale(locale)) }}
-    {% if downloads_remaining is not none %}{{ ui.spec("verbleibend", downloads_remaining) }}{% endif %}
+    {{ ui.spec("Datei", filename) }}
+    {{ ui.spec("Größe", size_bytes ~ " Bytes") }}
+    {{ ui.spec("Wann", at|dt_locale(locale)) }}
+    {% if downloads_remaining is not none %}{{ ui.spec("Verbleibend", downloads_remaining) }}{% endif %}
   {% endcall %}
   {{ ui.button(share_url, "Link verwalten") }}
 {% endblock %}

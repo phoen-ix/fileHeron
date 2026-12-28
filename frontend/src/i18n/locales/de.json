@@ -158,7 +158,7 @@
     "INVALID_BOX": "Unbekannter Posteingang.",
     "INVALID_CATEGORY": "Unbekannte Benachrichtigungskategorie.",
     "INVALID_CHANNEL": "Unbekannter Benachrichtigungskanal.",
-    "INVALID_CREDENTIALS": "E-Mail und Passwort stimmen nicht überein.",
+    "INVALID_CREDENTIALS": "E-Mail-Adresse oder Passwort ist falsch.",
     "INVALID_CURSOR": "Dieser Seiten-Cursor ist nicht mehr gültig. Bitte die Liste neu laden.",
     "INVALID_DISPLAY_NAME": "Geben Sie einen Anzeigenamen ein.",
     "INVALID_DOWNLOAD_LIMIT": "Das Download-Limit muss eine positive Zahl sein.",

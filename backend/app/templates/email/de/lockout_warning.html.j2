@@ -7,7 +7,7 @@
   {{ ui.para("Guten Tag " ~ display_name ~ ",") }}
   {{ ui.para("Ihr " ~ app_name ~ "-Konto wurde gerade wegen zu vieler fehlgeschlagener Anmeldeversuche gesperrt.") }}
   {% call ui.specs() %}
-    {{ ui.spec("gesperrt bis", locked_until|dt_locale(locale)) }}
+    {{ ui.spec("Gesperrt bis", locked_until|dt_locale(locale)) }}
     {{ ui.spec("IP-Adresse", ip_hint|default("unbekannt")) }}
   {% endcall %}
   {{ ui.para("Falls Sie das waren (z. B. Passwort vergessen), warten Sie einfach bis zum Ablauf der Sperre oder setzen Sie Ihr Passwort jetzt zurück.") }}

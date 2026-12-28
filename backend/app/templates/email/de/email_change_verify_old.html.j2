@@ -7,7 +7,7 @@
   {{ ui.para("Guten Tag " ~ display_name ~ ",") }}
   {% call ui.para() %}{% if by_admin %}Ein Administrator hat eine Änderung der E-Mail-Adresse Ihres {{ app_name }}-Kontos{% else %}Eine Änderung der E-Mail-Adresse Ihres {{ app_name }}-Kontos wurde{% endif %} von dieser Adresse angefordert.{% endcall %}
   {% call ui.specs() %}
-    {{ ui.spec("neue Adresse", new_email) }}
+    {{ ui.spec("Neue Adresse", new_email) }}
   {% endcall %}
   {% call ui.para() %}Aus Sicherheitsgründen muss diese Änderung von <strong>beiden</strong> Adressen bestätigt werden - der alten und der neuen. Bestätigen Sie sie von dieser (alten) Adresse:{% endcall %}
   {{ ui.button(confirm_url, "Änderung bestätigen", gap=24) }}

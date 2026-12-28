@@ -181,7 +181,12 @@ watch(
 <style scoped>
 .admin-shell {
   display: grid;
-  grid-template-columns: 200px 1fr;
+  /* minmax(0, …), not a bare 1fr: a track of `1fr` is never narrower than its
+     content, so one long file name in a table made the whole page - heading
+     and filters included - wider than the screen instead of letting the
+     table scroll inside its `.fh-table-scroll` (file history, 1433 px on a
+     1360 px screen). */
+  grid-template-columns: 200px minmax(0, 1fr);
   min-height: calc(100vh - 60px);
   max-width: var(--fh-max-width-page);
   margin: 0 auto;

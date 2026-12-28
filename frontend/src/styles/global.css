@@ -408,6 +408,9 @@ hr {
   text-transform: inherit;
   color: inherit;
   cursor: pointer;
+  /* The arrow stays beside its label: in a narrow column it wrapped onto a
+     line of its own under the header. */
+  white-space: nowrap;
 }
 
 .fh-sort-btn:hover {

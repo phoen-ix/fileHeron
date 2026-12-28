@@ -16,11 +16,11 @@ How this file was trimmed and split, and why it stays short: [`docs/history.md`]
 |---|---|
 | `CLAUDE.md` (this file) | every Claude Code session: cross-cutting rules, and which deep dive to read before changing an area |
 | `docs/engineering/*.md` | anyone changing code in that area, Claude sessions included: the invariants and the reasons for them (§Per area) |
-| `README.md` | everyone: the overview - what the product does, quickstart, architecture, tech stack, tests/E2E/screenshots, coding conventions; one-line summaries linking to the guides |
+| `README.md` | someone deciding whether to try it: what it is and for whom, three screenshots, how it compares, quick start, the feature list, links to the guides (`README.de.md` is its German twin) |
 | `docs/user-guide.md`, `docs/admin-guide.md`, `docs/operator-guide.md` | users, admins, operators: the per-page manuals, install, operate |
 | `docs/client-guide.de.md` | a company's clients: one page in German on receiving, sending and the account, for the company to hand out |
 | `docs/configuration.md` | operators and admins: the settings reference (env vars, runtime settings, per-user preferences) |
-| `docs/developer-guide.md` | developers: the human walkthrough (code layout, request flow, uploads, workers, migrations) |
+| `docs/developer-guide.md` | developers: the human walkthrough (code layout, request flow, uploads, workers, migrations), the architecture, the tech stack, running the dev stack and the tests, the screenshots, the coding conventions |
 | `docs/adding-a-language.md` | translators and developers: the procedure for a new language or a second form of address, and the report of what a language still lacks |
 | `CONTRIBUTING.md` | contributors: dev setup and the gates to run before pushing |
 | `SECURITY.md` | vulnerability reporters: supported versions, how to report, scope |
@@ -64,7 +64,7 @@ Every must/never rule, by subsystem; the area detail is in `docs/engineering/`.
 
 ### Tech stack (locked decisions)
 
-→ README §Tech stack for the full enumeration (Python 3.15 · FastAPI · SQLAlchemy 2.0 · Alembic · Pydantic v2 · MariaDB 12.3 · Valkey 9 (spoken to as Redis) · tusd · Vue 3). Locked / non-obvious:
+→ `docs/developer-guide.md` §Tech stack for the full enumeration (Python 3.15 · FastAPI · SQLAlchemy 2.0 · Alembic · Pydantic v2 · MariaDB 12.3 · Valkey 9 (spoken to as Redis) · tusd · Vue 3). Locked / non-obvious:
 
 - **Traefik on host** (not in compose) for TLS+ACME across multiple apps → downloads stream `browser → Traefik → FastAPI → FileResponse(path) → kernel sendfile()`, **no X-Accel-Redirect**.
 - **Filesystem bind mount** for storage - single-server scope + GDPR-delete simplicity.
@@ -79,7 +79,7 @@ Every must/never rule, by subsystem; the area detail is in `docs/engineering/`.
 
 ### Conventions
 
-→ README §Coding conventions owns the style rules (service-not-router; no comments unless WHY is non-obvious; JSON one-line-per-event logging; compose `${VAR:?error}`). Only the traps live here.
+→ `docs/developer-guide.md` §Coding conventions owns the style rules (service-not-router; no comments unless WHY is non-obvious; JSON one-line-per-event logging; compose `${VAR:?error}`). Only the traps live here.
 
 - **Timestamps:** naive UTC via `app/utils/timeutil.py::utc_now()` - MariaDB DATETIME drops TZ. JWT `iat`/`exp` are minted from `utc_now_aware()` so `.timestamp()` is correct; **any other `.timestamp()` on a stored naive value must stamp `tzinfo=utc` first** (this bit the public-link unlock cookie).
 - **DB IDs:** `BigInteger` for high-volume tables, `Integer` for low-volume, UUID where the id leaves the system (shares, files, public-link tokens, OIDC providers).

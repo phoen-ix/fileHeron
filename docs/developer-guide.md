@@ -125,3 +125,125 @@ after a partial failure). Timestamps are **naive UTC** (`utils/timeutil.py::utc_
 Roll-forward only; restore from backup to roll back. MariaDB reserves `key` - backtick
 reserved identifiers in raw SQL (SQLite tests miss it; the CI alembic-roundtrip against
 real MariaDB catches it).
+
+## Architecture
+
+```
+          Host: Traefik  (TLS + ACME + multi-app routing; denies /api/internal/*)
+                    │
+     ┌──────────────┼─────────────────────────┐
+     │              │                         │
+   /api       /uploads (TUS)                  /
+     ▼              ▼                         ▼
+  FastAPI ◄─hooks── tusd                 nginx (SPA)
+  backend           │
+     │        ./data/uploads/   (tusd working dir)
+     │              │
+     │              └─► finalize ─► ./data/files/{yyyy}/{mm}/{file-uuid}.bin
+     │                               (or an S3-compatible bucket)
+     │
+ ┌─────────┬─────────┬──────────────┐
+ │ MariaDB │ Valkey  │  ARQ worker  │ ─► ClamAV  (scan after finalize)
+ │  12.3   │   9.2   │ jobs + crons │ ─► SMTP out · IMAP in · webhooks
+ └─────────┴─────────┴──────────────┘
+
+ updater-shim ─► updater-executor   (in-app Update: back up, pull, swap, verify, roll back)
+```
+
+- **Uploads:** the browser uses **Uppy + TUS**, resumable through any non-buffering proxy.
+  - Files up to 100 MB go as one direct upload. An admin can lower that limit, not raise it.
+  - API clients use any TUS library (`tuspy`, `go-tus`, raw curl) against the same endpoint.
+  - tusd calls the backend on every upload event over HTTP hooks, so the backend decides who may upload what, and how much.
+- **Downloads** stream from FastAPI via `FileResponse` + kernel `sendfile()`, fast even for 30 GB files, with resume (HTTP Range).
+  - On S3 a plain file is a short-lived presigned redirect to the bucket; an [encrypted](operator-guide.md#encryption-at-rest) file is decrypted by the backend as it streams.
+- **Virus scanning:** ClamAV scans each upload after finalize, before anyone can download it, up to clamd's own ~2 GiB ceiling; larger files are served flagged as not scanned. Infected files are quarantined and the parent share auto-revoked.
+- **Encryption at rest** (optional, off by default): after the scan each file is rewritten as AES-256-GCM ciphertext under its own key, so backups, disk images and the bucket hold no readable file contents. See [Encryption at rest](operator-guide.md#encryption-at-rest).
+- **The ARQ worker** runs the scans, outgoing mail, webhooks and the scheduled tasks (expiry, cleanup, the inbound-mail poll, the encryption backfill, the update check), each re-timed on [Scheduled tasks](admin-guide.md#scheduled-tasks-adminscheduled-tasks).
+- **In-app updates:** the `updater-shim` container picks up an Update or Rollback requested in the admin console and runs `updater-executor`. See [Upgrades](operator-guide.md#upgrades).
+  - By default it backs up the database and Redis, pulls the release's images and swaps the app containers.
+  - It brings changed infrastructure along, checks health and rolls back on failure.
+- **The desktop client** (Windows) uses the same REST API as the web app.
+- Optional **S3-compatible** storage backend (see [storage backend](operator-guide.md#storage-backend-storage_backend)).
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| Backend | Python 3.15, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, ARQ |
+| Auth / crypto | argon2-cffi (Argon2id), PyJWT, py_webauthn, multi-provider OIDC code flow; cryptography (Fernet for secret fields, AES-256-GCM for files at rest) |
+| Data / cache | MariaDB 12.3, Valkey 9 - Redis-compatible, the `redis` service (ARQ queue, rate limits, quota Lua, SSE pubsub) |
+| Upload | tusd (Go) + Uppy (browser) + any TUS client (API) |
+| Frontend | Vue 3, Vite, Pinia, Vue Router, vue-i18n, axios, dayjs, vitest - **no UI framework** (native `<input type=datetime-local>`); rich text via MIT ProseMirror |
+| Antivirus | ClamAV (clamd) |
+| Reverse proxy / TLS | Any reverse proxy on the host (Caddy, nginx, Traefik); nginx:alpine serves the SPA internally |
+| Email / docs | aiosmtplib (SMTP), stdlib imaplib (inbound), reportlab (erasure-receipt PDF) |
+
+## Running the dev stack
+
+Auto-reload, HMR and the database exposed on `127.0.0.1:3307` (override with
+`DB_EXTERNAL_PORT`). Run it from a separate clone: its project name keeps it off a
+running stack's containers, not off that checkout's `data/`, so `make dev` refuses
+while a container of another project mounts this one's.
+
+```bash
+cp .env.example .env       # required - the base compose fail-fasts on the secrets (dev.yml sets development itself)
+make dev                   # COMPOSE_PROJECT_NAME=fileheron_dev docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+make dev-down              # never a bare `docker compose down`: that is the live project's
+```
+
+If your host user isn't UID 1000, first make the data dirs writable by the
+containers: `docker run --rm -v "$PWD/data":/data alpine chown -R 1000:1000 /data/{uploads,quarantine,files,updater}`
+(see [Common operational issues](operator-guide.md#common-operational-issues)).
+
+## Running tests
+
+```bash
+make lint && make test                    # ruff + eslint + prettier + mypy, then pytest + vitest (needs backend requirements-dev.lock)
+make test-mariadb                         # the real-MariaDB test files, in throwaway containers
+COMPOSE_PROJECT_NAME=fileheron_dev docker compose -f docker-compose.yml -f docker-compose.dev.yml exec backend pytest -q   # backend (dev stack; the prod image ships no test deps)
+cd frontend && npm run build              # vue-tsc type-check + Vite build (the pre-ship gate)
+cd frontend && npx vitest run             # unit + i18n parity
+```
+
+CI (`.github/workflows/ci.yml`) runs:
+
+- backend tests, Redis tests and a **MariaDB alembic-roundtrip** (every migration up + down)
+- frontend type-check, lint and vitest
+- the desktop-client tests on Ubuntu and Windows
+- infra lint (shellcheck, actionlint, mypy, hadolint, `nginx -t`) and a dependency audit
+
+[CONTRIBUTING.md](../CONTRIBUTING.md) has the full gate table.
+
+## Screenshots and end-to-end tests
+
+The Playwright journeys in `e2e/tests/` run against a real compose stack - always under
+`COMPOSE_PROJECT_NAME=fileheron_e2e`, never the directory's default `fileheron`
+([CONTRIBUTING.md](../CONTRIBUTING.md#end-to-end-playwright-against-a-real-compose-stack)).
+
+- **`scripts/e2e.sh`** does it start to finish: builds the prod images, starts the stack (with a stand-in OIDC provider for the SSO journeys), runs every spec, then the docs tour as a render check, and tears it down.
+- **One file:** `scripts/e2e.sh tests/user/shares.spec.ts`.
+- **Coverage**, feature by feature: [`e2e/COVERAGE.md`](../e2e/COVERAGE.md).
+
+Every screenshot in the docs comes from the docs tour (`e2e/docs/`), which seeds a demo
+organisation through the API and photographs every screen into
+[`docs/screenshots/`](screenshots/README.md). One command builds the prod images,
+starts a throwaway stack, runs the tour and tears the stack down again:
+
+```bash
+cd e2e && npm ci && npx playwright install chromium && cd ..
+scripts/docs-screenshots.sh                    # writes docs/screenshots/*.png
+PORT_BASE=8080 scripts/docs-screenshots.sh ../shots   # another port / output dir
+```
+
+- **Stack:** compose project `fileheron_docs` on `127.0.0.1:${PORT_BASE:-24300}` (the API on `PORT_BASE+3`).
+- **Refuses** a checkout with a `.env` or a non-empty `data/`: like the e2e stack it bind-mounts `./data`, so use a clean clone on a machine that also runs an instance.
+- **In CI:** the **Docs screenshots** workflow (Actions, manual) runs the same script and returns the PNGs as an artifact.
+
+## Coding conventions
+
+- **Error envelope** on every 4xx/5xx: `{error, code, details, request_id}` - raise `AppError(status, code, message, details=...)`.
+- **Naive UTC** everywhere except JWT `iat`/`exp` (aware UTC).
+- **Email lookup** uses the plaintext `users.email` (normalised on write via `utils/crypto.normalize_email`).
+- **Service-not-router** - routers parse + delegate + serialise; logic, audit, and notification dispatch live in `services/`.
+- **CSS variables** for everything (`tokens.css`); no UI framework.
+- **No comments** unless the WHY is non-obvious. Plain hyphens, never em/en dashes.

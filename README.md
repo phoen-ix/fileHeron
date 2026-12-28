@@ -6,49 +6,81 @@
 [![CI](https://github.com/phoen-ix/fileHeron/actions/workflows/ci.yml/badge.svg)](https://github.com/phoen-ix/fileHeron/actions/workflows/ci.yml)
 ![self-hosted](https://img.shields.io/badge/self--hosted-Docker%20Compose-2496ED)
 
-A self-hosted, **bidirectional** file-sharing platform for one organisation. Staff
-send files to clients, to groups of them or to people without an account; a
-client sends files to the company as a whole and picks no recipient.
+**Self-hosted file exchange between a company and its clients.** Your staff send
+files to clients, clients send files back to the company, and nothing leaves your
+own server. Made for firms that pass documents to and fro with the people they
+work for - tax advisers, architects, agencies, law firms - and want that out of
+mail attachments.
 
-Built for resumable transfers up to ~30 GB, group-based access control,
-time-limited shares, and optional public links protected by token + password +
-download-count limit. Three flat roles (admin / employee / client) share the same
-UI, with admin-only links hidden for the rest.
-
-**Status:** actively developed; the badges above show the latest server and
-desktop-client releases ([release notes](RELEASE_NOTES.md)).
+[Deutsch](README.de.md) · [Quick start](#quick-start) · [Documentation](#documentation) · [Release notes](RELEASE_NOTES.md)
 
 <p align="center">
-  <img src="docs/screenshots/share-page.png" alt="A share's page: its files with their antivirus verdicts and preview, download and delete actions, and the share's public link" width="880">
+  <img src="docs/screenshots/share-new.png" alt="Sending: recipients, files, an expiry and an optional public link on one form" width="880">
 </p>
 
-<details>
-<summary>The same page in German</summary>
-<p align="center">
-  <img src="docs/screenshots/share-page.de.png" alt="The same share page with the interface in German" width="880">
-</p>
-</details>
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/inbox.png" alt="What a client sees: the shares the company sent them, and a button to send files back"></td>
+    <td width="50%"><img src="docs/screenshots/public-link.png" alt="A public link as a visitor without an account sees it, under the company's name"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>A client's view: what the company sent, and "New share" to send files back</sub></td>
+    <td align="center"><sub>A public link, for people without an account</sub></td>
+  </tr>
+</table>
 
-<sub>Every screenshot here is of a seeded demo organisation, taken by the docs tour in
-[`e2e/docs/`](e2e/docs/) - see [Screenshots](#screenshots-and-end-to-end-tests). **Every screen,
-admin console included: [the screenshot gallery](docs/screenshots/README.md).**</sub>
+Every screen, with a sentence each: [screenshot gallery](docs/screenshots/README.md).
 
-> **Naming.** The display name is **file:Heron** (with the colon). The repository
-> directory, container names, package names, code identifiers, and env-var names all
-> use **fileHeron** without the colon - filesystems and most tools forbid `:`.
+## What it does
 
-> **Desktop client.** A native CustomTkinter client (a single Windows `.exe`) lives
-> under [`client/`](client/) - see its [README](client/README.md) and
-> [release notes](client/RELEASE_NOTES.md). Sign in with email + password (+
-> TOTP/recovery) or an API token; the server URL is asked once and saved per install.
-> Releases are built by GitHub Actions on `client-v*` tags.
+- **Both directions, with a clear rule.** Staff send to a client, to a group of
+  clients or to an address without an account. A client sends to the company as a
+  whole and picks no recipient; other clients see that upload only where an admin
+  opened a group for it.
+- **Large files that arrive.** Resumable uploads and downloads up to about 30 GB,
+  folders included, and a whole share as one ZIP.
+- **Links for outsiders.** A public link with an optional password, a download
+  limit and a readable address, under your company's name.
+- **Checked before anyone gets it.** Every upload is scanned for viruses; an
+  optional second person approves a share before it goes out; files can be
+  encrypted on disk.
+- **Passwords without mail.** A secret (a password, a key) is readable a set
+  number of times or until a date and is then destroyed.
+- **Yours to run.** One server, Docker Compose, updates from the admin page with
+  a way back, backups with a tested restore, an audit log of who did what.
+  English and German, German as "Sie" or "du".
 
-## Table of contents
+A Windows desktop client ([`client/`](client/README.md)) does the daily sending and
+receiving without a browser. The full list is under [Features](#features).
 
-- [Quick start](#quick-start) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Highlights](#highlights) · [Documentation](#documentation)
-- [Using file:Heron](#using-fileheron) · [Administration](#administration) · [Operations](#operations) · [Configuration](#configuration)
-- [Development](#development): [Tests](#running-tests) · [Screenshots and E2E](#screenshots-and-end-to-end-tests) · [Conventions](#coding-conventions)
-- [License](#license)
+## How it compares
+
+Read from each project's own README or feature page on 26 December 2026. "-" means
+the page does not state it; it may still exist.
+
+| | file:Heron | ProjectSend | FileRise | Pingvin Share X | Gokapi | PsiTransfer | Password Pusher |
+|---|---|---|---|---|---|---|---|
+| Accounts for clients, grouped by customer | yes | yes | paid tier | - | roles | no accounts | - |
+| Clients send files back to the company | yes | yes | - | - | - | - | - |
+| Resumable transfers of very large files | ~30 GB | yes | - | - | - | - | - |
+| Links with expiry and a download limit | yes | yes | - | - | yes | - | - |
+| Antivirus on every upload | yes | - | yes | yes | - | - | - |
+| A second person approves before sending | yes | - | - | - | - | - | - |
+| One-time secrets (passwords) | yes | - | - | - | - | - | yes, only that |
+| Encryption of stored files | optional | not yet | folders | - | end-to-end uploads | - | - |
+| Audit log | yes | activity log | paid tier | - | - | - | - |
+| Single sign-on | OIDC | LDAP | yes | yes | - | - | - |
+| Two-factor sign-in | TOTP, passkeys | yes | - | - | - | - | - |
+| Interface languages | 2 | 16 | German among them | 34 | - | - | 31 |
+| Signed updates from the admin page | yes | - | - | - | - | - | - |
+
+What several of these have and file:Heron does not: upload links for people without
+an account, an install that fetches its own TLS certificate (file:Heron sits behind
+your reverse proxy), LDAP sign-in, and more interface languages
+([adding one](docs/adding-a-language.md) is a documented procedure). If you need a
+general-purpose cloud drive, Nextcloud is the broader tool; file:Heron does one
+thing, the exchange of files between a company and its clients - Nextcloud also
+sends to groups and protects its links, and is far more than this.
 
 ## Quick start
 
@@ -91,78 +123,12 @@ sed -i "s|^SETUP_TOKEN=.*|SETUP_TOKEN=$(openssl rand -hex 32)|" .env   # then op
 docker compose up -d       # binds everything to 127.0.0.1
 ```
 
-**Development** (auto-reload + HMR + DB exposed on `127.0.0.1:3307`, override with `DB_EXTERNAL_PORT`),
-from a separate clone: its project name keeps it off a running stack's containers, not off that
-checkout's `data/`, so `make dev` refuses while a container of another project mounts this one's:
-
-```bash
-cp .env.example .env       # required - the base compose fail-fasts on the secrets (dev.yml sets development itself)
-make dev                   # COMPOSE_PROJECT_NAME=fileheron_dev docker compose -f docker-compose.yml -f docker-compose.dev.yml up
-make dev-down              # never a bare `docker compose down`: that is the live project's
-```
-
-If your host user isn't UID 1000, first make the data dirs writable by the
-containers: `docker run --rm -v "$PWD/data":/data alpine chown -R 1000:1000 /data/{uploads,quarantine,files,updater}`
-(see [Common operational issues](docs/operator-guide.md#common-operational-issues)).
-
 If no SMTP server is configured, outgoing email is not sent. Outside production
 it is printed to the container log instead - handy for dev; in production only its
 recipient and subject are logged (the body carries live one-time links), and the
 admin mail log keeps a masked copy. Full operator walkthrough: [First install](docs/operator-guide.md#first-install).
 
-## Architecture
-
-```
-          Host: Traefik  (TLS + ACME + multi-app routing; denies /api/internal/*)
-                    │
-     ┌──────────────┼─────────────────────────┐
-     │              │                         │
-   /api       /uploads (TUS)                  /
-     ▼              ▼                         ▼
-  FastAPI ◄─hooks── tusd                 nginx (SPA)
-  backend           │
-     │        ./data/uploads/   (tusd working dir)
-     │              │
-     │              └─► finalize ─► ./data/files/{yyyy}/{mm}/{file-uuid}.bin
-     │                               (or an S3-compatible bucket)
-     │
- ┌─────────┬─────────┬──────────────┐
- │ MariaDB │ Valkey  │  ARQ worker  │ ─► ClamAV  (scan after finalize)
- │  12.3   │   9.2   │ jobs + crons │ ─► SMTP out · IMAP in · webhooks
- └─────────┴─────────┴──────────────┘
-
- updater-shim ─► updater-executor   (in-app Update: back up, pull, swap, verify, roll back)
-```
-
-- **Uploads:** the browser uses **Uppy + TUS**, resumable through any non-buffering proxy.
-  - Files up to 100 MB go as one direct upload. An admin can lower that limit, not raise it.
-  - API clients use any TUS library (`tuspy`, `go-tus`, raw curl) against the same endpoint.
-  - tusd calls the backend on every upload event over HTTP hooks, so the backend decides who may upload what, and how much.
-- **Downloads** stream from FastAPI via `FileResponse` + kernel `sendfile()`, fast even for 30 GB files, with resume (HTTP Range).
-  - On S3 a plain file is a short-lived presigned redirect to the bucket; an [encrypted](docs/operator-guide.md#encryption-at-rest) file is decrypted by the backend as it streams.
-- **Virus scanning:** ClamAV scans each upload after finalize, before anyone can download it, up to clamd's own ~2 GiB ceiling; larger files are served flagged as not scanned. Infected files are quarantined and the parent share auto-revoked.
-- **Encryption at rest** (optional, off by default): after the scan each file is rewritten as AES-256-GCM ciphertext under its own key, so backups, disk images and the bucket hold no readable file contents. See [Encryption at rest](docs/operator-guide.md#encryption-at-rest).
-- **The ARQ worker** runs the scans, outgoing mail, webhooks and the scheduled tasks (expiry, cleanup, the inbound-mail poll, the encryption backfill, the update check), each re-timed on [Scheduled tasks](docs/admin-guide.md#scheduled-tasks-adminscheduled-tasks).
-- **In-app updates:** the `updater-shim` container picks up an Update or Rollback requested in the admin console and runs `updater-executor`. See [Upgrades](docs/operator-guide.md#upgrades).
-  - By default it backs up the database and Redis, pulls the release's images and swaps the app containers.
-  - It brings changed infrastructure along, checks health and rolls back on failure.
-- **The desktop client** (Windows) uses the same REST API as the web app.
-- Optional **S3-compatible** storage backend (see [storage backend](docs/operator-guide.md#storage-backend-storage_backend)).
-
-## Tech stack
-
-| Layer | Choice |
-|---|---|
-| Backend | Python 3.15, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, ARQ |
-| Auth / crypto | argon2-cffi (Argon2id), PyJWT, py_webauthn, multi-provider OIDC code flow; cryptography (Fernet for secret fields, AES-256-GCM for files at rest) |
-| Data / cache | MariaDB 12.3, Valkey 9 - Redis-compatible, the `redis` service (ARQ queue, rate limits, quota Lua, SSE pubsub) |
-| Upload | tusd (Go) + Uppy (browser) + any TUS client (API) |
-| Frontend | Vue 3, Vite, Pinia, Vue Router, vue-i18n, axios, dayjs, vitest - **no UI framework** (native `<input type=datetime-local>`); rich text via MIT ProseMirror |
-| Antivirus | ClamAV (clamd) |
-| Reverse proxy / TLS | Any reverse proxy on the host (Caddy, nginx, Traefik); nginx:alpine serves the SPA internally |
-| Email / docs | aiosmtplib (SMTP), stdlib imaplib (inbound), reportlab (erasure-receipt PDF) |
-
-## Highlights
+## Features
 
 - **Bidirectional sharing** - outbound (staff → clients, groups, addresses without an account) and inbound (client → the whole company; other clients see an upload only through a group the admin opened for that), with sortable/filterable/groupable Outbox & Inbox lists and a cross-user admin **File history**.
 - **Resumable transfers up to ~30 GB** (TUS) with a direct-multipart fast path under 100 MB; per-user quotas reserved atomically via Redis Lua. **Bulk ZIP** download of a whole share (single streamed archive).
@@ -259,65 +225,13 @@ Three layers, each listed in full in the [Settings reference](docs/configuration
 
 ## Development
 
-The human walkthrough: [Developer guide](docs/developer-guide.md) (code layout, request
-flow, auth, upload pipeline, ARQ workers + cron, adding things, migration discipline).
-The invariants live in `CLAUDE.md` and `docs/engineering/<area>.md`; dev setup and the
-gates to run before pushing in [CONTRIBUTING.md](CONTRIBUTING.md).
+How the code is laid out, the architecture, the tech stack, how to run the tests
+and the conventions: [Developer guide](docs/developer-guide.md). Dev setup and the
+gates to run before pushing: [CONTRIBUTING.md](CONTRIBUTING.md). The rules the code
+follows, with the reason for each: `CLAUDE.md` and `docs/engineering/<area>.md`.
 
-## Running tests
-
-```bash
-make lint && make test                    # ruff + eslint + prettier + mypy, then pytest + vitest (needs backend requirements-dev.lock)
-make test-mariadb                         # the real-MariaDB test files, in throwaway containers
-COMPOSE_PROJECT_NAME=fileheron_dev docker compose -f docker-compose.yml -f docker-compose.dev.yml exec backend pytest -q   # backend (dev stack; the prod image ships no test deps)
-cd frontend && npm run build              # vue-tsc type-check + Vite build (the pre-ship gate)
-cd frontend && npx vitest run             # unit + i18n parity
-```
-
-CI (`.github/workflows/ci.yml`) runs:
-
-- backend tests, Redis tests and a **MariaDB alembic-roundtrip** (every migration up + down)
-- frontend type-check, lint and vitest
-- the desktop-client tests on Ubuntu and Windows
-- infra lint (shellcheck, actionlint, mypy, hadolint, `nginx -t`) and a dependency audit
-
-[CONTRIBUTING.md](CONTRIBUTING.md) has the full gate table.
-
-## Screenshots and end-to-end tests
-
-The Playwright journeys in `e2e/tests/` run against a real compose stack - always under
-`COMPOSE_PROJECT_NAME=fileheron_e2e`, never the directory's default `fileheron`
-([CONTRIBUTING.md](CONTRIBUTING.md#end-to-end-playwright-against-a-real-compose-stack)).
-
-- **`scripts/e2e.sh`** does it start to finish: builds the prod images, starts the stack (with a stand-in OIDC provider for the SSO journeys), runs every spec, then the docs tour as a render check, and tears it down.
-- **One file:** `scripts/e2e.sh tests/user/shares.spec.ts`.
-- **Coverage**, feature by feature: [`e2e/COVERAGE.md`](e2e/COVERAGE.md).
-
-Every screenshot in the docs comes from the docs tour (`e2e/docs/`), which seeds a demo
-organisation through the API and photographs every screen into
-[`docs/screenshots/`](docs/screenshots/README.md). One command builds the prod images,
-starts a throwaway stack, runs the tour and tears the stack down again:
-
-```bash
-cd e2e && npm ci && npx playwright install chromium && cd ..
-scripts/docs-screenshots.sh                    # writes docs/screenshots/*.png
-PORT_BASE=8080 scripts/docs-screenshots.sh ../shots   # another port / output dir
-```
-
-- **Stack:** compose project `fileheron_docs` on `127.0.0.1:${PORT_BASE:-24300}` (the API on `PORT_BASE+3`).
-- **Refuses** a checkout with a `.env` or a non-empty `data/`: like the e2e stack it bind-mounts `./data`, so use a clean clone on a machine that also runs an instance.
-- **In CI:** the **Docs screenshots** workflow (Actions, manual) runs the same script and returns the PNGs as an artifact.
-
-## Coding conventions
-
-- **Error envelope** on every 4xx/5xx: `{error, code, details, request_id}` - raise `AppError(status, code, message, details=...)`.
-- **Naive UTC** everywhere except JWT `iat`/`exp` (aware UTC).
-- **Email lookup** uses the plaintext `users.email` (normalised on write via `utils/crypto.normalize_email`).
-- **Service-not-router** - routers parse + delegate + serialise; logic, audit, and notification dispatch live in `services/`.
-- **CSS variables** for everything (`tokens.css`); no UI framework.
-- **No comments** unless the WHY is non-obvious. Plain hyphens, never em/en dashes.
-
----
+Questions and faults: [open an issue](https://github.com/phoen-ix/fileHeron/issues/new/choose).
+A security problem: [report it privately](SECURITY.md).
 
 ## License
 

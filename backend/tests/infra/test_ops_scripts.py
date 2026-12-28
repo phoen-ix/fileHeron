@@ -362,12 +362,13 @@ def test_every_documented_dev_command_names_the_dev_project() -> None:
     """Typed by hand from the docs, a dev command without the name is the live
     project again."""
     found = []
-    for name in ("README.md", "CONTRIBUTING.md", "docker-compose.dev.yml"):
+    for name in ("README.md", "docs/developer-guide.md", "CONTRIBUTING.md", "docker-compose.dev.yml"):
         for line in (_ROOT / name).read_text(encoding="utf-8").splitlines():
             if "docker compose" in line and "docker-compose.dev.yml" in line:
                 found.append(name)
                 assert "COMPOSE_PROJECT_NAME=fileheron_dev " in line, f"{name}: {line.strip()}"
-    assert {"README.md", "CONTRIBUTING.md"} <= set(found), "vacuity guard: no documented dev command found"
+    # The dev commands moved from the README to the developer guide (2026-12-28).
+    assert {"docs/developer-guide.md", "CONTRIBUTING.md"} <= set(found), "vacuity guard: no documented dev command found"
 
 
 def _dev_services() -> dict:

@@ -1,4 +1,4 @@
-Hallo {{ user_name|default("zusammen") }},
+Hallo{% if user_name %} {{ user_name }}{% endif %},
 
 Eine Single-Sign-On-Identität wurde gerade mit deinem {{ app_name }}-Konto
 verknüpft:

@@ -1,4 +1,4 @@
-Hallo {{ display_name|default("zusammen") }},
+Hallo{% if display_name %} {{ display_name }}{% endif %},
 
 {% if count and count > 1 %}{{ count }} ältere Sitzungen wurden{% else %}Eine ältere Sitzung wurde{% endif %} von deinem {{ app_name }}-Konto abgemeldet, weil du dein Limit von {{ cap }} Sitzungen erreicht hast.
 

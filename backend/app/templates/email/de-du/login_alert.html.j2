@@ -4,7 +4,7 @@
 {% block content %}
   {{ ui.eyebrow("Sicherheit") }}
   {{ ui.headline("Neue Anmeldung") }}
-  {% call ui.para() %}Hallo {{ display_name|default("zusammen") }},{% endcall %}
+  {% call ui.para() %}Hallo{% if display_name %} {{ display_name }}{% endif %},{% endcall %}
   {% call ui.para() %}An deinem {{ app_name }}-Konto erfolgte gerade eine Anmeldung von einem unbekannten Gerät.{% endcall %}
   {% call ui.specs() %}
     {{ ui.spec("Wann", at|dt_locale(locale)) }}

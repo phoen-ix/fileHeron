@@ -1,4 +1,4 @@
-Hallo {{ inviter_name|default("zusammen") }},
+Hallo{% if inviter_name %} {{ inviter_name }}{% endif %},
 
 {{ invitee_name }} hat deine Einladung angenommen und ist {{ app_name }} beigetreten.
 

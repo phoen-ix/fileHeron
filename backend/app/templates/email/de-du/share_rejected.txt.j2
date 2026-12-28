@@ -1,4 +1,4 @@
-Hallo {{ recipient_name|default("zusammen") }},
+Hallo{% if recipient_name %} {{ recipient_name }}{% endif %},
 
 Deine Freigabe{% if subject %} „{{ subject }}“{% endif %} wurde nicht genehmigt.
 {% if reason %}

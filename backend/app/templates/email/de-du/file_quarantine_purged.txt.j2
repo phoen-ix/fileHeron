@@ -1,4 +1,4 @@
-Hallo {{ uploader_name|default("zusammen") }},
+Hallo{% if uploader_name %} {{ uploader_name }}{% endif %},
 
 Eine deiner Dateien, die der Virenscanner markiert hatte, wurde endgültig entfernt.
 

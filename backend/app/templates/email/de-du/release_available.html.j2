@@ -4,7 +4,7 @@
 {% block content %}
   {{ ui.eyebrow("Aktualisierung") }}
   {{ ui.headline(app_name ~ " " ~ version ~ " ist verfügbar", size="lg") }}
-  {% call ui.para() %}Hallo {{ recipient_name|default("zusammen") }},{% endcall %}
+  {% call ui.para() %}Hallo{% if recipient_name %} {{ recipient_name }}{% endif %},{% endcall %}
   {% call ui.specs() %}
     {{ ui.spec("Neue Version", version) }}
     {{ ui.spec("Aktuell installiert", running_version) }}

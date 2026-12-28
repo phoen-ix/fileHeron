@@ -1,4 +1,4 @@
-Hallo {{ display_name|default("zusammen") }},
+Hallo{% if display_name %} {{ display_name }}{% endif %},
 
 Eine neue Anmeldung an deinem {{ app_name }}-Konto erfolgte gerade von einem unbekannten Gerät.
 

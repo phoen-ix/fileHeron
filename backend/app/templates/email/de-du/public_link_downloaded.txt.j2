@@ -1,4 +1,4 @@
-Hallo {{ owner_name|default("zusammen") }},
+Hallo{% if owner_name %} {{ owner_name }}{% endif %},
 
 Jemand hat gerade eine Datei über den öffentlichen Link zu deiner Freigabe „{{ subject|default("(kein Betreff)") }}“ heruntergeladen.
 

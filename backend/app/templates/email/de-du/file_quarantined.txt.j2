@@ -1,6 +1,6 @@
 {% if for_admin %}Hallo,
 
-Eine Datei, die {{ uploader_name }} hochgeladen hat, wurde von unserem Virenscanner markiert und in Quarantäne verschoben.{% else %}Hallo {{ uploader_name|default("zusammen") }},
+Eine Datei, die {{ uploader_name }} hochgeladen hat, wurde von unserem Virenscanner markiert und in Quarantäne verschoben.{% else %}Hallo{% if uploader_name %} {{ uploader_name }}{% endif %},
 
 Eine Datei, die du hochgeladen hast, wurde von unserem Virenscanner markiert und in Quarantäne verschoben.{% endif %}
 

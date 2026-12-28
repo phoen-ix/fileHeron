@@ -1,4 +1,4 @@
-Hallo {{ recipient_name|default("zusammen") }},
+Hallo{% if recipient_name %} {{ recipient_name }}{% endif %},
 
 {{ sender_name }} hat eine Freigabe erstellt, die deine Genehmigung benötigt{% if subject %} - „{{ subject }}“{% endif %}, bevor die Empfänger darauf zugreifen können.
 

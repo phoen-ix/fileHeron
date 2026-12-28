@@ -406,7 +406,7 @@ def captured_imap(monkeypatch):
     """Capture the ImapConfig test_connection is handed, without connecting."""
     seen: dict = {}
 
-    def _fake(db, override=None):
+    def _fake(db, override=None, code="en"):
         seen["override"] = override
         return {"ok": True, "error": None, "hint": None, "folders": ["INBOX"]}
 

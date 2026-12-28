@@ -34,11 +34,6 @@ _KNOWN_NON_COLUMN_CLIPS: set[tuple[str, str]] = {
     ("services/cron_tracker.py", '"message": error_msg[:500],'),
     ("services/cron_tracker.py", 'metadata={"error": error_msg[:500], "duration_ms": duration_ms},'),
     ("services/cron_tracker.py", 'result["error"] = error[:500]'),
-    ("services/file_admin.py", 'parts.extend(f"{g.name} (group)" for g in group_recipients[:1])'),
-    (
-        "services/file_admin.py",
-        'parts: list[str] = [f"{u.display_name} ({u.role.value})" for u in user_recipients[:1]]',
-    ),
     ("services/file_encryption.py", 'digest = hashlib.sha256(f"{kind}:{row_id}:{size}".encode()).hexdigest()[:32]'),
     ("services/hibp.py", "prefix, suffix = sha1[:5], sha1[5:]"),
     ("services/imap_poll.py", '"error": f"{type(exc).__name__}: {str(exc)[:200]}",'),

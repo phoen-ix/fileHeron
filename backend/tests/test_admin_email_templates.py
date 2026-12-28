@@ -53,6 +53,34 @@ async def test_list_returns_all_slugs_and_locales(make_user, client, login_as):
 
 
 @pytest.mark.asyncio
+async def test_the_placeholder_list_and_the_test_answer_are_in_the_admins_language(
+    make_user, db, client, login_as, monkeypatch
+):
+    """Each token's name and help, and the sentence a test send answers with
+    when no mail server is set, came from the server in English."""
+    from app.models.user import Locale
+
+    monkeypatch.setattr("app.config.settings.SMTP_HOST", "")
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password=PW)
+    admin.locale = Locale("de")
+    db.commit()
+    token, _ = await login_as("admin@test.local", PW)
+
+    listed = (await client.get(_BASE, headers=_h(token))).json()["placeholders"]["share_created"]
+    one = (await client.get(f"{_BASE}/share_created/en", headers=_h(token))).json()["placeholders"]
+    assert listed == one, "the list and a single template word the same tokens the same way"
+    link = next(p for p in listed if p["token"] == "[SHARE_LINK]")
+    assert (link["label"], link["description"]) == ("Link zur Freigabe", "Adresse, die die Freigabe öffnet.")
+
+    sent = await client.post(
+        f"{_BASE}/share_created/de/test-send", json={"body_html": "<p>[SHARE_LINK]</p>"}, headers=_h(token)
+    )
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["ok"] is False and sent.json()["error_class"] == "NotConfigured"
+    assert sent.json()["error_message"].startswith("Es ist kein Mailserver eingetragen.")
+
+
+@pytest.mark.asyncio
 async def test_put_persists_and_audits(make_user, db, client, login_as):
     token = await _admin_token(make_user, login_as)
     resp = await client.put(

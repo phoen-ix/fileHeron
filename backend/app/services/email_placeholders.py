@@ -27,6 +27,7 @@ from babel.dates import format_date, format_time
 from babel.numbers import format_decimal
 
 from .. import languages
+from . import phrases
 
 DEFAULT_TIMEZONE = "UTC"
 
@@ -37,8 +38,9 @@ TOKEN_RE = re.compile(r"\[[A-Z_]+\]")
 @dataclass(frozen=True)
 class Placeholder:
     token: str  # e.g. "[SHARE_LINK]" - what the admin types
-    label: str
-    description: str
+    # Its name and one-line help are the phrases `placeholder.<key>.label` and
+    # `.help`, worded for the admin who reads the list (`placeholders_for_ui`).
+    key: str
     context_key: str  # key in the render ctx this maps to
     kind: str = "text"  # "text" | "url" | "datetime" | "size"
     required: bool = False  # PUT validation rejects a body missing this token
@@ -54,8 +56,8 @@ class TemplateSpec:
 
 # Available in every template.
 _COMMON: tuple[Placeholder, ...] = (
-    Placeholder("[APP_NAME]", "App name", "The application name (e.g. file:Heron).", "app_name"),
-    Placeholder("[APP_URL]", "App URL", "Base URL of this installation.", "app_url", kind="url"),
+    Placeholder("[APP_NAME]", "app_name", "app_name"),
+    Placeholder("[APP_URL]", "app_url", "app_url", kind="url"),
 )
 
 
@@ -64,32 +66,27 @@ def _p(*placeholders: Placeholder) -> tuple[Placeholder, ...]:
 
 
 # Friendly tokens reused across templates, defined once for consistency.
-_RECIPIENT = Placeholder(
-    "[RECIPIENT]", "Recipient name", "Display name of the person receiving the email.", "recipient_name"
-)
-_SENDER = Placeholder("[SENDER]", "Sender name", "Display name of the person who sent the share.", "sender_name")
-_SUBJECT = Placeholder("[SUBJECT]", "Share subject", "The share's subject/title.", "subject")
-_SHARE_LINK = Placeholder("[SHARE_LINK]", "Share link", "URL to open the share.", "share_url", kind="url")
-_LABEL = Placeholder("[LABEL]", "Secret label", "The label the sender gave the secret.", "label")
+_RECIPIENT = Placeholder("[RECIPIENT]", "recipient", "recipient_name")
+_SENDER = Placeholder("[SENDER]", "sender", "sender_name")
+_SUBJECT = Placeholder("[SUBJECT]", "subject", "subject")
+_SHARE_LINK = Placeholder("[SHARE_LINK]", "share_link", "share_url", kind="url")
+_LABEL = Placeholder("[LABEL]", "label", "label")
 _SECRET_LINK = Placeholder(
     "[SECRET_DETAILS_LINK]",
-    "Secret page",
-    "URL to open the secret (sign-in required).",
+    "secret_page",
     "secret_url",
     kind="url",
 )
 _REQUESTER = Placeholder(
     "[REQUESTER]",
-    "Requester name",
-    "Display name of the person asking for the secret.",
+    "requester",
     "requester_name",
 )
-_ASKED_FOR = Placeholder("[ASKED_FOR]", "Asked for", "What the requester asks for.", "label")
-_NOTE = Placeholder("[NOTE]", "Note", "The requester's optional note.", "note")
+_ASKED_FOR = Placeholder("[ASKED_FOR]", "asked_for", "label")
+_NOTE = Placeholder("[NOTE]", "note", "note")
 _SECRET_STATUS = Placeholder(
     "[SECRET_DETAILS_LINK]",
-    "Secret page",
-    "URL of the secret's status page.",
+    "secret_status_page",
     "secret_url",
     kind="url",
 )
@@ -103,10 +100,10 @@ REGISTRY: dict[str, TemplateSpec] = {
         _p(
             _SENDER,
             _RECIPIENT,
-            Placeholder("[FILE_COUNT]", "File count", "Number of files in the share.", "file_count"),
+            Placeholder("[FILE_COUNT]", "file_count", "file_count"),
             _SUBJECT,
-            Placeholder("[MESSAGE]", "Message", "Optional message from the sender.", "message"),
-            Placeholder("[EXPIRES_AT]", "Expiry", "When the share expires.", "expires_at", kind="datetime"),
+            Placeholder("[MESSAGE]", "message", "message"),
+            Placeholder("[EXPIRES_AT]", "expires_share", "expires_at", kind="datetime"),
             _SHARE_LINK,
         ),
     ),
@@ -119,14 +116,13 @@ REGISTRY: dict[str, TemplateSpec] = {
         "shares",
         _p(
             _SENDER,
-            Placeholder("[FILE_COUNT]", "File count", "Number of files in the share.", "file_count"),
+            Placeholder("[FILE_COUNT]", "file_count", "file_count"),
             _SUBJECT,
-            Placeholder("[MESSAGE]", "Message", "Optional message from the sender.", "message"),
-            Placeholder("[EXPIRES_AT]", "Expiry", "When the share expires.", "expires_at", kind="datetime"),
+            Placeholder("[MESSAGE]", "message", "message"),
+            Placeholder("[EXPIRES_AT]", "expires_share", "expires_at", kind="datetime"),
             Placeholder(
                 "[DOWNLOAD_LINK]",
-                "Download link",
-                "The share's public download link.",
+                "download_link",
                 "link_url",
                 kind="url",
                 required=True,
@@ -140,7 +136,7 @@ REGISTRY: dict[str, TemplateSpec] = {
         _p(
             _SENDER,
             _RECIPIENT,
-            Placeholder("[FILE_COUNT]", "Added file count", "Number of newly added files.", "added_count"),
+            Placeholder("[FILE_COUNT]", "added_file_count", "added_count"),
             _SUBJECT,
             _SHARE_LINK,
         ),
@@ -151,7 +147,7 @@ REGISTRY: dict[str, TemplateSpec] = {
         _p(
             _RECIPIENT,
             _SUBJECT,
-            Placeholder("[EXPIRES_AT]", "Expiry", "When the share expires.", "expires_at", kind="datetime"),
+            Placeholder("[EXPIRES_AT]", "expires_share", "expires_at", kind="datetime"),
             _SHARE_LINK,
         ),
     ),
@@ -180,7 +176,7 @@ REGISTRY: dict[str, TemplateSpec] = {
         _p(
             _RECIPIENT,
             _SUBJECT,
-            Placeholder("[REASON]", "Rejection reason", "Why the share was rejected.", "reason"),
+            Placeholder("[REASON]", "reject_reason", "reason"),
             _SHARE_LINK,
         ),
     ),
@@ -190,7 +186,7 @@ REGISTRY: dict[str, TemplateSpec] = {
         _p(
             _RECIPIENT,
             _SUBJECT,
-            Placeholder("[REASON]", "Reason", "Why the added files were discarded.", "reason"),
+            Placeholder("[REASON]", "discard_reason", "reason"),
             _SHARE_LINK,
         ),
     ),
@@ -198,21 +194,19 @@ REGISTRY: dict[str, TemplateSpec] = {
         "public_link_downloaded",
         "shares",
         _p(
-            Placeholder("[OWNER]", "Owner name", "Display name of the share owner.", "owner_name"),
+            Placeholder("[OWNER]", "owner", "owner_name"),
             _SUBJECT,
-            Placeholder("[FILENAME]", "File name", "Name of the downloaded file.", "filename"),
+            Placeholder("[FILENAME]", "filename_downloaded", "filename"),
             Placeholder(
                 "[FILE_SIZE]",
-                "File size",
-                "Size of the file, written for a reader (38.6 MB).",
+                "file_size",
                 "size_bytes",
                 kind="size",
             ),
-            Placeholder("[DOWNLOADED_AT]", "Downloaded at", "When the download happened.", "at", kind="datetime"),
+            Placeholder("[DOWNLOADED_AT]", "downloaded_at", "at", kind="datetime"),
             Placeholder(
                 "[DOWNLOADS_REMAINING]",
-                "Downloads remaining",
-                "Remaining downloads on the link.",
+                "downloads_remaining",
                 "downloads_remaining",
             ),
             _SHARE_LINK,
@@ -228,8 +222,8 @@ REGISTRY: dict[str, TemplateSpec] = {
             _SENDER,
             _RECIPIENT,
             _LABEL,
-            Placeholder("[EXPIRES_AT]", "Expiry", "When the secret expires.", "expires_at", kind="datetime"),
-            Placeholder("[MAX_VIEWS]", "View limit", "How often it may be viewed.", "max_views"),
+            Placeholder("[EXPIRES_AT]", "expires_secret", "expires_at", kind="datetime"),
+            Placeholder("[MAX_VIEWS]", "max_views", "max_views"),
             _SECRET_LINK,
         ),
     ),
@@ -242,12 +236,11 @@ REGISTRY: dict[str, TemplateSpec] = {
         _p(
             _SENDER,
             _LABEL,
-            Placeholder("[EXPIRES_AT]", "Expiry", "When the secret expires.", "expires_at", kind="datetime"),
-            Placeholder("[MAX_VIEWS]", "View limit", "How often it may be viewed.", "max_views"),
+            Placeholder("[EXPIRES_AT]", "expires_secret", "expires_at", kind="datetime"),
+            Placeholder("[MAX_VIEWS]", "max_views", "max_views"),
             Placeholder(
                 "[SECRET_LINK]",
-                "Secret link",
-                "The link that opens the secret.",
+                "secret_link",
                 "link_url",
                 kind="url",
                 required=True,
@@ -261,10 +254,10 @@ REGISTRY: dict[str, TemplateSpec] = {
         _p(
             _RECIPIENT,
             _LABEL,
-            Placeholder("[VIEWER]", "Viewer", "Who viewed it (name, or the address).", "viewer"),
-            Placeholder("[VIEWED_AT]", "Viewed at", "When it was viewed.", "at", kind="datetime"),
-            Placeholder("[VIEWS_LEFT]", "Views left", "Views remaining for that recipient.", "views_left"),
-            Placeholder("[IP]", "IP address", "Address a link/address view came from.", "ip"),
+            Placeholder("[VIEWER]", "viewer", "viewer"),
+            Placeholder("[VIEWED_AT]", "viewed_at", "at", kind="datetime"),
+            Placeholder("[VIEWS_LEFT]", "views_left", "views_left"),
+            Placeholder("[IP]", "ip_view", "ip"),
             _SECRET_STATUS,
         ),
     ),
@@ -274,7 +267,7 @@ REGISTRY: dict[str, TemplateSpec] = {
         _p(
             _RECIPIENT,
             _LABEL,
-            Placeholder("[VIEWS_USED]", "Views used", "How often it was viewed.", "views_used"),
+            Placeholder("[VIEWS_USED]", "views_used", "views_used"),
             _SECRET_STATUS,
         ),
     ),
@@ -288,11 +281,10 @@ REGISTRY: dict[str, TemplateSpec] = {
             _REQUESTER,
             _ASKED_FOR,
             _NOTE,
-            Placeholder("[OPEN_UNTIL]", "Open until", "When the request closes.", "expires_at", kind="datetime"),
+            Placeholder("[OPEN_UNTIL]", "open_until", "expires_at", kind="datetime"),
             Placeholder(
                 "[REQUEST_LINK]",
-                "Request page",
-                "URL to answer the request (sign-in required).",
+                "request_link",
                 "request_url",
                 kind="url",
             ),
@@ -308,11 +300,10 @@ REGISTRY: dict[str, TemplateSpec] = {
             _REQUESTER,
             _ASKED_FOR,
             _NOTE,
-            Placeholder("[OPEN_UNTIL]", "Open until", "When the request closes.", "expires_at", kind="datetime"),
+            Placeholder("[OPEN_UNTIL]", "open_until", "expires_at", kind="datetime"),
             Placeholder(
                 "[ANSWER_LINK]",
-                "Answer link",
-                "The link to the page where the secret is entered.",
+                "answer_link",
                 "link_url",
                 kind="url",
                 required=True,
@@ -328,14 +319,12 @@ REGISTRY: dict[str, TemplateSpec] = {
             _ASKED_FOR,
             Placeholder(
                 "[ANSWERED_BY]",
-                "Answered by",
-                "Who answered (name, the address, or empty for the link).",
+                "answered_by",
                 "answered_by",
             ),
             Placeholder(
                 "[SECRET_DETAILS_LINK]",
-                "Answer page",
-                "URL to open the answer, or the request.",
+                "answer_page",
                 "secret_url",
                 kind="url",
             ),
@@ -345,17 +334,17 @@ REGISTRY: dict[str, TemplateSpec] = {
         "file_quarantined",
         "shares",
         _p(
-            Placeholder("[UPLOADER]", "Uploader name", "Display name of who uploaded the file.", "uploader_name"),
-            Placeholder("[FILENAME]", "File name", "Name of the quarantined file.", "filename"),
-            Placeholder("[THREAT]", "Threat name", "Antivirus signature / threat name.", "signature"),
+            Placeholder("[UPLOADER]", "uploader", "uploader_name"),
+            Placeholder("[FILENAME]", "filename_quarantined", "filename"),
+            Placeholder("[THREAT]", "threat", "signature"),
         ),
     ),
     "file_quarantine_released": TemplateSpec(
         "file_quarantine_released",
         "shares",
         _p(
-            Placeholder("[UPLOADER]", "Uploader name", "Display name of who uploaded the file.", "uploader_name"),
-            Placeholder("[FILENAME]", "File name", "Name of the released file.", "filename"),
+            Placeholder("[UPLOADER]", "uploader", "uploader_name"),
+            Placeholder("[FILENAME]", "filename_released", "filename"),
             _SHARE_LINK,
         ),
     ),
@@ -363,8 +352,8 @@ REGISTRY: dict[str, TemplateSpec] = {
         "file_quarantine_purged",
         "shares",
         _p(
-            Placeholder("[UPLOADER]", "Uploader name", "Display name of who uploaded the file.", "uploader_name"),
-            Placeholder("[FILENAME]", "File name", "Name of the removed file.", "filename"),
+            Placeholder("[UPLOADER]", "uploader", "uploader_name"),
+            Placeholder("[FILENAME]", "filename_removed", "filename"),
         ),
     ),
     # ---- Account ----------------------------------------------------------
@@ -372,43 +361,41 @@ REGISTRY: dict[str, TemplateSpec] = {
         "account_created",
         "account",
         _p(
-            Placeholder("[INVITER]", "Inviter name", "Display name of the inviter.", "inviter_name"),
-            Placeholder("[INVITEE]", "New account name", "Display name of the new account.", "invitee_name"),
-            Placeholder("[ROLE]", "Role", "Role assigned to the new account.", "invitee_role"),
-            Placeholder(
-                "[ACCOUNT_LINK]", "Account link", "URL to the user management page.", "account_url", kind="url"
-            ),
+            Placeholder("[INVITER]", "inviter", "inviter_name"),
+            Placeholder("[INVITEE]", "invitee", "invitee_name"),
+            Placeholder("[ROLE]", "role", "invitee_role"),
+            Placeholder("[ACCOUNT_LINK]", "account_link_users", "account_url", kind="url"),
         ),
     ),
     "login_alert": TemplateSpec(
         "login_alert",
         "account",
         _p(
-            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the account owner.", "display_name"),
-            Placeholder("[LOGIN_AT]", "Sign-in time", "When the sign-in happened.", "at", kind="datetime"),
-            Placeholder("[METHOD]", "Sign-in method", "How they signed in (password/oidc/passkey).", "via"),
-            Placeholder("[DEVICE]", "Device", "Browser / device summary.", "ua_summary"),
-            Placeholder("[IP]", "IP address", "Real client IP of the sign-in.", "ip_address"),
-            Placeholder("[USER_AGENT]", "User agent", "Full raw User-Agent header.", "user_agent"),
-            Placeholder("[ACCOUNT_LINK]", "Account link", "URL to review account sessions.", "account_url", kind="url"),
+            Placeholder("[RECIPIENT]", "recipient_owner", "display_name"),
+            Placeholder("[LOGIN_AT]", "login_at", "at", kind="datetime"),
+            Placeholder("[METHOD]", "method", "via"),
+            Placeholder("[DEVICE]", "device", "ua_summary"),
+            Placeholder("[IP]", "ip_signin", "ip_address"),
+            Placeholder("[USER_AGENT]", "user_agent", "user_agent"),
+            Placeholder("[ACCOUNT_LINK]", "account_link_sessions", "account_url", kind="url"),
         ),
     ),
     "oidc_linked": TemplateSpec(
         "oidc_linked",
         "account",
         _p(
-            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the account owner.", "user_name"),
-            Placeholder("[PROVIDER]", "Provider", "Name of the linked sign-in provider.", "provider_name"),
-            Placeholder("[ACCOUNT_LINK]", "Account link", "URL to review account settings.", "account_url", kind="url"),
+            Placeholder("[RECIPIENT]", "recipient_owner", "user_name"),
+            Placeholder("[PROVIDER]", "provider", "provider_name"),
+            Placeholder("[ACCOUNT_LINK]", "account_link_settings", "account_url", kind="url"),
         ),
     ),
     "session_evicted": TemplateSpec(
         "session_evicted",
         "account",
         _p(
-            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the account owner.", "display_name"),
-            Placeholder("[SESSION_COUNT]", "Evicted sessions", "Number of sessions signed out.", "count"),
-            Placeholder("[SESSION_CAP]", "Session cap", "Maximum allowed active sessions.", "cap"),
+            Placeholder("[RECIPIENT]", "recipient_owner", "display_name"),
+            Placeholder("[SESSION_COUNT]", "session_count", "count"),
+            Placeholder("[SESSION_CAP]", "session_cap", "cap"),
         ),
     ),
     # ---- Security / auth (token-bearing) ----------------------------------
@@ -416,11 +403,10 @@ REGISTRY: dict[str, TemplateSpec] = {
         "verify",
         "security",
         _p(
-            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
+            Placeholder("[RECIPIENT]", "recipient", "display_name"),
             Placeholder(
                 "[VERIFY_LINK]",
-                "Verify link",
-                "One-time link to confirm the email address.",
+                "verify_link",
                 "verify_url",
                 kind="url",
                 required=True,
@@ -432,11 +418,10 @@ REGISTRY: dict[str, TemplateSpec] = {
         "reset_password",
         "security",
         _p(
-            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
+            Placeholder("[RECIPIENT]", "recipient", "display_name"),
             Placeholder(
                 "[RESET_LINK]",
-                "Reset link",
-                "One-time link to reset the password.",
+                "reset_link",
                 "reset_url",
                 kind="url",
                 required=True,
@@ -448,44 +433,38 @@ REGISTRY: dict[str, TemplateSpec] = {
         "invite",
         "security",
         _p(
-            Placeholder("[RECIPIENT]", "Recipient name", "Expected name of the invited person.", "display_name_hint"),
-            Placeholder("[INVITER]", "Inviter name", "Display name of the inviter.", "inviter_display_name"),
+            Placeholder("[RECIPIENT]", "recipient_invited", "display_name_hint"),
+            Placeholder("[INVITER]", "inviter", "inviter_display_name"),
             Placeholder(
                 "[INVITE_LINK]",
-                "Invite link",
-                "One-time link to accept the invite.",
+                "invite_link",
                 "register_url",
                 kind="url",
                 required=True,
                 auth_link=True,
             ),
-            Placeholder(
-                "[EXPIRES_AT]", "Valid until", "When the invitation link stops working.", "expires_at", kind="datetime"
-            ),
+            Placeholder("[EXPIRES_AT]", "invite_valid_until", "expires_at", kind="datetime"),
         ),
     ),
     "lockout_warning": TemplateSpec(
         "lockout_warning",
         "security",
         _p(
-            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-            Placeholder("[LOCKED_UNTIL]", "Locked until", "When the lockout expires.", "locked_until", kind="datetime"),
-            Placeholder("[IP]", "IP address", "The address the failed sign-ins came from.", "ip_hint"),
-            Placeholder(
-                "[RESET_LINK]", "Password help link", "Link to the forgot-password page.", "reset_url", kind="url"
-            ),
+            Placeholder("[RECIPIENT]", "recipient", "display_name"),
+            Placeholder("[LOCKED_UNTIL]", "locked_until", "locked_until", kind="datetime"),
+            Placeholder("[IP]", "ip_failed_signins", "ip_hint"),
+            Placeholder("[RESET_LINK]", "password_help_link", "reset_url", kind="url"),
         ),
     ),
     "email_change_confirm": TemplateSpec(
         "email_change_confirm",
         "security",
         _p(
-            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-            Placeholder("[NEW_EMAIL]", "New email", "The new email address being set.", "new_email"),
+            Placeholder("[RECIPIENT]", "recipient", "display_name"),
+            Placeholder("[NEW_EMAIL]", "new_email", "new_email"),
             Placeholder(
                 "[CONFIRM_LINK]",
-                "Confirm link",
-                "One-time link to confirm the new address.",
+                "confirm_link_address",
                 "confirm_url",
                 kind="url",
                 required=True,
@@ -497,12 +476,11 @@ REGISTRY: dict[str, TemplateSpec] = {
         "email_change_verify_old",
         "security",
         _p(
-            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-            Placeholder("[NEW_EMAIL]", "New email", "The new email address being set.", "new_email"),
+            Placeholder("[RECIPIENT]", "recipient", "display_name"),
+            Placeholder("[NEW_EMAIL]", "new_email", "new_email"),
             Placeholder(
                 "[CONFIRM_LINK]",
-                "Confirm link",
-                "One-time link to approve the change.",
+                "confirm_link_change",
                 "confirm_url",
                 kind="url",
                 required=True,
@@ -510,8 +488,7 @@ REGISTRY: dict[str, TemplateSpec] = {
             ),
             Placeholder(
                 "[CANCEL_LINK]",
-                "Cancel link",
-                "One-time link to cancel the change.",
+                "cancel_link",
                 "cancel_url",
                 kind="url",
                 auth_link=True,
@@ -522,28 +499,25 @@ REGISTRY: dict[str, TemplateSpec] = {
         "email_change_alert",
         "security",
         _p(
-            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-            Placeholder("[NEW_EMAIL]", "New email", "The new email address being set.", "new_email"),
+            Placeholder("[RECIPIENT]", "recipient", "display_name"),
+            Placeholder("[NEW_EMAIL]", "new_email", "new_email"),
             Placeholder(
                 "[CANCEL_LINK]",
-                "Cancel link",
-                "One-time link to cancel the change (may be absent).",
+                "cancel_link_optional",
                 "cancel_url",
                 kind="url",
                 auth_link=True,
             ),
-            Placeholder(
-                "[RESET_LINK]", "Password help link", "Link to the forgot-password page.", "reset_url", kind="url"
-            ),
+            Placeholder("[RESET_LINK]", "password_help_link", "reset_url", kind="url"),
         ),
     ),
     "email_change_completed": TemplateSpec(
         "email_change_completed",
         "security",
         _p(
-            Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
-            Placeholder("[NEW_EMAIL]", "New email", "The new (now current) email address.", "new_email"),
-            Placeholder("[LOGIN_LINK]", "Sign-in link", "Link to the sign-in page.", "login_url", kind="url"),
+            Placeholder("[RECIPIENT]", "recipient", "display_name"),
+            Placeholder("[NEW_EMAIL]", "new_email_current", "new_email"),
+            Placeholder("[LOGIN_LINK]", "login_link", "login_url", kind="url"),
         ),
     ),
     # ---- System -----------------------------------------------------------
@@ -552,9 +526,9 @@ REGISTRY: dict[str, TemplateSpec] = {
         "system",
         _p(
             _RECIPIENT,
-            Placeholder("[VERSION]", "New version", "The newly available version.", "version"),
-            Placeholder("[RUNNING_VERSION]", "Running version", "The currently running version.", "running_version"),
-            Placeholder("[RELEASE_LINK]", "Release notes link", "URL to the release notes.", "release_url", kind="url"),
+            Placeholder("[VERSION]", "version", "version"),
+            Placeholder("[RUNNING_VERSION]", "running_version", "running_version"),
+            Placeholder("[RELEASE_LINK]", "release_link", "release_url", kind="url"),
         ),
     ),
 }
@@ -653,15 +627,18 @@ def tokens_in(text: str | None) -> set[str]:
     return set(TOKEN_RE.findall(text or ""))
 
 
-def placeholders_for_ui(slug: str) -> list[dict]:
+def placeholders_for_ui(slug: str, code: str = languages.BASE) -> list[dict]:
+    """A template's tokens with their name and help worded for the admin who
+    reads the list (`code` is their message locale). Both were English
+    literals here and read so on a German Email templates page."""
     spec = REGISTRY.get(slug)
     if not spec:
         return []
     return [
         {
             "token": p.token,
-            "label": p.label,
-            "description": p.description,
+            "label": phrases.text(code, f"placeholder.{p.key}.label"),
+            "description": phrases.text(code, f"placeholder.{p.key}.help"),
             "kind": p.kind,
             "required": p.required,
         }

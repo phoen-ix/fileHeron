@@ -34,6 +34,7 @@ from ...schemas.imap_settings import (
     UpdateImapSettingsRequest,
     UpdateInboxStatusRequest,
 )
+from ...services import email as email_svc
 from ...services import file as file_svc
 from ...services import file_encryption, imap_config, mail_test_gate
 from ...services import imap_poll as imap_poll_svc
@@ -242,7 +243,8 @@ async def test_imap(
         from ...utils.net import assert_safe_host
 
         assert_safe_host(payload.host, payload.port)
-    result = await asyncio.to_thread(imap_poll_svc.test_connection, db, override=override)
+    reader = email_svc.reader_locale(db, admin)
+    result = await asyncio.to_thread(imap_poll_svc.test_connection, db, override=override, code=reader)
     return ImapTestResponse(**result)
 
 

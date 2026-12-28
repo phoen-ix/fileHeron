@@ -1,0 +1,9 @@
+{
+  "hint.smtp.auth": "Die SMTP-Anmeldung ist fehlgeschlagen (Benutzername oder Passwort falsch). Gib SMTP-Benutzer und Passwort neu ein; manche Anbieter verlangen ein App-Passwort.",
+  "hint.smtp.refused": "Der Server hat diesen Client abgewiesen. Prüfe SMTP-Benutzer und Passwort und ob der Server diesem Absender das Weiterleiten erlaubt (mynetworks / permit_sasl_authenticated). Ein korrekter EHLO/HELO-Hostname (das Feld HELO) behebt Ablehnungen strenger Mailserver oft.",
+  "hint.smtp.unreachable": "Der SMTP-Server ist nicht erreichbar. Prüfe Host und Port und ob eine Firewall die ausgehende Verbindung blockiert.",
+  "hint.imap.no_host": "Trag zuerst den IMAP-Host ein.",
+  "hint.imap.auth": "Die Anmeldung ist fehlgeschlagen - prüfe IMAP-Benutzer und Passwort.",
+  "hint.imap.unreachable": "Der Server ist nicht erreichbar - prüfe Host, Port und Firewall.",
+  "hint.smtp.no_host_templates": "Es ist kein Mailserver eingetragen. Trag zuerst einen auf der Seite Ausgehende E-Mail (SMTP) ein."
+}

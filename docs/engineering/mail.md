@@ -130,6 +130,18 @@ keeps the two request shapes that still name a field per language in step.
 - **A scheduled task's name and sentence are `task.<name>.title` / `.help`**;
   `CronSpec` carries no wording. `/api/admin/crons` returns both in the asking
   admin's language.
+- **A mail placeholder's name and help are `placeholder.<key>.label` / `.help`**
+  (`email_placeholders.Placeholder.key`; `placeholders_for_ui(slug, code)`), and
+  what the SMTP and IMAP test routes word themselves is `hint.smtp.*` /
+  `hint.imap.*`: the builders answer a key and the route words it for the
+  asking admin (`email.smtp_error_payload(exc, code=...)`,
+  `imap_poll.test_connection(..., code=...)`). The mail server's own error text
+  stays as the server sent it. All three were English literals shown on a
+  German admin page (`tests/test_phrases.py`).
+- **A list a page shows is sent as facts, not as a sentence**: the admin file
+  list carries `recipients` (first person and role, first group, how many
+  more) and `utils/recipientsLine.ts` words it; `recipients_summary` is the
+  same in English for readers of the API only.
 - **The date format follows the language, not the country**: German is
   `de_DE` in Babel and `de-DE` in the browser ("27.12.2026", "Januar").
 

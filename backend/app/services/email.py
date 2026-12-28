@@ -809,8 +809,9 @@ async def send_resolved(
 
 
 def _smtp_error_hint(exc: Exception) -> str | None:
-    """Map a caught SMTP exception to a short, human-readable next step for
-    the admin test-send UI. Matches on type-name + SMTP code + lowercased
+    """Map a caught SMTP exception to a short next step for the admin test-send
+    UI: the KEY of its phrase (`hint.smtp.*`), worded for the admin who reads
+    it by `smtp_error_payload`. Matches on type-name + SMTP code + lowercased
     message (no aiosmtplib error-class imports) so it stays dependency-light
     and testable. First match wins; never raises (it runs inside the error
     path - a throw would turn a clean diagnostic into a 500)."""
@@ -823,11 +824,7 @@ def _smtp_error_hint(exc: Exception) -> str | None:
     # 1. Authentication - check before the relay rule below, since a 535 body
     #    can also contain "access denied".
     if name == "SMTPAuthenticationError" or code == 535 or "5.7.8" in text or "authentication" in text:
-        return (
-            "SMTP authentication failed (bad username or password). Re-enter "
-            "the SMTP user and password; some providers need an "
-            "app-specific password."
-        )
+        return "hint.smtp.auth"
     # 2. Client / relay refused - today's "554 5.7.1 Client host rejected" case.
     if (
         code == 554
@@ -836,20 +833,11 @@ def _smtp_error_hint(exc: Exception) -> str | None:
         or "relay access denied" in text
         or "access denied" in text
     ):
-        return (
-            "The server refused this client. Check the SMTP username and "
-            "password and that the server permits this sender to relay "
-            "(mynetworks / permit_sasl_authenticated). A correct EHLO/HELO "
-            "hostname (the HELO field) often resolves strict-MTA rejections."
-        )
+        return "hint.smtp.refused"
     # 3. TLS mismatch - require code is None so a coded 5xx relay/auth reject
     #    can't be misclassified as TLS.
     if name == "SMTPNotSupported" or "starttls" in text or (("tls" in text or "ssl" in text) and code is None):
-        return (
-            "TLS negotiation failed. The TLS mode likely doesn't match the "
-            "port: use 'implicit' for 465, 'starttls' for 587, 'none' only "
-            "on a trusted localhost relay."
-        )
+        return "hint.smtp.tls"
     # 4. Connection / timeout - last, since some TLS errors subclass these.
     if (
         name in ("SMTPConnectError", "SMTPServerDisconnected", "SMTPTimeoutError", "TimeoutError")
@@ -857,26 +845,26 @@ def _smtp_error_hint(exc: Exception) -> str | None:
         or "connect" in text
         or "timed out" in text
     ):
-        return (
-            "Could not reach the SMTP server. Check the host, port, and that "
-            "no firewall blocks the outbound connection."
-        )
+        return "hint.smtp.unreachable"
     return None
 
 
-def smtp_error_payload(exc: Exception) -> dict:
+def smtp_error_payload(exc: Exception, *, code: str = languages.BASE) -> dict:
     """Convert any aiosmtplib / OSError exception into the structured
-    diagnostic the admin UI renders. Pulls SMTP code if available."""
+    diagnostic the admin UI renders. Pulls SMTP code if available. `code` is
+    the message locale of the admin who reads the hint: the server's own
+    wording was English on a German page."""
+    hint = _smtp_error_hint(exc)
     out: dict = {
         "ok": False,
         "error_class": type(exc).__name__,
         "error_message": str(exc) or repr(exc),
         "smtp_code": None,
-        "hint": _smtp_error_hint(exc),
+        "hint": phrases.text(code, hint) if hint else None,
     }
-    code = getattr(exc, "code", None)
-    if isinstance(code, int):
-        out["smtp_code"] = code
+    smtp_code = getattr(exc, "code", None)
+    if isinstance(smtp_code, int):
+        out["smtp_code"] = smtp_code
     return out
 
 
@@ -895,18 +883,18 @@ async def test_send(
     `reader` is the admin who sends it: the mail is written in their language
     and under the instance's name. It was English for everyone."""
     cfg = override or resolve_smtp_config(db)
+    locale_code = reader_locale(db, reader) if reader is not None else languages.BASE
     if not cfg.is_configured:
         return {
             "ok": False,
             "error_class": "NotConfigured",
-            "error_message": "SMTP host is empty. The dev logs-fallback would be used.",
+            "error_message": phrases.text(locale_code, "hint.smtp.no_host"),
             "smtp_code": None,
             "hint": None,
         }
     from . import site as site_svc
 
     ctx = {"now": datetime.now(tz=timezone.utc).replace(microsecond=0)}
-    locale_code = reader_locale(db, reader) if reader is not None else languages.BASE
     tz = site_svc.get_site_timezone(db)
     named = {"app_url": site_svc.get_site_url(db), "site_timezone": tz, "app_name": _site_app_name(db)}
     subject = resolve_subject(locale_code, "smtp_test", ctx, named["app_name"])
@@ -922,7 +910,7 @@ async def test_send(
         await send_email(cfg=cfg, to=to, subject=subject, text_body=text, html_body=html)
     except Exception as exc:  # surface every error to the admin
         _log_test_send(to, subject, text, html, exc=exc)
-        return smtp_error_payload(exc)
+        return smtp_error_payload(exc, code=locale_code)
     _log_test_send(to, subject, text, html, exc=None)
     return {
         "ok": True,

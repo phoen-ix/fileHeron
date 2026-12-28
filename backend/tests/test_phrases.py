@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from app import languages
-from app.services import admin_alerts, cron_schedule, phrases
+from app.services import admin_alerts, cron_schedule, email_placeholders, phrases
 from app.services import email as email_svc
 from app.services.login_alert import _ua_phrase
 
@@ -78,6 +78,50 @@ def test_every_scheduled_task_has_a_name_and_a_sentence():
         assert f"task.{name}.title" in english and f"task.{name}.help" in english, name
     tasks = {key.split(".")[1] for key in english if key.startswith("task.") and key != "task.named"}
     assert tasks == set(cron_schedule.REGISTRY), "a phrase for a task that no longer exists"
+
+
+def test_every_mail_placeholder_has_a_name_and_a_sentence():
+    """A placeholder holds no wording of its own either: the Email templates
+    page listed each token's name and help as the English literals the registry
+    carried, on a German page too."""
+    english = _book("en")
+    keys = {p.key for spec in email_placeholders.REGISTRY.values() for p in spec.placeholders}
+    assert len(keys) >= 60
+    for key in keys:
+        assert f"placeholder.{key}.label" in english and f"placeholder.{key}.help" in english, key
+    worded = {key.split(".")[1] for key in english if key.startswith("placeholder.")}
+    assert worded == keys, "a phrase for a placeholder that no longer exists"
+
+
+def test_the_placeholder_list_is_worded_for_the_admin_who_reads_it():
+    def row(code: str) -> dict:
+        return next(
+            p for p in email_placeholders.placeholders_for_ui("share_created", code) if p["token"] == "[SENDER]"
+        )
+
+    assert (row("en")["label"], row("en")["description"]) == (
+        "Sender name",
+        "Display name of the person who sent the share.",
+    )
+    assert (row("de")["label"], row("de")["description"]) == (
+        "Name des Absenders",
+        "Anzeigename der Person, die die Freigabe gesendet hat.",
+    )
+    assert row("de-du") == row("de")
+    assert email_placeholders.placeholders_for_ui("share_created") == email_placeholders.placeholders_for_ui(
+        "share_created", "en"
+    )
+
+
+def test_every_hint_the_mail_tests_answer_with_exists_and_none_is_left_over():
+    """The SMTP and IMAP test routes pick a hint by its key and word it at the
+    end, so the key is a plain string in the code - read them all."""
+    english = _book("en")
+    named: set[str] = set()
+    for path in _APP.rglob("*.py"):
+        named |= set(re.findall(r'"(hint\.[a-z_.]+)"', path.read_text(encoding="utf-8")))
+    assert len(named) >= 9
+    assert named == {key for key in english if key.startswith("hint.")}
 
 
 def test_an_alert_about_a_task_names_it_by_what_it_does():

@@ -34,6 +34,7 @@ from ...schemas.email_templates_settings import (
 )
 from ...services import email as email_svc
 from ...services import email_placeholders as ep
+from ...services import phrases
 from ...services import site as site_svc
 from ...services.audit import record_audit_event
 from ...utils.timeutil import utc_now
@@ -93,15 +94,15 @@ def _default_body(slug: str, locale: str) -> str:
     return "".join("<p>" + _html.escape(p).replace("\n", "<br>") + "</p>" for p in paras)
 
 
-def _placeholders(slug: str) -> list[PlaceholderMeta]:
-    return [PlaceholderMeta(**p) for p in ep.placeholders_for_ui(slug)]
+def _placeholders(slug: str, reader: str) -> list[PlaceholderMeta]:
+    return [PlaceholderMeta(**p) for p in ep.placeholders_for_ui(slug, reader)]
 
 
 def _get_override(db: Session, slug: str, locale: str) -> EmailTemplateOverride | None:
     return db.query(EmailTemplateOverride).filter_by(slug=slug, locale=locale).one_or_none()
 
 
-def _item(db: Session, slug: str, locale: str) -> EmailTemplateItem:
+def _item(db: Session, slug: str, locale: str, admin: User) -> EmailTemplateItem:
     row = _get_override(db, slug, locale)
     default_subject = _default_subject(slug, locale)
     default_body = _default_body(slug, locale)
@@ -114,7 +115,7 @@ def _item(db: Session, slug: str, locale: str) -> EmailTemplateItem:
         body_html=((row.body_html or "") if row else ""),
         default_subject=default_subject,
         default_body=default_body,
-        placeholders=_placeholders(slug),
+        placeholders=_placeholders(slug, email_svc.reader_locale(db, admin)),
     )
 
 
@@ -155,9 +156,10 @@ def _validate_content(slug: str, subject: str | None, body: str) -> None:
 @router.get("/settings/email-templates", response_model=EmailTemplatesListResponse)
 def list_email_templates(
     db: Session = Depends(get_db),
-    _admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_admin),
 ) -> EmailTemplatesListResponse:
     codes = _locale_codes()
+    reader = email_svc.reader_locale(db, admin)
     overrides = {(o.slug, o.locale) for o in db.query(EmailTemplateOverride.slug, EmailTemplateOverride.locale).all()}
     slugs = sorted(ep.REGISTRY, key=lambda s: (_GROUP_ORDER.index(ep.REGISTRY[s].group), s))
     items = [
@@ -172,7 +174,7 @@ def list_email_templates(
         locales=[EmailTemplateLocale(code=c, label=_LOCALE_LABELS.get(c, c.upper())) for c in codes],
         groups=_GROUP_ORDER,
         items=items,
-        placeholders={slug: _placeholders(slug) for slug in slugs},
+        placeholders={slug: _placeholders(slug, reader) for slug in slugs},
     )
 
 
@@ -181,11 +183,11 @@ def get_email_template(
     slug: str,
     locale: str,
     db: Session = Depends(get_db),
-    _admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_admin),
 ) -> EmailTemplateItem:
     _assert_slug(slug)
     _assert_locale(locale)
-    return _item(db, slug, locale)
+    return _item(db, slug, locale, admin)
 
 
 @router.put("/settings/email-templates/{slug}/{locale}", response_model=EmailTemplateItem)
@@ -222,7 +224,7 @@ def update_email_template(
         request=request,
     )
     db.commit()
-    return _item(db, slug, locale)
+    return _item(db, slug, locale, admin)
 
 
 @router.delete("/settings/email-templates/{slug}/{locale}", response_model=EmailTemplateItem)
@@ -249,7 +251,7 @@ def reset_email_template(
             request=request,
         )
         db.commit()
-    return _item(db, slug, locale)
+    return _item(db, slug, locale, admin)
 
 
 def _render_draft(db: Session, slug: str, locale: str, subject_raw: str | None, body_html: str) -> tuple[str, str, str]:
@@ -304,11 +306,12 @@ async def test_send_email_template(
     supplied - so this can't be used to mail arbitrary people."""
     rendered_subject, text, html = _render_draft(db, slug, locale, payload.subject, payload.body_html)
     cfg = email_svc.resolve_smtp_config(db)
+    reader = email_svc.reader_locale(db, admin)
     if not cfg.is_configured:
         return TestSendEmailTemplateResponse(
             ok=False,
             error_class="NotConfigured",
-            error_message="SMTP host is empty. Configure SMTP under Settings → Email first.",
+            error_message=phrases.text(reader, "hint.smtp.no_host_templates"),
             sent_to=None,
         )
     try:
@@ -320,6 +323,6 @@ async def test_send_email_template(
             category=slug,
         )
     except Exception as exc:  # surface the SMTP error to the admin
-        payload_out = email_svc.smtp_error_payload(exc)
+        payload_out = email_svc.smtp_error_payload(exc, code=reader)
         return TestSendEmailTemplateResponse(**payload_out, sent_to=admin.email)
     return TestSendEmailTemplateResponse(ok=True, sent_to=admin.email)

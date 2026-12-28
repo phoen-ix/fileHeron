@@ -111,7 +111,7 @@ test.describe('email templates', () => {
 
       // The e2e stack has no SMTP host: the test send says so.
       await page.getByRole('button', { name: 'Send test to me' }).click();
-      await expect(toast(page, 'SMTP host is empty')).toBeVisible();
+      await expect(toast(page, 'No mail server is set')).toBeVisible();
 
       // German: its own override, the English one untouched.
       await page.getByRole('tab', { name: 'Deutsch' }).click();

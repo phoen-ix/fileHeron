@@ -20,11 +20,12 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
+from .. import languages
 from ..database import SessionLocal
 from ..models.audit_log import AuditEventType
 from ..redis_client import get_redis, sync
 from ..utils.timeutil import to_naive_utc, utc_now
-from . import imap_config, inbound_mail, inbound_parse
+from . import imap_config, inbound_mail, inbound_parse, phrases
 from . import settings as settings_svc
 from .audit import record_audit_event
 from .imap_client import open_session
@@ -578,11 +579,18 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
             db.close()
 
 
-def test_connection(db: Session, *, override: imap_config.ImapConfig | None = None) -> dict:
-    """Admin diagnostic: connect, log in, list folders. Never raises."""
+def test_connection(db: Session, *, override: imap_config.ImapConfig | None = None, code: str = languages.BASE) -> dict:
+    """Admin diagnostic: connect, log in, list folders. Never raises. `code` is
+    the message locale of the admin who reads the answer; what the server
+    words itself here (`hint.imap.*`) was English for everyone."""
     cfg = override or imap_config.resolve_imap_config(db)
     if not cfg.is_configured:
-        return {"ok": False, "error": "IMAP host is empty.", "hint": "Set the IMAP host first.", "folders": []}
+        return {
+            "ok": False,
+            "error": phrases.text(code, "hint.imap.no_host_error"),
+            "hint": phrases.text(code, "hint.imap.no_host"),
+            "folders": [],
+        }
     try:
         with open_session(cfg) as sess:
             folders = sess.list_folders()
@@ -593,9 +601,14 @@ def test_connection(db: Session, *, override: imap_config.ImapConfig | None = No
         hint = None
         low = text.lower()
         if "authentication" in low or "login" in low or "auth" in low:
-            hint = "Authentication failed - check the IMAP user and password."
+            hint = "hint.imap.auth"
         elif "ssl" in low or "tls" in low or "wrong version" in low:
-            hint = "TLS mismatch - use 'implicit' for port 993, 'starttls' for 143."
+            hint = "hint.imap.tls"
         elif "timed out" in low or "refused" in low or "name or service" in low:
-            hint = "Could not reach the server - check host, port, and firewall."
-        return {"ok": False, "error": f"{name}: {text}", "hint": hint, "folders": []}
+            hint = "hint.imap.unreachable"
+        return {
+            "ok": False,
+            "error": f"{name}: {text}",
+            "hint": phrases.text(code, hint) if hint else None,
+            "folders": [],
+        }

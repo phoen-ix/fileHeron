@@ -127,6 +127,49 @@ async def test_test_connection_endpoint(make_user, client, login_as, monkeypatch
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "locale, error, hint",
+    [
+        ("en", "IMAP host is empty.", "Set the IMAP host first."),
+        ("de", "Der IMAP-Host ist leer.", "Tragen Sie zuerst den IMAP-Host ein."),
+    ],
+)
+async def test_the_test_answers_in_the_admins_language(make_user, db, client, login_as, locale, error, hint):
+    """What the server words itself in the test's answer was English for
+    everyone: a German admin read "Set the IMAP host first." under a German
+    heading. The server's own exception text stays as the server sent it."""
+    from app.models.user import Locale
+
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password=PW)
+    admin.locale = Locale(locale)
+    db.commit()
+    t = (await login_as("admin@test.local", PW))[0]
+    r = await client.post("/api/admin/settings/imap/test", headers=_h(t))
+    assert r.status_code == 200, r.text
+    assert (r.json()["ok"], r.json()["error"], r.json()["hint"]) == (False, error, hint)
+
+
+def test_a_failed_connection_gets_the_hint_for_its_cause_in_the_readers_language(db, monkeypatch):
+    from app.services import imap_config, imap_poll
+
+    cfg = imap_config.ImapConfig(
+        host="imap.example.com", port=993, user="u", password="p", tls_mode="implicit", mailbox="INBOX"
+    )
+
+    def refuse(_cfg):
+        raise OSError("[Errno 111] Connection refused")
+
+    monkeypatch.setattr(imap_poll, "open_session", refuse)
+    english = imap_poll.test_connection(db, override=cfg)
+    german = imap_poll.test_connection(db, override=cfg, code="de")
+    informal = imap_poll.test_connection(db, override=cfg, code="de-du")
+    assert english["hint"] == "Could not reach the server - check host, port, and firewall."
+    assert german["hint"] == "Der Server ist nicht erreichbar - prüfen Sie Host, Port und Firewall."
+    assert informal["hint"] == "Der Server ist nicht erreichbar - prüfe Host, Port und Firewall."
+    assert english["error"] == german["error"] == "OSError: [Errno 111] Connection refused"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("n_messages", [0, 2])
 async def test_fetch_now_answers_the_real_poll_result(n_messages, make_user, client, login_as, db, monkeypatch):
     """The route must carry run_poll's REAL result, so only the mailbox is faked.

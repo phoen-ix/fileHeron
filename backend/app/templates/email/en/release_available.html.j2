@@ -9,6 +9,7 @@
     {{ ui.spec("new version", version) }}
     {{ ui.spec("you are running", running_version) }}
   {% endcall %}
-  {% call ui.para() %}You can apply the update from <strong>/admin/system</strong> on your instance.{% endcall %}
+  {% call ui.para(gap=24) %}You can apply the update on the Status &amp; updates page.{% endcall %}
+  {{ ui.button(app_url ~ "/admin/system", "Open Status & updates", gap=16) }}
   {% if release_url %}{{ ui.button(release_url, "Release notes on GitHub") }}{% endif %}
 {% endblock %}

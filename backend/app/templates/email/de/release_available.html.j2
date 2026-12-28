@@ -9,6 +9,7 @@
     {{ ui.spec("Neue Version", version) }}
     {{ ui.spec("Aktuell installiert", running_version) }}
   {% endcall %}
-  {% call ui.para() %}Sie können das Update unter <strong>/admin/system</strong> auf Ihrer Instanz einspielen.{% endcall %}
+  {% call ui.para(gap=24) %}Sie können das Update auf der Seite Status &amp; Updates einspielen.{% endcall %}
+  {{ ui.button(app_url ~ "/admin/system", "Status & Updates öffnen", gap=16) }}
   {% if release_url %}{{ ui.button(release_url, "Release Notes auf GitHub") }}{% endif %}
 {% endblock %}

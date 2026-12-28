@@ -13,7 +13,7 @@ import { SUPPORTED_LOCALES, type SupportedLocale } from '@/i18n';
 import { useSiteStore } from '@/stores/site';
 import { useUiStore } from '@/stores/ui';
 
-const { t, te } = useI18n();
+const { t, te, locale } = useI18n();
 const { describe } = useApiError();
 const ui = useUiStore();
 const site = useSiteStore();
@@ -26,7 +26,8 @@ const saving = ref(false);
 // Which language the editors show (one at a time, so they do not cramp as
 // languages are added). An in-page switch, not tabs: AdminTabs owns the
 // tablist on this page, and these buttons have no panel of their own.
-const activeLocale = ref<SupportedLocale>('en');
+// Opens on the admin's own language: it opened on English for everyone.
+const activeLocale = ref<SupportedLocale>(SUPPORTED_LOCALES.find((code) => code === locale.value) ?? 'en');
 
 function langLabel(code: SupportedLocale): string {
   const k = `admin_branding.legal.lang_${code}`;

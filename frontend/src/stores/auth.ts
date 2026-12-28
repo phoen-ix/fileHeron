@@ -8,7 +8,7 @@ import { computed, ref } from 'vue';
 import * as authApi from '@/api/auth';
 import { getMe } from '@/api/account';
 import { refreshSession, setAccessToken, setOnAuthLost } from '@/api/client';
-import { setLocale, type SupportedLocale } from '@/i18n';
+import { setLocale, setPersonalFormality, type SupportedLocale } from '@/i18n';
 import { useNotificationsStore } from '@/stores/notifications';
 import * as webauthnApi from '@/api/webauthn';
 import { authOptionsFrom, performAuthentication } from '@/composables/useWebAuthn';
@@ -135,6 +135,8 @@ export const useAuthStore = defineStore('auth', () => {
    * (audit 2026-07-30, fe-auth-8). Every login path funnels through here. */
   function applyUserLocale(me: MeResponse): MeResponse {
     if (me.locale) setLocale(me.locale as SupportedLocale);
+    // "Sie" or "du": this person's own choice, or none (the instance's).
+    setPersonalFormality(me.formality);
     return me;
   }
 
@@ -274,6 +276,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
     setAccessToken(null);
     user.value = null;
+    setPersonalFormality(null);
     // Clear the previous user's cached notifications, or the next person to
     // sign in on this browser sees them (fe-auth-4).
     useNotificationsStore().reset();
@@ -293,6 +296,7 @@ export const useAuthStore = defineStore('auth', () => {
     setOnAuthLost(() => {
       setAccessToken(null);
       user.value = null;
+      setPersonalFormality(null);
       // Same reset as logout(). Only the explicit logout cleared the bell, so
       // an EXPIRED session left the previous user's notifications on screen for
       // whoever signed in next on that browser (audit 2026-07-30, fe-auth-4).

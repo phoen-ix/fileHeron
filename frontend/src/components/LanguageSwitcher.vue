@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 
-import { setLocale, type SupportedLocale } from '@/i18n';
+import { LANGUAGES, setLocale, type SupportedLocale } from '@/i18n';
 
 const { locale, t } = useI18n();
 
@@ -12,27 +12,21 @@ function pick(l: SupportedLocale) {
 
 <template>
   <div class="lang" role="group" :aria-label="t('a11y.language_switcher')">
-    <button
-      type="button"
-      class="lang-btn"
-      :class="{ active: locale === 'en' }"
-      :aria-pressed="locale === 'en'"
-      aria-label="English"
-      @click="pick('en')"
-    >
-      EN
-    </button>
-    <span aria-hidden="true">·</span>
-    <button
-      type="button"
-      class="lang-btn"
-      :class="{ active: locale === 'de' }"
-      :aria-pressed="locale === 'de'"
-      aria-label="Deutsch"
-      @click="pick('de')"
-    >
-      DE
-    </button>
+    <!-- One button per language of the app (`LANGUAGES`); which form of
+         address a visitor reads is the instance's choice. -->
+    <template v-for="(lang, i) in LANGUAGES" :key="lang.code">
+      <span v-if="i > 0" aria-hidden="true">·</span>
+      <button
+        type="button"
+        class="lang-btn"
+        :class="{ active: locale === lang.code }"
+        :aria-pressed="locale === lang.code"
+        :aria-label="lang.name"
+        @click="pick(lang.code)"
+      >
+        {{ lang.short }}
+      </button>
+    </template>
   </div>
 </template>
 

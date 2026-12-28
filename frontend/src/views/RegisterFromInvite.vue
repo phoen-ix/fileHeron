@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+
+import { LANGUAGES, SUPPORTED_LOCALES } from '@/i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import AuthCanvas from '@/components/AuthCanvas.vue';
@@ -20,7 +22,7 @@ const password = ref('');
 // Preselect the language the page is shown in: a fixed 'en' saved English for
 // an invitee reading the form in German, and every later mail followed it.
 const { locale: shown, t } = useI18n();
-const locale = ref<Locale>(shown.value === 'de' ? 'de' : 'en');
+const locale = ref<Locale>(SUPPORTED_LOCALES.find((code) => code === shown.value) ?? 'en');
 const error = ref<string | null>(null);
 const submitting = ref(false);
 
@@ -91,22 +93,15 @@ async function onSubmit() {
         <label class="fh-field-label">{{ $t('common.language') }}</label>
         <div class="locale-pick">
           <button
+            v-for="lang in LANGUAGES"
+            :key="lang.code"
             type="button"
             class="locale-opt"
-            :class="{ active: locale === 'en' }"
-            :aria-pressed="locale === 'en'"
-            @click="locale = 'en'"
+            :class="{ active: locale === lang.code }"
+            :aria-pressed="locale === lang.code"
+            @click="locale = lang.code"
           >
-            English
-          </button>
-          <button
-            type="button"
-            class="locale-opt"
-            :class="{ active: locale === 'de' }"
-            :aria-pressed="locale === 'de'"
-            @click="locale = 'de'"
-          >
-            Deutsch
+            {{ lang.name }}
           </button>
         </div>
       </div>

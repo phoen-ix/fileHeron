@@ -16,7 +16,7 @@ import { useApiError } from '@/composables/useApiError';
 import { ALLOWED_LANDING_ROUTES, LANDING_LABEL_KEYS } from '@/composables/useEffectiveLanding';
 import { useScrollSpy } from '@/composables/useScrollSpy';
 import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
-import { setLocale } from '@/i18n';
+import { LANGUAGE_CHOICES, formality, setLocale, setPersonalFormality, type LanguageChoice } from '@/i18n';
 import { useAuthStore } from '@/stores/auth';
 import { useUiStore } from '@/stores/ui';
 import type { AdminNavCollapseMode, Locale, SessionRecord, TotpStatusResponse } from '@/types/api';
@@ -247,20 +247,29 @@ async function onRevokeOthers() {
   }
 }
 
-async function changeLocale(l: Locale) {
-  if (locale.value === l) return;
-  const previous = locale.value;
+/** Which entry of the picker is in force: the language, and where it has two
+ *  forms of address the one this person reads (their choice or the instance's). */
+function isChosen(choice: LanguageChoice): boolean {
+  return locale.value === choice.locale && (choice.formality === null || choice.formality === formality.value);
+}
+
+async function changeLanguage(choice: LanguageChoice) {
+  if (isChosen(choice)) return;
+  const previous = { locale: locale.value, formality: auth.user?.formality ?? null };
   // Optimistic UI: flip the language immediately. setLocale also writes
   // to localStorage so a subsequent logout/anonymous visit keeps the choice.
-  locale.value = l;
-  setLocale(l);
+  locale.value = choice.locale;
+  setLocale(choice.locale);
+  if (choice.formality) setPersonalFormality(choice.formality);
   try {
-    await accountApi.updateLocale(l);
+    // A language with one form leaves the stored form of address alone.
+    await accountApi.updateLocale(choice.locale, choice.formality ?? undefined);
     await auth.refreshMe();
     ui.pushToast(t('account.locale_saved'), 'success');
   } catch (e) {
-    locale.value = previous;
-    setLocale(previous);
+    locale.value = previous.locale;
+    setLocale(previous.locale);
+    setPersonalFormality(previous.formality);
     ui.pushToast(t('account.locale_save_failed') + ' ' + describe(e), 'error');
   }
 }
@@ -349,23 +358,18 @@ function jumpTo(id: string) {
           <!-- A label with no control labels nothing; name the button group. -->
           <span id="acct-language-label" class="fh-field-label">{{ $t('common.language') }}</span>
           <div class="locale-pick" role="group" aria-labelledby="acct-language-label">
+            <!-- One entry per language, two where a language has two forms of
+                 address: "Deutsch (Sie)" and "Deutsch (du)". -->
             <button
+              v-for="choice in LANGUAGE_CHOICES"
+              :key="`${choice.locale}-${choice.formality ?? ''}`"
               type="button"
               class="locale-opt"
-              :class="{ active: locale === 'en' }"
-              :aria-pressed="locale === 'en'"
-              @click="changeLocale('en')"
+              :class="{ active: isChosen(choice) }"
+              :aria-pressed="isChosen(choice)"
+              @click="changeLanguage(choice)"
             >
-              English
-            </button>
-            <button
-              type="button"
-              class="locale-opt"
-              :class="{ active: locale === 'de' }"
-              :aria-pressed="locale === 'de'"
-              @click="changeLocale('de')"
-            >
-              Deutsch
+              {{ choice.name }}
             </button>
           </div>
           <span class="fh-field-help">{{ $t('account.language_help') }}</span>

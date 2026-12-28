@@ -23,6 +23,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+
+import { SUPPORTED_LOCALES } from '@/i18n';
 import { useRoute } from 'vue-router';
 
 import { getLegal, type LegalContentResponse } from '@/api/legal';
@@ -38,10 +40,13 @@ const data = ref<LegalContentResponse | null>(null);
 
 const html = computed(() => {
   if (!data.value) return '';
-  const de = data.value.html_de;
-  const en = data.value.html_en;
-  // Show the viewer's language; fall back to the other when empty.
-  return locale.value === 'de' ? de || en : en || de;
+  // Show the viewer's language; fall back to the first language that has a
+  // text when theirs is empty.
+  const texts = data.value as unknown as Record<string, string | undefined>;
+  const own = texts[`html_${locale.value}`];
+  // An empty text is no text, so '' falls through like a missing one.
+  const written = [own, ...SUPPORTED_LOCALES.map((code) => texts[`html_${code}`])].filter((text) => !!text);
+  return written[0] ?? '';
 });
 const available = computed(() => !!data.value?.enabled && !!html.value);
 

@@ -68,10 +68,19 @@ describe('formatInSiteTime', () => {
     site.timezone = 'UTC';
     const en = formatInSiteTime('2026-05-16T23:46:00', 'en');
     const de = formatInSiteTime('2026-05-16T23:46:00', 'de');
-    // de-AT vs en-US format the month and separators differently;
-    // we don't assert exact substrings (CLDR may change) but they
-    // must not be byte-identical.
     expect(en).not.toBe(de);
+  });
+
+  it('writes a German date all in numbers, and an English one with the month named', () => {
+    // The owner's choice for German: "27.12.2026, 14:30" on every page, the
+    // same in Austria and Germany - no "Dez.", and never "Jänner".
+    const site = useSiteStore();
+    site.timezone = 'Europe/Vienna';
+    expect(formatInSiteTime('2026-12-27T13:30:00', 'de')).toMatch(/^27\.12\.2026, 14:30 /);
+    expect(formatDateInSiteTime('2027-01-05T10:00:00', 'de')).toBe('05.01.2027');
+    expect(formatInSiteTime('2026-12-27T13:30:00', 'en')).toMatch(/^Dec 27, 2026, 14:30 /);
+    // A language the app does not have is written the English way.
+    expect(formatDateInSiteTime('2027-01-05T10:00:00', 'xx')).toBe('Jan 05, 2027');
   });
 
   it('falls back to UTC when the store has no timezone set', () => {

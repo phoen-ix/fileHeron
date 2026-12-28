@@ -2,7 +2,7 @@ import { createPinia } from 'pinia';
 import { createApp } from 'vue';
 
 import App from './App.vue';
-import { i18n, setLocale } from './i18n';
+import { i18n, setLocale, setPersonalFormality } from './i18n';
 import router from './router';
 import { useAuthStore } from './stores/auth';
 import { useSiteStore } from './stores/site';
@@ -50,6 +50,9 @@ auth.registerAuthLostHandler(() => {
 // first paint of any view that renders timestamps.
 const site = useSiteStore();
 Promise.all([auth.bootstrap(), site.loadConfig()]).finally(() => {
-  if (auth.user) setLocale(auth.user.locale);
+  if (auth.user) {
+    setLocale(auth.user.locale);
+    setPersonalFormality(auth.user.formality);
+  }
   app.mount('#app');
 });

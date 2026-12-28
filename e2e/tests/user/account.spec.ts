@@ -23,10 +23,22 @@ test('profile: display name, language and landing page', async ({ page }) => {
   await expect(page.getByText('Display name saved.')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'Renamed Person' })).toBeVisible();
 
-  await page.locator('#profile').getByRole('button', { name: 'Deutsch' }).click();
+  // German comes in both forms of address; the page follows the one picked,
+  // and a reload (the account's stored choice) keeps it.
+  const profile = page.locator('#profile');
+  await profile.getByRole('button', { name: 'Deutsch (du)' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await expect(page.getByRole('heading', { level: 2, name: 'Profil' })).toBeVisible();
-  await page.locator('#profile').getByRole('button', { name: 'English' }).click();
+  await expect(profile.getByText('Wird für E-Mails an dich und die Sprache der Oberfläche verwendet.')).toBeVisible();
+  await expect(profile.getByRole('button', { name: 'Deutsch (du)' })).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(profile.getByText('Wird für E-Mails an dich und die Sprache der Oberfläche verwendet.')).toBeVisible();
+  await profile.getByRole('button', { name: 'Deutsch (Sie)' }).click();
+  await expect(profile.getByText('Wird für E-Mails an Sie und die Sprache der Oberfläche verwendet.')).toBeVisible();
+  await expect(profile.getByRole('button', { name: 'Deutsch (Sie)' })).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(profile.getByText('Wird für E-Mails an Sie und die Sprache der Oberfläche verwendet.')).toBeVisible();
+  await profile.getByRole('button', { name: 'English' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Profile' })).toBeVisible();
 
   await page.getByLabel('Default landing page').selectOption({ label: 'Received' });

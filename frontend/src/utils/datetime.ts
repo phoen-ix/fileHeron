@@ -14,6 +14,7 @@ import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 
+import { intlLocale, monthStyle } from '@/i18n';
 import { useSiteStore } from '@/stores/site';
 
 // utc + timezone ship with dayjs core (no extra dependency). timezone
@@ -41,8 +42,9 @@ export function parseServerDate(iso: string): Date {
  *  input is null or unparseable so callers can drop it into a table
  *  cell without further nil-checks.
  *
- *  Locale is the user's i18n locale (de | en) - separate concept from
- *  the timezone (de-AT user could be in Asia/Tokyo). */
+ *  Locale is the user's i18n locale - a separate concept from the timezone
+ *  (a German reader could be in Asia/Tokyo). The language decides how the
+ *  date is written (`i18n.LANGUAGES`): "Dec 27, 2026", or "27.12.2026". */
 export function formatInSiteTime(
   iso: string | null | undefined,
   locale: string,
@@ -52,10 +54,10 @@ export function formatInSiteTime(
   const date = parseServerDate(iso);
   if (Number.isNaN(date.getTime())) return '-';
   const site = useSiteStore();
-  return new Intl.DateTimeFormat(locale === 'de' ? 'de-AT' : 'en-US', {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: site.timezone || 'UTC',
     year: 'numeric',
-    month: 'short',
+    month: monthStyle(locale),
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
@@ -77,7 +79,7 @@ export function formatDateInSiteTime(
 ): string {
   return formatInSiteTime(iso, locale, {
     year: 'numeric',
-    month: 'short',
+    month: monthStyle(locale),
     day: '2-digit',
     hour: undefined,
     minute: undefined,

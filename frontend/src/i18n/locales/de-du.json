@@ -1,0 +1,548 @@
+{
+  "common": {
+    "new_version": "Eine neue Version von file:Heron ist verfügbar. Lade die Seite neu, um fortzufahren."
+  },
+  "setup": {
+    "intro": "Erstelle das erste Admin-Konto für diese Instanz. Anschließend meldest du dich normal an - dieser Assistent sperrt sich danach selbst.",
+    "password_help": "Mindestens 12 Zeichen. Wähle etwas Sicheres.",
+    "account_heading": "Dein Konto",
+    "company_heading": "Deine Firma",
+    "company_name_help": "Steht oben auf jeder Seite und in den E-Mails an deine Kunden, anstelle von „fileHeron“. Später unter Branding änderbar.",
+    "timezone_help": "Zeiten auf Seiten und in E-Mails werden in dieser Zone angezeigt. Aus deinem Browser übernommen; ändere sie, wenn die Firma woanders sitzt.",
+    "features_intro": "Alle vier sind anfangs ausgeschaltet. Wähle, was du vom ersten Tag an haben möchtest. Jede lässt sich später im Admin-Bereich ein- oder ausschalten."
+  },
+  "errors": {
+    "API_TOKEN_NOT_ALLOWED": "Deine Administration hat das Anlegen von API-Tokens eingeschränkt.",
+    "APPROVAL_POLICY_INERT": "Diese Kombination würde nichts zur Genehmigung einreihen. Erweitere den Kreis der Genehmiger oder den Geltungsbereich.",
+    "APPROVAL_REQUIRED": "Ein öffentlicher Link auf dieser Freigabe muss erst genehmigt werden. Bitte einen Administrator, ihn anzuhängen.",
+    "CANNOT_DISABLE_SELF": "Du kannst dein eigenes Konto nicht deaktivieren.",
+    "CONCATENATION_REFUSED": "Dieser Upload wurde in Teilen gesendet, die der Server nicht annimmt. Bitte starte ihn erneut.",
+    "CONTENT_CHANGED": "Diese Freigabe hat sich geändert, seit du sie geöffnet hast. Bitte prüfe sie erneut, bevor du genehmigst.",
+    "DEFERRED_LENGTH_REFUSED": "Dieser Upload muss seine Größe vor dem Start angeben. Bitte starte ihn erneut.",
+    "DOWNLOAD_TICKET_REQUIRED": "Öffne den Link und verwende dort die Schaltfläche Herunterladen. Eine Download-Adresse allein funktioniert nur wenige Minuten nach diesem Klick.",
+    "DOWNLOAD_TOKEN_EXPIRED": "Dieser Download-Link ist abgelaufen. Lade die Seite neu, um einen neuen zu erhalten.",
+    "FILES_NOT_READY": "Diese Freigabe empfängt noch Dateien. Prüfe sie, sobald alle angekommen sind.",
+    "FILE_NOT_SCANNED": "Der Virenscanner konnte diese Datei nicht prüfen (zu groß, verschlüsselt oder jenseits seiner Grenzen), daher kann sie nicht im Browser angezeigt werden. Lade sie herunter und prüfe sie lokal.",
+    "FILE_RECORD_MISSING": "Dieser Upload ist nicht mehr registriert. Bitte starte ihn erneut.",
+    "FORBIDDEN_KIND": "Du kannst diese Art von Freigabe nicht erstellen.",
+    "GROUP_NAME_REQUIRED": "Gib einen Gruppennamen ein.",
+    "HOME_PAGE_DISABLED": "Die Startseite wurde von deiner Administration deaktiviert.",
+    "INTERNAL_ERROR": "Auf dem Server ist ein Fehler aufgetreten. Bitte versuche es erneut.",
+    "INVALID_DISPLAY_NAME": "Gib einen Anzeigenamen ein.",
+    "INVALID_EXPIRY": "Der Ablaufzeitpunkt muss in der Zukunft liegen. Verwende „Jetzt ablaufen“ für sofortiges Ablaufen.",
+    "INVALID_REFRESH": "Deine Sitzung konnte nicht erneuert werden. Bitte melde dich erneut an.",
+    "INVALID_TOKEN": "Deine Sitzung ist nicht mehr gültig. Bitte melde dich erneut an.",
+    "INVALID_TUS_ENVELOPE": "Dieser Upload ist nicht mehr autorisiert. Bitte starte ihn erneut.",
+    "LINK_PLACEHOLDER_IN_SUBJECT": "Ein Einmal-Link kann nicht im Betreff stehen - setze ihn in den Nachrichtentext.",
+    "MAIL_PASSWORD_REQUIRED": "Gib das Passwort erneut ein, um es an einen anderen Server oder über eine weniger sichere Verbindung zu senden.",
+    "NO_RECIPIENTS": "Wähle mindestens einen Empfänger.",
+    "OIDC_ALREADY_LINKED": "Du bist bereits mit einem anderen SSO-Anbieter verbunden. Bitte zuerst trennen.",
+    "OIDC_EMAIL_MISMATCH": "Der SSO-Anbieter hat eine andere E-Mail-Adresse zurückgegeben als dein fileHeron-Konto. Verbindung abgelehnt.",
+    "OIDC_LINK_FROM_ACCOUNT": "Mitarbeiterkonten verbinden Single Sign-on einmalig in den Kontoeinstellungen: melde dich mit deinem Passwort an und verbinde es dort.",
+    "PUBLIC_LINK_EXISTS": "Diese Freigabe hat bereits einen öffentlichen Link. Widerrufe ihn zuerst.",
+    "EXTERNAL_RECIPIENT_NEEDS_LINK": "Empfänger ohne Konto sind nur über einen öffentlichen Link erreichbar. Aktiviere den öffentlichen Link und versuche es erneut.",
+    "PUBLIC_LINK_NOT_ALLOWED": "Deine Administration hat das Anlegen öffentlicher Links eingeschränkt.",
+    "PUBLIC_LINK_RATE_LIMITED": "Zu viele Versuche. Bitte warte und versuche es erneut.",
+    "QUARANTINE_BYTES_MISSING": "Die Datei in Quarantäne liegt nicht mehr auf der Platte - nichts zum Herunterladen. Verwende „Löschen“, um den Eintrag zu entfernen.",
+    "QUOTA_EXCEEDED": "Dieser Upload würde dein Speicherlimit überschreiten.",
+    "RECIPIENT_NOT_CONNECTED": "Du bist mit einem der Empfänger nicht verbunden.",
+    "SCAN_GUARD_NO_SIGNALS": "Aktiviere mindestens ein Signal, sonst ist der Scan-Schutz aktiv, kann aber nie eingreifen.",
+    "SELF_APPROVAL": "Du kannst deine eigene Freigabe nicht genehmigen.",
+    "SELF_SHARE": "Du kannst keine Freigabe an dich selbst senden.",
+    "SESSION_REVOKED": "Diese Sitzung wurde widerrufen. Bitte melde dich erneut an.",
+    "SSE_TOKEN_EXPIRED": "Die Verbindung für Live-Updates ist abgelaufen. Lade die Seite neu.",
+    "TOKEN_EXPIRED": "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
+    "TOO_MANY_STREAMS": "Zu viele Live-Verbindungen offen. Schließe einen anderen Tab und versuche es erneut.",
+    "TOTP_REQUIRED": "Bitte gib den sechsstelligen Code aus deiner Authenticator-App ein.",
+    "TOTP_SECRET_UNAVAILABLE": "Dein Zwei-Faktor-Schlüssel kann nicht gelesen werden. Melde dich mit einem Wiederherstellungscode an und schalte die Zwei-Faktor-Authentifizierung dann aus und wieder ein.",
+    "TUSD_INVALID_UPLOAD_ID": "Dieser Upload konnte nicht identifiziert werden. Bitte starte ihn erneut.",
+    "TUS_ENVELOPE_EXPIRED": "Die Upload-Autorisierung ist abgelaufen. Bitte starte den Upload erneut.",
+    "TWOFA_SETUP_REQUIRED": "Zwei-Faktor-Authentifizierung ist erforderlich. Richte sie ein, um fortzufahren.",
+    "UNLOCK_REQUIRED": "Gib das Passwort ein, um fortzufahren.",
+    "WEAK_PASSWORD": "Dieses Passwort ist zu schwach. Wähle ein längeres, weniger gebräuchliches.",
+    "STEP_UP_REQUIRED": "Bestätige mit deinem Passwort, um das gespeicherte E-Mail-Passwort mit einem anderen Server oder über eine weniger sichere Verbindung zu verwenden.",
+    "SUBJECT_INVALID": "Gib eine einzelne IP-Adresse oder ein CIDR-Netz ein.",
+    "SUBJECT_COVERS_SELF": "Diese Sperre würde die Adresse einschließen, von der du gerade zugreifst - und wer gesperrt ist, erreicht diese Seite nicht mehr, um sie aufzuheben. Sperre aus einem anderen Netz, oder grenze den Bereich ein.",
+    "ALLOWLIST_FULL": "Die Ausnahmeliste ist voll. Entferne einen Eintrag, bevor du einen neuen hinzufügst.",
+    "SECRET_NOT_ALLOWED": "Dein Administrator erlaubt dir nicht, Geheimnisse zu senden.",
+    "SECRET_EXTERNAL_NOT_ALLOWED": "Du darfst kein Geheimnis an eine E-Mail-Adresse oder als Link senden.",
+    "SECRET_NEEDS_LIMIT": "Lege eine Aufrufgrenze, ein Ablaufdatum oder beides fest.",
+    "SECRET_LIMIT_EXCEEDED": "Das liegt über der Grenze, die dein Administrator erlaubt.",
+    "SECRET_NO_RECIPIENTS": "Füge mindestens einen Empfänger hinzu oder erstelle einen Link.",
+    "SECRET_RECIPIENT_NOT_ALLOWED": "Du kannst ein Geheimnis nur an die Personen senden, mit denen du zusammenarbeitest.",
+    "SECRET_NOT_A_RECIPIENT": "Du bist kein Empfänger dieses Geheimnisses mehr.",
+    "SECRET_RATE_LIMITED": "Zu viele falsche Passphrasen. Versuche es später erneut.",
+    "SECRET_RECIPIENT_BURNED": "Zu viele falsche Passphrasen - dieses Geheimnis ist für dich nicht mehr verfügbar.",
+    "SECRET_VIEWS_EXHAUSTED": "Du hast die Aufrufe dieses Geheimnisses verbraucht.",
+    "SECRET_REQUEST_LABEL_INVALID": "Gib an, worum du bittest.",
+    "SECRET_REQUEST_PASSPHRASE_INVALID": "Die Passphrase deiner Anfrage ist nicht korrekt.",
+    "SECRET_REQUEST_PASSPHRASE_REQUIRED": "Gib die Passphrase ein, die du bei deiner Anfrage gewählt hast.",
+    "SECRET_REQUEST_SELF": "Du kannst deine eigene Anfrage nicht beantworten.",
+    "ENCRYPTION_ACK_REQUIRED": "Bestätige, dass verschlüsselte Dateien nur zusammen mit der .env dieser Instanz wiederhergestellt werden können.",
+    "REDIS_UNAVAILABLE": "Der Cache-Dienst ist gerade nicht erreichbar. Versuche es gleich noch einmal.",
+    "ROLLBACK_BLOCKED_BY_ENCRYPTION": "Gespeicherte Dateien sind verschlüsselt, und die Version, auf die du zurückgehen würdest, kann sie nicht lesen. Schalte die Verschlüsselung gespeicherter Dateien aus und führe zuerst scripts/decrypt_files_at_rest.py im Backend-Container aus.",
+    "PASSKEY_SIGNIN_DISABLED": "Die Passkey-Anmeldung ist ausgeschaltet. Melde dich erneut an.",
+    "PASSKEY_SIGNIN_FAILED": "Mit diesem Passkey konntest du nicht angemeldet werden.",
+    "PASSKEY_ALREADY_PRESENTED": "Diese Anmeldung hat deinen Passkey schon verwendet. Gib stattdessen deinen Code ein.",
+    "WEBAUTHN_REQUIRED": "Schließ die Anmeldung mit deinem Passkey ab.",
+    "SERVER_BUSY": "Der Server ist gerade ausgelastet. Bitte versuche es gleich noch einmal.",
+    "LINK_NAME_TAKEN": "Ein anderer Link verwendet diesen Namen bereits. Wähle einen anderen."
+  },
+  "login": {
+    "password_placeholder": "Dein Passwort",
+    "code_help": "Gib den 6-stelligen Code aus deiner Authenticator-App ein - oder einen deiner Wiederherstellungscodes.",
+    "passkey_step_help": "Dein Passwort stimmt. Dieses Konto schließt die Anmeldung mit einem Passkey ab - verwende ihn, um fortzufahren.",
+    "passkey_unsupported": "Dieses Konto schließt die Anmeldung mit einem Passkey ab, und dieser Browser kann keine Passkeys verwenden. Versuch es mit einem anderen Browser oder Gerät.",
+    "pending_expired": "Die Anmeldung hat zu lange gedauert und der zweite Schritt ist abgelaufen. Bitte melde dich erneut an."
+  },
+  "register": {
+    "subtitle": "Du wurdest zu file:Heron eingeladen. Wähle ein Passwort, um abzuschließen.",
+    "name_placeholder": "Wie sollen wir dich ansprechen?"
+  },
+  "forgot": {
+    "subtitle": "Gib deine E-Mail-Adresse ein. Falls ein Konto existiert, senden wir einen Link zum Zurücksetzen des Passworts."
+  },
+  "reset": {
+    "subtitle": "Wähle ein neues Passwort."
+  },
+  "verify": {
+    "ok_subtitle": "Du kannst dich jetzt anmelden.",
+    "ready_subtitle": "Bestätige mit dem Button, dass diese Adresse dir gehört."
+  },
+  "confirm_email_change": {
+    "ok_subtitle": "Deine Anmelde-E-Mail wurde aktualisiert. Du musst dich erneut anmelden.",
+    "set_password_note": "Deine Single-Sign-On-Verknüpfung wurde im Zuge dieser Änderung zurückgesetzt. An deine neue Adresse wurde eine separate E-Mail mit einem Link zum Setzen eines Passworts gesendet, damit du dich anmelden kannst.",
+    "ready_subtitle": "Bestätige mit dem Button diese Adresse für dein Konto."
+  },
+  "cancel_email_change": {
+    "ready_subtitle": "Drücke den Button, wenn du diese Änderung nicht angefordert hast. Das Konto behält seine bisherige Adresse."
+  },
+  "admin_backup": {
+    "intro": "Exportiere die Konfiguration dieser Instanz, um sie nach einem Ausfall wieder aufzubauen, oder importiere eine Sicherung. Geteilte Dateien sind nicht enthalten - ein Import macht jede aktive Freigabe ungültig.",
+    "export_help": "Wähle aus, was enthalten sein soll und wie mit Geheimnissen umgegangen wird, und lade dann eine einzelne Sicherungsdatei herunter.",
+    "secret_help": {
+      "passphrase": "Entschlüsselt Geheimnisse und verschlüsselt die gesamte Datei mit deiner Passphrase. Auf jedem Server wiederherstellbar."
+    },
+    "plaintext_warning": "Eine passphrase-verschlüsselte Sicherung enthält nach dem Öffnen entschlüsselte Geheimnisse. Bewahre sie sicher auf und gib die Passphrase nie zusammen mit der Datei weiter.",
+    "sum_sessions": "Alle Benutzer werden abgemeldet, auch du."
+  },
+  "admin_scheduled_tasks": {
+    "intro": "Lege fest, wie oft jede Hintergrundaufgabe läuft, bestimme eine tägliche Uhrzeit oder schalte sie aus. Tägliche Zeiten verwenden die Zeitzone der Seite ({tz})."
+  },
+  "admin_system": {
+    "update": {
+      "confirm": {
+        "body": "Holt die neuen Images, sichert optional zuerst die Datenbank, aktualisiert Datenbank, Redis, ClamAV und tusd, falls das Release sie ändert, und startet die App neu. Die App ist kurz nicht erreichbar; ein Datenbank-Upgrade kann einige Minuten dauern. Mit deinem Passwort bestätigen.",
+        "body_rollback": "Holt die Images der vorherigen Version und startet Backend/Worker/Frontend darauf neu. Datenbank, Redis, ClamAV und tusd bleiben, wie sie sind. Mit deinem Passwort bestätigen."
+      },
+      "toast": {
+        "reloaded": "Seite neu geladen - du verwendest jetzt {tag}."
+      }
+    }
+  },
+  "admin_settings_email_change": {
+    "intro": "Die E-Mail-Adresse ist die Anmelde-Kennung. Lege fest, wie eine Änderung bestätigt wird, ob Benutzer ihre eigene Adresse ändern können und was mit einer Single-Sign-On-Verknüpfung (SSO) bei einer Adressänderung passiert.",
+    "mode_help": {
+      "verify_both": "Am sichersten. Ein Link wird an die alte und die neue Adresse gesendet; die Änderung wird erst wirksam, wenn beide angeklickt wurden. Hinweis: Ist das alte Postfach nicht erreichbar, wird die Änderung blockiert - ändere die Adresse dann als Administrator mit „sofort übernehmen“."
+    }
+  },
+  "admin_advanced": {
+    "help": {
+      "secrets": {
+        "passphrase_max_failures": "Gilt, wenn falsche Passphrasen ein Geheimnis vernichten - von dir für alle Geheimnisse festgelegt oder von einem Absender für eines."
+      },
+      "sharing": {
+        "create_limit_api_token": "Dieselbe Grenze für Anfragen mit einem API-Token, getrennt gezählt. Erhöhe sie, wenn ein anderes System viele Freigaben auf einmal sendet, zum Beispiel Rechnungen am Monatsende."
+      }
+    }
+  },
+  "admin_twofa_policy": {
+    "intro": "Wähle die Rollen und Gruppen, deren Mitglieder eine Authenticator-App einrichten müssen. Betroffene Benutzer ohne 2FA werden von jeder Seite außer dem Einrichtungs-Assistenten ausgeschlossen, bis sie sie eingerichtet haben.",
+    "effect_lockout": "Wenn du eine Richtlinie speicherst, die dich selbst betrifft, und du noch keine 2FA aktiviert hast, wirst du direkt in den QR-Einrichtungs-Assistenten umgeleitet - keine zwischenzeitliche Aussperrung. Wiederherstellungscodes umgehen die Anmeldung weiterhin einmalig, falls du den Authenticator verlierst."
+  },
+  "admin_site_url": {
+    "refused": "Nicht gespeichert: Das ist mehr als die Adresse der Seite. Gib nur Schema und Host an, optional einen Port (z. B. https://files.example.com) - keinen Pfad, keine ?Abfrage oder #Sprungmarke, keinen Benutzernamen und kein Passwort."
+  },
+  "admin_site_timezone": {
+    "browser_hint": "Dein Browser läuft aktuell in: {tz}"
+  },
+  "admin_home_page": {
+    "intro": "Die Startseite ist der Begrüßungsbildschirm unter /. Deaktiviere sie, wenn du Benutzer lieber direkt auf eine Arbeitsoberfläche (Gesendet / Empfangen / Neue Freigabe) leiten möchtest."
+  },
+  "admin_auto_update": {
+    "channel_help": "Bestimmt, welche Releases dieser Instanz angeboten werden, für Update und für automatische Updates. Test erhält jedes neue Release zuerst, als Vorabversion, bevor es zu Stabil hochgestuft wird, und sucht mindestens stündlich nach neuen Releases. Wechselst du zurück auf Stabil, bleibt die laufende Version installiert, bis ein neueres stabiles Release erscheint.",
+    "scope_help": "Patch-Releases enthalten Fehlerbehebungen. Minor-Releases können auch Datenbank, Redis oder ClamAV aktualisieren. Neuere Releases außerhalb dieser Auswahl werden weiterhin angekündigt; diese installierst du mit Update.",
+    "schedule": "Läuft als eigene geplante Aufgabe, auto_update (täglich um 03:30, sofern du es nicht änderst). Zeit ändern oder pausieren unter",
+    "skipped": "{tag} ließ sich nicht automatisch installieren und wird nicht erneut automatisch versucht. Installiere es mit Update oder warte auf ein neueres Release."
+  },
+  "admin_updates": {
+    "schedule_moved": "Wie oft die Update-Prüfung läuft, findest du unter",
+    "auto_off_after_url": "Automatische Updates wurden ausgeschaltet, weil sich die Update-Quelle geändert hat. Schalte sie wieder ein, um die neue Quelle zu bestätigen."
+  },
+  "admin_email": {
+    "helo_help": "Der Hostname, den fileHeron dem SMTP-Server beim HELO/EHLO mitteilt. Leer lassen, um die Domain der Absenderadresse zu verwenden. Auf einen stabilen, gültigen Namen setzen, den dein Server akzeptiert - manche strengen Mailserver lehnen Sendungen mit unpassendem HELO-Namen ab (z. B. 554 5.7.1 … Access denied).",
+    "step_up_help": "Du testest einen anderen Mailserver als den gespeicherten. Da dabei das gespeicherte Passwort an diesen Server gesendet würde, bestätige bitte zuerst dein eigenes Passwort."
+  },
+  "admin_imap": {
+    "use_smtp_help": "Benutzername und Passwort wiederverwenden, die du bereits zum Senden eingerichtet hast. Bestätige unten nur den IMAP-Host.",
+    "using_login": "Verwendet deine Postausgangs-Anmeldung: {user}",
+    "schedule_moved": "Abruf-Intervall und Aktivierung findest du unter",
+    "step_up_help": "Du testest einen anderen Mailserver als den gespeicherten. Da dabei das gespeicherte Passwort an diesen Server gesendet würde, bestätige bitte zuerst dein eigenes Passwort."
+  },
+  "admin_email_templates": {
+    "intro": "Passe den Wortlaut jeder von file:Heron versendeten E-Mail an, je Sprache. Bis zum Speichern einer eigenen Version werden die eingebauten Standardtexte verwendet; nutze Platzhalter wie [RECIPIENT] für dynamische Werte.",
+    "placeholders_help": "Klicke einen Platzhalter an, um ihn an der Cursorposition einzufügen. Die Platzhalter werden beim Versand durch die echten Werte ersetzt.",
+    "leave_confirm": "Du hast nicht gespeicherte Änderungen. Ohne Speichern verlassen?"
+  },
+  "admin_share_approval": {
+    "inert_warning": "Diese Kombination genehmigt alles automatisch: Jeder Mitarbeiter ist Genehmiger, und eigene Freigaben von Genehmigern sind ausgenommen - dadurch kann keine ausgehende Freigabe je in die Warteschlange gelangen. Wähle „Nur Administratoren“, schalte die Ausnahme für Genehmiger aus oder setze den Geltungsbereich auf alle Freigaben.",
+    "intro": "Verlange ein Vier-Augen-Prinzip, bevor Freigaben hinausgehen. Wenn aktiviert, wartet eine neue Freigabe im Status „Wartet auf Genehmigung“, bis ein Genehmiger sie genehmigt oder ablehnt."
+  },
+  "admin_public_link_policy": {
+    "intro": "Öffentliche Links erlauben Empfängern ohne fileHeron-Konto, eine Freigabe über eine Link-Adresse herunterzuladen. Lege fest, wer sie anlegen darf. Administratoren können unabhängig vom Modus immer Links erstellen."
+  },
+  "admin_api_tokens": {
+    "plaintext_warning": "Jetzt kopieren - wird nicht erneut angezeigt. An den Benutzer über deinen Passwortmanager weitergeben."
+  },
+  "admin_token_policy": {
+    "intro": "API-Tokens gewähren programmatischen Zugriff - lege fest, wer sie anlegen darf. Administratoren können unabhängig vom Modus immer Tokens erstellen."
+  },
+  "admin_sso_list": {
+    "empty_body": "Füge einen SSO-Anbieter (OIDC) hinzu, damit Benutzer sich darüber anmelden können."
+  },
+  "admin_sso_edit": {
+    "redirect_uri_help": "Nur setzen, wenn dein SSO-Anbieter eine andere Redirect-URI als die Standard-URI verlangt."
+  },
+  "account_oidc": {
+    "section_help": "Verknüpfe dein fileHeron-Konto mit einem SSO-Anbieter. Anschließend kannst du dich mit einem Klick anmelden - ohne Passwort.",
+    "other_linked": "Du bist mit einem anderen SSO-Anbieter verbunden - bitte zuerst trennen, um zu wechseln.",
+    "disconnect_confirm": "Diesen SSO-Anbieter trennen? Bis zur erneuten Verknüpfung musst du dich mit Passwort anmelden.",
+    "connect_password_help": "Ein verbundener SSO-Anbieter meldet dich ohne Passwort an, deshalb wird es beim Verbinden abgefragt. Noch kein Passwort? Lege zuerst über „Passwort vergessen“ eines fest."
+  },
+  "webauthn": {
+    "intro": "Registriere einen Passkey (Touch ID, Windows Hello oder einen USB-Sicherheitsschlüssel) als zweiten Faktor. Mehrere Geräte sind möglich - z. B. der eingebaute Authentifikator deines Laptops plus ein USB-Schlüssel als Reserve.",
+    "unsupported": "Dein Browser unterstützt keine Passkeys. Bitte aktuelles Chrome, Safari, Firefox oder Edge verwenden.",
+    "remove_help": "Diesen Passkey entfernen? Anmeldung damit ist anschließend nicht mehr möglich. Bitte mit dem Passwort bestätigen: Ein Passkey kann dein zweiter Faktor sein, deshalb ist das Entfernen genauso geschützt wie das Hinzufügen.",
+    "already_registered": "Dieser Authentifikator ist bereits für dein Konto registriert.",
+    "signin_note": "Die Passkey-Anmeldung ist aktiv: Ein Passkey meldet dich allein an und gilt als dein zweiter Faktor. Halte einen zweiten Weg bereit - einen weiteren Passkey oder eine Authenticator-App -, falls du dieses Gerät verlierst."
+  },
+  "notif_bell": {
+    "cat": {
+      "secret_request_update": "Deine Anfrage"
+    },
+    "headline": {
+      "share_created": "{sender_name} hat dir {file_count} Datei gesendet. | {sender_name} hat dir {file_count} Dateien gesendet.",
+      "account_created": "{invitee_name} hat deine Einladung angenommen.",
+      "share_rejected": {
+        "added_files_discarded": "Von dir hinzugefügte Dateien wurden verworfen"
+      },
+      "secret_received": "{sender_name} hat dir ein Geheimnis gesendet",
+      "secret_viewed": {
+        "user": "{viewer} hat dein Geheimnis angesehen",
+        "email": "Dein Geheimnis wurde über den Link an {viewer} angesehen",
+        "link": "Dein Geheimnis wurde über seinen Link angesehen",
+        "generic": "Dein Geheimnis wurde angesehen"
+      },
+      "secret_ended": {
+        "burned": "Dein Geheimnis ist aufgebraucht und vernichtet",
+        "expired_unread": "Dein Geheimnis ist ungelesen abgelaufen",
+        "revoked_by_admin": "Ein Administrator hat dein Geheimnis vernichtet",
+        "generic": "Dein Geheimnis ist beendet"
+      },
+      "secret_requested": "{requester_name} bittet dich um ein Geheimnis",
+      "secret_request_update": {
+        "answered": "Deine Anfrage „{label}“ wurde beantwortet",
+        "expired": "Niemand hat deine Anfrage „{label}“ beantwortet",
+        "generic": "Deine Anfrage hat sich geändert"
+      }
+    }
+  },
+  "notif_prefs": {
+    "intro": "Wähle für jedes Ereignis, wie du benachrichtigt werden möchtest. „Beides“ steht für E-Mail und Benachrichtigungsglocke."
+  },
+  "admin_branding": {
+    "intro": "Lade ein Logo hoch, lege fest, wo es erscheint, und setze den Anwendungsnamen.",
+    "surfaces": {
+      "help": "Wähle, wo das Logo neben dem Namen erscheint."
+    }
+  },
+  "manage_notifications": {
+    "intro": "Wähle für jedes Ereignis, wie du benachrichtigt werden möchtest. Änderungen werden sofort gespeichert.",
+    "unsubscribed": "Du hast „{category}“-E-Mails abbestellt.",
+    "save_failed": "Diese Änderung konnte nicht gespeichert werden. Deine bisherige Einstellung gilt weiterhin - bitte versuche es erneut.",
+    "errors": {
+      "generic": "Dieser Verwaltungslink ist ungültig oder abgelaufen. Melde dich an, um deine Benachrichtigungseinstellungen zu ändern.",
+      "INVALID_MANAGE_TOKEN": "Dieser Verwaltungslink ist ungültig. Melde dich an, um deine Benachrichtigungseinstellungen zu ändern.",
+      "MANAGE_TOKEN_EXPIRED": "Dieser Verwaltungslink ist abgelaufen. Öffne eine neuere E-Mail oder melde dich an, um deine Einstellungen zu ändern.",
+      "RATE_LIMITED": "Zu viele Anfragen. Bitte warte einen Moment und versuche es erneut."
+    }
+  },
+  "admin_users": {
+    "invite_password_help": "Mindestens 12 Zeichen. Teile es der Person auf sicherem Weg mit - sie kann es später unter Konto ändern.",
+    "invites": {
+      "activate": {
+        "body": "Erstellt sofort ein aktives Konto für {email} mit Rolle {role}, ohne auf die Registrierung zu warten. Das Konto hat noch kein Passwort: Du erhältst einen Einmal-Link zum Weitergeben, mit dem die Person eines festlegt. Der Einladungslink wird ungültig.",
+        "ready": "{email} ist aktiv und hat noch kein Passwort. Gib der Person diesen Link, um eines festzulegen: Er funktioniert einmal, bis {expires}. Danach erstellt „Zurücksetzen des Passworts erzwingen“ auf der Benutzerseite einen neuen."
+      }
+    }
+  },
+  "admin_user_detail": {
+    "reset_warning": "Gib diesen Link über einen vertrauenswürdigen Kanal an die Person weiter. Er funktioniert einmal und läuft in 1 Stunde ab; das aktuelle Passwort bleibt gültig, bis er verwendet wird.",
+    "change_email_link_help": "Der E-Mail-Versand ist evtl. nicht eingerichtet - gib diesen Link dem Benutzer über einen anderen Kanal. Er läuft in 24 Stunden ab."
+  },
+  "admin_webhooks": {
+    "intro": "Sende einen signierten HTTP-POST an eine externe URL, wenn ausgewählte Ereignisse eintreten (Freigabe erstellt, Datei heruntergeladen, Quarantäne, Betriebswarnung). Richte ihn auf eine Slack/Teams-Incoming-Webhook-URL, ein Automatisierungstool oder deinen eigenen Collector.",
+    "secret_warning": "Kopiere diesen Schlüssel jetzt. Er verifiziert den X-Webhook-Signature-Header und wird nie wieder angezeigt."
+  },
+  "account": {
+    "email_change_help": "Für die Änderung deiner E-Mail-Adresse ist dein aktuelles Passwort nötig. Du erhältst einen Link zur Bestätigung der neuen Adresse; deine E-Mail-Adresse ändert sich erst, wenn du ihn anklickst. Meldest du dich per SSO an, wird diese Verknüpfung evtl. zurückgesetzt und du setzt ein Passwort.",
+    "email_change_unchanged": "Gib eine andere Adresse als deine aktuelle ein.",
+    "email_change_pending": "Prüfe deine neue Adresse auf einen Bestätigungslink.",
+    "language_help": "Wird für E-Mails an dich und die Sprache der Oberfläche verwendet.",
+    "session_revoke_others_confirm": "Alle anderen Sitzungen abmelden? Dieses Gerät bleibt angemeldet, alle anderen Browser müssen sich neu anmelden. Hinweis: API-Tokens werden dabei NICHT widerrufen - programmatische Clients (z. B. eine Token-basierte Desktop-App) funktionieren weiter, bis du ihr Token unter „Verbundene API-Clients“ unten widerrufst.",
+    "landing": {
+      "help": "Wo du nach der Anmeldung landest. Wähle „System-Standard“, um der globalen Admin-Einstellung zu folgen."
+    },
+    "change_password_help": "Nach dem Ändern musst du dich auf jedem Gerät neu anmelden."
+  },
+  "twofa": {
+    "intro": "Verwende eine Authenticator-App - 1Password, Authy, Bitwarden, Google Authenticator - und scanne den QR-Code unten.",
+    "forced_banner": "Deine Administration verlangt Zwei-Faktor-Authentifizierung für dein Konto. Scanne den Code unten, um die Einrichtung abzuschließen und fortzufahren.",
+    "manual_secret_label": "Oder gib diesen Schlüssel von Hand ein",
+    "verify_help": "Gib den sechsstelligen Code ein, den deine App jetzt anzeigt.",
+    "saved_codes_intro": "Jeder Code funktioniert genau einmal. Sie helfen dir, falls du den Authenticator verlierst. Wir zeigen sie nicht erneut an.",
+    "active_intro": "Bei jeder Anmeldung wird ein Code aus deiner App benötigt.",
+    "disable_intro": "Das Deaktivieren schwächt dein Konto. Zur Bestätigung sind dein Passwort plus ein aktueller Code (oder ein Wiederherstellungscode) nötig.",
+    "enable_password_help": "Zum Einschalten der Zwei-Faktor-Anmeldung wird dein Passwort abgefragt - wie beim Hinzufügen eines Passkeys. Noch kein Passwort? Lege zuerst über „Passwort vergessen“ eines fest."
+  },
+  "recipient": {
+    "no_account": "Niemand, an den du senden kannst, hat die Adresse {email}.",
+    "no_account_action": "Leere dieses Feld und sende ihnen den öffentlichen Link selbst, oder bitte einen Administrator, das Senden an Adressen ohne Konto zu erlauben.",
+    "no_account_action_admin": "Leere dieses Feld und sende ihnen den öffentlichen Link selbst, oder schalte {setting} ein, damit file:Heron ihn per E-Mail verschickt.",
+    "not_added": "„{q}“ ist noch nicht hinzugefügt. Wähle den Eintrag aus der Liste.",
+    "secret": {
+      "no_account_action": "Leere das Feld. Um ein Geheimnis an eine Adresse ohne Konto zu senden, brauchst du das Recht, außerhalb der Organisation zu senden.",
+      "help_phase4": "Suche Personen nach Name oder E-Mail. Wähle eine Gruppe, um jedes ihrer Mitglieder zu erreichen."
+    },
+    "request": {
+      "help_phase4": "Suche Personen nach Name oder E-Mail. Wähle eine Gruppe: jedes ihrer Mitglieder kann antworten."
+    }
+  },
+  "files": {
+    "actions": {
+      "delete_last_confirm": "Das ist die letzte Datei der Freigabe. Wenn du sie löschst, endet die Freigabe für alle Empfänger. Um die Datei auszutauschen, verwende stattdessen Ersetzen. Trotzdem löschen?",
+      "delete_last_link_confirm": "Das ist die letzte Datei der Freigabe. Wenn du sie löschst, endet die Freigabe und ihr öffentlicher Link funktioniert endgültig nicht mehr - eine neue Datei bringt dieselbe Adresse nicht zurück. Um die Datei auszutauschen und den Link zu behalten, verwende stattdessen Ersetzen. Trotzdem löschen?"
+    },
+    "av_unscanned_hint": "Der Virenscanner konnte diese Datei nicht prüfen: Sie ist zu groß, verschlüsselt oder passwortgeschützt, oder ein Archiv jenseits der Grenzen des Scanners. Öffne sie nur, wenn du dem Absender vertraust."
+  },
+  "api_tokens": {
+    "password_help": "API-Tokens funktionieren auch nach dem Zurücksetzen des Passworts oder dem Abmelden anderer Sitzungen weiter - deshalb wird die Erstellung mit deinem Passwort bestätigt.",
+    "sessions_note": "Diese sind von deinen Browser-/App-Sitzungen getrennt: Das Abmelden anderer Sitzungen widerruft sie nicht. Widerrufe hier ein Token, um seinen Client (z. B. die Desktop-App) sofort zu trennen.",
+    "expiry_help": "Wähle, wann das Token ablaufen soll, oder belasse „Nie“ für ein Token ohne Ablauf.",
+    "disabled_by_admin": "Dein Administrator hat das Anlegen von API-Tokens eingeschränkt. Bitte einen Administrator um Hilfe, wenn du ein Token für Automatisierung brauchst.",
+    "scope_full_help": "das Token kann alles, was du kannst.",
+    "scope_limited_help": "Du legst genau fest, was dieses Token darf; alles andere wird abgelehnt.",
+    "scopes": {
+      "secrets_reveal": "An dich gesendete Geheimnisse anzeigen (liefert den Inhalt)"
+    }
+  },
+  "approvals": {
+    "content_changed": "Diese Freigabe hat sich geändert, während sie geöffnet war. Prüfe den aktualisierten Inhalt, bevor du genehmigst.",
+    "decide_help": "Prüfe die Dateien und Empfänger und genehmige die Freigabe oder lehne sie ab; der Absender wird benachrichtigt.",
+    "empty": "Es wartet nichts auf deine Genehmigung.",
+    "intro": "Freigaben, die auf deine Genehmigung warten, bevor die Empfänger darauf zugreifen können."
+  },
+  "share_create": {
+    "client_audience_notice": "Dateien, die du hier sendest, gehen an die ganze Firma: Alle Mitarbeiter und Administratoren können sie sehen und herunterladen. Andere Kunden sehen sie nur, wenn dein Administrator das für eine deiner Gruppen so eingerichtet hat.",
+    "intro": {
+      "inbound": "Dateien an die Firma senden. Alle Mitarbeiter der Firma sehen, was du sendest."
+    },
+    "to_company": "Dies geht an die Firma - alle Mitarbeiter können es sehen. Du wählst keine Empfänger.",
+    "notify_recipients_help": "Sendet eine E-Mail und einen Hinweis in der App an alle, die du namentlich adressierst, und an jedes Mitglied einer Gruppe, an die du sendest. Abwählen, um diese Freigabe ohne Benachrichtigung zu erstellen.",
+    "blockers": {
+      "title": "Bevor du senden kannst:",
+      "maintenance": "Der Wartungsmodus ist aktiv: Senden ist pausiert. Versuche es erneut, sobald der Hinweis oben verschwunden ist.",
+      "no_files": "Füge mindestens eine Datei hinzu.",
+      "no_recipient": "Wähle einen Empfänger aus der Liste.",
+      "no_recipient_or_link": "Wähle einen Empfänger aus der Liste oder hänge unten einen öffentlichen Link an.",
+      "recipient_not_added": "„{q}“ steht im Empfängerfeld, ist aber nicht ausgewählt. Wähle den Eintrag aus der Liste oder leere das Feld.",
+      "no_account": "„{q}“ hat kein Konto und kann hier nicht hinzugefügt werden. Leere das Feld und sende ihnen selbst einen öffentlichen Link.",
+      "no_account_admin": "„{q}“ hat kein Konto und kann hier nicht hinzugefügt werden. Leere das Feld und sende ihnen selbst einen öffentlichen Link, oder schalte „Empfänger ohne Konto“ ein (Admin › Öffentliche Links).",
+      "no_expiry": "Lege fest, wann die Freigabe abläuft."
+    },
+    "email_link": {
+      "help": "Entferne das Häkchen, um den Link selbst zu senden - kopiere ihn, nachdem die Freigabe erstellt ist."
+    },
+    "invite": {
+      "help": "Diese Adressen haben kein Konto. Wähle eine aus, um ihr zusätzlich eine Einladung als Kunde zu senden. Der Download-Link wird in jedem Fall gesendet."
+    },
+    "public_link": {
+      "password_help_external": "Das Passwort steht nicht in der E-Mail. Gib es den Empfängern selbst über einen anderen Kanal.",
+      "result_warning": "Sende ihn über deinen üblichen Kanal an den Empfänger. Du kannst ihn jederzeit wieder auf der Seite der Freigabe kopieren.",
+      "result_warning_pending": "Er funktioniert, sobald die Freigabe genehmigt ist. Sende ihn über deinen üblichen Kanal an den Empfänger; ab dann kannst du ihn auf der Seite der Freigabe wieder kopieren."
+    },
+    "progress": {
+      "nothing_arrived": "Keine der Dateien ist angekommen, die Freigabe ist also leer - ihre Empfänger sehen sie trotzdem. Sende die Dateien erneut oder verwirf die Freigabe."
+    },
+    "client_kept_days": "Die Firma bewahrt deinen Upload {n} Tag auf. Danach wird er hier gelöscht. | Die Firma bewahrt deinen Upload {n} Tage auf. Danach wird er hier gelöscht.",
+    "client_kept_until_ended": "Die Firma bewahrt deinen Upload auf, bis ihn dort jemand beendet."
+  },
+  "share_detail": {
+    "external_link_not_sent": "Link nicht per E-Mail gesendet - sende ihn selbst",
+    "external_link_not_requested": "nicht per E-Mail gesendet - sende den Link selbst",
+    "replace_note": "„{name}“ wird ersetzt: Wähle die neue Datei. Sie wird zuerst hochgeladen, dann wird die alte entfernt - Freigabe und Link funktionieren dabei durchgehend.",
+    "replace_waits": "Die neue Datei wartet auf Genehmigung. „{name}“ bleibt, bis du sie entfernst.",
+    "client_eyebrow": {
+      "mine": "Von dir an die Firma gesendet"
+    }
+  },
+  "public_link": {
+    "intro": "Erstelle eine Adresse, über die jeder die Dateien dieser Freigabe herunterladen kann. Optional mit Passwort schützen und Anzahl der Downloads begrenzen.",
+    "limit_help": "Nach dieser Anzahl Downloads funktioniert der Link nicht mehr. Du kannst das Limit später ändern; die Adresse bleibt gleich.",
+    "name_warning": "Eine solche Adresse lässt sich erraten: Wer den Namen ausprobiert, erreicht die Seite. Verwende sie für Dateien, die öffentlich sein dürfen, oder setze ein Passwort."
+  },
+  "public_share": {
+    "no_subject": "Dateien für dich"
+  },
+  "admin_groups": {
+    "empty_subtitle": "Erstelle eine, um Empfänger zu ordnen."
+  },
+  "share_list": {
+    "empty": {
+      "outbox": {
+        "subtitle": "Erstelle eine Freigabe, um Dateien an einen Empfänger zu senden."
+      },
+      "inbox": {
+        "subtitle": "An dich gesendete Freigaben erscheinen hier."
+      }
+    }
+  },
+  "admin_quarantine": {
+    "intro": "Dateien, die der Virenscanner als infiziert markiert hat. Die Daten liegen weiterhin unter ./data/quarantine/ auf der Platte - du kannst sie zur Untersuchung herunterladen, an den Eigentümer freigeben (wenn der Befund ein Fehlalarm war) oder dauerhaft entfernen, sobald du fertig bist.",
+    "confirm": {
+      "reason_placeholder": "Warum führst du diese Aktion aus? Wird ins Audit-Log geschrieben."
+    }
+  },
+  "admin_error_alerts": {
+    "intro": "Führe ein durchsuchbares Protokoll der Serverfehler und benachrichtige bei Bedarf Administratoren per E-Mail. Protokollierung und Versand sind unabhängig: Das Protokoll erfasst jeden Fehler, während E-Mails zusammengefasst und begrenzt werden, damit ein wiederkehrender Fehler dein Postfach nicht flutet. Die E-Mails enthalten nur Kontext - keinen Stacktrace.",
+    "capture_4xx_help": "Standardmäßig werden nur 5xx und Cron-Fehler protokolliert. Aktiviere dies, um zusätzlich bestimmte 4xx-Codes zu erfassen - nützlich sind etwa 429 (Rate-Limit) oder 409 (Konflikt). Laute Codes wie 401/403/404/422 werden ignoriert, sofern du sie nicht aufführst. Mit 404 in der Liste werden auch Browser-Aufrufe nicht existierender Seiten protokolliert (Quelle: Seite).",
+    "http_4xx_help": "Sende eine E-Mail für dieselben 4xx-Codes, die du oben erfasst (vorbehaltlich Abklingzeit und Stundengrenze).",
+    "http_4xx_needs_capture": "Aktiviere oben „Auch ausgewählte Client-Fehler (4xx) erfassen“, um 4xx-E-Mails zu ermöglichen.",
+    "err_custom_empty": "Füge mindestens eine Empfängeradresse hinzu oder wähle „Alle Administratoren“.",
+    "err_4xx_empty": "Gib mindestens einen 4xx-Statuscode zum Erfassen an oder schalte die 4xx-Erfassung aus."
+  },
+  "admin_error_log": {
+    "intro": "Jeder erfasste Serverfehler (HTTP-5xx), aktivierte Client-Fehler (4xx) und jede fehlgeschlagene geplante Aufgabe. Filtere nach Code, Status, Quelle oder Zeit; klicke eine Zeile für Details an. „Versendet“ markiert Zeilen, die auch einen Alarm ausgelöst haben."
+  },
+  "auth": {
+    "logout_not_confirmed": "Du wurdest auf diesem Gerät abgemeldet, der Server war jedoch nicht erreichbar - die Sitzung ist möglicherweise anderswo noch aktiv. Melde dich bei bestehender Verbindung erneut an und ab."
+  },
+  "not_found": {
+    "body": "Versuch es auf der Startseite oder melde dich an."
+  },
+  "admin_scan_guard": {
+    "intro": "Blockiert automatisch Quellen, die nach Geheimnissen, Konfigurationsdateien und CMS-Pfaden suchen. Standardmäßig deaktiviert - es wird nichts blockiert, bis du ihn einschaltest.",
+    "err_no_signals": "Aktiviere mindestens ein Signal, sonst ist der Schutz aktiv, kann aber nie eingreifen.",
+    "v6_prefix_help": "64 gruppiert ein einzelnes LAN und ist die sichere Voreinstellung. Kleinere Werte gruppieren weiter - bei Hosting-Anbietern ist ein weiteres Präfix aber NICHT ein Kunde: netcup, Hetzner und Vultr vergeben ein /64 pro Server, OVH und Linode teilen ein /64 sogar auf mehrere Kunden auf. Ein /48 kann dort Zehntausende nicht zusammengehörende Kunden umfassen - deshalb ist 56 der weiteste angebotene Wert. Erweitere dies nur, wenn du sicher weißt, dass der Bereich zu einem einzigen Betreiber gehört."
+  },
+  "login_2fa": {
+    "totp_help": "Gib den 6-stelligen Code aus deiner Authenticator-App ein, um die Anmeldung abzuschließen.",
+    "recovery_help": "Gib einen deiner Wiederherstellungscodes ein. Jeder Code funktioniert einmal.",
+    "passkey_help": "Schließ die Anmeldung mit deinem Passkey ab.",
+    "passkey_unsupported": "Dieses Konto schließt die Anmeldung mit einem Passkey ab, und dieser Browser kann keine Passkeys verwenden. Versuch es mit einem anderen Browser oder Gerät."
+  },
+  "admin_ip_blocks": {
+    "note_placeholder": "Warum du das sperrst",
+    "allowlist_help": "Adressen und Bereiche, die der Schutz nie zählt oder sperrt - dein eigener Büro-Ausgang, ein Monitoring-Dienst, das Mail-Gateway eines Kunden. Das ist dein Notausgang aus einer Sperre, die den Dienst verweigert: Halte die Liste aktuell."
+  },
+  "secrets": {
+    "empty": {
+      "received": "Keine Geheimnisse für dich.",
+      "sent": "Du hast noch kein Geheimnis gesendet."
+    },
+    "create": {
+      "content_help": "Bis zu 10.000 Zeichen. Nur die Empfänger können es anzeigen - nicht du und kein Administrator.",
+      "client_hint": "Du kannst ein Geheimnis an die Personen senden, mit denen du zusammenarbeitest.",
+      "link_toggle_help": "Ein Link, den du selbst weitergibst (Chat, Telefon). Jeder mit dem Link kann das Geheimnis innerhalb seiner Grenzen öffnen.",
+      "limits_help": "Lege eine Aufrufgrenze, ein Ablaufdatum oder beides fest. Was zuerst eintritt, beendet das Geheimnis.",
+      "lifetime_note": "Ohne Ablaufdatum endet es, sobald seine Aufrufe verbraucht sind - spätestens nach {days} Tagen (Grenze deines Administrators).",
+      "passphrase_help": "Optional. Sie wird Teil der Verschlüsselung: Ohne sie kann niemand das Geheimnis öffnen, auch nicht der Betreiber des Servers - und geht sie verloren, ist das Geheimnis nicht wiederherstellbar. Teile sie den Empfängern auf anderem Weg mit (Telefon, Chat).",
+      "burn_by_admin": "Nach {n} falschen Passphrasen wird das Geheimnis für diesen Empfänger vernichtet (Regel deines Administrators).",
+      "link_help": "Gib diesen Link selbst weiter. Du kannst ihn auf der Seite des Geheimnisses erneut kopieren.",
+      "blockers": {
+        "title": "Bevor du senden kannst:",
+        "no_content": "Gib das Geheimnis ein.",
+        "recipient_not_added": "„{q}“ steht im Empfängerfeld, ist aber nicht hinzugefügt. Wähle den Eintrag aus der Liste oder leere das Feld.",
+        "no_recipient": "Wähle einen Empfänger aus der Liste.",
+        "no_recipient_or_link": "Wähle einen Empfänger aus der Liste oder erstelle einen Link.",
+        "no_expiry_yet": "Lege fest, wann es abläuft.",
+        "no_limit": "Lege eine Aufrufgrenze, ein Ablaufdatum oder beides fest.",
+        "views_invalid": "Gib eine ganze Zahl an Aufrufen ein, mindestens 1."
+      }
+    },
+    "reveal": {
+      "last_view_warning": "Das ist der letzte Aufruf. Kopiere das Geheimnis, sobald es erscheint - verlässt du diese Seite, ist es nicht mehr abrufbar.",
+      "passphrase_help": "Der Absender hat sie dir separat gegeben.",
+      "passphrase_help_burn": "Der Absender hat sie dir separat gegeben. Nach {n} weiteren falschen Versuch wird das Geheimnis für dich vernichtet. | Der Absender hat sie dir separat gegeben. Nach {n} weiteren falschen Versuchen wird das Geheimnis für dich vernichtet.",
+      "destroyed": "Das war der letzte Aufruf: Das Geheimnis ist vernichtet. Kopiere es jetzt - es wird nicht noch einmal angezeigt.",
+      "no_views_left": "Du hast keine Aufrufe mehr. Kopiere es jetzt - es wird nicht noch einmal angezeigt.",
+      "request_passphrase_label": "Die Passphrase deiner Anfrage",
+      "request_passphrase_help": "Du hast sie beim Anfragen gewählt. Niemand sonst kennt sie, und sie kann nicht wiederhergestellt werden."
+    },
+    "detail": {
+      "burned_for_me": "Zu viele falsche Passphrasen - dieses Geheimnis ist für dich nicht mehr verfügbar.",
+      "not_recipient": "Du bist kein Empfänger dieses Geheimnisses mehr.",
+      "no_views_left": "Du hast deine Aufrufe verbraucht.",
+      "sender_note": "Nur die Empfänger können es anzeigen - du siehst, wer es wann getan hat.",
+      "links_help": "Jede Adresse hat ihren eigenen Link, dazu kann es einen Link geben, den du selbst weitergibst. Wer einen Link hat, kann das Geheimnis innerhalb seiner Grenzen öffnen.",
+      "via_request_link": "Jemand mit dem Link deiner Anfrage",
+      "answer_to_yours": "Das ist die Antwort auf deine Anfrage.",
+      "answer_by_you": "Das ist deine Antwort auf eine Anfrage.",
+      "request_passphrase": "Deine Passphrase"
+    }
+  },
+  "public_secret": {
+    "incomplete": "Dieser Link ist unvollständig - der Teil nach dem # fehlt. Öffne den Link genau so, wie du ihn erhalten hast.",
+    "title": "Ein Geheimnis für dich",
+    "intro": "Nichts wird angezeigt, bevor du auf „Anzeigen“ klickst. Jedes Anzeigen verbraucht einen Aufruf."
+  },
+  "secret_requests": {
+    "empty": {
+      "mine": "Du hast noch kein Geheimnis angefragt.",
+      "asked": "Niemand hat dich um ein Geheimnis gebeten."
+    },
+    "answer": {
+      "only_requester": "Nur {name} kann öffnen, was du sendest.",
+      "only_requester_passphrase": "Nur {name} kann öffnen, was du sendest - mit einer selbst gewählten Passphrase.",
+      "passphrase_help": "Die Passphrase wird Teil der Verschlüsselung. Teile sie auf anderem Weg mit - sie wird zum Öffnen ebenfalls gebraucht."
+    },
+    "create": {
+      "intro": "Bitte jemanden um ein Passwort, einen Schlüssel oder einen kurzen Text. Die Person gibt es in file:Heron ein, und es kommt als Geheimnis an, das nur du öffnen kannst. Die erste Antwort schließt die Anfrage.",
+      "label_label": "Was brauchst du?",
+      "client_hint": "Du kannst die Mitarbeiter fragen, mit denen du zusammenarbeitest.",
+      "link_toggle_help": "Ein Link, den du selbst weitergibst. Wer ihn zuerst öffnet, kann antworten.",
+      "passphrase_title": "Deine Passphrase (optional)",
+      "passphrase_help": "Die Antwort wird damit verschlüsselt: Nur du kannst sie öffnen, mit dieser Passphrase. Sie wird nirgends gespeichert - geht sie verloren, lässt sich die Antwort nicht mehr öffnen.",
+      "blockers": {
+        "no_label": "Gib an, was du brauchst.",
+        "no_target": "Wähle jemanden, den du fragen möchtest.",
+        "no_target_or_link": "Wähle jemanden, den du fragen möchtest, oder erstelle einen Link.",
+        "no_limit": "Lege eine Aufrufgrenze, eine Lebensdauer oder beides fest."
+      },
+      "link_help": "Gib diesen Link selbst weiter. Wer ihn zuerst öffnet, kann antworten."
+    },
+    "detail": {
+      "passphrase": "Deine Passphrase",
+      "links_help": "Jede Adresse hat ihren eigenen Link, und es kann einen geben, den du selbst weitergibst. Die erste Antwort schließt die Anfrage."
+    }
+  },
+  "public_secret_request": {
+    "incomplete": "Dieser Link ist unvollständig - der Teil nach dem # fehlt. Öffne den Link genau so, wie du ihn erhalten hast."
+  },
+  "admin_encryption": {
+    "custody_title": "Bevor du sie einschaltest",
+    "custody_body": "Verschlüsselte Dateien lassen sich nur mit dem JWT_SECRET dieser Instanz lesen, das in der .env steht - und Backups enthalten die .env absichtlich nicht. Bewahre eine Kopie der .env sicher und getrennt von den Backups auf. Eine Wiederherstellung ohne sie bringt die Datenbank zurück, aber keine einzige verschlüsselte Datei.",
+    "password_on": "Gib dein Passwort ein, um die Verschlüsselung gespeicherter Dateien einzuschalten.",
+    "password_off": "Gib dein Passwort ein, um die Verschlüsselung gespeicherter Dateien auszuschalten. Neue Uploads werden dann unverschlüsselt gespeichert."
+  }
+}

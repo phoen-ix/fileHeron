@@ -10,6 +10,8 @@
  * content).
  */
 import { defineStore } from 'pinia';
+
+import { setInstanceFormality } from '@/i18n';
 import { ref } from 'vue';
 
 import {
@@ -50,6 +52,8 @@ export const useSiteStore = defineStore('site', () => {
 
   function _apply(cfg: PublicConfigResponse) {
     appName.value = cfg.app_name;
+    // How everyone is addressed who has not chosen a form themselves.
+    setInstanceFormality(cfg.formality_default);
     providers.value = cfg.providers;
     motd.value = cfg.motd ?? null;
     timezone.value = cfg.site_timezone || DEFAULT_TIMEZONE;

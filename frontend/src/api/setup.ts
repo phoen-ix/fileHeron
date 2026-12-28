@@ -1,4 +1,5 @@
 import api from './client';
+import type { Locale } from '@/types/api';
 
 export interface SetupStatusResponse {
   required: boolean;
@@ -11,7 +12,7 @@ export interface CompleteSetupRequest {
   display_name: string;
   setup_token?: string | null;
   /** The language the wizard was shown in; the first admin's account locale. */
-  locale?: 'en' | 'de';
+  locale?: Locale;
   /** The name every page and mail carries (the app name setting). */
   company_name?: string | null;
   /** IANA zone the times are shown in, e.g. Europe/Vienna. */

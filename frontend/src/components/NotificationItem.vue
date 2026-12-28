@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n';
 
 import type { NotificationItem as NItem } from '@/types/api';
 import { formatInSiteTime, parseServerDate } from '@/utils/datetime';
+import { monthStyle } from '@/i18n';
 
 const props = defineProps<{ item: NItem }>();
 const emit = defineEmits<{ click: [] }>();
@@ -62,7 +63,7 @@ const relTime = computed(() => {
   if (hr < 24) return t('notif_bell.hr_ago', { n: hr });
   return formatInSiteTime(props.item.created_at, locale.value, {
     year: undefined,
-    month: 'short',
+    month: monthStyle(locale.value),
     day: 'numeric',
     hour: undefined,
     minute: undefined,

@@ -1,12 +1,7 @@
 import api from './client';
-import type { LoginResponse } from '@/types/api';
+import type { Locale, LoginResponse } from '@/types/api';
 
-export function registerFromInvite(payload: {
-  token: string;
-  password: string;
-  display_name: string;
-  locale: 'en' | 'de';
-}) {
+export function registerFromInvite(payload: { token: string; password: string; display_name: string; locale: Locale }) {
   return api.post<LoginResponse>('/auth/register-from-invite', payload);
 }
 

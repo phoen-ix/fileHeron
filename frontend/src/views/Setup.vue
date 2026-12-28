@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+
+import { SUPPORTED_LOCALES } from '@/i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import AuthCanvas from '@/components/AuthCanvas.vue';
@@ -76,7 +78,7 @@ async function onSubmit() {
       password: password.value,
       display_name: displayName.value.trim(),
       setup_token: setupToken.value.trim() || null,
-      locale: locale.value === 'de' ? 'de' : 'en',
+      locale: SUPPORTED_LOCALES.find((code) => code === locale.value) ?? 'en',
       company_name: companyName.value.trim() || null,
       timezone: timeZone.value.trim() || null,
       client_quota_gb: clientQuotaGb.value === '' ? null : clientQuotaGb.value,

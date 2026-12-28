@@ -24,7 +24,7 @@ historical URL.
 
 ## Groups
 
-- **`/admin/groups`** + **`/admin/groups/:id`** - name, **Members see each other's uploads**, and members. Staff send to any group, whether they are in it or not, and everyone in it receives the share. A client's upload always goes to the whole company; the switch decides whether the *clients* of this group also see what the other clients in it send, with the sender's name and address. It is off for a new group and was switched off for every existing group by v2.41.0: turn it on for the group of one customer's people, and leave it off for a broad group such as "all clients". Removing a member instantly revokes access to past group-targeted shares. Deletion refuses with `GROUP_IN_USE` (409) while the group is a recipient of an active share.
+- **`/admin/groups`** + **`/admin/groups/:id`** - name, **Members see each other's uploads**, and members. The list has a search over name and description and shows 50 groups a page; where a policy page asks for groups, more than a dozen are picked through a search field instead of a list of all of them. Staff send to any group, whether they are in it or not, and everyone in it receives the share. A client's upload always goes to the whole company; the switch decides whether the *clients* of this group also see what the other clients in it send, with the sender's name and address. It is off for a new group and was switched off for every existing group by v2.41.0: turn it on for the group of one customer's people, and leave it off for a broad group such as "all clients". Removing a member instantly revokes access to past group-targeted shares. Deletion refuses with `GROUP_IN_USE` (409) while the group is a recipient of an active share.
 
 ## Audit log (`/admin/audit-log`)
 

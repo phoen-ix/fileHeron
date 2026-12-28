@@ -1,3 +1,46 @@
+# file:Heron v2.44.0
+
+**Large installs and housekeeping.** The admin pages cope with hundreds of
+groups, the worker's log is readable again, and two small things about
+scanners are put right.
+
+**Fixed**
+
+- **With hundreds of groups the group list was one wall of rows.** It has a
+  search over name and description and shows 50 groups a page.
+- **The policy pages printed every group so that a few could be ticked.** Two-
+  factor enforcement, the public-link, API-token, share-approval and secrets
+  policies and the invitation form show the groups that are chosen, each with
+  Remove, and a search field that offers matching groups to add. With up to 12
+  groups they are the same checkboxes as before.
+- **The file history was wider than the screen.** One long file name pushed
+  the whole page, heading and filters included, past the right edge. A wide
+  table now scrolls inside its own frame on every admin page.
+- **The worker wrote about 12,000 routine log lines a day on an idle
+  instance**, a start and an end line for every run of every scheduled task.
+  A run that did nothing writes no line any more; a run that did something, a
+  mail, a scan and every warning or error are logged as before
+  (`LOG_LEVEL=DEBUG` brings the routine lines back). A mail poll that could
+  not reach the mailbox logs one warning instead of an error with a stack
+  trace.
+- **The scan guard's help said "one hit is enough".** With the shipped limit of
+  3 a source is blocked by its fourth such request within the counting window.
+  The settings page and the admin guide say what happens, and that a scanner
+  which sends fewer is recorded, not blocked. The counting is unchanged.
+- **A request for a backup archive was answered with the app's page.** `GET
+  /backup.sql.gz` got a 200; a scanner that reads only the status takes that
+  for a hit, and the request was neither logged nor counted. Archive endings
+  (`.gz`, `.zip`, `.tar`, `.7z` and the like) are answered 404 like the other
+  endings that never belong to the app.
+
+**Upgrading**
+
+- One database migration gives the unused column `groups.is_company_inbox` a
+  default value; it takes no time. The column itself is removed in the release
+  after this one, so that a Rollback to v2.43.0 keeps working.
+- Nothing to do on the host. `docker-compose.yml` is unchanged; the frontend
+  image carries the changed web server configuration.
+
 # file:Heron v2.43.0
 
 **German and languages.** German exists in both forms of address, "Sie" and

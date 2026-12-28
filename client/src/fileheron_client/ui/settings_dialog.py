@@ -78,7 +78,7 @@ class SettingsOverlay(ctk.CTkFrame):
 
         # API-token identity (v0.9.12) - only when signed in via an API token.
         # Shows WHICH token this client runs on so the user can find + revoke
-        # it in the web app (Account → Connected API clients). The prefix/last4
+        # it in the web app (Account → API tokens). The prefix/last4
         # is derived locally (instant); the name + status are filled in async.
         if self._api.api_token:
             self._token_var = ctk.StringVar(value=self._local_token_label())

@@ -299,7 +299,7 @@
     "email_change_unchanged": "Gib eine andere Adresse als deine aktuelle ein.",
     "email_change_pending": "Prüfe deine neue Adresse auf einen Bestätigungslink.",
     "language_help": "Wird für E-Mails an dich und die Sprache der Oberfläche verwendet.",
-    "session_revoke_others_confirm": "Alle anderen Sitzungen abmelden? Dieses Gerät bleibt angemeldet, alle anderen Browser müssen sich neu anmelden. Hinweis: API-Tokens werden dabei NICHT widerrufen - programmatische Clients (z. B. eine Token-basierte Desktop-App) funktionieren weiter, bis du ihr Token unter „Verbundene API-Clients“ unten widerrufst.",
+    "session_revoke_others_confirm": "Alle anderen Sitzungen abmelden? Dieses Gerät bleibt angemeldet, alle anderen Browser müssen sich neu anmelden. Hinweis: API-Tokens werden dabei NICHT widerrufen - programmatische Clients (z. B. eine Token-basierte Desktop-App) funktionieren weiter, bis du ihr Token unter „API-Tokens“ unten widerrufst.",
     "landing": {
       "help": "Wo du nach der Anmeldung landest. Wähle „System-Standard“, um der globalen Admin-Einstellung zu folgen."
     },

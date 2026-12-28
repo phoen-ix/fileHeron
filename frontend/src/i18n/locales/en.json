@@ -2171,7 +2171,7 @@
     "password_changed_toast": "Password changed. Other sessions revoked.",
     "session_revoked_toast": "Session revoked.",
     "session_revoke_others": "Sign out all other sessions",
-    "session_revoke_others_confirm": "Sign out every other session? This device stays signed in, and all other browsers will need to log in again. Note: this does NOT revoke API tokens - programmatic clients (like a token-based desktop app) keep working until you revoke their token under \"Connected API clients\" below.",
+    "session_revoke_others_confirm": "Sign out every other session? This device stays signed in, and all other browsers will need to log in again. Note: this does NOT revoke API tokens - programmatic clients (like a token-based desktop app) keep working until you revoke their token under \"API tokens\" below.",
     "session_revoke_others_toast": "Signed out all other sessions.",
     "api_clients_help": "Programmatic clients (e.g. the desktop app) sign in with a long-lived API token, not a browser session - signing out other sessions does NOT disconnect them.",
     "api_clients_jump": "Manage API tokens →",

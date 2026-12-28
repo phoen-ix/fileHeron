@@ -2171,7 +2171,7 @@
     "password_changed_toast": "Passwort geändert. Andere Sitzungen wurden beendet.",
     "session_revoked_toast": "Sitzung beendet.",
     "session_revoke_others": "Alle anderen Sitzungen abmelden",
-    "session_revoke_others_confirm": "Alle anderen Sitzungen abmelden? Dieses Gerät bleibt angemeldet, alle anderen Browser müssen sich neu anmelden. Hinweis: API-Tokens werden dabei NICHT widerrufen - programmatische Clients (z. B. eine Token-basierte Desktop-App) funktionieren weiter, bis Sie ihr Token unter „Verbundene API-Clients“ unten widerrufen.",
+    "session_revoke_others_confirm": "Alle anderen Sitzungen abmelden? Dieses Gerät bleibt angemeldet, alle anderen Browser müssen sich neu anmelden. Hinweis: API-Tokens werden dabei NICHT widerrufen - programmatische Clients (z. B. eine Token-basierte Desktop-App) funktionieren weiter, bis Sie ihr Token unter „API-Tokens“ unten widerrufen.",
     "session_revoke_others_toast": "Alle anderen Sitzungen abgemeldet.",
     "api_clients_help": "Programmatische Clients (z. B. die Desktop-App) melden sich mit einem langlebigen API-Token an, nicht mit einer Browser-Sitzung - das Abmelden anderer Sitzungen trennt sie NICHT.",
     "api_clients_jump": "API-Tokens verwalten →",

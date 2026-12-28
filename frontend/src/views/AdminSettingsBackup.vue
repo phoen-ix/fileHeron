@@ -16,7 +16,17 @@ import { useApiError } from '@/composables/useApiError';
 import { useUiStore } from '@/stores/ui';
 import { downloadBlob } from '@/utils/downloadBlob';
 
-const { t } = useI18n();
+const i18n = useI18n();
+const { t } = i18n;
+
+// The names the export form uses; a category or mode this page does not know
+// (a backup from a newer release) stays as the file wrote it.
+function categoryName(key: string): string {
+  return i18n.te(`admin_backup.cat.${key}`) ? t(`admin_backup.cat.${key}`) : key;
+}
+function secretModeName(mode: string): string {
+  return i18n.te(`admin_backup.secret.${mode}`) ? t(`admin_backup.secret.${mode}`) : mode;
+}
 const { describe, describeBlob } = useApiError();
 const ui = useUiStore();
 
@@ -181,7 +191,7 @@ async function onImport(password: string) {
           v-model="passphrase"
           :aria-label="t('admin_backup.passphrase_ph', { n: MIN_PASSPHRASE })"
           type="password"
-          class="fh-input"
+          class="fh-field-input backup-input"
           autocomplete="new-password"
           :placeholder="t('admin_backup.passphrase_ph', { n: MIN_PASSPHRASE })"
         />
@@ -189,7 +199,7 @@ async function onImport(password: string) {
           v-model="passphraseConfirm"
           :aria-label="t('admin_backup.passphrase_confirm_ph')"
           type="password"
-          class="fh-input"
+          class="fh-field-input backup-input"
           autocomplete="new-password"
           :placeholder="t('admin_backup.passphrase_confirm_ph')"
         />
@@ -243,14 +253,14 @@ async function onImport(password: string) {
           v-model="importPassphrase"
           :aria-label="t('admin_backup.import_passphrase_ph')"
           type="password"
-          class="fh-input"
+          class="fh-field-input backup-input"
           autocomplete="off"
           :placeholder="t('admin_backup.import_passphrase_ph')"
         />
       </fieldset>
 
       <div class="actions">
-        <button type="button" class="fh-btn fh-btn--ghost" :disabled="!importFile || previewing" @click="onPreview">
+        <button type="button" class="fh-btn fh-btn-ghost" :disabled="!importFile || previewing" @click="onPreview">
           {{ previewing ? t('common.loading') : t('admin_backup.preview_cta') }}
         </button>
       </div>
@@ -270,8 +280,8 @@ async function onImport(password: string) {
         </div>
 
         <ul class="sum-list">
-          <li>{{ t('admin_backup.sum_categories', { v: preview.categories.join(', ') }) }}</li>
-          <li>{{ t('admin_backup.sum_secret_mode', { v: preview.secret_mode }) }}</li>
+          <li>{{ t('admin_backup.sum_categories', { v: preview.categories.map(categoryName).join(', ') }) }}</li>
+          <li>{{ t('admin_backup.sum_secret_mode', { v: secretModeName(preview.secret_mode) }) }}</li>
           <li class="danger">
             {{ t('admin_backup.sum_shares', { n: preview.shares_to_invalidate }) }}
           </li>
@@ -434,7 +444,7 @@ async function onImport(password: string) {
 .env-toggle {
   margin-top: 0.75rem;
 }
-.fh-input {
+.backup-input {
   display: block;
   width: 100%;
   max-width: 32rem;

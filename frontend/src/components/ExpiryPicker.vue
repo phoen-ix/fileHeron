@@ -1,7 +1,8 @@
 <template>
   <div class="expiry-picker">
-    <label class="fh-field-label">{{ label ?? t('expiry.label') }}</label>
-    <div class="presets">
+    <!-- A label with no control labels nothing; name the button group. -->
+    <span :id="labelId" class="fh-field-label">{{ label ?? t('expiry.label') }}</span>
+    <div class="presets" role="group" :aria-labelledby="labelId">
       <button
         v-for="preset in presets"
         :key="preset.id"
@@ -33,10 +34,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { siteLocalIsoToEpochMs, siteNowPlusIso } from '@/utils/datetime';
+
+// The form holds more than one of these (a share's expiry, a secret's).
+const labelId = useId();
 
 const props = defineProps<{
   /** string = local ISO datetime; null = "Never" picked; undefined =

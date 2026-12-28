@@ -224,14 +224,15 @@ test.describe('file history', () => {
     await expect(rows).toHaveCount(2);
 
     // Sort by name, both ways.
-    const nameHeader = page.getByRole('button', { name: /^Filename/ });
-    await nameHeader.click();
+    const nameHeader = page.getByRole('columnheader', { name: /^Filename/ });
+    await nameHeader.getByRole('button').click();
     await expect(nameHeader).toHaveAttribute('aria-sort', /ascending|descending/);
     const first = await rows.first().locator('.row-name').first().textContent();
-    await nameHeader.click();
+    await nameHeader.getByRole('button').click();
     await expect(rows.first().locator('.row-name').first()).not.toHaveText(first ?? '');
-    await page.getByRole('button', { name: /^Size/ }).click();
-    await expect(page.getByRole('button', { name: /^Size/ })).toHaveAttribute('aria-sort', /ascending|descending/);
+    const sizeHeader = page.getByRole('columnheader', { name: /^Size/ });
+    await sizeHeader.getByRole('button').click();
+    await expect(sizeHeader).toHaveAttribute('aria-sort', /ascending|descending/);
 
     // File-state and share-state filters.
     const [fileState, shareState] = [

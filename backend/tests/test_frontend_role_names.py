@@ -43,6 +43,23 @@ def test_the_scan_sees_the_three_shapes_it_was_written_for() -> None:
     assert _raw_roles("<b>{{ t(`account.role.${u.role}`) }}</b>") == []
 
 
+# An <option> whose text is its own value: `<option value="client">client</option>`.
+_OPTION_SHOWS_ITS_VALUE = re.compile(r'<option\s+value="([a-z_]+)"\s*>\s*\1\s*</option>')
+
+
+def test_no_option_shows_its_stored_value() -> None:
+    """The role and file-state pickers listed the stored words - "client",
+    "ready_unscanned" - as their options, on the German pages too."""
+    found = {
+        str(vue.relative_to(FRONTEND)): hits
+        for vue in sorted(FRONTEND.rglob("*.vue"))
+        if (hits := _OPTION_SHOWS_ITS_VALUE.findall(vue.read_text()))
+    }
+    assert not found, f"an option shows a translated name, not its value: {found}"
+    assert _OPTION_SHOWS_ITS_VALUE.findall('<option value="client">client</option>') == ["client"]
+    assert not _OPTION_SHOWS_ITS_VALUE.findall("<option value=\"client\">{{ t('account.role.client') }}</option>")
+
+
 def test_every_role_has_a_name_in_every_language() -> None:
     for book in sorted((FRONTEND / "i18n" / "locales").glob("*.json")):
         if "-" in book.stem:

@@ -90,8 +90,9 @@ async function onSubmit() {
       </div>
 
       <div class="fh-field locale-row">
-        <label class="fh-field-label">{{ $t('common.language') }}</label>
-        <div class="locale-pick">
+        <!-- A label with no control labels nothing; name the button group. -->
+        <span id="reg-language-label" class="fh-field-label">{{ $t('common.language') }}</span>
+        <div class="locale-pick" role="group" aria-labelledby="reg-language-label">
           <button
             v-for="lang in LANGUAGES"
             :key="lang.code"

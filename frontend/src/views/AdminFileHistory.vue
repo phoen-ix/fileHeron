@@ -134,11 +134,11 @@ onMounted(load);
       />
       <select v-model="stateFilter" class="filter-select" :aria-label="t('common.filter')">
         <option value="">{{ t('admin_file_history.file_state_all') }}</option>
-        <option value="clean">clean</option>
-        <option value="ready_unscanned">ready_unscanned</option>
-        <option value="infected">infected</option>
-        <option value="deleted">deleted</option>
-        <option value="uploading">uploading</option>
+        <option value="clean">{{ t('files.state.clean') }}</option>
+        <option value="ready_unscanned">{{ t('files.state.ready_unscanned') }}</option>
+        <option value="infected">{{ t('files.state.infected') }}</option>
+        <option value="deleted">{{ t('files.state.deleted') }}</option>
+        <option value="uploading">{{ t('files.state.uploading') }}</option>
       </select>
       <select v-model="shareStateFilter" class="filter-select" :aria-label="t('common.filter')">
         <option value="">{{ t('admin_file_history.share_state_all') }}</option>
@@ -170,69 +170,43 @@ onMounted(load);
       <table class="files-table">
         <thead>
           <tr>
-            <th
-              role="button"
-              tabindex="0"
-              :aria-sort="sort.ariaSort('filename')"
-              @click="sort.toggle('filename')"
-              @keydown.enter="sort.toggle('filename')"
-            >
-              {{ t('admin_file_history.col.filename') }}
-              <span class="sort-ind">{{ sort.indicator('filename') }}</span>
+            <th :aria-sort="sort.ariaSort('filename')">
+              <button type="button" class="fh-sort-btn" @click="sort.toggle('filename')">
+                {{ t('admin_file_history.col.filename') }}
+                <span class="fh-sort-ind" aria-hidden="true">{{ sort.indicator('filename') }}</span>
+              </button>
             </th>
-            <th
-              role="button"
-              tabindex="0"
-              class="numeric"
-              :aria-sort="sort.ariaSort('size')"
-              @click="sort.toggle('size')"
-              @keydown.enter="sort.toggle('size')"
-            >
-              {{ t('admin_file_history.col.size') }}
-              <span class="sort-ind">{{ sort.indicator('size') }}</span>
+            <th class="numeric" :aria-sort="sort.ariaSort('size')">
+              <button type="button" class="fh-sort-btn" @click="sort.toggle('size')">
+                {{ t('admin_file_history.col.size') }}
+                <span class="fh-sort-ind" aria-hidden="true">{{ sort.indicator('size') }}</span>
+              </button>
             </th>
-            <th
-              role="button"
-              tabindex="0"
-              :aria-sort="sort.ariaSort('state')"
-              @click="sort.toggle('state')"
-              @keydown.enter="sort.toggle('state')"
-            >
-              {{ t('admin_file_history.col.state') }}
-              <span class="sort-ind">{{ sort.indicator('state') }}</span>
+            <th :aria-sort="sort.ariaSort('state')">
+              <button type="button" class="fh-sort-btn" @click="sort.toggle('state')">
+                {{ t('admin_file_history.col.state') }}
+                <span class="fh-sort-ind" aria-hidden="true">{{ sort.indicator('state') }}</span>
+              </button>
             </th>
             <th>{{ t('admin_file_history.col.uploader') }}</th>
             <th>{{ t('admin_file_history.col.share') }}</th>
-            <th
-              role="button"
-              tabindex="0"
-              :aria-sort="sort.ariaSort('uploaded_at')"
-              @click="sort.toggle('uploaded_at')"
-              @keydown.enter="sort.toggle('uploaded_at')"
-            >
-              {{ t('admin_file_history.col.uploaded') }}
-              <span class="sort-ind">{{ sort.indicator('uploaded_at') }}</span>
+            <th :aria-sort="sort.ariaSort('uploaded_at')">
+              <button type="button" class="fh-sort-btn" @click="sort.toggle('uploaded_at')">
+                {{ t('admin_file_history.col.uploaded') }}
+                <span class="fh-sort-ind" aria-hidden="true">{{ sort.indicator('uploaded_at') }}</span>
+              </button>
             </th>
-            <th
-              role="button"
-              tabindex="0"
-              :aria-sort="sort.ariaSort('last_downloaded_at')"
-              @click="sort.toggle('last_downloaded_at')"
-              @keydown.enter="sort.toggle('last_downloaded_at')"
-            >
-              {{ t('admin_file_history.col.last_dl') }}
-              <span class="sort-ind">{{ sort.indicator('last_downloaded_at') }}</span>
+            <th :aria-sort="sort.ariaSort('last_downloaded_at')">
+              <button type="button" class="fh-sort-btn" @click="sort.toggle('last_downloaded_at')">
+                {{ t('admin_file_history.col.last_dl') }}
+                <span class="fh-sort-ind" aria-hidden="true">{{ sort.indicator('last_downloaded_at') }}</span>
+              </button>
             </th>
-            <th
-              role="button"
-              tabindex="0"
-              class="numeric"
-              :aria-sort="sort.ariaSort('download_count')"
-              @click="sort.toggle('download_count')"
-              @keydown.enter="sort.toggle('download_count')"
-            >
-              {{ t('admin_file_history.col.dl_count') }}
-              <span class="sort-ind">{{ sort.indicator('download_count') }}</span>
+            <th class="numeric" :aria-sort="sort.ariaSort('download_count')">
+              <button type="button" class="fh-sort-btn" @click="sort.toggle('download_count')">
+                {{ t('admin_file_history.col.dl_count') }}
+                <span class="fh-sort-ind" aria-hidden="true">{{ sort.indicator('download_count') }}</span>
+              </button>
             </th>
             <th>{{ t('admin_file_history.col.actions') }}</th>
           </tr>
@@ -389,21 +363,6 @@ onMounted(load);
   color: var(--fh-subtle);
   font-weight: 500;
   user-select: none;
-}
-
-.files-table th[role='button'] {
-  cursor: pointer;
-}
-
-.files-table th[role='button']:hover {
-  color: var(--fh-ink);
-}
-
-.sort-ind {
-  display: inline-block;
-  width: 1ch;
-  margin-left: 2px;
-  color: var(--fh-accent);
 }
 
 .row-name {

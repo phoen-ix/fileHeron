@@ -101,7 +101,7 @@ async function onSubmit() {
 
 <template>
   <AuthCanvas>
-    <h1 class="fh-display-lg setup-title">{{ t('setup.title') }}</h1>
+    <h1 class="fh-display setup-title">{{ t('setup.title') }}</h1>
     <p class="fh-field-help setup-intro">{{ t('setup.intro') }}</p>
 
     <form class="setup-form" @submit.prevent="onSubmit">

@@ -1,6 +1,7 @@
 {
   "a11y": {
-    "language_switcher": "Language"
+    "language_switcher": "Language",
+    "brand_home": "file:Heron home"
   },
   "common": {
     "continue": "Continue",
@@ -492,7 +493,9 @@
   },
   "home": {
     "go_share": "Send a file",
-    "go_account": "Account"
+    "go_account": "Account",
+    "user": "Signed in as",
+    "role": "Role"
   },
   "header": {
     "account": "Account",
@@ -1920,7 +1923,9 @@
         "body": "Delete the invite for {email}? The invite link will stop working and the row will be removed from the list. The audit log keeps a record of the deletion.",
         "confirm": "Delete"
       }
-    }
+    },
+    "twofa_on": "on",
+    "twofa_off": "off"
   },
   "admin_user_detail": {
     "profile": "Profile",
@@ -1992,7 +1997,9 @@
     "live_no_end": "no end date",
     "live_link_pill": "public link",
     "live_empty": "Nothing this person sent is still active.",
-    "live_more": "The newest {shown} of {n} are listed."
+    "live_more": "The newest {shown} of {n} are listed.",
+    "twofa_on": "2FA on",
+    "twofa_off": "2FA off"
   },
   "admin_mail": {
     "intro": "Every email file:Heron sends is recorded here with its delivery outcome. One-time auth links (password reset, invite, verify) are redacted at rest.",

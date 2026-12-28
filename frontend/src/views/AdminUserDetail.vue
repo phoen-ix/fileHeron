@@ -454,8 +454,8 @@ onMounted(load);
       <p class="meta-line">
         <span class="fh-mono">{{ user.email }}</span>
         <span class="fh-mono role">{{ t(`account.role.${user.role}`) }}</span>
-        <span v-if="user.has_2fa" class="fh-pill" data-state="active">2FA on</span>
-        <span v-else class="fh-pill">2FA off</span>
+        <span v-if="user.has_2fa" class="fh-pill" data-state="active">{{ t('admin_user_detail.twofa_on') }}</span>
+        <span v-else class="fh-pill">{{ t('admin_user_detail.twofa_off') }}</span>
         <span v-if="user.is_disabled" class="fh-pill" data-state="danger">disabled</span>
         <span v-if="user.locked_until" class="fh-pill" data-state="danger" data-testid="locked-pill">
           {{ t('admin_user_detail.locked_pill', { time: formatDate(user.locked_until) }) }}
@@ -476,9 +476,9 @@ onMounted(load);
         <label class="fh-field">
           <span class="fh-field-label">{{ t('admin_user_detail.role') }}</span>
           <select v-model="editRole" class="fh-field-input" :disabled="isErased">
-            <option value="admin">admin</option>
-            <option value="employee">employee</option>
-            <option value="client">client</option>
+            <option value="admin">{{ t('account.role.admin') }}</option>
+            <option value="employee">{{ t('account.role.employee') }}</option>
+            <option value="client">{{ t('account.role.client') }}</option>
           </select>
         </label>
         <label class="fh-field">

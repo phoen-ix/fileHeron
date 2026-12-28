@@ -346,6 +346,12 @@ hr {
   background: none;
 }
 
+/* A text button that deletes or revokes. Most pages carried their own copy of
+   this line; the one that did not showed Delete in the ink colour. */
+.fh-btn-text.danger {
+  color: var(--fh-danger);
+}
+
 .fh-btn-danger {
   background: transparent;
   color: var(--fh-danger);
@@ -389,12 +395,65 @@ hr {
   border-color: rgba(153, 27, 27, 0.3);
 }
 
+/* A sortable column: the <th> stays a column header and carries aria-sort,
+   the button inside sorts. role="button" on the <th> hid the column from a
+   screen reader, and aria-sort is ignored on a button; three pages each had
+   their own copy of this, two of them in that older shape. */
+.fh-sort-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.fh-sort-btn:hover {
+  color: var(--fh-ink);
+}
+
+.fh-sort-ind {
+  display: inline-block;
+  width: 1ch;
+  margin-left: 2px;
+  color: var(--fh-accent);
+}
+
 /* Every <table> sits in one of these. Without it a table wider than a phone
    widened the whole PAGE, so the header, filters and every notice scrolled
    sideways with it; now only the table scrolls. Pinned over every view by
    backend/tests/test_frontend_table_layout.py. */
 .fh-table-scroll {
   overflow-x: auto;
+}
+
+/* The plain data table. Three admin tables (the inbox, the watch list, the
+   block list) asked for it and no stylesheet had it, so they were drawn
+   with the browser's defaults: no width, no padding, no row lines. */
+.fh-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fh-text-body-sm);
+}
+
+.fh-table th {
+  text-align: left;
+  font-family: var(--fh-font-mono);
+  font-size: var(--fh-text-mono-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fh-subtle);
+  font-weight: 500;
+  padding: var(--fh-space-2) var(--fh-space-3) var(--fh-space-2) 0;
+  border-bottom: var(--fh-border);
+}
+
+.fh-table td {
+  padding: var(--fh-space-2) var(--fh-space-3) var(--fh-space-2) 0;
+  border-bottom: var(--fh-border);
+  vertical-align: top;
 }
 
 /* Notice bars (info / error) */

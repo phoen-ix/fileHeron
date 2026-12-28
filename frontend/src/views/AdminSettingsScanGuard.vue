@@ -167,7 +167,7 @@ function submit() {
         <p class="fh-field-help">{{ t('admin_scan_guard.auth_failure_help') }}</p>
         <label v-if="signalAuthFailure" class="num-field">
           <span>{{ t('admin_scan_guard.auth_threshold_label') }}</span>
-          <input v-model.number="authThreshold" type="number" class="fh-input" min="5" max="500" />
+          <input v-model.number="authThreshold" type="number" class="fh-field-input" min="5" max="500" />
         </label>
         <p v-if="signalAuthFailure" class="fh-field-help">
           {{ t('admin_scan_guard.auth_threshold_help') }}
@@ -178,24 +178,24 @@ function submit() {
         <legend class="legend">{{ t('admin_scan_guard.thresholds_section') }}</legend>
         <label class="num-field">
           <span>{{ t('admin_scan_guard.threshold_label') }}</span>
-          <input v-model.number="threshold" type="number" class="fh-input" min="1" max="1000" />
+          <input v-model.number="threshold" type="number" class="fh-field-input" min="1" max="1000" />
         </label>
         <p class="fh-field-help">{{ t('admin_scan_guard.threshold_help', { n: threshold }, threshold) }}</p>
         <label class="num-field">
           <span>{{ t('admin_scan_guard.window_label') }}</span>
-          <input v-model.number="windowSec" type="number" class="fh-input" min="30" max="86400" />
+          <input v-model.number="windowSec" type="number" class="fh-field-input" min="30" max="86400" />
         </label>
         <label class="num-field">
           <span>{{ t('admin_scan_guard.block_minutes_label') }}</span>
-          <input v-model.number="blockMinutes" type="number" class="fh-input" min="1" max="43200" />
+          <input v-model.number="blockMinutes" type="number" class="fh-field-input" min="1" max="43200" />
         </label>
         <label class="num-field">
           <span>{{ t('admin_scan_guard.max_block_minutes_label') }}</span>
-          <input v-model.number="maxBlockMinutes" type="number" class="fh-input" min="1" max="43200" />
+          <input v-model.number="maxBlockMinutes" type="number" class="fh-field-input" min="1" max="43200" />
         </label>
         <label class="num-field">
           <span>{{ t('admin_scan_guard.max_new_blocks_label') }}</span>
-          <input v-model.number="maxNewBlocksPerMin" type="number" class="fh-input" min="1" max="10000" />
+          <input v-model.number="maxNewBlocksPerMin" type="number" class="fh-field-input" min="1" max="10000" />
         </label>
         <p class="fh-field-help">{{ t('admin_scan_guard.max_new_blocks_help') }}</p>
         <label class="toggle">
@@ -207,7 +207,7 @@ function submit() {
         <p class="fh-field-help">{{ t('admin_scan_guard.escalation_help') }}</p>
         <label v-if="signalApi404" class="num-field">
           <span>{{ t('admin_scan_guard.min_distinct_label') }}</span>
-          <input v-model.number="minDistinctPaths" type="number" class="fh-input" min="1" max="500" />
+          <input v-model.number="minDistinctPaths" type="number" class="fh-field-input" min="1" max="500" />
         </label>
       </fieldset>
 
@@ -223,15 +223,15 @@ function submit() {
         <template v-if="networkEscalation">
           <label class="num-field">
             <span>{{ t('admin_scan_guard.network_threshold_label') }}</span>
-            <input v-model.number="networkThreshold" type="number" class="fh-input" min="2" max="254" />
+            <input v-model.number="networkThreshold" type="number" class="fh-field-input" min="2" max="254" />
           </label>
           <label class="num-field">
             <span>{{ t('admin_scan_guard.network_lookback_label') }}</span>
-            <input v-model.number="networkLookbackHours" type="number" class="fh-input" min="1" max="8760" />
+            <input v-model.number="networkLookbackHours" type="number" class="fh-field-input" min="1" max="8760" />
           </label>
           <label class="num-field">
             <span>{{ t('admin_scan_guard.v6_prefix_label') }}</span>
-            <input v-model.number="networkPrefixV6" type="number" class="fh-input" min="56" max="128" />
+            <input v-model.number="networkPrefixV6" type="number" class="fh-field-input" min="56" max="128" />
           </label>
           <!-- The tenancy reality, not "one site". Widening this is the single
                most collateral-prone control on the page. -->
@@ -250,13 +250,13 @@ function submit() {
           <input
             v-model="extraPaths"
             type="text"
-            class="fh-input"
+            class="fh-field-input"
             :placeholder="t('admin_scan_guard.extra_paths_placeholder')"
           />
         </label>
         <label class="num-field">
           <span>{{ t('admin_scan_guard.ignore_paths_label') }}</span>
-          <input v-model="ignorePaths" type="text" class="fh-input" />
+          <input v-model="ignorePaths" type="text" class="fh-field-input" />
         </label>
       </fieldset>
 

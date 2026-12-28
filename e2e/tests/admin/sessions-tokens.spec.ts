@@ -24,8 +24,8 @@ test.describe('sessions', () => {
     await expect(rows).toHaveCount(2);
     await expect(rows.first().getByRole('link', { name: u.name })).toHaveAttribute('href', `/admin/users/${u.id}`);
     for (const col of ['Started', 'Last active', 'Expires']) {
-      const h = page.getByRole('button', { name: new RegExp(`^${col}`) });
-      await h.click();
+      const h = page.getByRole('columnheader', { name: new RegExp(`^${col}`) });
+      await h.getByRole('button').click();
       await expect(h).toHaveAttribute('aria-sort', /ascending|descending/);
     }
 

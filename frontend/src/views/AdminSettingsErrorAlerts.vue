@@ -155,7 +155,7 @@ function submit() {
           <template v-if="capture4xx">
             <input
               v-model="codes4xxText"
-              class="fh-input"
+              class="fh-field-input"
               :placeholder="t('admin_error_alerts.codes_4xx_placeholder')"
               :aria-label="t('admin_error_alerts.codes_4xx_placeholder')"
             />
@@ -163,7 +163,7 @@ function submit() {
           </template>
           <label class="num-field">
             <span>{{ t('admin_error_alerts.retention_label') }}</span>
-            <input v-model.number="retentionDays" type="number" class="fh-input" min="0" max="3650" />
+            <input v-model.number="retentionDays" type="number" class="fh-field-input" min="0" max="3650" />
           </label>
           <p class="fh-field-help">{{ t('admin_error_alerts.retention_help') }}</p>
         </template>
@@ -221,7 +221,7 @@ function submit() {
             <textarea
               v-model="customRecipientsText"
               :aria-label="t('admin_error_alerts.recipients_placeholder')"
-              class="fh-input recipients-area"
+              class="fh-field-input recipients-area"
               rows="4"
               :placeholder="t('admin_error_alerts.recipients_placeholder')"
             />
@@ -234,11 +234,11 @@ function submit() {
           <div class="num-row">
             <label class="num-field">
               <span>{{ t('admin_error_alerts.cooldown_label') }}</span>
-              <input v-model.number="cooldownMinutes" type="number" class="fh-input" min="1" max="1440" />
+              <input v-model.number="cooldownMinutes" type="number" class="fh-field-input" min="1" max="1440" />
             </label>
             <label class="num-field">
               <span>{{ t('admin_error_alerts.cap_label') }}</span>
-              <input v-model.number="maxPerHour" type="number" class="fh-input" min="1" max="1000" />
+              <input v-model.number="maxPerHour" type="number" class="fh-field-input" min="1" max="1000" />
             </label>
           </div>
           <p class="fh-field-help">{{ t('admin_error_alerts.throttle_help') }}</p>

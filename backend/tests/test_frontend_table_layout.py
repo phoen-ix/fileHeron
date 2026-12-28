@@ -96,3 +96,19 @@ def test_the_scans_catch_what_they_are_for():
     assert _flex_cells(cell(".actions {\n  white-space: nowrap;\n}")) == []
     bound = '<td :class="{ a: n > 0 }" class="actions"></td><style>\n.actions { display: flex; }\n</style>'
     assert _flex_cells(bound) == ["actions"]
+
+
+def test_a_sortable_header_stays_a_column_header() -> None:
+    """A <th> that sorts carries aria-sort and holds a button; it is never
+    itself role="button". That role replaced "column header" for a screen
+    reader, and aria-sort means nothing on a button. Two admin tables (file
+    history, sessions) kept the older shape after the share lists were
+    fixed, so the rule is checked over every table now."""
+    as_buttons = {
+        str(p.relative_to(FRONTEND)): n
+        for p in VUE
+        if (n := len(re.findall(rf'<th\b{_ATTRS}?\srole="button"', p.read_text())))
+    }
+    assert not as_buttons, f'<th role="button">: put a button inside the header instead - {as_buttons}'
+    assert re.search(rf'<th\b{_ATTRS}?\srole="button"', '<th\n  role="button"\n  tabindex="0">')
+    assert ".fh-sort-btn" in GLOBAL_CSS

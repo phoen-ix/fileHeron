@@ -288,9 +288,9 @@ onMounted(() => {
       <label class="fh-field">
         <span class="fh-field-label">{{ t('admin_users.invite_role_label') }}</span>
         <select v-model="inviteRole" class="fh-field-input">
-          <option value="client">client</option>
-          <option value="employee">employee</option>
-          <option value="admin">admin</option>
+          <option value="client">{{ t('account.role.client') }}</option>
+          <option value="employee">{{ t('account.role.employee') }}</option>
+          <option value="admin">{{ t('account.role.admin') }}</option>
         </select>
       </label>
       <div v-if="availableGroups.length > 0" class="fh-field">
@@ -471,9 +471,9 @@ onMounted(() => {
         />
         <select v-model="role" class="role-select" :aria-label="t('common.filter')">
           <option value="">{{ t('admin_users.role_all') }}</option>
-          <option value="admin">admin</option>
-          <option value="employee">employee</option>
-          <option value="client">client</option>
+          <option value="admin">{{ t('account.role.admin') }}</option>
+          <option value="employee">{{ t('account.role.employee') }}</option>
+          <option value="client">{{ t('account.role.client') }}</option>
         </select>
       </div>
 
@@ -519,8 +519,8 @@ onMounted(() => {
                 <span v-else class="fh-pill" data-state="active">{{ t('admin_users.status.active') }}</span>
               </td>
               <td>
-                <span v-if="u.has_2fa" class="fh-mono">on</span>
-                <span v-else class="fh-mono subtle">off</span>
+                <span v-if="u.has_2fa" class="fh-mono">{{ t('admin_users.twofa_on') }}</span>
+                <span v-else class="fh-mono subtle">{{ t('admin_users.twofa_off') }}</span>
               </td>
               <td class="fh-mono storage-col">
                 {{ formatBytes(u.storage_used_bytes)
@@ -597,7 +597,7 @@ onMounted(() => {
         {{
           t('admin_users.invites.activate.body', {
             email: activateInviteRow.email,
-            role: activateInviteRow.target_role,
+            role: t(`account.role.${activateInviteRow.target_role}`),
           })
         }}
       </p>

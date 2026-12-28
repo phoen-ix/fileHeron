@@ -277,7 +277,7 @@
           class="rt-select rt-placeholder"
           :disabled="disabled"
           :value="''"
-          :aria-label="t('common.filter')"
+          :aria-label="t('richtext.insert_placeholder')"
           @change="onPlaceholder"
         >
           <option value="" disabled>{{ t('richtext.insert_placeholder') }}</option>

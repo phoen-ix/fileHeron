@@ -264,9 +264,9 @@ onMounted(load);
                   />
                 </th>
                 <th :aria-sort="sort.ariaSort('subject')">
-                  <button type="button" class="sort-btn" @click="sort.toggle('subject')">
+                  <button type="button" class="fh-sort-btn" @click="sort.toggle('subject')">
                     {{ t('share_list.col.subject') }}
-                    <span class="sort-ind" aria-hidden="true">{{ sort.indicator('subject') }}</span>
+                    <span class="fh-sort-ind" aria-hidden="true">{{ sort.indicator('subject') }}</span>
                   </button>
                 </th>
                 <!-- Not sortable: the server has no sender order. This header
@@ -280,17 +280,17 @@ onMounted(load);
                 </th>
                 <th>{{ t('share_list.col.kind') }}</th>
                 <th :aria-sort="sort.ariaSort('state')">
-                  <button type="button" class="sort-btn" @click="sort.toggle('state')">
+                  <button type="button" class="fh-sort-btn" @click="sort.toggle('state')">
                     {{ t('share_list.col.state') }}
-                    <span class="sort-ind" aria-hidden="true">{{ sort.indicator('state') }}</span>
+                    <span class="fh-sort-ind" aria-hidden="true">{{ sort.indicator('state') }}</span>
                   </button>
                 </th>
                 <th>{{ t('share_list.col.files') }}</th>
                 <th>{{ t('share_list.col.size') }}</th>
                 <th :aria-sort="sort.ariaSort('expires_at')">
-                  <button type="button" class="sort-btn" @click="sort.toggle('expires_at')">
+                  <button type="button" class="fh-sort-btn" @click="sort.toggle('expires_at')">
                     {{ t('share_list.col.expires') }}
-                    <span class="sort-ind" aria-hidden="true">{{ sort.indicator('expires_at') }}</span>
+                    <span class="fh-sort-ind" aria-hidden="true">{{ sort.indicator('expires_at') }}</span>
                   </button>
                 </th>
               </tr>
@@ -531,31 +531,6 @@ onMounted(load);
   color: var(--fh-subtle);
   font-weight: 500;
   user-select: none;
-}
-
-/* The header stays a column header (it carries aria-sort); the button
-     inside sorts. role="button" on the <th> hid the column semantics, and
-     aria-sort is ignored on a button. */
-.sort-btn {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-.sort-btn:hover {
-  color: var(--fh-ink);
-}
-
-.sort-ind {
-  display: inline-block;
-  width: 1ch;
-  margin-left: 2px;
-  color: var(--fh-accent);
 }
 
 .share-table tbody tr {

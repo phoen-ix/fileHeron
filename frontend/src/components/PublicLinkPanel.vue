@@ -530,6 +530,10 @@ onMounted(load);
   gap: var(--fh-space-2);
 }
 
+.locked {
+  color: var(--fh-danger);
+}
+
 .token-note {
   margin: 0;
 }

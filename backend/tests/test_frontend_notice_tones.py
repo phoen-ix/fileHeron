@@ -100,3 +100,29 @@ def test_the_scan_reads_literal_and_chosen_tones() -> None:
     }
     assert _asked('<span class="fh-pill" :data-state="pillFor(x)">', "data-state") == set()
     assert _class_of('<p v-if="a > b" class="fh-notice wide" data-tone="warn">') == "fh-notice wide"
+
+
+_OWN_STYLE = re.compile(r"<style\b[^>]*>(.*?)</style>", re.S)
+_CLASS_IN_CSS = re.compile(r"\.(fh-[\w-]+)")
+_CLASS_ATTR = re.compile(r'(?<![:\w-])class="([^"]*)"')
+
+
+def test_a_shared_class_a_page_asks_for_exists() -> None:
+    """`fh-` marks a class of the shared stylesheet. A page's own styles are
+    scoped, so a class defined in ANOTHER page's styles does nothing here:
+    `fh-input` (26 fields on three admin pages drawn as browser-default
+    boxes), `fh-table` (three tables with no styling at all), `fh-btn--ghost`
+    (a secondary button drawn as the primary one) all read as styled in the
+    markup and were not."""
+    shared = set(_CLASS_IN_CSS.findall(GLOBAL_CSS))
+    assert {"fh-btn", "fh-field-input", "fh-notice", "fh-table"} <= shared
+    missing: dict[str, set[str]] = {}
+    for vue in VUE:
+        src = vue.read_text()
+        template = src.split("<style", 1)[0]
+        own = set(_CLASS_IN_CSS.findall("".join(_OWN_STYLE.findall(src))))
+        for classes in _CLASS_ATTR.findall(template):
+            unknown = {c for c in classes.split() if c.startswith("fh-")} - shared - own
+            if unknown:
+                missing.setdefault(str(vue.relative_to(FRONTEND)), set()).update(unknown)
+    assert not missing, f"no rule for these shared classes (global.css, or the page's own styles): {missing}"

@@ -355,13 +355,13 @@ onMounted(() => {
             id="fh-block-subject"
             v-model="newSubject"
             type="text"
-            class="fh-input fh-mono"
+            class="fh-field-input fh-field-mono"
             :placeholder="t('admin_ip_blocks.subject_placeholder')"
           />
         </label>
         <label class="field">
           <span>{{ t('admin_ip_blocks.minutes_label') }}</span>
-          <select v-model="newMinutes" class="fh-input">
+          <select v-model="newMinutes" class="fh-field-input">
             <option v-for="m in DURATIONS" :key="m" :value="m">
               {{ t(`admin_ip_blocks.duration.${m}`) }}
             </option>
@@ -370,14 +370,14 @@ onMounted(() => {
         </label>
         <label v-if="newMinutes === 'custom'" class="field">
           <span>{{ t('admin_ip_blocks.minutes_custom_label') }}</span>
-          <input v-model.number="customMinutes" type="number" class="fh-input" min="1" max="43200" />
+          <input v-model.number="customMinutes" type="number" class="fh-field-input" min="1" max="43200" />
         </label>
         <label class="field">
           <span>{{ t('admin_ip_blocks.note_label') }}</span>
           <input
             v-model="newNote"
             type="text"
-            class="fh-input"
+            class="fh-field-input"
             maxlength="255"
             :placeholder="t('admin_ip_blocks.note_placeholder')"
           />
@@ -459,7 +459,7 @@ onMounted(() => {
       <div class="filters">
         <label class="field">
           <span>{{ t('admin_ip_blocks.filter_status') }}</span>
-          <select v-model="status" class="fh-input">
+          <select v-model="status" class="fh-field-input">
             <option v-for="s in STATUSES" :key="s" :value="s">
               {{ t(`admin_ip_blocks.status.${s}`) }}
             </option>
@@ -467,7 +467,7 @@ onMounted(() => {
         </label>
         <label class="field">
           <span>{{ t('admin_ip_blocks.filter_reason') }}</span>
-          <select v-model="reason" class="fh-input">
+          <select v-model="reason" class="fh-field-input">
             <option value="">{{ t('admin_ip_blocks.filter_any') }}</option>
             <option v-for="r in REASONS" :key="r" :value="r">
               {{ t(`admin_ip_blocks.reason.${r}`) }}
@@ -476,7 +476,7 @@ onMounted(() => {
         </label>
         <label class="field">
           <span>{{ t('admin_ip_blocks.filter_source') }}</span>
-          <select v-model="source" class="fh-input">
+          <select v-model="source" class="fh-field-input">
             <option value="">{{ t('admin_ip_blocks.filter_any') }}</option>
             <option value="auto">{{ t('admin_ip_blocks.source.auto') }}</option>
             <option value="manual">{{ t('admin_ip_blocks.source.manual') }}</option>
@@ -484,7 +484,7 @@ onMounted(() => {
         </label>
         <label class="field">
           <span>{{ t('admin_ip_blocks.search_placeholder') }}</span>
-          <input v-model="search" type="search" class="fh-input fh-mono" />
+          <input v-model="search" type="search" class="fh-field-input fh-field-mono" />
         </label>
         <label class="toggle">
           <input v-model="networkOnly" type="checkbox" />
@@ -593,7 +593,7 @@ onMounted(() => {
         <input
           v-model="newAllowEntry"
           type="text"
-          class="fh-input fh-mono"
+          class="fh-field-input fh-field-mono"
           :placeholder="t('admin_ip_blocks.allowlist_add_placeholder')"
           :aria-label="t('admin_ip_blocks.allowlist_section')"
         />

@@ -20,7 +20,7 @@ const props = withDefaults(
 </script>
 
 <template>
-  <RouterLink v-if="props.linkable" to="/" class="brand" :data-size="size ?? 'md'" aria-label="file:Heron home">
+  <RouterLink v-if="props.linkable" to="/" class="brand" :data-size="size ?? 'md'" :aria-label="$t('a11y.brand_home')">
     <span class="brand-fix">file</span><span class="brand-colon" aria-hidden="true">:</span
     ><span class="brand-fix">Heron</span>
   </RouterLink>

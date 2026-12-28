@@ -11,11 +11,11 @@ const auth = useAuthStore();
     <h1 class="fh-sr-only">{{ $t('page_title.home') }}</h1>
     <div class="welcome-card fh-rise" data-stagger="2">
       <div class="welcome-line">
-        <span class="fh-kv-label">/ user</span>
+        <span class="fh-kv-label">{{ $t('home.user') }}</span>
         <span class="fh-kv-value">{{ auth.user?.display_name }}</span>
       </div>
       <div class="welcome-line">
-        <span class="fh-kv-label">/ role</span>
+        <span class="fh-kv-label">{{ $t('home.role') }}</span>
         <span class="fh-kv-value">{{ $t(`account.role.${auth.user?.role}`) }}</span>
       </div>
       <div class="welcome-actions">

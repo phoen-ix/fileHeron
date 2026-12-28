@@ -1,6 +1,7 @@
 {
   "a11y": {
-    "language_switcher": "Sprache"
+    "language_switcher": "Sprache",
+    "brand_home": "file:Heron Startseite"
   },
   "common": {
     "continue": "Weiter",
@@ -492,7 +493,9 @@
   },
   "home": {
     "go_share": "Datei senden",
-    "go_account": "Konto"
+    "go_account": "Konto",
+    "user": "Angemeldet als",
+    "role": "Rolle"
   },
   "header": {
     "account": "Konto",
@@ -1920,7 +1923,9 @@
         "body": "Einladung für {email} löschen? Der Einladungslink wird ungültig und der Eintrag aus der Liste entfernt. Das Audit-Log behält einen Vermerk der Löschung.",
         "confirm": "Löschen"
       }
-    }
+    },
+    "twofa_on": "an",
+    "twofa_off": "aus"
   },
   "admin_user_detail": {
     "profile": "Profil",
@@ -1992,7 +1997,9 @@
     "live_no_end": "kein Enddatum",
     "live_link_pill": "öffentlicher Link",
     "live_empty": "Nichts, was diese Person gesendet hat, ist noch aktiv.",
-    "live_more": "Die neuesten {shown} von {n} sind aufgelistet."
+    "live_more": "Die neuesten {shown} von {n} sind aufgelistet.",
+    "twofa_on": "2FA an",
+    "twofa_off": "2FA aus"
   },
   "admin_mail": {
     "intro": "Jede von file:Heron gesendete E-Mail wird hier mit ihrem Zustellergebnis erfasst. Einmal-Links (Passwort zurücksetzen, Einladung, Bestätigung) werden geschwärzt gespeichert.",

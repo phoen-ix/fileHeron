@@ -584,7 +584,7 @@ async def test_redis_down_degrades_the_watchlist_instead_of_the_page(make_user, 
 
 
 @pytest.mark.asyncio
-async def test_turning_the_watchlist_off_touches_redis_at_all(make_user, client, login_as, db, monkeypatch):
+async def test_with_the_watchlist_off_redis_is_not_touched_at_all(make_user, client, login_as, db, monkeypatch):
     """Off means no plaintext addresses reach Redis - not "written and hidden"."""
     from app.services import scan_guard as sg
     from app.services import settings as settings_svc

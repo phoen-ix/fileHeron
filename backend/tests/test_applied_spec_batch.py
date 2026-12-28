@@ -23,8 +23,6 @@ From the 2026-07-30 audit.
 
 from __future__ import annotations
 
-import inspect
-
 import pytest
 
 from app.models.share_recipient import ShareRecipient
@@ -70,12 +68,15 @@ def test_the_public_path_does_not(host):
     assert _peer_is_operator(_req(host)) is False
 
 
-def test_liveness_is_still_public():
+@pytest.mark.asyncio
+async def test_liveness_is_still_public(client):
     """Control: this endpoint is also a load balancer's readiness probe. Hiding
     the STATUS would break uptime monitoring, which is not the goal - only the
-    build identifiers and the degraded list are operator information."""
-    src = inspect.getsource(__import__("app.routers.health", fromlist=["health"]))
-    assert '"status"' in src
+    build identifiers and the degraded list are operator information. (This
+    looked for the word "status" in the module's source; it now asks.)"""
+    r = await client.get("/api/health", headers={"X-Forwarded-For": "8.8.8.8"})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] in ("ok", "degraded")
 
 
 # --- schema-6: the FK the model never declared ------------------------------

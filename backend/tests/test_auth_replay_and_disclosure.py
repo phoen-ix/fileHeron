@@ -176,20 +176,41 @@ def test_the_real_holder_still_learns_it_was_revoked(db, revoked_token):
 # --- authn-9: the mail that was never sent ----------------------------------
 
 
-def test_a_verification_sender_exists():
+@pytest.mark.asyncio
+async def test_resend_verification_mails_a_link_that_verifies(db, make_user, client, monkeypatch):
     """The template, subject, placeholder spec and mail-log masking all existed;
-    only the sender was missing, so "resend" returned 200 and did nothing."""
+    only the sender was missing, so "resend" returned 200 and did nothing.
+    (Two tests here looked for the sender's name in the source; this one asks
+    for the mail and follows its link.)"""
+    import re
+
+    from app.config import settings as app_settings
     from app.services import email as email_svc
+    from app.services.jwt_session import create_access_token
 
-    assert hasattr(email_svc, "send_verification_email")
+    sent: list[dict] = []
 
+    async def _record(**mail):
+        sent.append(mail)
 
-def test_resend_verification_actually_sends(monkeypatch):
-    """Wired end to end at the router: the endpoint must call the sender."""
-    import inspect
+    monkeypatch.setattr(email_svc, "send_resolved", _record)
+    user = make_user(email="new@test.local", role=UserRole.client)
+    user.email_verified = False
+    db.commit()
+    token, _exp = create_access_token(user.id, app_settings)
+    headers = {"Authorization": f"Bearer {token}"}
 
-    from app.routers import auth as auth_router
+    first = await client.post("/api/auth/resend-verification", headers=headers)
+    assert first.status_code == 200, first.text
+    assert [m["to"] for m in sent] == ["new@test.local"]
+    link = re.search(r"/verify-email/([A-Za-z0-9_-]+)", sent[0]["text_body"])
+    assert link, sent[0]["text_body"]
 
-    src = inspect.getsource(auth_router.resend_verification)
-    assert "send_verification_email" in src
-    assert "verify_link_for_dev" not in src, "the dead dev-only stash is still there"
+    done = await client.post("/api/auth/verify-email", json={"token": link.group(1)})
+    assert done.status_code == 200, done.text
+    db.refresh(user)
+    assert user.email_verified is True
+
+    again = await client.post("/api/auth/resend-verification", headers=headers)
+    assert again.json()["already_verified"] is True
+    assert len(sent) == 1, "a verified address was mailed again"

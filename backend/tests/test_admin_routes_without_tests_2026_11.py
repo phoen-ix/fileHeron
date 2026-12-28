@@ -5,6 +5,8 @@ One happy path and one refusal each."""
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 
 from app.middleware.errors import AppError
@@ -37,13 +39,16 @@ async def test_resend_invite_extends_the_expiry_and_404s_an_unknown_id(client, d
     headers = await _admin(make_user, login_as)
     await _invite(client, headers)
     invite = db.query(InviteToken).filter(InviteToken.email == "invitee@test.local").one()
-    before = invite.expires_at
+    # An invitation with an hour left: "not earlier than before" also held for
+    # a resend that left the expiry alone.
+    invite.expires_at = before = invite.expires_at.replace(microsecond=0) - timedelta(days=6, hours=23)
+    db.commit()
 
     r = await client.post(f"/api/admin/invites/{invite.id}/resend", headers=headers)
     assert r.status_code == 200, r.text
     assert r.json()["ok"] is True
     db.expire_all()
-    assert db.get(InviteToken, invite.id).expires_at >= before
+    assert db.get(InviteToken, invite.id).expires_at - before > timedelta(days=6)
 
     r = await client.post("/api/admin/invites/999999/resend", headers=headers)
     assert r.status_code == 404 and r.json()["code"] == "INVITE_NOT_FOUND"

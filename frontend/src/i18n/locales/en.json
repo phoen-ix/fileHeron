@@ -29,7 +29,7 @@
     "new_version": "A new version of file:Heron is available. Reload the page to continue."
   },
   "setup": {
-    "title": "Welcome to fileHeron",
+    "title": "Welcome to file:Heron",
     "intro": "Create the first admin account for this instance. Once done, you'll sign in normally - this wizard locks itself.",
     "display_name_help": "Shown on shares and emails. You can change it later.",
     "password_help": "At least 12 characters. Pick something strong.",
@@ -39,7 +39,7 @@
     "account_heading": "Your account",
     "company_heading": "Your company",
     "company_name": "Company name",
-    "company_name_help": "Shown at the top of every page and in the mails your clients receive, in place of “fileHeron”. You can change it later under Branding.",
+    "company_name_help": "Shown at the top of every page and in the mails your clients receive, in place of “file:Heron”. You can change it later under Branding.",
     "timezone": "Time zone",
     "timezone_help": "Times on pages and in mails are shown in this zone. Taken from your browser; change it if the company sits elsewhere.",
     "features_heading": "Optional features",
@@ -223,14 +223,14 @@
     "OIDC_DENIED": "Sign-in was cancelled or refused at your identity provider. Start again to try once more.",
     "OIDC_DISABLED": "Single sign-on is not enabled.",
     "OIDC_DISCOVERY_TOO_LARGE": "The identity provider's configuration response was too large.",
-    "OIDC_EMAIL_MISMATCH": "The identity provider returned a different email than your fileHeron account. Connect refused.",
+    "OIDC_EMAIL_MISMATCH": "The identity provider returned a different email than your file:Heron account. Connect refused.",
     "OIDC_EMAIL_NOT_VERIFIED": "The identity provider didn't assert a verified email. Connect refused.",
     "OIDC_ISSUER_MISMATCH": "The identity provider's response came from an unexpected source.",
     "OIDC_JWKS_TOO_LARGE": "The identity provider's key response was too large.",
     "OIDC_JWKS_UNAVAILABLE": "The identity provider's keys could not be fetched.",
     "OIDC_KEY_NOT_FOUND": "The identity provider's signing key is unknown.",
     "OIDC_LINK_FROM_ACCOUNT": "Staff accounts connect single sign-on once from Account settings: sign in with your password, then connect it there.",
-    "OIDC_NO_ACCOUNT": "No fileHeron account exists for this identity. Ask an admin to invite you first.",
+    "OIDC_NO_ACCOUNT": "No file:Heron account exists for this identity. Ask an admin to invite you first.",
     "OIDC_NO_ID_TOKEN": "The identity provider did not return an identity token.",
     "OIDC_PROVIDER_DISABLED": "This SSO provider is disabled.",
     "OIDC_PROVIDER_HAS_USERS": "This SSO provider still has linked users. Unlink them before deleting.",
@@ -238,7 +238,7 @@
     "OIDC_PROVIDER_NOT_FOUND": "SSO provider not found.",
     "OIDC_SECRET_UNAVAILABLE": "The stored SSO client secret could not be read. Re-enter it.",
     "OIDC_STATE_MISMATCH": "The sign-in attempt could not be verified. Please start again.",
-    "OIDC_SUBJECT_TAKEN": "This identity is already connected to another fileHeron account.",
+    "OIDC_SUBJECT_TAKEN": "This identity is already connected to another file:Heron account.",
     "OIDC_TOKEN_EXCHANGE_FAILED": "Sign-in with the identity provider failed.",
     "OIDC_TOKEN_EXPIRED": "The sign-in took too long. Please try again.",
     "OIDC_UNAVAILABLE": "The identity provider is unreachable. Try again shortly.",
@@ -1182,7 +1182,7 @@
   },
   "admin_updates": {
     "title": "Updates",
-    "intro": "Where to check for new fileHeron releases. Point this at your own fork's API if you self-publish images. Only admins receive update notifications.",
+    "intro": "Where to check for new file:Heron releases. Point this at your own fork's API if you self-publish images. Only admins receive update notifications.",
     "schedule_moved": "How often the update check runs is on the",
     "url_label": "Release API URL",
     "url_placeholder": "https://api.github.com/repos/phoen-ix/fileHeron/releases?per_page=30",
@@ -1199,7 +1199,7 @@
     "host_help": "Hostname or IP of the SMTP server.",
     "port_label": "Port",
     "helo_label": "HELO/EHLO hostname (optional)",
-    "helo_help": "The hostname fileHeron announces to the SMTP server during HELO/EHLO. Leave blank to use the domain of the From address. Set a stable, valid name your server accepts - some strict mail servers reject sends whose HELO name doesn't match (e.g. 554 5.7.1 … Access denied).",
+    "helo_help": "The hostname file:Heron announces to the SMTP server during HELO/EHLO. Leave blank to use the domain of the From address. Set a stable, valid name your server accepts - some strict mail servers reject sends whose HELO name doesn't match (e.g. 554 5.7.1 … Access denied).",
     "tls_label": "TLS mode",
     "tls": {
       "starttls": "STARTTLS (port 587)",
@@ -1427,7 +1427,7 @@
     "users_placeholder": "Search users by name or email…"
   },
   "admin_public_link_policy": {
-    "intro": "Public links let recipients without a fileHeron account download a share via a token URL. Pick who's allowed to create them. Admins can always create links regardless of mode.",
+    "intro": "Public links let recipients without a file:Heron account download a share via a token URL. Pick who's allowed to create them. Admins can always create links regardless of mode.",
     "mode_label": "Base policy",
     "mode": {
       "everyone": "Everyone",
@@ -1517,7 +1517,7 @@
     "saved_toast": "API token policy saved."
   },
   "admin_sso_list": {
-    "intro": "Run multiple OIDC identity providers concurrently. Users can connect their fileHeron account to one of them; new users sign in once with their password and click Connect.",
+    "intro": "Run multiple OIDC identity providers concurrently. Users can connect their file:Heron account to one of them; new users sign in once with their password and click Connect.",
     "add_button": "Add provider",
     "empty_title": "No providers configured yet.",
     "empty_body": "Add an OIDC provider to let users sign in with their identity provider.",
@@ -1563,7 +1563,7 @@
   },
   "account_oidc": {
     "section_title": "Single sign-on",
-    "section_help": "Connect your fileHeron account to an identity provider. Once connected you can sign in with one click - no password.",
+    "section_help": "Connect your file:Heron account to an identity provider. Once connected you can sign in with one click - no password.",
     "no_providers": "No SSO providers are configured yet.",
     "connect": "Connect",
     "disconnect": "Disconnect",
@@ -1640,7 +1640,7 @@
       "file_quarantine_released": "{filename} was released from quarantine.",
       "file_quarantine_purged": "{filename} was removed after the antivirus flagged it.",
       "session_evicted": "An older session was signed out - you reached your {cap}-session limit.",
-      "release_available": "fileHeron {version} is available.",
+      "release_available": "file:Heron {version} is available.",
       "server_error": "Server error: {code} ({path})",
       "ops_alert": {
         "cron_failed": "The scheduled task “{job_title}” failed.",
@@ -2545,7 +2545,7 @@
     },
     "public_link": {
       "toggle_label": "Also create a public download link",
-      "toggle_help": "Anyone with the link can download - no fileHeron account needed. Optionally protect with a password and a download counter.",
+      "toggle_help": "Anyone with the link can download - no file:Heron account needed. Optionally protect with a password and a download counter.",
       "password_label": "Password (optional)",
       "password_placeholder": "Leave blank for no password",
       "password_help": "Anyone with the link will need this password to unlock the share.",
@@ -3027,7 +3027,7 @@
     "logout_not_confirmed": "You were signed out on this device, but the server could not be reached - the session may still be active elsewhere. Sign in and out again when you have a connection."
   },
   "page_title": {
-    "setup": "Set up fileHeron",
+    "setup": "Set up file:Heron",
     "login": "Sign in",
     "register": "Set up your account",
     "forgot_password": "Forgot password",

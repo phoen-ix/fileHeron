@@ -378,7 +378,7 @@ test('first-admin setup', async ({ page }) => {
   // Only a stack without an admin shows it; answer the status check as one.
   await page.route('**/api/setup/status', (r) => r.fulfill({ json: { required: true, token_required: false } }));
   await page.goto('/setup');
-  await title(page, 'Set up fileHeron');
+  await title(page, 'Set up file:Heron');
   await expect(page.locator('.setup-title')).toBeVisible();
   await shoot(page, 'setup');
 });

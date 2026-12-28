@@ -29,7 +29,7 @@
     "new_version": "Eine neue Version von file:Heron ist verfügbar. Laden Sie die Seite neu, um fortzufahren."
   },
   "setup": {
-    "title": "Willkommen bei fileHeron",
+    "title": "Willkommen bei file:Heron",
     "intro": "Erstellen Sie das erste Administrator-Konto für diese Instanz. Anschließend melden Sie sich normal an - dieser Assistent sperrt sich danach selbst.",
     "display_name_help": "Wird auf Freigaben und in E-Mails angezeigt. Lässt sich später ändern.",
     "password_help": "Mindestens 12 Zeichen. Wählen Sie etwas Sicheres.",
@@ -39,7 +39,7 @@
     "account_heading": "Ihr Konto",
     "company_heading": "Ihre Firma",
     "company_name": "Firmenname",
-    "company_name_help": "Steht oben auf jeder Seite und in den E-Mails an Ihre Kunden, anstelle von „fileHeron“. Später unter Branding änderbar.",
+    "company_name_help": "Steht oben auf jeder Seite und in den E-Mails an Ihre Kunden, anstelle von „file:Heron“. Später unter Branding änderbar.",
     "timezone": "Zeitzone",
     "timezone_help": "Zeiten auf Seiten und in E-Mails werden in dieser Zone angezeigt. Aus Ihrem Browser übernommen; ändern Sie sie, wenn die Firma woanders sitzt.",
     "features_heading": "Optionale Funktionen",
@@ -223,14 +223,14 @@
     "OIDC_DENIED": "Die Anmeldung wurde beim SSO-Anbieter abgebrochen oder abgelehnt. Bitte erneut beginnen.",
     "OIDC_DISABLED": "Single Sign-on ist nicht aktiviert.",
     "OIDC_DISCOVERY_TOO_LARGE": "Die Konfigurationsantwort des SSO-Anbieters war zu groß.",
-    "OIDC_EMAIL_MISMATCH": "Der SSO-Anbieter hat eine andere E-Mail-Adresse zurückgegeben als Ihr fileHeron-Konto. Verbindung abgelehnt.",
+    "OIDC_EMAIL_MISMATCH": "Der SSO-Anbieter hat eine andere E-Mail-Adresse zurückgegeben als Ihr file:Heron-Konto. Verbindung abgelehnt.",
     "OIDC_EMAIL_NOT_VERIFIED": "Der SSO-Anbieter hat keine verifizierte E-Mail-Adresse zurückgegeben. Verbindung abgelehnt.",
     "OIDC_ISSUER_MISMATCH": "Die Antwort des SSO-Anbieters kam aus einer unerwarteten Quelle.",
     "OIDC_JWKS_TOO_LARGE": "Die Schlüsselantwort des SSO-Anbieters war zu groß.",
     "OIDC_JWKS_UNAVAILABLE": "Die Schlüssel des SSO-Anbieters konnten nicht abgerufen werden.",
     "OIDC_KEY_NOT_FOUND": "Der Signaturschlüssel des SSO-Anbieters ist unbekannt.",
     "OIDC_LINK_FROM_ACCOUNT": "Mitarbeiterkonten verbinden Single Sign-on einmalig in den Kontoeinstellungen: Melden Sie sich mit Ihrem Passwort an und verbinden Sie es dort.",
-    "OIDC_NO_ACCOUNT": "Für diese Identität existiert kein fileHeron-Konto. Bitte einen Administrator um eine Einladung.",
+    "OIDC_NO_ACCOUNT": "Für diese Identität existiert kein file:Heron-Konto. Bitte einen Administrator um eine Einladung.",
     "OIDC_NO_ID_TOKEN": "Der SSO-Anbieter hat kein Identitätstoken zurückgegeben.",
     "OIDC_PROVIDER_DISABLED": "Dieser SSO-Anbieter ist deaktiviert.",
     "OIDC_PROVIDER_HAS_USERS": "Dieser SSO-Anbieter hat noch verknüpfte Benutzer. Bitte vor dem Löschen entkoppeln.",
@@ -238,7 +238,7 @@
     "OIDC_PROVIDER_NOT_FOUND": "SSO-Anbieter nicht gefunden.",
     "OIDC_SECRET_UNAVAILABLE": "Das gespeicherte SSO-Client-Secret konnte nicht gelesen werden. Bitte neu eingeben.",
     "OIDC_STATE_MISMATCH": "Der Anmeldeversuch konnte nicht verifiziert werden. Bitte erneut beginnen.",
-    "OIDC_SUBJECT_TAKEN": "Diese Identität ist bereits mit einem anderen fileHeron-Konto verbunden.",
+    "OIDC_SUBJECT_TAKEN": "Diese Identität ist bereits mit einem anderen file:Heron-Konto verbunden.",
     "OIDC_TOKEN_EXCHANGE_FAILED": "Die Anmeldung beim SSO-Anbieter ist fehlgeschlagen.",
     "OIDC_TOKEN_EXPIRED": "Die Anmeldung hat zu lange gedauert. Bitte erneut versuchen.",
     "OIDC_UNAVAILABLE": "Der SSO-Anbieter ist nicht erreichbar. Bitte kurz danach erneut versuchen.",
@@ -1182,7 +1182,7 @@
   },
   "admin_updates": {
     "title": "Updates",
-    "intro": "Wo nach neuen fileHeron-Releases gesucht wird. Bei eigenen Forks auf das passende Releases-Endpoint zeigen. Nur Administratoren erhalten Update-Benachrichtigungen.",
+    "intro": "Wo nach neuen file:Heron-Releases gesucht wird. Bei eigenen Forks auf das passende Releases-Endpoint zeigen. Nur Administratoren erhalten Update-Benachrichtigungen.",
     "schedule_moved": "Wie oft die Update-Prüfung läuft, finden Sie unter",
     "url_label": "Release-API-URL",
     "url_placeholder": "https://api.github.com/repos/phoen-ix/fileHeron/releases?per_page=30",
@@ -1199,7 +1199,7 @@
     "host_help": "Hostname oder IP des SMTP-Servers.",
     "port_label": "Port",
     "helo_label": "HELO/EHLO-Hostname (optional)",
-    "helo_help": "Der Hostname, den fileHeron dem SMTP-Server beim HELO/EHLO mitteilt. Leer lassen, um die Domain der Absenderadresse zu verwenden. Auf einen stabilen, gültigen Namen setzen, den Ihr Server akzeptiert - manche strengen Mailserver lehnen Sendungen mit unpassendem HELO-Namen ab (z. B. 554 5.7.1 … Access denied).",
+    "helo_help": "Der Hostname, den file:Heron dem SMTP-Server beim HELO/EHLO mitteilt. Leer lassen, um die Domain der Absenderadresse zu verwenden. Auf einen stabilen, gültigen Namen setzen, den Ihr Server akzeptiert - manche strengen Mailserver lehnen Sendungen mit unpassendem HELO-Namen ab (z. B. 554 5.7.1 … Access denied).",
     "tls_label": "TLS-Modus",
     "tls": {
       "starttls": "STARTTLS (Port 587)",
@@ -1427,7 +1427,7 @@
     "users_placeholder": "Benutzer nach Name oder E-Mail suchen…"
   },
   "admin_public_link_policy": {
-    "intro": "Öffentliche Links erlauben Empfängern ohne fileHeron-Konto, eine Freigabe über eine Link-Adresse herunterzuladen. Legen Sie fest, wer sie anlegen darf. Administratoren können unabhängig vom Modus immer Links erstellen.",
+    "intro": "Öffentliche Links erlauben Empfängern ohne file:Heron-Konto, eine Freigabe über eine Link-Adresse herunterzuladen. Legen Sie fest, wer sie anlegen darf. Administratoren können unabhängig vom Modus immer Links erstellen.",
     "mode_label": "Basis-Richtlinie",
     "mode": {
       "everyone": "Alle",
@@ -1517,7 +1517,7 @@
     "saved_toast": "API-Token-Richtlinie gespeichert."
   },
   "admin_sso_list": {
-    "intro": "Mehrere OIDC-Anbieter parallel betreiben. Benutzer verknüpfen ihr fileHeron-Konto mit einem davon; neue Benutzer melden sich einmal mit Passwort an und klicken auf Verbinden.",
+    "intro": "Mehrere OIDC-Anbieter parallel betreiben. Benutzer verknüpfen ihr file:Heron-Konto mit einem davon; neue Benutzer melden sich einmal mit Passwort an und klicken auf Verbinden.",
     "add_button": "Anbieter hinzufügen",
     "empty_title": "Noch keine Anbieter konfiguriert.",
     "empty_body": "Fügen Sie einen SSO-Anbieter (OIDC) hinzu, damit Benutzer sich darüber anmelden können.",
@@ -1563,7 +1563,7 @@
   },
   "account_oidc": {
     "section_title": "Single Sign-On",
-    "section_help": "Verknüpfen Sie Ihr fileHeron-Konto mit einem SSO-Anbieter. Anschließend können Sie sich mit einem Klick anmelden - ohne Passwort.",
+    "section_help": "Verknüpfen Sie Ihr file:Heron-Konto mit einem SSO-Anbieter. Anschließend können Sie sich mit einem Klick anmelden - ohne Passwort.",
     "no_providers": "Noch keine SSO-Anbieter konfiguriert.",
     "connect": "Verbinden",
     "disconnect": "Trennen",
@@ -1640,7 +1640,7 @@
       "file_quarantine_released": "{filename} wurde aus der Quarantäne freigegeben.",
       "file_quarantine_purged": "{filename} wurde entfernt, nachdem der Virenscanner die Datei markiert hatte.",
       "session_evicted": "Eine ältere Sitzung wurde abgemeldet - Limit von {cap} Sitzungen erreicht.",
-      "release_available": "fileHeron {version} ist verfügbar.",
+      "release_available": "file:Heron {version} ist verfügbar.",
       "server_error": "Serverfehler: {code} ({path})",
       "ops_alert": {
         "cron_failed": "Die geplante Aufgabe „{job_title}“ ist fehlgeschlagen.",
@@ -2545,7 +2545,7 @@
     },
     "public_link": {
       "toggle_label": "Auch einen öffentlichen Download-Link erstellen",
-      "toggle_help": "Jeder mit dem Link kann herunterladen - kein fileHeron-Konto nötig. Optional mit Passwort und Download-Limit absichern.",
+      "toggle_help": "Jeder mit dem Link kann herunterladen - kein file:Heron-Konto nötig. Optional mit Passwort und Download-Limit absichern.",
       "password_label": "Passwort (optional)",
       "password_placeholder": "Leer lassen für keinen Passwortschutz",
       "password_help": "Wer den Link hat, braucht dieses Passwort, um die Freigabe freizuschalten.",
@@ -3027,7 +3027,7 @@
     "logout_not_confirmed": "Sie wurden auf diesem Gerät abgemeldet, der Server war jedoch nicht erreichbar - die Sitzung ist möglicherweise anderswo noch aktiv. Melden Sie sich bei bestehender Verbindung erneut an und ab."
   },
   "page_title": {
-    "setup": "fileHeron einrichten",
+    "setup": "file:Heron einrichten",
     "login": "Anmelden",
     "register": "Konto einrichten",
     "forgot_password": "Passwort vergessen",

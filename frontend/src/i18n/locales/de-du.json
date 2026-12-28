@@ -7,7 +7,7 @@
     "password_help": "Mindestens 12 Zeichen. Wähle etwas Sicheres.",
     "account_heading": "Dein Konto",
     "company_heading": "Deine Firma",
-    "company_name_help": "Steht oben auf jeder Seite und in den E-Mails an deine Kunden, anstelle von „fileHeron“. Später unter Branding änderbar.",
+    "company_name_help": "Steht oben auf jeder Seite und in den E-Mails an deine Kunden, anstelle von „file:Heron“. Später unter Branding änderbar.",
     "timezone_help": "Zeiten auf Seiten und in E-Mails werden in dieser Zone angezeigt. Aus deinem Browser übernommen; ändere sie, wenn die Firma woanders sitzt.",
     "features_intro": "Alle vier sind anfangs ausgeschaltet. Wähle, was du vom ersten Tag an haben möchtest. Jede lässt sich später im Admin-Bereich ein- oder ausschalten."
   },
@@ -37,7 +37,7 @@
     "MAIL_PASSWORD_REQUIRED": "Gib das Passwort erneut ein, um es an einen anderen Server oder über eine weniger sichere Verbindung zu senden.",
     "NO_RECIPIENTS": "Wähle mindestens einen Empfänger.",
     "OIDC_ALREADY_LINKED": "Du bist bereits mit einem anderen SSO-Anbieter verbunden. Bitte zuerst trennen.",
-    "OIDC_EMAIL_MISMATCH": "Der SSO-Anbieter hat eine andere E-Mail-Adresse zurückgegeben als dein fileHeron-Konto. Verbindung abgelehnt.",
+    "OIDC_EMAIL_MISMATCH": "Der SSO-Anbieter hat eine andere E-Mail-Adresse zurückgegeben als dein file:Heron-Konto. Verbindung abgelehnt.",
     "OIDC_LINK_FROM_ACCOUNT": "Mitarbeiterkonten verbinden Single Sign-on einmalig in den Kontoeinstellungen: melde dich mit deinem Passwort an und verbinde es dort.",
     "PUBLIC_LINK_EXISTS": "Diese Freigabe hat bereits einen öffentlichen Link. Widerrufe ihn zuerst.",
     "EXTERNAL_RECIPIENT_NEEDS_LINK": "Empfänger ohne Konto sind nur über einen öffentlichen Link erreichbar. Aktiviere den öffentlichen Link und versuche es erneut.",
@@ -180,7 +180,7 @@
     "auto_off_after_url": "Automatische Updates wurden ausgeschaltet, weil sich die Update-Quelle geändert hat. Schalte sie wieder ein, um die neue Quelle zu bestätigen."
   },
   "admin_email": {
-    "helo_help": "Der Hostname, den fileHeron dem SMTP-Server beim HELO/EHLO mitteilt. Leer lassen, um die Domain der Absenderadresse zu verwenden. Auf einen stabilen, gültigen Namen setzen, den dein Server akzeptiert - manche strengen Mailserver lehnen Sendungen mit unpassendem HELO-Namen ab (z. B. 554 5.7.1 … Access denied).",
+    "helo_help": "Der Hostname, den file:Heron dem SMTP-Server beim HELO/EHLO mitteilt. Leer lassen, um die Domain der Absenderadresse zu verwenden. Auf einen stabilen, gültigen Namen setzen, den dein Server akzeptiert - manche strengen Mailserver lehnen Sendungen mit unpassendem HELO-Namen ab (z. B. 554 5.7.1 … Access denied).",
     "step_up_help": "Du testest einen anderen Mailserver als den gespeicherten. Da dabei das gespeicherte Passwort an diesen Server gesendet würde, bestätige bitte zuerst dein eigenes Passwort."
   },
   "admin_imap": {
@@ -199,7 +199,7 @@
     "intro": "Verlange ein Vier-Augen-Prinzip, bevor Freigaben hinausgehen. Wenn aktiviert, wartet eine neue Freigabe im Status „Wartet auf Genehmigung“, bis ein Genehmiger sie genehmigt oder ablehnt."
   },
   "admin_public_link_policy": {
-    "intro": "Öffentliche Links erlauben Empfängern ohne fileHeron-Konto, eine Freigabe über eine Link-Adresse herunterzuladen. Lege fest, wer sie anlegen darf. Administratoren können unabhängig vom Modus immer Links erstellen."
+    "intro": "Öffentliche Links erlauben Empfängern ohne file:Heron-Konto, eine Freigabe über eine Link-Adresse herunterzuladen. Lege fest, wer sie anlegen darf. Administratoren können unabhängig vom Modus immer Links erstellen."
   },
   "admin_api_tokens": {
     "plaintext_warning": "Jetzt kopieren - wird nicht erneut angezeigt. An den Benutzer über deinen Passwortmanager weitergeben."
@@ -214,7 +214,7 @@
     "redirect_uri_help": "Nur setzen, wenn dein SSO-Anbieter eine andere Redirect-URI als die Standard-URI verlangt."
   },
   "account_oidc": {
-    "section_help": "Verknüpfe dein fileHeron-Konto mit einem SSO-Anbieter. Anschließend kannst du dich mit einem Klick anmelden - ohne Passwort.",
+    "section_help": "Verknüpfe dein file:Heron-Konto mit einem SSO-Anbieter. Anschließend kannst du dich mit einem Klick anmelden - ohne Passwort.",
     "other_linked": "Du bist mit einem anderen SSO-Anbieter verbunden - bitte zuerst trennen, um zu wechseln.",
     "disconnect_confirm": "Diesen SSO-Anbieter trennen? Bis zur erneuten Verknüpfung musst du dich mit Passwort anmelden.",
     "connect_password_help": "Ein verbundener SSO-Anbieter meldet dich ohne Passwort an, deshalb wird es beim Verbinden abgefragt. Noch kein Passwort? Lege zuerst über „Passwort vergessen“ eines fest."

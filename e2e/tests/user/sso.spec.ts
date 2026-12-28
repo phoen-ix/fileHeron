@@ -87,7 +87,7 @@ test('an identity with no account is sent back with the reason', async ({ page }
   await ssoSignIn(page, `stranger-${uid()}@e2e.example`);
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByRole('alert')).toHaveText(
-    'No fileHeron account exists for this identity. Ask an admin to invite you first.',
+    'No file:Heron account exists for this identity. Ask an admin to invite you first.',
   );
 });
 

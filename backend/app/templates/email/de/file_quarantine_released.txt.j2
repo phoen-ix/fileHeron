@@ -1,6 +1,6 @@
-Hallo {{ uploader_name|default("zusammen") }},
+Guten Tag{% if uploader_name %} {{ uploader_name }}{% endif %},
 
-Ein Administrator hat eine deiner Dateien geprüft, die der Antivirus markiert hatte, und sie aus der Quarantäne freigegeben.
+Ein Administrator hat eine Ihrer Dateien geprüft, die der Virenscanner markiert hatte, und sie aus der Quarantäne freigegeben.
 
 Datei: {{ filename }}
 {% if share_restored %}Die zugehörige Freigabe steht ihren Empfängern wieder zur Verfügung.

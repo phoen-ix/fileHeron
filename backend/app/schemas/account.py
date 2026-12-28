@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import Field
 
@@ -29,6 +30,10 @@ class MeResponse(APIBaseModel):
     display_name: str
     role: UserRole
     locale: Locale
+    # The person's own choice of "Sie" or "du" where their language has both
+    # (`formal` / `informal`); null = as the instance says (`formality_default`
+    # in the public config).
+    formality: str | None = None
     email_verified: bool
     is_disabled: bool
     created_at: datetime
@@ -131,9 +136,11 @@ class ConnectStartRequest(APIBaseModel):
 
 
 class UpdateLocaleRequest(APIBaseModel):
-    """Body for PATCH /api/account/locale."""
+    """Body for PATCH /api/account/locale. `formality` left out = unchanged;
+    null = back to the instance's default."""
 
     locale: Locale
+    formality: Literal["formal", "informal"] | None = None
 
 
 class UpdateDisplayNameRequest(APIBaseModel):

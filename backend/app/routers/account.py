@@ -147,6 +147,8 @@ def update_locale(
     db: Session = Depends(get_db),
 ) -> MeResponse:
     user.locale = payload.locale
+    if "formality" in payload.model_fields_set:
+        user.formality = payload.formality
     db.commit()
     db.refresh(user)
     return _me_response(db, user)

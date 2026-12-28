@@ -1,14 +1,14 @@
 {% extends "layout.html.j2" %}
 {% import "_components.html.j2" as ui %}
-{% block subject %}{{ app_name }}: {{ sender_name }} hat dir Dateien gesendet{% endblock %}
+{% block subject %}{{ app_name }}: {{ sender_name }} hat Ihnen Dateien gesendet{% endblock %}
 {% block content %}
-  {% set title = subject if subject else sender_name ~ " hat dir Dateien gesendet" %}
-  {{ ui.eyebrow("Dateien für dich") }}
+  {% set title = subject if subject else sender_name ~ " hat Ihnen Dateien gesendet" %}
+  {{ ui.eyebrow("Dateien für Sie") }}
   {{ ui.headline(title, size="lg") }}
-  {% call ui.para() %}<strong>{{ sender_name }}</strong> hat dir {{ file_count }} Datei{% if file_count != 1 %}en{% endif %} gesendet. {% if file_count != 1 %}Sie liegen{% else %}Sie liegt{% endif %} auf der Dateiaustausch-Seite von <strong>{{ app_name }}</strong>.{% endcall %}
+  {% call ui.para() %}<strong>{{ sender_name }}</strong> hat Ihnen {{ file_count }} Datei{% if file_count != 1 %}en{% endif %} gesendet. {% if file_count != 1 %}Sie liegen{% else %}Sie liegt{% endif %} auf der Dateiaustausch-Seite von <strong>{{ app_name }}</strong>.{% endcall %}
   {% if message %}{% call ui.quote() %}{{ message }}{% endcall %}{% endif %}
-  {% if has_password %}{% call ui.note() %}Der Download ist passwortgeschützt. <strong>{{ sender_name }}</strong> gibt dir das Passwort separat.{% endcall %}{% endif %}
+  {% if has_password %}{% call ui.note() %}Der Download ist passwortgeschützt. <strong>{{ sender_name }}</strong> gibt Ihnen das Passwort separat.{% endcall %}{% endif %}
   {% if expires_at %}{% call ui.note(gap=24) %}Verfügbar bis <strong>{{ expires_at|dt_locale(locale) }}</strong>.{% endcall %}{% endif %}
   {{ ui.button(link_url, "Dateien herunterladen", gap=24) }}
-  {{ ui.note("Du brauchst kein Konto. Falls du diese Nachricht nicht erwartet hast, kannst du sie ignorieren.", gap=0) }}
+  {{ ui.note("Sie brauchen kein Konto. Falls Sie diese Nachricht nicht erwartet haben, können Sie sie ignorieren.", gap=0) }}
 {% endblock %}

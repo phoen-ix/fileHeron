@@ -26,5 +26,5 @@
   {% if suppressed_count and suppressed_since %}
     {% call ui.note() %}{{ suppressed_count }} frühere(s) Vorkommen unterdrückt seit {{ suppressed_since|dt_locale(locale) }}.{% endcall %}
   {% endif %}
-  {% call ui.note(gap=0) %}Diese Benachrichtigungen verwaltest du unter <strong>{{ app_url }}/admin/settings/error-alerts</strong>.{% endcall %}
+  {% call ui.note(gap=0) %}Diese Benachrichtigungen verwalten Sie unter <strong>{{ app_url }}/admin/settings/error-alerts</strong>.{% endcall %}
 {% endblock %}

@@ -919,7 +919,8 @@
         "invite_ttl_hours": "Gültigkeit einer Einladung (Stunden)"
       },
       "branding": {
-        "app_name": "Anwendungs-/Markenname"
+        "app_name": "Anwendungs-/Markenname",
+        "informal_default": "Personen duzen"
       },
       "updates": {
         "drain_max_wait_min": "Max. Wartezeit beim verschobenen Update (Minuten)",
@@ -984,7 +985,8 @@
         "lockout_threshold": "Aufeinanderfolgende Fehlversuche an einem Konto, bevor es gesperrt wird. (1-100, Standard 5.)"
       },
       "branding": {
-        "app_name": "Wird in der UI-Kopfzeile und in ausgehenden Benachrichtigungs-E-Mails angezeigt."
+        "app_name": "Wird in der UI-Kopfzeile und in ausgehenden Benachrichtigungs-E-Mails angezeigt.",
+        "informal_default": "Aus: „Sie“. Ein: „du“ - für alle, die unter Konto keine eigene Anrede gewählt haben, für E-Mails an Personen ohne Konto und für die Seiten, die Besucher sehen. Englisch ist nicht betroffen."
       },
       "auth": {
         "access_token_expire_minutes": "Wie lange das Access-Token einer Sitzung gültig ist, bevor der Browser es still erneuert. Kürzer ist sicherer; länger bedeutet weniger Erneuerungen. (5-1440 Min., Standard 15.)",

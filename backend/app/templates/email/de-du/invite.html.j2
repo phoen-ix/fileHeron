@@ -1,0 +1,11 @@
+{% extends "layout.html.j2" %}
+{% import "_components.html.j2" as ui %}
+{% block subject %}{{ app_name }}: Einladung zum Dateiaustausch{% endblock %}
+{% block content %}
+  {{ ui.eyebrow("Einladung") }}
+  {{ ui.headline(inviter_display_name ~ " lädt dich zum Dateiaustausch bei " ~ app_name ~ " ein", size="lg") }}
+  {{ ui.para("Hallo " ~ display_name_hint ~ ",") }}
+  {{ ui.para("Über diese Seite sendest und empfängst du Dateien sicher, statt sie als E-Mail-Anhang zu verschicken. Um die Einladung anzunehmen, vergib ein Passwort und schließe dein Konto ab.", gap=24) }}
+  {{ ui.button(register_url, "Einladung annehmen", gap=24) }}
+  {{ ui.note("Die Einladung ist bis " ~ expires_at|dt_locale(locale) ~ " gültig. Wenn du das nicht erwartet hast, ignoriere diese E-Mail.", gap=0) }}
+{% endblock %}

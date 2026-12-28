@@ -1,6 +1,6 @@
-Hallo {{ recipient_name|default("zusammen") }},
+Guten Tag{% if recipient_name %} {{ recipient_name }}{% endif %},
 
-Deine Freigabe{% if subject %} „{{ subject }}“{% endif %} wurde genehmigt und steht den Empfängern nun zur Verfügung.
+Ihre Freigabe{% if subject %} „{{ subject }}“{% endif %} wurde genehmigt und steht den Empfängern nun zur Verfügung.
 
 Ansehen: {{ share_url }}
 

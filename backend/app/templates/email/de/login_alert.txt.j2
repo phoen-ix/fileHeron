@@ -1,6 +1,6 @@
-Hallo {{ display_name|default("zusammen") }},
+Guten Tag{% if display_name %} {{ display_name }}{% endif %},
 
-Eine neue Anmeldung an deinem {{ app_name }}-Konto erfolgte gerade von einem unbekannten Gerät.
+Eine neue Anmeldung an Ihrem {{ app_name }}-Konto erfolgte gerade von einem unbekannten Gerät.
 
 Wann:        {{ at|dt_locale(locale) }}
 Methode:     {{ via|default("Passwort") }}
@@ -10,7 +10,7 @@ IP-Adresse:  {{ ip_address|default("unbekannt") }}
 User-Agent:  {{ user_agent }}
 {%- endif %}
 
-Wenn du das warst, ist nichts zu tun. Falls nicht, ändere sofort dein Passwort und überprüfe die aktiven Sitzungen:
+Wenn Sie das waren, ist nichts zu tun. Falls nicht, ändern Sie sofort Ihr Passwort und überprüfen Sie die aktiven Sitzungen:
 {{ account_url }}
 
 - {{ app_name }}

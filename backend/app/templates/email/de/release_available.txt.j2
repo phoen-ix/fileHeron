@@ -1,10 +1,10 @@
-Hallo {{ recipient_name|default("zusammen") }},
+Guten Tag{% if recipient_name %} {{ recipient_name }}{% endif %},
 
 Eine neue {{ app_name }}-Version ist verfügbar: {{ version }}
 (aktuell läuft {{ running_version }}).
 
 {% if release_url %}Release-Notes: {{ release_url }}
 
-{% endif %}Du kannst das Update unter /admin/system auf deiner Instanz anwenden.
+{% endif %}Sie können das Update unter /admin/system auf Ihrer Instanz einspielen.
 
 - {{ app_name }}

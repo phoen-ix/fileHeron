@@ -1,0 +1,9 @@
+Hallo {{ recipient_name|default("zusammen") }},
+
+Die Dateien, die du deiner Freigabe{% if subject %} „{{ subject }}“{% endif %} hinzugefügt hast, wurden nicht genehmigt und entfernt.
+{% if reason %}
+Grund: {{ reason }}
+{% endif %}
+Der Rest der Freigabe bleibt unverändert und für die Empfänger verfügbar: {{ share_url }}
+
+- {{ app_name }}

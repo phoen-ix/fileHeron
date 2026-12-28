@@ -1,4 +1,4 @@
-Hallo {{ recipient_name|default("zusammen") }},
+Guten Tag{% if recipient_name %} {{ recipient_name }}{% endif %},
 
 Erinnerung: die Freigabe „{{ subject|default("(kein Betreff)") }}" läuft am {{ expires_at|dt_locale(locale) }} ab.
 

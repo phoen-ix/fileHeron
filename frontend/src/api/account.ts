@@ -1,7 +1,7 @@
 import type { AxiosRequestConfig } from 'axios';
 
 import api from './client';
-import type { AdminNavCollapseMode, Locale, MeResponse, SessionListResponse, UserRole } from '@/types/api';
+import type { AdminNavCollapseMode, Formality, Locale, MeResponse, SessionListResponse, UserRole } from '@/types/api';
 
 export interface InviteRequest {
   email: string;
@@ -20,8 +20,10 @@ export function getMe(config?: AxiosRequestConfig) {
   return api.get<MeResponse>('/account/me', config);
 }
 
-export function updateLocale(locale: Locale) {
-  return api.patch<MeResponse>('/account/locale', { locale });
+/** Set the account's language; with `formality`, also its form of address
+ *  (null = back to the instance's default, left out = unchanged). */
+export function updateLocale(locale: Locale, formality?: Formality | null) {
+  return api.patch<MeResponse>('/account/locale', formality === undefined ? { locale } : { locale, formality });
 }
 
 export function updateDisplayName(display_name: string) {

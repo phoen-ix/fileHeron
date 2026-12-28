@@ -223,6 +223,7 @@ class Keys:
     DOWNLOAD_RESUME_CREDIT_HOURS = "downloads.resume_credit_hours"
     HIBP_ENABLED = "security.hibp_enabled"
     INVITE_TTL_HOURS = "security.invite_ttl_hours"
+    LANGUAGE_INFORMAL_DEFAULT = "branding.informal_default"
     CLIENTS_FIND_ALL_STAFF = "sharing.clients_find_all_staff"
     CLIENT_UPLOAD_RETENTION_DAYS = "sharing.client_upload_retention_days"
     SHARE_CREATE_LIMIT = "sharing.create_limit"

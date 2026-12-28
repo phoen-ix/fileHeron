@@ -106,7 +106,7 @@ def test_render_email_de_locale_uses_de_template():
     subject, text, _html = email_svc.render_email("de", "share_created", payload)
     # Subject template is the DE one.
     assert "gesendet" in subject.lower()
-    assert "Hallo" in text
+    assert "Guten Tag Bob" in text  # the formal form is the default
 
 
 def test_unknown_locale_falls_back_to_en():

@@ -5,7 +5,7 @@
   {% set title = subject if subject else "Hinzugefügte Dateien wurden nicht genehmigt" %}
   {{ ui.eyebrow("Hinzugefügte Dateien entfernt") }}
   {{ ui.headline(title, size="lg") }}
-  {% call ui.para() %}Die Dateien, die du dieser Freigabe hinzugefügt hast, wurden geprüft, nicht genehmigt und entfernt.{% endcall %}
+  {% call ui.para() %}Die Dateien, die Sie dieser Freigabe hinzugefügt haben, wurden geprüft, nicht genehmigt und entfernt.{% endcall %}
   {% if reason %}{% call ui.quote() %}<strong>Grund:</strong> {{ reason }}{% endcall %}{% endif %}
   {% call ui.note(gap=24) %}Der Rest der Freigabe bleibt unverändert und für die Empfänger verfügbar.{% endcall %}
   {{ ui.button(share_url, "Freigabe öffnen") }}

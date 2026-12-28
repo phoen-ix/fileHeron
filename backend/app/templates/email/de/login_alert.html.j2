@@ -4,8 +4,8 @@
 {% block content %}
   {{ ui.eyebrow("Sicherheit") }}
   {{ ui.headline("Neue Anmeldung") }}
-  {% call ui.para() %}Hallo {{ display_name|default("zusammen") }},{% endcall %}
-  {% call ui.para() %}An deinem {{ app_name }}-Konto erfolgte gerade eine Anmeldung von einem unbekannten Gerät.{% endcall %}
+  {% call ui.para() %}Guten Tag{% if display_name %} {{ display_name }}{% endif %},{% endcall %}
+  {% call ui.para() %}An Ihrem {{ app_name }}-Konto erfolgte gerade eine Anmeldung von einem unbekannten Gerät.{% endcall %}
   {% call ui.specs() %}
     {{ ui.spec("wann", at|dt_locale(locale)) }}
     {{ ui.spec("methode", via|default("passwort")) }}
@@ -13,6 +13,6 @@
     {{ ui.spec("IP-Adresse", ip_address|default("unbekannt")) }}
     {% if user_agent %}{{ ui.spec("User-Agent", user_agent, wrap=true) }}{% endif %}
   {% endcall %}
-  {% call ui.para() %}Falls du das warst, ist nichts zu tun. Andernfalls ändere dein Passwort und überprüfe aktive Sitzungen.{% endcall %}
+  {% call ui.para() %}Falls Sie das waren, ist nichts zu tun. Andernfalls ändern Sie Ihr Passwort und überprüfen Sie die aktiven Sitzungen.{% endcall %}
   {{ ui.button(account_url, "Konto prüfen") }}
 {% endblock %}

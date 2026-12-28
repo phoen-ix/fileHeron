@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
+from ... import languages
 from ...dependencies import get_current_admin, get_db
 from ...middleware.errors import AppError
 from ...models.audit_log import AuditEventType
@@ -40,7 +41,7 @@ from ...utils.timeutil import utc_now
 router = APIRouter(tags=["admin"])
 
 _GROUP_ORDER = ["shares", "secrets", "account", "security", "system"]
-_LOCALE_LABELS = {"en": "English", "de": "Deutsch"}
+_LOCALE_LABELS = {lang.code: lang.name for lang in languages.LANGUAGES.values()}
 
 
 def _locale_codes() -> list[str]:

@@ -130,6 +130,9 @@ class PublicConfigResponse(APIBaseModel):
     app_name: str
     providers: list[PublicProvider]
     site_timezone: str
+    # How the instance addresses someone who has not chosen "Sie" or "du"
+    # themselves - and every visitor who is not signed in.
+    formality_default: str = "formal"
     max_direct_upload_bytes: int
     # This server stores the folder a file came from (folder uploads, v2.26.0).
     folder_paths: bool = True

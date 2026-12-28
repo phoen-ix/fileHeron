@@ -1,6 +1,6 @@
-Hallo {{ inviter_name|default("zusammen") }},
+Guten Tag{% if inviter_name %} {{ inviter_name }}{% endif %},
 
-{{ invitee_name }} hat deine Einladung angenommen und ist {{ app_name }} beigetreten.
+{{ invitee_name }} hat Ihre Einladung angenommen und ist {{ app_name }} beigetreten.
 
 Rolle: {{ invitee_role }}
 Konto: {{ account_url }}

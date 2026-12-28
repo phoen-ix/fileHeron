@@ -1,0 +1,13 @@
+{% if for_admin %}Hallo,
+
+Eine Datei, die {{ uploader_name }} hochgeladen hat, wurde von unserem Virenscanner markiert und unter Quarantäne gestellt.{% else %}Hallo {{ uploader_name|default("zusammen") }},
+
+Eine Datei, die du hochgeladen hast, wurde von unserem Virenscanner markiert und unter Quarantäne gestellt.{% endif %}
+
+Datei: {{ filename }}
+Signatur: {{ signature|default("unbekannt") }}
+Die Freigabe wurde widerrufen; Empfänger können nicht mehr herunterladen.
+
+{% if for_admin %}Prüfe sie auf der Admin-Seite „Quarantäne“: Gib sie an den Eigentümer frei, wenn es ein Fehlalarm ist, oder lösche sie.{% else %}Falls es sich um einen Fehlalarm handelt, wende dich an einen Administrator.{% endif %}
+
+- {{ app_name }}

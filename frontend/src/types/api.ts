@@ -3,6 +3,8 @@
  * shifts. */
 
 export type Locale = 'en' | 'de';
+/** "Sie" or "du" where a language has both; null = as the instance says. */
+export type Formality = 'formal' | 'informal';
 export type UserRole = 'admin' | 'employee' | 'client';
 /** v1.15.0: how the admin sidebar's collapsible categories behave. */
 export type AdminNavCollapseMode = 'expanded' | 'accordion' | 'manual';
@@ -13,6 +15,9 @@ export interface MeResponse {
   display_name: string;
   role: UserRole;
   locale: Locale;
+  /** The person's own choice of form of address; null or absent = the
+   *  instance's default (`formality_default` in the public config). */
+  formality?: Formality | null;
   email_verified: boolean;
   is_disabled: boolean;
   created_at: string;

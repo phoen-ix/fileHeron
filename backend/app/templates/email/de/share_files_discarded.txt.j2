@@ -1,6 +1,6 @@
-Hallo {{ recipient_name|default("zusammen") }},
+Guten Tag{% if recipient_name %} {{ recipient_name }}{% endif %},
 
-Die Dateien, die du deiner Freigabe{% if subject %} „{{ subject }}“{% endif %} hinzugefügt hast, wurden nicht genehmigt und entfernt.
+Die Dateien, die Sie Ihrer Freigabe{% if subject %} „{{ subject }}“{% endif %} hinzugefügt haben, wurden nicht genehmigt und entfernt.
 {% if reason %}
 Grund: {{ reason }}
 {% endif %}

@@ -100,6 +100,12 @@ class User(Base):
     locale: Mapped[Locale] = mapped_column(
         SAEnum(Locale, native_enum=False, length=2), nullable=False, default=Locale.en
     )
+    # How this person is addressed where their language has two forms (German
+    # "Sie" / "du"): `formal`, `informal`, or NULL = the instance's default
+    # (`languages.py`, `site.effective_formality`). A plain string beside
+    # `locale`, not a new locale value: an older release cannot load a locale it
+    # does not know, and a Rollback must still be able to read every account.
+    formality: Mapped[str | None] = mapped_column(String(8), nullable=True)
 
     email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_disabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

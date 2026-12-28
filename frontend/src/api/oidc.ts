@@ -28,6 +28,9 @@ export interface PublicLegal {
 
 export interface PublicConfigResponse {
   app_name: string;
+  /** How the instance addresses whoever has not chosen "Sie" or "du"; a
+   *  server before v2.43.0 does not send it (it said "du"). */
+  formality_default?: 'formal' | 'informal';
   /** One entry per enabled, usable OIDC provider. */
   providers: PublicProvider[];
   /** Admin-set login-page banner. Absent when disabled or text is empty. */

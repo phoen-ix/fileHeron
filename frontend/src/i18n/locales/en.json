@@ -919,7 +919,8 @@
         "invite_ttl_hours": "Invitation validity (hours)"
       },
       "branding": {
-        "app_name": "Application / brand name"
+        "app_name": "Application / brand name",
+        "informal_default": "Address people informally (German \"du\")"
       },
       "updates": {
         "drain_max_wait_min": "Postpone-update drain max wait (minutes)",
@@ -984,7 +985,8 @@
         "lockout_threshold": "Consecutive failed logins on one account before it is locked. (1-100, default 5.)"
       },
       "branding": {
-        "app_name": "Shown in the UI header and outgoing notification emails."
+        "app_name": "Shown in the UI header and outgoing notification emails.",
+        "informal_default": "German has two forms of address. Off: \"Sie\", on: \"du\" - for everyone who has not chosen a form under Account, for mails to people without an account and for the pages a visitor sees. English is not affected."
       },
       "auth": {
         "access_token_expire_minutes": "How long a signed-in session's access token stays valid before the browser silently refreshes it. Shorter is safer; longer means fewer refreshes. (5-1440 min, default 15.)",

@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     # How long an invitation link stays valid. It was a fixed 24 hours, which an
     # invitation sent on a Friday afternoon did not survive.
     INVITE_TTL_HOURS: int = 168
+    # Whether people are addressed informally ("du") where their language has
+    # two forms and they have not chosen one themselves. Off: "Sie".
+    LANGUAGE_INFORMAL_DEFAULT: bool = False
     # Who sees whom, and what a new account starts with. All admin-tunable.
     CLIENTS_FIND_ALL_STAFF: bool = False
     CLIENT_UPLOAD_RETENTION_DAYS: int = 30  # 0 = until someone ends it

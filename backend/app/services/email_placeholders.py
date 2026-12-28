@@ -25,6 +25,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from babel.dates import format_date, format_time
 
+from .. import languages
+
 DEFAULT_TIMEZONE = "UTC"
 
 # A friendly token: bracketed uppercase ASCII. Used to scan a body/subject.
@@ -579,7 +581,7 @@ def format_dt_locale(value, locale_code: str = "en", tz_name: str | None = None)
     except ZoneInfoNotFoundError:
         name = DEFAULT_TIMEZONE
         tz = ZoneInfo(DEFAULT_TIMEZONE)
-    locale_str = "de_AT" if locale_code == "de" else "en_US"
+    locale_str = languages.babel_of(locale_code)
     local = dt.astimezone(tz)
     rendered = (
         f"{format_date(local, format='medium', locale=locale_str)}, "

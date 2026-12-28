@@ -106,6 +106,8 @@ TUNABLES: list[Tunable] = [
     Tunable(K.HIBP_ENABLED, "HIBP_ENABLED", "bool", "security"),
     Tunable(K.INVITE_TTL_HOURS, "INVITE_TTL_HOURS", "int", "security", 1, 720),
     Tunable(K.APP_NAME, "APP_NAME", "str", "branding"),
+    # "du" instead of "Sie" for everyone who has not chosen a form themselves.
+    Tunable(K.LANGUAGE_INFORMAL_DEFAULT, "LANGUAGE_INFORMAL_DEFAULT", "bool", "branding"),
     # --- Who sees whom ---
     # Clients find the staff they are connected to; on, every employee and admin.
     Tunable(K.CLIENTS_FIND_ALL_STAFF, "CLIENTS_FIND_ALL_STAFF", "bool", "sharing"),

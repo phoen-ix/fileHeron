@@ -44,6 +44,30 @@ def get_app_name(db: Session) -> str:
     return override if override not in (None, "") else _env.APP_NAME
 
 
+def default_formality(db: Session | None) -> str:
+    """How the instance addresses someone who has not chosen a form: `formal`
+    ("Sie") unless an admin switched it. The ONE default - mails, /me and the
+    public config all read it here. Without a session (a few mail paths render
+    without one) the environment's value stands."""
+    from .. import languages
+    from . import settings_registry
+
+    informal = (
+        settings_registry.effective(db, settings_registry.K.LANGUAGE_INFORMAL_DEFAULT)
+        if db is not None
+        else _env.LANGUAGE_INFORMAL_DEFAULT
+    )
+    return languages.INFORMAL if informal else languages.FORMAL
+
+
+def effective_formality(db: Session | None, stored: str | None) -> str:
+    """A person's own choice (`users.formality`), else the instance's default.
+    A stored value that is no form of address reads as no choice."""
+    from .. import languages
+
+    return stored if stored in languages.FORMALITIES else default_formality(db)
+
+
 def home_page_enabled(db: Session) -> bool:
     """Whether `/` shows the start page. Off unless an admin switched it on: it
     shipped on, and the first thing every person saw after signing in was a

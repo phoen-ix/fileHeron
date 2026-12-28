@@ -1,8 +1,8 @@
-Hallo {{ display_name|default("zusammen") }},
+Guten Tag{% if display_name %} {{ display_name }}{% endif %},
 
-{% if count and count > 1 %}{{ count }} ältere Sitzungen wurden{% else %}Eine ältere Sitzung wurde{% endif %} von deinem {{ app_name }}-Konto abgemeldet, weil du dein Limit von {{ cap }} Sitzungen erreicht hast.
+{% if count and count > 1 %}{{ count }} ältere Sitzungen wurden{% else %}Eine ältere Sitzung wurde{% endif %} von Ihrem {{ app_name }}-Konto abgemeldet, weil Sie Ihr Limit von {{ cap }} Sitzungen erreicht haben.
 
-Das ist normale Bereinigung, wenn du auf mehr als {{ cap }} Geräten angemeldet bleibst - die am längsten inaktive Sitzung wird abgemeldet, um Platz zu schaffen. Falls du das nicht warst, ändere dein Passwort und überprüfe deine aktiven Sitzungen:
+Das ist normale Bereinigung, wenn Sie auf mehr als {{ cap }} Geräten angemeldet bleiben - die am längsten inaktive Sitzung wird abgemeldet, um Platz zu schaffen. Falls Sie das nicht waren, ändern Sie Ihr Passwort und überprüfen Sie Ihre aktiven Sitzungen:
 {{ app_url }}/account
 
 - {{ app_name }}

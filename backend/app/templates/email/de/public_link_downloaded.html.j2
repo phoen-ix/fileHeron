@@ -1,9 +1,9 @@
 {% extends "layout.html.j2" %}
 {% import "_components.html.j2" as ui %}
-{% block subject %}Ein öffentlicher Link zu deinen Dateien wurde geöffnet{% endblock %}
+{% block subject %}Ein öffentlicher Link zu Ihren Dateien wurde geöffnet{% endblock %}
 {% block content %}
   {{ ui.eyebrow("Öffentlicher Link") }}
-  {{ ui.headline("Eine Datei aus deinem öffentlichen Link wurde heruntergeladen") }}
+  {{ ui.headline("Eine Datei aus Ihrem öffentlichen Link wurde heruntergeladen") }}
   {% call ui.specs() %}
     {{ ui.spec("datei", filename) }}
     {{ ui.spec("größe", size_bytes ~ " Bytes") }}

@@ -4,12 +4,12 @@
 {% block content %}
   {{ ui.eyebrow("Sicherheitshinweis") }}
   {{ ui.headline("Zwei-Faktor-Authentifizierung wurde aktiviert") }}
-  {{ ui.para("Hallo " ~ display_name ~ ",") }}
-  {{ ui.para("Für dein " ~ app_name ~ "-Konto wurde gerade die Zwei-Faktor-Authentifizierung aktiviert. Bei der Anmeldung wird jetzt zusätzlich ein Code aus der eingerichteten Authenticator-App abgefragt.") }}
+  {{ ui.para("Guten Tag " ~ display_name ~ ",") }}
+  {{ ui.para("Für Ihr " ~ app_name ~ "-Konto wurde gerade die Zwei-Faktor-Authentifizierung aktiviert. Bei der Anmeldung wird jetzt zusätzlich ein Code aus der eingerichteten Authenticator-App abgefragt.") }}
   {% call ui.specs() %}
     {{ ui.spec("Quelle", ip_hint|default("unbekannt")) }}
   {% endcall %}
-  {{ ui.note("Falls du das warst, kannst du diese E-Mail ignorieren.") }}
-  {% call ui.para() %}Falls <strong>nicht</strong>, hat jemand anderes Zugriff auf dein Konto. Setze dein Passwort sofort zurück - dabei werden auch alle Sitzungen beendet - und sag deinem Administrator, dass der Authenticator an deinem Konto nicht deiner ist.{% endcall %}
+  {{ ui.note("Falls Sie das waren, können Sie diese E-Mail ignorieren.") }}
+  {% call ui.para() %}Falls <strong>nicht</strong>, hat jemand anderes Zugriff auf Ihr Konto. Setzen Sie Ihr Passwort sofort zurück - dabei werden auch alle Sitzungen beendet - und sagen Sie Ihrem Administrator, dass der Authenticator an Ihrem Konto nicht Ihrer ist.{% endcall %}
   {{ ui.button(reset_url, "Passwort zurücksetzen", gap=0) }}
 {% endblock %}

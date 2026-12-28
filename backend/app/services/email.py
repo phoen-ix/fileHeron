@@ -30,6 +30,7 @@ from jinja2 import (
 )
 from sqlalchemy.orm import Session
 
+from .. import languages
 from ..config import settings
 from ..database import SessionLocal
 from ..models.user import Locale
@@ -62,17 +63,24 @@ _env = Environment(
 # Locale-keyed subject lines. Loaded once at import time for every locale the
 # app supports (Locale enum), so adding a locale needs no code change here.
 _SUBJECTS: dict[str, dict[str, str]] = {}
-for _loc in Locale:
-    _path = _TEMPLATE_ROOT / _loc.value / "subjects.json"
+# Every place a text may live: each language, and the informal overlay of a
+# language that has one (`languages.py`). An overlay holds only what differs.
+_MESSAGE_LOCALES = [place for lang in languages.LANGUAGES.values() for place in (lang.code, lang.informal) if place]
+for _place in _MESSAGE_LOCALES:
+    _path = _TEMPLATE_ROOT / _place / "subjects.json"
     if _path.is_file():
-        _SUBJECTS[_loc.value] = json.loads(_path.read_text(encoding="utf-8"))
+        _SUBJECTS[_place] = json.loads(_path.read_text(encoding="utf-8"))
 
-_LOCALE_CODES = {loc.value for loc in Locale}
+
+# The languages themselves (no overlays): what an account's locale may be.
+_LOCALE_CODES = set(languages.CODES)
 
 
 def _resolve_locale(locale: Locale | str) -> str:
-    code = locale.value if isinstance(locale, Locale) else locale
-    return code if code in _LOCALE_CODES else "en"
+    """The message locale to render in: a language, or its informal overlay
+    (`de-du`); English for anything else."""
+    raw = locale.value if isinstance(locale, Locale) else locale
+    return raw if raw in _MESSAGE_LOCALES else languages.BASE
 
 
 @pass_context
@@ -139,17 +147,15 @@ def render(
     provided - safe default for tests + auth paths that haven't been
     threaded through yet."""
     code = _resolve_locale(locale)
-    candidate = f"{code}/{slug}.{kind}.j2"
-    fallback = f"en/{slug}.{kind}.j2"
-    try:
-        template = _env.get_template(candidate)
-    except TemplateNotFound:
-        template = _env.get_template(fallback)
+    # The informal overlay, the language, English - the first that has the file.
+    template = _env.select_template([f"{place}/{slug}.{kind}.j2" for place in languages.chain(code)])
     return template.render(
         **ctx,
         app_name=app_name or settings.APP_NAME,
         app_url=app_url if app_url is not None else settings.APP_URL,
-        locale=code,
+        # Templates branch and format dates on the LANGUAGE, whichever form of
+        # address is read.
+        locale=languages.code_of(code),
         site_timezone=site_timezone or DEFAULT_TIMEZONE,
         # The operator's first question about an alert is which release said it.
         app_version=VERSION,
@@ -159,10 +165,10 @@ def render(
 def resolve_subject(locale_code: str, slug: str, ctx: dict, app_name: str | None = None) -> str:
     """Pull the subject line from subjects.json with str.format(**ctx).
     Falls back to EN if missing in the requested locale."""
-    book = _SUBJECTS.get(locale_code) or {}
-    template = book.get(slug)
-    if template is None:
-        template = (_SUBJECTS.get("en") or {}).get(slug, slug)
+    template = next(
+        (book[slug] for place in languages.chain(locale_code) if slug in (book := _SUBJECTS.get(place) or {})),
+        slug,
+    )
     values = _MissingIsEmpty({**ctx, "app_name": app_name or settings.APP_NAME})
     try:
         subject = template.format_map(values)
@@ -289,6 +295,17 @@ def _is_unsubscribable(category: str | None) -> bool:
     except ValueError:
         return False
     return cat not in LOCKED_CATEGORIES and cat not in NO_ONE_CLICK_CATEGORIES
+
+
+def _formality_of(db: Session | None, user_id: int | None) -> str:
+    """The form of address a mail to this account takes (`site.effective_formality`)."""
+    from ..models.user import User
+    from . import site as site_svc
+
+    stored: str | None = None
+    if user_id is not None and db is not None:
+        stored = db.query(User.formality).filter(User.id == user_id).scalar()
+    return site_svc.effective_formality(db, stored)
 
 
 def _resolve_recipient_user_id(
@@ -507,6 +524,10 @@ def render_email(
     manage_url: str | None = None
     unsub_url: str | None = None
     uid = _resolve_recipient_user_id(recipient_user_id, recipient_email, db)
+    # "Sie" or "du": the recipient's own choice, else the instance's default -
+    # which is also what a person without an account is addressed with.
+    code = languages.message_locale(code, _formality_of(db, uid)) if code in languages.LANGUAGES else code
+    language = languages.code_of(code)
     if uid is not None:
         manage_url, unsub_url = _subscription_urls(uid, category, app_url)
         ctx = {**ctx, "manage_subscriptions_url": manage_url, "unsubscribe_url": unsub_url}
@@ -515,12 +536,14 @@ def render_email(
     if logo_url:
         ctx = {**ctx, "brand_logo_url": logo_url}
 
-    override = _load_override(slug, code, db)
+    # An admin's own wording of a mail is kept per LANGUAGE and stands for both
+    # forms of address.
+    override = _load_override(slug, language, db)
     if override is not None:
         # The `en` fallback renders whole in English - subject, layout, footer,
         # dates - not as an English body under the recipient's own subject and
         # footer, which is what a German recipient got.
-        code = override.locale
+        code = language = override.locale
         subject, text, html = render_override(
             override,
             slug,
@@ -547,7 +570,7 @@ def render_email(
             html = None
 
     if manage_url:
-        text = _append_text_footer(text, manage_url, unsub_url, code)
+        text = _append_text_footer(text, manage_url, unsub_url, language)
     if html:
         html = _WHITESPACE_ONLY_LINE.sub("", html)
     return subject, text, html

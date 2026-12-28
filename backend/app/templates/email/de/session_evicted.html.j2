@@ -4,8 +4,8 @@
 {% block content %}
   {{ ui.eyebrow("Sicherheit") }}
   {{ ui.headline("Eine Sitzung wurde abgemeldet") }}
-  {% call ui.para() %}Hallo {{ display_name|default("zusammen") }},{% endcall %}
-  {% call ui.para() %}{% if count and count > 1 %}{{ count }} ältere Sitzungen wurden{% else %}Eine ältere Sitzung wurde{% endif %} von deinem {{ app_name }}-Konto abgemeldet, weil du dein Limit von {{ cap }} Sitzungen erreicht hast.{% endcall %}
-  {% call ui.para() %}Das ist normal, wenn du auf mehr als {{ cap }} Geräten angemeldet bleibst - die am längsten inaktive Sitzung wird abgemeldet, um Platz zu schaffen. Falls du das nicht warst, ändere dein Passwort und überprüfe deine aktiven Sitzungen.{% endcall %}
+  {% call ui.para() %}Guten Tag{% if display_name %} {{ display_name }}{% endif %},{% endcall %}
+  {% call ui.para() %}{% if count and count > 1 %}{{ count }} ältere Sitzungen wurden{% else %}Eine ältere Sitzung wurde{% endif %} von Ihrem {{ app_name }}-Konto abgemeldet, weil Sie Ihr Limit von {{ cap }} Sitzungen erreicht haben.{% endcall %}
+  {% call ui.para() %}Das ist normal, wenn Sie auf mehr als {{ cap }} Geräten angemeldet bleiben - die am längsten inaktive Sitzung wird abgemeldet, um Platz zu schaffen. Falls Sie das nicht waren, ändern Sie Ihr Passwort und überprüfen Sie Ihre aktiven Sitzungen.{% endcall %}
   {{ ui.button(app_url ~ "/account", "Konto überprüfen") }}
 {% endblock %}

@@ -1,6 +1,6 @@
-Hallo {{ owner_name|default("zusammen") }},
+Guten Tag{% if owner_name %} {{ owner_name }}{% endif %},
 
-Jemand hat gerade eine Datei über den öffentlichen Link zu deiner Freigabe „{{ subject|default("(kein Betreff)") }}" heruntergeladen.
+Jemand hat gerade eine Datei über den öffentlichen Link zu Ihrer Freigabe „{{ subject|default("(kein Betreff)") }}" heruntergeladen.
 
 Datei: {{ filename }}
 Größe: {{ size_bytes }} Bytes

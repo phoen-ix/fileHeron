@@ -63,7 +63,7 @@ SHARE = {
             "de",
             "share_link_external",
             SHARE,
-            f"{COMPANY}: Sarah Baumgartner hat dir Dateien gesendet",
+            f"{COMPANY}: Sarah Baumgartner hat Ihnen Dateien gesendet",
             f"Dateiaustausch-Seite von {COMPANY}",
         ),
         (
@@ -73,7 +73,7 @@ SHARE = {
             f"{COMPANY}: Sarah Baumgartner sent you files",
             f"file exchange site of {COMPANY}",
         ),
-        ("de", "share_created", SHARE, f"{COMPANY}: Sarah Baumgartner hat dir Dateien gesendet", None),
+        ("de", "share_created", SHARE, f"{COMPANY}: Sarah Baumgartner hat Ihnen Dateien gesendet", None),
         ("en", "share_created", SHARE, f"{COMPANY}: Sarah Baumgartner sent you files", None),
     ],
 )

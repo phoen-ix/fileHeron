@@ -389,6 +389,10 @@ onBeforeUnmount(() => {
 }
 .actions-row {
   justify-content: flex-start;
+  /* "Speichern" and "Jetzt ausführen" are wider than this column's share at a
+     laptop's width: the second goes under the first instead of pushing the
+     table past its frame (the link was cut off in German). */
+  flex-wrap: wrap;
 }
 .fh-field-input.kind {
   width: auto;

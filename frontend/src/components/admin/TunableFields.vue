@@ -267,6 +267,21 @@ onMounted(load);
   display: flex;
   align-items: center;
   gap: var(--fh-space-2);
+  min-width: 0;
+}
+.field-control .fh-field-input:not(.num) {
+  min-width: 0;
+}
+/* On a phone the label goes above its control: side by side, a text setting
+   and its reset link were wider than the screen and the whole page scrolled
+   sideways (seen on Branding in German, 522 px on a 412 px screen). */
+@media (max-width: 640px) {
+  .field-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .field-control .fh-field-input:not(.num) {
+    flex: 1 1 auto;
+  }
 }
 .num {
   width: 120px;

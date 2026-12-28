@@ -134,6 +134,23 @@ def test_run_poll_reports_whether_a_failure_is_transient(db, connect_failure):
     assert out["ok"] is False and out["transient"] is False
 
 
+def test_a_missed_poll_is_a_plain_warning_and_a_real_fault_keeps_its_traceback(db, connect_failure, caplog):
+    """One missed poll right after a host restart was logged as an ERROR with a
+    full stack trace - for something the code treats as normal and the next
+    poll repairs (promotion analysis F-008)."""
+    import logging
+
+    _enable(db)
+    with caplog.at_level(logging.WARNING, logger=svc.logger.name):
+        svc.run_poll(db=db, session_opener=_opener_raising(connect_failure(OSError(errno.ENETUNREACH, "unreachable"))))
+        svc.run_poll(db=db, session_opener=_opener_raising(imaplib.IMAP4.error("LOGIN failed")))
+    about_polls = [r for r in caplog.records if r.getMessage().startswith("imap poll ")]
+    missed, fault = about_polls
+    assert (missed.levelname, missed.exc_info) == ("WARNING", None)
+    assert "the next one retries" in missed.getMessage()
+    assert fault.levelname == "ERROR" and fault.exc_info is not None
+
+
 @pytest.mark.asyncio
 async def test_the_cron_lets_one_blip_pass_and_alerts_on_an_outage(db, monkeypatch):
     from app.workers import imap_poll as worker

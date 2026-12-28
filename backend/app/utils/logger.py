@@ -6,6 +6,7 @@ include those.
 from __future__ import annotations
 
 import logging
+import re
 import sys
 
 # `pythonjsonlogger.jsonlogger` was renamed to `pythonjsonlogger.json`
@@ -57,6 +58,50 @@ _OWN_HANDLER_LOGGERS = ("arq", "uvicorn", "uvicorn.error", "uvicorn.access")
 _QUIET_LOGGERS = ("uvicorn.access", "sqlalchemy.engine", "asyncio")
 
 
+class _QuietScheduledRuns(logging.Filter):
+    """Moves the start and end lines of an uneventful scheduled run to DEBUG.
+
+    arq writes one INFO line when a job starts and one when it ends. The
+    dispatcher and two tasks run every minute, so an idle instance wrote about
+    12,000 such lines a day and the one line that mattered was hard to find
+    (promotion analysis F-008). For a scheduled task - the registry's names and
+    the dispatcher itself - the start line and an end line that reports nothing
+    done are DEBUG now. Kept at INFO: an end line whose result carries a count
+    above zero or a non-empty list, every other job (a mail, a scan), and
+    everything arq says at WARNING or above - a failure is never quieter. The
+    run itself is on record either way (`cron_runs`, the Scheduled tasks page).
+    """
+
+    # A count above zero, or a list with something in it, in arq's repr of the result.
+    _DID_SOMETHING = re.compile(r"(?<![\w.])[1-9]\d*(?![\w.])|\[[^\]\s]")
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._names: frozenset[str] | None = None
+
+    def _scheduled(self) -> frozenset[str]:
+        if self._names is None:
+            from ..services.cron_schedule import REGISTRY
+
+            self._names = frozenset(REGISTRY) | {"cron_dispatch"}
+        return self._names
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.levelno != logging.INFO or not isinstance(record.msg, str):
+            return True
+        starts, ends = "\u2192" in record.msg, "\u2190" in record.msg
+        args = record.args if isinstance(record.args, tuple) else ()
+        if not (starts or ends) or len(args) < 2:
+            return True
+        # arq's `ref` is "<job id>:<function>"; a cron's function is "cron:<name>".
+        if str(args[1]).rsplit(":", 1)[-1] not in self._scheduled():
+            return True
+        if ends and len(args) > 2 and self._DID_SOMETHING.search(str(args[2])):
+            return True
+        record.levelno, record.levelname = logging.DEBUG, "DEBUG"
+        return logging.getLogger(record.name).isEnabledFor(logging.DEBUG)
+
+
 def configure_logging(level: str = "INFO") -> None:
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(_Formatter(_FORMAT))
@@ -75,3 +120,8 @@ def configure_logging(level: str = "INFO") -> None:
 
     for noisy in _QUIET_LOGGERS:
         logging.getLogger(noisy).setLevel("WARNING")
+
+    # On the logger arq's worker writes through, once (configure_logging may run again).
+    arq_worker = logging.getLogger("arq.worker")
+    if not any(isinstance(f, _QuietScheduledRuns) for f in arq_worker.filters):
+        arq_worker.addFilter(_QuietScheduledRuns())

@@ -84,7 +84,9 @@ async def cron_dispatch(_ctx) -> dict:
                 logger.warning("cron_dispatch: failed for %s", name, exc_info=True)
                 _alarm(db, name, exc)
         if enqueued:
-            logger.info("cron_dispatch enqueued: %s", enqueued)
+            # Every minute while a task runs every minute: DEBUG, like the
+            # runs' own start lines (utils/logger._QuietScheduledRuns).
+            logger.debug("cron_dispatch enqueued: %s", enqueued)
         return {"enqueued": enqueued}
     finally:
         db.close()

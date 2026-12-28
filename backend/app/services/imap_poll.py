@@ -562,7 +562,14 @@ def run_poll(*, db: Session | None = None, session_opener=open_session) -> dict:
         }
         if dropped_on is not None:
             failed["error"] = f"{failed['error']} (session dropped on uid {dropped_on})"
-        logger.exception("imap poll failed: %s", failed["error"])
+        if failed["transient"]:
+            # The mailbox did not answer. One missed poll is expected (a host
+            # restart, a mail server's maintenance) and the next one retries;
+            # the worker decides whether it has become an outage and reports
+            # that. A stack trace of a refused connection says nothing more.
+            logger.warning("imap poll missed, the next one retries: %s", failed["error"])
+        else:
+            logger.exception("imap poll failed: %s", failed["error"])
         return failed
     finally:
         if lock_token is not None:

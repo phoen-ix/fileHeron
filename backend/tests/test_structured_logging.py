@@ -208,3 +208,92 @@ def test_uvicorns_own_lines_are_json_too(logging_state):
     ], "one JSON line per event, and the access line stays quiet"
     assert lines[0]["message"] == "Started server process [1]"
     assert all("color_message" not in e for e in lines), "terminal colour codes leaked into the JSON"
+
+
+# --- the worker's routine lines (promotion analysis F-008) -------------------
+
+_START = "%6.2fs \u2192 %s(%s)%s"
+_END = "%6.2fs \u2190 %s \u25cf %s"
+
+
+def _worker_lines(level: str, emit) -> list[dict]:
+    """What the worker's log holds after `emit(logger)` at `level`."""
+    configure_logging(level)
+    buf = _capture_root()
+    emit(logging.getLogger("arq.worker"))
+    return [json.loads(line) for line in buf.getvalue().splitlines()]
+
+
+@pytest.fixture
+def arq_worker_state(logging_state):
+    lg = logging.getLogger("arq.worker")
+    saved = (list(lg.filters), lg.level)
+    yield
+    lg.filters[:] = saved[0]
+    lg.setLevel(saved[1])
+    logging.getLogger().setLevel(logging.WARNING)
+
+
+def test_an_uneventful_scheduled_run_writes_no_line(arq_worker_state):
+    """The dispatcher and two tasks run every minute; each run wrote a start and
+    an end line: about 12,000 routine lines a day on an idle instance."""
+
+    def emit(lg):
+        lg.info(_START, 0.01, "cron:cron_dispatch:1798:cron:cron_dispatch", "", "")
+        lg.info(_END, 0.02, "cron:cron_dispatch:1798:cron:cron_dispatch", "{'enqueued': []}")
+        lg.info(_START, 0.01, "abc123:announce_ready_shares", "", "")
+        lg.info(_END, 0.03, "abc123:announce_ready_shares", "{'announced': 0, 'failed': 0}")
+        lg.info(_END, 0.03, "abc124:drain_pending_update", "None")
+
+    assert _worker_lines("INFO", emit) == []
+
+
+def test_a_run_that_did_something_and_every_other_job_still_write_theirs(arq_worker_state):
+    def emit(lg):
+        lg.info(_START, 0.01, "abc1:expire_files", "", "")  # the start says nothing yet
+        lg.info(_END, 0.40, "abc1:expire_files", "{'expired': 3, 'purged': 0}")
+        lg.info(_END, 0.02, "abc2:cron_dispatch", "{'enqueued': ['expire_files']}")
+        lg.info(_START, 0.01, "abc3:send_email_job", "", "")  # not a scheduled task
+        lg.info(_END, 0.20, "abc3:send_email_job", "None")
+        lg.info("recording health: %s", "j_complete=1")
+
+    messages = [line["message"] for line in _worker_lines("INFO", emit)]
+    assert len(messages) == 5, messages
+    assert "expire_files" in messages[0] and "'expired': 3" in messages[0]
+    assert "send_email_job" in messages[2] and "send_email_job" in messages[3]
+
+
+def test_a_failure_is_never_quieter(arq_worker_state):
+    def emit(lg):
+        lg.warning("%6.2fs ! %s max retries %d exceeded", 0.1, "abc1:expire_files", 1)
+        lg.error("%6.2fs \u2190 %s failed", 0.1, "abc1:expire_files")
+
+    assert [line["level"] for line in _worker_lines("INFO", emit)] == ["WARNING", "ERROR"]
+
+
+def test_the_routine_lines_are_there_at_debug(arq_worker_state):
+    def emit(lg):
+        lg.info(_START, 0.01, "abc123:announce_ready_shares", "", "")
+        lg.info(_END, 0.03, "abc123:announce_ready_shares", "{'announced': 0}")
+
+    lines = _worker_lines("DEBUG", emit)
+    assert [line["level"] for line in lines] == ["DEBUG", "DEBUG"]
+
+
+def test_the_message_shapes_are_the_ones_arq_logs():
+    """The filter reads arq's own format strings; an arq that words them
+    differently would make it match nothing, silently."""
+    import inspect
+
+    import arq.worker
+
+    source = inspect.getsource(arq.worker)
+    assert "'%6.2fs \u2192 %s(%s)%s'" in source
+    assert "'%6.2fs \u2190 %s \u25cf %s'" in source
+
+
+def test_configuring_twice_installs_one_filter(arq_worker_state):
+    configure_logging()
+    configure_logging()
+    filters = [f for f in logging.getLogger("arq.worker").filters if isinstance(f, logger_mod._QuietScheduledRuns)]
+    assert len(filters) == 1

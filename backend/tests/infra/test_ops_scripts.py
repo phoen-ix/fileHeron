@@ -368,7 +368,9 @@ def test_every_documented_dev_command_names_the_dev_project() -> None:
                 found.append(name)
                 assert "COMPOSE_PROJECT_NAME=fileheron_dev " in line, f"{name}: {line.strip()}"
     # The dev commands moved from the README to the developer guide (2026-12-28).
-    assert {"docs/developer-guide.md", "CONTRIBUTING.md"} <= set(found), "vacuity guard: no documented dev command found"
+    assert {"docs/developer-guide.md", "CONTRIBUTING.md"} <= set(found), (
+        "vacuity guard: no documented dev command found"
+    )
 
 
 def _dev_services() -> dict:

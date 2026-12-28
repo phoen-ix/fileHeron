@@ -1134,6 +1134,15 @@ export interface FileUploaderRef {
   role: UserRole;
 }
 
+/** Who a file's share went to: the first person, the first group, how many
+ * more. `utils/recipientsLine.ts` words it. */
+export interface FileRecipientsBrief {
+  user_name: string | null;
+  user_role: UserRole | null;
+  group_name: string | null;
+  more: number;
+}
+
 export interface AdminFileItem {
   file_id: string;
   filename: string;
@@ -1145,6 +1154,8 @@ export interface AdminFileItem {
   share_subject: string | null;
   share_state: ShareState;
   uploader: FileUploaderRef;
+  recipients: FileRecipientsBrief;
+  /** The same as one English line, for readers of the API; pages show `recipients`. */
   recipients_summary: string;
   uploaded_at: string;
   last_downloaded_at: string | null;

@@ -3798,5 +3798,11 @@
     "search": "Search {n} groups by name …",
     "more": "{n} more match. Type more of the name.",
     "no_match": "No group with that name."
+  },
+  "recipients_line": {
+    "person": "{name} ({role})",
+    "group": "{name} (group)",
+    "more": "+{n} more",
+    "none": "(no recipients)"
   }
 }

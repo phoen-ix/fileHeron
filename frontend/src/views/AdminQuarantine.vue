@@ -13,6 +13,7 @@ import { useUiStore } from '@/stores/ui';
 import type { AdminFileItem } from '@/types/api';
 import { formatBytes } from '@/utils/bytes';
 import { downloadBlob } from '@/utils/downloadBlob';
+import { recipientsLine } from '@/utils/recipientsLine';
 
 const { t } = useI18n();
 const { formatDate } = useSiteDateFormat();
@@ -149,7 +150,7 @@ onMounted(load);
           <tr v-for="it in items" :key="it.file_id">
             <td>
               <div class="row-name">{{ it.filename }}</div>
-              <div class="fh-mono row-hint">{{ it.recipients_summary }}</div>
+              <div class="fh-mono row-hint">{{ recipientsLine(t, it.recipients) }}</div>
             </td>
             <td class="numeric fh-mono">{{ formatBytes(it.size_bytes) }}</td>
             <td>

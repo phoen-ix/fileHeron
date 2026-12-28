@@ -15,7 +15,8 @@ const FILE = {
   file_id: 'f-1',
   filename: 'eicar.txt',
   size_bytes: 68,
-  recipients_summary: 'bob@x.test',
+  recipients: { user_name: 'Bob', user_role: 'client', group_name: 'Team', more: 2 },
+  recipients_summary: 'Bob (client), Team (group), +2 more',
   uploader: { display_name: 'Alice', email: 'alice@x.test', role: 'employee' },
   share_subject: 'Docs',
   uploaded_at: '2026-12-01T10:00:00',
@@ -73,6 +74,13 @@ beforeEach(() => {
 afterEach(() => {
   mounted.splice(0).forEach((w) => {
     w.unmount();
+  });
+});
+
+describe('the quarantine list', () => {
+  it('words who the file went to itself, the role by its name', async () => {
+    const w = await mountPage();
+    expect(w.find('tbody tr').text()).toContain('Bob (Client), Team (group), +2 more');
   });
 });
 

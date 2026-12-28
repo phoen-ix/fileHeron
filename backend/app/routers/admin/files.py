@@ -16,6 +16,7 @@ from ...models.user import User
 from ...schemas.file_admin import (
     AdminFileItem,
     AdminFileListResponse,
+    FileRecipientsBrief,
     FileUploaderRef,
 )
 from ...services import file_admin as file_admin_svc
@@ -68,6 +69,7 @@ def admin_list_files(
             share_subject=r["share_subject"],
             share_state=r["share_state"],
             uploader=FileUploaderRef(**r["uploader"]),
+            recipients=FileRecipientsBrief(**r["recipients"]),
             recipients_summary=r["recipients_summary"],
             uploaded_at=r["uploaded_at"],
             last_downloaded_at=r["last_downloaded_at"],

@@ -14,6 +14,7 @@ import { useTableSort } from '@/composables/useTableSort';
 import { useUiStore } from '@/stores/ui';
 import type { AdminFileItem, FileState, ShareState } from '@/types/api';
 import { formatBytes } from '@/utils/bytes';
+import { recipientsLine } from '@/utils/recipientsLine';
 import { shareStatePill } from '@/utils/statePill';
 
 const { t } = useI18n();
@@ -216,7 +217,7 @@ onMounted(load);
             <td>
               <div class="row-name">{{ it.filename }}</div>
               <div v-if="it.relative_dir" class="fh-mono row-hint">{{ it.relative_dir }}/</div>
-              <div class="fh-mono row-hint">{{ it.recipients_summary }}</div>
+              <div class="fh-mono row-hint">{{ recipientsLine(t, it.recipients) }}</div>
             </td>
             <td class="numeric fh-mono">{{ formatBytes(it.size_bytes) }}</td>
             <td>

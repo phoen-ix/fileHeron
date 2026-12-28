@@ -3798,5 +3798,11 @@
     "search": "{n} Gruppen nach Namen durchsuchen …",
     "more": "{n} weitere passen. Mehr vom Namen eingeben.",
     "no_match": "Keine Gruppe mit diesem Namen."
+  },
+  "recipients_line": {
+    "person": "{name} ({role})",
+    "group": "{name} (Gruppe)",
+    "more": "+{n} weitere",
+    "none": "(keine Empfänger)"
   }
 }

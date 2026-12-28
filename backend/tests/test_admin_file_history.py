@@ -73,7 +73,10 @@ async def test_admin_can_list_files(make_user, db, client, login_as):
     assert item["uploader"]["id"] == admin.id
     assert item["download_count"] == 0
     assert item["last_downloaded_at"] is None
-    assert "(client)" in item["recipients_summary"]
+    # The facts, for the page to word in its reader's language - the line the
+    # server words itself is English and names the role by its code.
+    assert item["recipients"] == {"user_name": rec.display_name, "user_role": "client", "group_name": None, "more": 0}
+    assert item["recipients_summary"] == f"{rec.display_name} (client)"
 
 
 @pytest.mark.asyncio

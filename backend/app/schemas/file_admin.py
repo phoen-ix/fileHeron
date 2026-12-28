@@ -14,6 +14,16 @@ class FileUploaderRef(APIBaseModel):
     role: str
 
 
+class FileRecipientsBrief(APIBaseModel):
+    """Who the file's share went to: the first person, the first group and how
+    many more. The page words it in its reader's language."""
+
+    user_name: str | None = None
+    user_role: str | None = None
+    group_name: str | None = None
+    more: int = 0
+
+
 class AdminFileItem(APIBaseModel):
     file_id: str
     filename: str
@@ -25,6 +35,8 @@ class AdminFileItem(APIBaseModel):
     share_subject: str | None
     share_state: str
     uploader: FileUploaderRef
+    recipients: FileRecipientsBrief
+    # The same as one English line, kept for readers of the API.
     recipients_summary: str
     uploaded_at: datetime
     last_downloaded_at: datetime | None

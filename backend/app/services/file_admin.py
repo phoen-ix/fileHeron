@@ -50,21 +50,30 @@ def is_orphan(file: File, share: Share) -> bool:
     return file.state in ORPHAN_FILE_STATES and share.state in ORPHAN_SHARE_STATES
 
 
-def _format_recipients(
-    user_recipients: list[User],
-    group_recipients: list[Group],
-) -> str:
-    """Compact, display-only label."""
-    parts: list[str] = [f"{u.display_name} ({u.role.value})" for u in user_recipients[:1]]
-    parts.extend(f"{g.name} (group)" for g in group_recipients[:1])
-    extra = (len(user_recipients) - 1 if user_recipients else 0) + (
-        len(group_recipients) - 1 if group_recipients else 0
-    )
-    if extra > 0:
-        parts.append(f"+{extra} more")
-    if not parts:
-        return "(none)"
-    return ", ".join(parts)
+def _recipients_brief(user_recipients: list[User], group_recipients: list[Group]) -> dict:
+    """Who a share went to, as facts: the first person, the first group, how
+    many more. The page words them for its reader - the sentence built here
+    read "Anna (client), Team (group), +2 more" on a German page too."""
+    first_user = user_recipients[0] if user_recipients else None
+    first_group = group_recipients[0] if group_recipients else None
+    return {
+        "user_name": first_user.display_name if first_user else None,
+        "user_role": first_user.role.value if first_user else None,
+        "group_name": first_group.name if first_group else None,
+        "more": max(len(user_recipients) - 1, 0) + max(len(group_recipients) - 1, 0),
+    }
+
+
+def _format_recipients(brief: dict) -> str:
+    """The same facts as one English line, for a reader of the API."""
+    parts: list[str] = []
+    if brief["user_name"] is not None:
+        parts.append(f"{brief['user_name']} ({brief['user_role']})")
+    if brief["group_name"] is not None:
+        parts.append(f"{brief['group_name']} (group)")
+    if brief["more"] > 0:
+        parts.append(f"+{brief['more']} more")
+    return ", ".join(parts) or "(none)"
 
 
 def list_all_files(
@@ -199,6 +208,7 @@ def list_all_files(
     out: list[dict] = []
     for f, s, uploader, last_dl, dl_count in rows:
         urs, grs = recips_by_share.get(s.id, ([], []))
+        brief = _recipients_brief(urs, grs)
         out.append(
             {
                 "file_id": f.id,
@@ -215,7 +225,8 @@ def list_all_files(
                     "email": uploader.email,
                     "role": uploader.role.value,
                 },
-                "recipients_summary": _format_recipients(urs, grs),
+                "recipients": brief,
+                "recipients_summary": _format_recipients(brief),
                 "uploaded_at": f.created_at,
                 "last_downloaded_at": last_dl,
                 "download_count": dl_count or 0,

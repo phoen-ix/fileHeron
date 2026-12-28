@@ -52,19 +52,12 @@
 
       <template v-if="groups.length">
         <span class="fh-field-label">{{ t('admin_settings_secrets.allow_groups') }}</span>
-        <ul class="group-checks">
-          <li v-for="g in groups" :key="g.id">
-            <label class="group-check">
-              <input
-                type="checkbox"
-                :checked="modelValue.groups.some((x) => x.id === g.id)"
-                :disabled="disabled"
-                @change="toggleGroup(g)"
-              />
-              <span class="fh-mono">{{ g.name }}</span>
-            </label>
-          </li>
-        </ul>
+        <GroupChecks
+          :groups="groups"
+          :selected-ids="modelValue.groups.map((x) => x.id)"
+          :disabled="disabled"
+          @toggle="toggleGroup"
+        />
       </template>
     </div>
   </fieldset>
@@ -75,6 +68,8 @@ import { useI18n } from 'vue-i18n';
 
 import { toggledGroups, usePolicyAllowlist } from '@/composables/usePolicyAllowlist';
 import type { GroupResponse, SecretAllowedGroup, SecretAllowedUser, SecretPolicyMode } from '@/types/api';
+
+import GroupChecks from './GroupChecks.vue';
 
 interface PolicySideModel {
   mode: SecretPolicyMode;
@@ -165,14 +160,6 @@ function toggleGroup(g: GroupResponse) {
 }
 .picked-list,
 .suggestions,
-.group-checks {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--fh-space-1);
-}
 .picked-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
@@ -203,12 +190,6 @@ function toggleGroup(g: GroupResponse) {
 }
 .suggest:hover {
   background: var(--fh-paper-sunk);
-}
-.group-check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--fh-space-2);
-  cursor: pointer;
 }
 .row-name {
   font-weight: 500;

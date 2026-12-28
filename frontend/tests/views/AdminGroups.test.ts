@@ -100,3 +100,49 @@ describe('AdminGroups create form', () => {
     expect(api.createGroup.mock.calls.map((c) => (c[0] as { name: string }).name)).toEqual(['Design', 'Legal']);
   });
 });
+
+describe('AdminGroups with many groups', () => {
+  const group = (i: number) => ({
+    id: i,
+    name: `Kunde ${String(i).padStart(3, '0')}`,
+    description: i === 7 ? 'Steuerberatung Huber' : null,
+    members_see_uploads: false,
+    member_count: 3,
+    created_at: '2026-12-01T10:00:00',
+  });
+
+  it('shows one page at a time, and a search finds a group by name or description', async () => {
+    // All 504 groups of a mid-sized install stood in one table, with no way
+    // to find one (promotion analysis F-020).
+    api.listGroups.mockResolvedValue({ data: { items: Array.from({ length: 120 }, (_, i) => group(i + 1)) } });
+    const w = await mountPage();
+    expect(w.findAll('tbody tr')).toHaveLength(50);
+    expect(w.find('[data-testid="group-count"]').text()).toBe('120 of 120 groups');
+    expect(w.text()).toContain('page 1 of 3');
+
+    const search = w.find('input[type="search"]');
+    await search.setValue('kunde 11');
+    // 110 to 119: by name, whatever the capitals.
+    expect(w.findAll('tbody tr')).toHaveLength(10);
+    expect(w.find('[data-testid="group-count"]').text()).toBe('10 of 120 groups');
+    expect(w.text()).not.toContain('page 1 of');
+
+    await search.setValue('huber');
+    expect(w.findAll('tbody tr').map((r) => r.find('.row-name').text())).toEqual(['Kunde 007']);
+
+    await search.setValue('no such group');
+    expect(w.find('table').exists()).toBe(false);
+    expect(w.text()).toContain('No group matches that search.');
+  });
+
+  it('goes back to the first page when the search changes', async () => {
+    api.listGroups.mockResolvedValue({ data: { items: Array.from({ length: 120 }, (_, i) => group(i + 1)) } });
+    const w = await mountPage();
+    const next = w.findAll('button').find((b) => b.text().startsWith('next'));
+    expect(next).toBeDefined();
+    await next?.trigger('click');
+    expect(w.find('tbody tr .row-name').text()).toBe('Kunde 051');
+    await w.find('input[type="search"]').setValue('kunde 0');
+    expect(w.find('tbody tr .row-name').text()).toBe('Kunde 001');
+  });
+});

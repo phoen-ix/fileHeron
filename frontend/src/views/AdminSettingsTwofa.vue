@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router';
 import { getTwofaPolicy, updateTwofaPolicy } from '@/api/admin';
 import { listGroups } from '@/api/groups';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import GroupChecks from '@/components/admin/GroupChecks.vue';
 import { useSettingsSection } from '@/composables/useSettingsSection';
 import { useAuthStore } from '@/stores/auth';
 import type { GroupResponse, RequiredGroupRef } from '@/types/api';
@@ -110,14 +111,7 @@ const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
           {{ t('admin_twofa_policy.groups_heading') }}
         </legend>
         <p class="fh-field-help">{{ t('admin_twofa_policy.groups_help') }}</p>
-        <ul class="group-checks">
-          <li v-for="g in availableGroups" :key="g.id">
-            <label class="group-check">
-              <input type="checkbox" :checked="requiredGroups.some((x) => x.id === g.id)" @change="toggleGroup(g)" />
-              <span class="group-name">{{ g.name }}</span>
-            </label>
-          </li>
-        </ul>
+        <GroupChecks :groups="availableGroups" :selected-ids="requiredGroups.map((x) => x.id)" @toggle="toggleGroup" />
       </fieldset>
 
       <fieldset class="role-fieldset">
@@ -184,27 +178,6 @@ const { loading, saving, errorMsg, loadError, onSave } = useSettingsSection({
 }
 
 .role-check,
-.group-check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--fh-space-2);
-  cursor: pointer;
-}
-
-.group-checks {
-  list-style: none;
-  margin: var(--fh-space-1) 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--fh-space-1);
-}
-
-.group-name {
-  font-family: var(--fh-font-mono);
-  font-size: var(--fh-text-mono-sm);
-}
-
 .effects ul {
   list-style: disc;
   padding-left: var(--fh-space-4);

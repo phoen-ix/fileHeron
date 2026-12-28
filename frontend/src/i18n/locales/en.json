@@ -2704,7 +2704,10 @@
     "empty_subtitle": "Create one to organize recipients.",
     "see_uploads_label": "Members see each other's uploads",
     "see_uploads_help": "Off: a client's upload is seen by the company only. On: the clients in this group also see what the other clients in it send to the company, with the sender's name and email address, and can download it. Meant for the people of one customer; leave it off for a broad group such as \"all clients\".",
-    "see_uploads_flag": "members see uploads"
+    "see_uploads_flag": "members see uploads",
+    "search_placeholder": "Search groups by name or description …",
+    "count": "{shown} of {total} groups",
+    "no_match": "No group matches that search."
   },
   "admin_group_detail": {
     "members_heading": "Members ({n})",
@@ -3766,5 +3769,11 @@
     "task_off": "The scheduled task encrypt_existing_files is switched off, so files already stored are not being encrypted.",
     "task_link": "Scheduled tasks",
     "stopped_disabled": "stopped: encryption was switched off"
+  },
+  "group_pick": {
+    "none_chosen": "No group chosen.",
+    "search": "Search {n} groups by name …",
+    "more": "{n} more match. Type more of the name.",
+    "no_match": "No group with that name."
   }
 }

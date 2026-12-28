@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /* /admin/groups - list + create groups (admin only). */
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import { createGroup, listGroups } from '@/api/groups';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import Pager from '@/components/Pager.vue';
 import { useApiError } from '@/composables/useApiError';
 import { usePaginatedList } from '@/composables/usePaginatedList';
 import { useSiteDateFormat } from '@/composables/useSiteDateFormat';
@@ -25,10 +26,29 @@ const newSeeUploads = ref(false);
 const creating = ref(false);
 const formError = ref<string | null>(null);
 
-// Unpaginated, but the shared skeleton still owns loading/error state.
+// One request for every group (it answers in well under a second at 500),
+// and the shared skeleton owns loading/error state.
 const { items, loading, errorMsg, load } = usePaginatedList<GroupResponse>(() =>
   listGroups().then((r) => ({ items: r.data.items })),
 );
+
+// Search and pages, on the list already in hand: all 504 groups of a
+// mid-sized install stood in one table with no way to find one (promotion
+// analysis F-020).
+const PAGE_SIZE = 50;
+const q = ref('');
+const page = ref(1);
+const matching = computed(() => {
+  const needle = q.value.trim().toLocaleLowerCase();
+  if (!needle) return items.value;
+  return items.value.filter(
+    (g) => g.name.toLocaleLowerCase().includes(needle) || (g.description ?? '').toLocaleLowerCase().includes(needle),
+  );
+});
+const shown = computed(() => matching.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
+watch(q, () => {
+  page.value = 1;
+});
 
 /** Close the form EMPTY - after a create and on Cancel alike, so reopening
  *  never shows the last attempt's values under its error. */
@@ -116,34 +136,51 @@ onMounted(load);
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
     <div v-else-if="errorMsg" class="fh-notice" role="alert" data-tone="error">{{ errorMsg }}</div>
 
-    <div v-else-if="items.length > 0" class="fh-table-scroll">
-      <table class="group-table">
-        <thead>
-          <tr>
-            <th>{{ t('admin_groups.col.name') }}</th>
-            <th>{{ t('admin_groups.col.kind') }}</th>
-            <th>{{ t('admin_groups.col.members') }}</th>
-            <th>{{ t('admin_groups.col.created') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="g in items" :key="g.id" tabindex="0" @click="open(g)" @keydown.enter="open(g)">
-            <td>
-              <div class="row-name">{{ g.name }}</div>
-              <div v-if="g.description" class="row-desc">{{ g.description }}</div>
-            </td>
-            <td>
-              <span v-if="g.members_see_uploads" class="fh-pill" data-state="warn">
-                {{ t('admin_groups.see_uploads_flag') }}
-              </span>
-              <span v-else class="fh-mono row-plain">{{ t('admin_groups.kind_normal') }}</span>
-            </td>
-            <td class="numeric fh-mono">{{ g.member_count }}</td>
-            <td class="fh-mono">{{ formatDate(g.created_at) }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <template v-else-if="items.length > 0">
+      <div class="list-tools">
+        <input
+          v-model="q"
+          :aria-label="t('admin_groups.search_placeholder')"
+          type="search"
+          class="fh-field-input search"
+          autocomplete="off"
+          :placeholder="t('admin_groups.search_placeholder')"
+        />
+        <span class="fh-mono count" data-testid="group-count">{{
+          t('admin_groups.count', { shown: matching.length, total: items.length })
+        }}</span>
+      </div>
+      <p v-if="matching.length === 0" class="fh-field-help">{{ t('admin_groups.no_match') }}</p>
+      <div v-else class="fh-table-scroll">
+        <table class="group-table">
+          <thead>
+            <tr>
+              <th>{{ t('admin_groups.col.name') }}</th>
+              <th>{{ t('admin_groups.col.kind') }}</th>
+              <th>{{ t('admin_groups.col.members') }}</th>
+              <th>{{ t('admin_groups.col.created') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="g in shown" :key="g.id" tabindex="0" @click="open(g)" @keydown.enter="open(g)">
+              <td>
+                <div class="row-name">{{ g.name }}</div>
+                <div v-if="g.description" class="row-desc">{{ g.description }}</div>
+              </td>
+              <td>
+                <span v-if="g.members_see_uploads" class="fh-pill" data-state="warn">
+                  {{ t('admin_groups.see_uploads_flag') }}
+                </span>
+                <span v-else class="fh-mono row-plain">{{ t('admin_groups.kind_normal') }}</span>
+              </td>
+              <td class="numeric fh-mono">{{ g.member_count }}</td>
+              <td class="fh-mono">{{ formatDate(g.created_at) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <Pager v-model:page="page" :total="matching.length" :page-size="PAGE_SIZE" />
+    </template>
 
     <div v-else class="empty-state">
       <p class="fh-display-md">{{ t('admin_groups.empty_title') }}</p>
@@ -198,6 +235,25 @@ onMounted(load);
   display: flex;
   gap: var(--fh-space-3);
   align-items: center;
+}
+
+.list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--fh-space-3);
+  margin-bottom: var(--fh-space-3);
+}
+
+.search {
+  flex: 1 1 16rem;
+  max-width: 28rem;
+  min-width: 0;
+}
+
+.count {
+  color: var(--fh-subtle);
+  font-size: var(--fh-text-mono-sm);
 }
 
 .loading {

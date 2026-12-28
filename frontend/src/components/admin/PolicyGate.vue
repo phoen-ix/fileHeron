@@ -15,6 +15,8 @@ import {
 } from '@/composables/usePolicyAllowlist';
 import type { GroupResponse } from '@/types/api';
 
+import GroupChecks from './GroupChecks.vue';
+
 defineOptions({ inheritAttrs: false });
 
 const props = defineProps<{
@@ -115,14 +117,7 @@ function toggleGroup(g: PolicyGateGroup) {
 
     <div v-if="groups.length > 0" class="fh-field">
       <span class="fh-field-label">{{ labels.groups }}</span>
-      <ul class="group-checks">
-        <li v-for="g in groups" :key="g.id">
-          <label class="group-check">
-            <input type="checkbox" :checked="modelValue.groups.some((x) => x.id === g.id)" @change="toggleGroup(g)" />
-            <span class="group-name">{{ g.name }}</span>
-          </label>
-        </li>
-      </ul>
+      <GroupChecks :groups="groups" :selected-ids="modelValue.groups.map((x) => x.id)" @toggle="toggleGroup" />
     </div>
   </section>
 </template>
@@ -224,27 +219,6 @@ function toggleGroup(g: PolicyGateGroup) {
 
 .user-suggest:hover {
   background: var(--fh-paper-sunk);
-}
-
-.group-checks {
-  list-style: none;
-  margin: var(--fh-space-1) 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--fh-space-1);
-}
-
-.group-check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--fh-space-2);
-  cursor: pointer;
-}
-
-.group-name {
-  font-family: var(--fh-font-mono);
-  font-size: var(--fh-text-mono-sm);
 }
 
 .fh-btn-text.danger {

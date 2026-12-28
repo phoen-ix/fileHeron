@@ -2704,7 +2704,10 @@
     "empty_subtitle": "Erstellen Sie eine, um Empfänger zu ordnen.",
     "see_uploads_label": "Mitglieder sehen die Uploads der anderen",
     "see_uploads_help": "Aus: Den Upload eines Kunden sieht nur die Firma. Ein: Die Kunden in dieser Gruppe sehen auch, was die anderen Kunden der Gruppe an die Firma senden, mit Name und E-Mail-Adresse des Absenders, und können es herunterladen. Gedacht für die Personen eines Kunden; für eine breite Gruppe wie „alle Kunden“ ausgeschaltet lassen.",
-    "see_uploads_flag": "Mitglieder sehen Uploads"
+    "see_uploads_flag": "Mitglieder sehen Uploads",
+    "search_placeholder": "Gruppen nach Name oder Beschreibung suchen …",
+    "count": "{shown} von {total} Gruppen",
+    "no_match": "Keine Gruppe passt zu dieser Suche."
   },
   "admin_group_detail": {
     "members_heading": "Mitglieder ({n})",
@@ -3766,5 +3769,11 @@
     "task_off": "Die geplante Aufgabe encrypt_existing_files ist ausgeschaltet, deshalb werden bereits gespeicherte Dateien nicht verschlüsselt.",
     "task_link": "Geplante Aufgaben",
     "stopped_disabled": "beendet: die Verschlüsselung wurde ausgeschaltet"
+  },
+  "group_pick": {
+    "none_chosen": "Keine Gruppe gewählt.",
+    "search": "{n} Gruppen nach Namen durchsuchen …",
+    "more": "{n} weitere passen. Mehr vom Namen eingeben.",
+    "no_match": "Keine Gruppe mit diesem Namen."
   }
 }

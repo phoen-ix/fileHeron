@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router';
 
 import { activateInvite, listInvites, listUsers, regenerateInvite, resendInvite, revokeInvite } from '@/api/admin';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import GroupChecks from '@/components/admin/GroupChecks.vue';
 import Pager from '@/components/Pager.vue';
 import PasswordStrength from '@/components/PasswordStrength.vue';
 import ModalShell from '@/components/ModalShell.vue';
@@ -295,14 +296,7 @@ onMounted(() => {
       <div v-if="availableGroups.length > 0" class="fh-field">
         <span class="fh-field-label">{{ t('admin_users.invite_groups_label') }}</span>
         <span class="fh-field-help">{{ t('admin_users.invite_groups_help') }}</span>
-        <ul class="group-checks">
-          <li v-for="g in availableGroups" :key="g.id">
-            <label class="group-check">
-              <input type="checkbox" :checked="selectedGroupIds.includes(g.id)" @change="toggleGroup(g.id)" />
-              <span class="group-name">{{ g.name }}</span>
-            </label>
-          </li>
-        </ul>
+        <GroupChecks :groups="availableGroups" :selected-ids="selectedGroupIds" @toggle="(g) => toggleGroup(g.id)" />
       </div>
       <label class="fh-checkbox-row">
         <input v-model="createDirectly" type="checkbox" />
@@ -680,33 +674,12 @@ onMounted(() => {
   margin-top: var(--fh-space-2);
 }
 
-.group-checks {
-  list-style: none;
-  margin: var(--fh-space-1) 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--fh-space-1);
-}
-
-.group-check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--fh-space-2);
-  cursor: pointer;
-}
-
 .fh-checkbox-row {
   display: flex;
   align-items: center;
   gap: var(--fh-space-2);
   cursor: pointer;
   font-size: var(--fh-text-body-sm);
-}
-
-.group-name {
-  font-family: var(--fh-font-mono);
-  font-size: var(--fh-text-mono-sm);
 }
 
 .search {

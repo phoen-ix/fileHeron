@@ -89,6 +89,49 @@ Body is **HTML** (`body_html`); legacy `body_markdown` stays NOT NULL written
 - **`admin_alerts.notify_admins` marks every copy it sends `for_admin: True`**; `file_quarantined` branches on it to name the uploader instead of greeting the admin as the uploader. An admin-authored override of `file_quarantined` still has one body for both audiences.
 - **Admin overrides stay plain by construction** - `richtext.sanitize_html` strips every `style` attribute, so an override can never carry the built-in styling; `_default_body` seeds the editor from the `.txt.j2` deliberately. Don't "fix" it by widening the sanitiser.
 
+### Languages, the two German forms, and what the server words itself
+
+`backend/app/languages.py` is the server's one list of languages (the set is
+`models.user.Locale`). `services/email.py` derives the template directories,
+subject books and date formats from it; `tests/test_languages_one_list.py`
+keeps the two request shapes that still name a field per language in step.
+`docs/adding-a-language.md` is the procedure.
+
+- **A form of address is an overlay, never a locale.** `users.formality`
+  (`formal` / `informal` / NULL = the instance's `branding.informal_default`)
+  sits beside `users.locale`; `languages.message_locale` gives `de` or `de-du`
+  and `languages.chain` the places a text is looked for: `de-du`, `de`, `en`.
+  `templates/email/de-du/` holds only the mails and subjects whose wording
+  differs (the test fails on a file identical to its `de/` twin). A new value
+  in `users.locale` instead would have locked those users out after a Rollback:
+  the previous release reads the column through its own enum.
+- **`render_email` picks the form itself**: the recipient's own, else the
+  instance's - which is also what a person without an account gets. An admin's
+  override of a mail is kept per LANGUAGE and stands for both forms.
+- **A text the code words is a phrase, not a string** (`services/phrases.py`,
+  `templates/email/<language>/phrases.json`). The code that knows the facts
+  does not know the reader - one alert goes to admins of several languages -
+  so it hands over a recipe: `phrases.say(payload, "detail", key, **values)`
+  stores the English wording in the field (for the webhook, an older release,
+  anything that reads the payload as it is) and the recipe under
+  `payload["_phrases"]`. `notification.dispatch` words it for the reader before
+  the bell's row is stored, `render_email` before a mail is rendered. A value
+  may be a recipe, a list of recipes, or `phrases.moment(dt)` for a time in the
+  reader's format. `tests/test_phrases.py` reads every literal key the app
+  hands to `phrases.*` and requires it in the English book.
+- **An ops alert's subject and headline are `ops.<reason>`**, derived in
+  `render_email` (`_ops_headline`) from the reason and the three values a
+  sentence may name (`admin_alerts.HEADLINE_VALUES`); a reason no phrase knows
+  keeps its code. The reason itself is one row ("Kennung"). `page_url` is the
+  notification's own `link_url`, added by `dispatch`. A `server_error` mail's
+  `what` is derived the same way (`_error_what`), for every sender including
+  `scripts/send_ops_alert.py`.
+- **A scheduled task's name and sentence are `task.<name>.title` / `.help`**;
+  `CronSpec` carries no wording. `/api/admin/crons` returns both in the asking
+  admin's language.
+- **The date format follows the language, not the country**: German is
+  `de_DE` in Babel and `de-DE` in the browser ("27.12.2026", "Januar").
+
 ### The mail test-connection gate
 
 **`services/mail_test_gate.py`'s condition is an INTERSECTION**: the stored

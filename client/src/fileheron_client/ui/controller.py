@@ -21,7 +21,7 @@ from typing import Any, Optional
 from .._trace import trace
 from ..api import ApiClient
 from ..config import ClientConfig, update_config
-from ..i18n import set_locale, t
+from ..i18n import FORMAL, set_locale, t
 from ..models import MeResponse
 from . import _messagebox as mb
 from ._async import set_session_expired_handler
@@ -124,11 +124,16 @@ class AppController:
         # language. Failure to persist isn't fatal - the in-memory
         # set_locale call has already taken effect.
         try:
-            set_locale(me.locale or "en")
-            if self._cfg.locale != (me.locale or ""):
+            # "Sie" or "du": the account's own choice, else what the instance
+            # says for everyone who made none (a server before v2.43.0 says
+            # neither, which reads formally).
+            formality = me.formality or str(public_cfg.get("formality_default") or "") or FORMAL
+            set_locale(me.locale or "en", formality)
+            if (self._cfg.locale, self._cfg.formality) != (me.locale or "", formality):
                 self._cfg.locale = me.locale or ""
+                self._cfg.formality = formality
                 try:
-                    update_config(locale=self._cfg.locale)
+                    update_config(locale=self._cfg.locale, formality=formality)
                 except Exception as exc:
                     trace(f"update_config (locale) failed: {exc!r}")
         except Exception as exc:

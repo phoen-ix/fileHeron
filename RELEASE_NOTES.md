@@ -1,3 +1,80 @@
+# file:Heron v2.43.0
+
+**German and languages.** German exists in both forms of address, "Sie" and
+"du", in every page and every mail; no German page or mail carries English
+fragments or internal codes any more; and a language is one entry per part of
+the product.
+
+**Read this before updating: German changes from "du" to "Sie".** Until now
+most pages and every mail said "du", some pages said "Sie". After the update
+an instance addresses everyone as "Sie". One switch under Branding
+("Address people informally", `branding.informal_default`) changes that for
+the whole instance, and each person can choose their own form under Account.
+
+**New**
+
+- **"Sie" or "du".** Both wordings are complete: about 330 page texts and 70
+  mails differ between them. The instance has a default (formal), used for
+  everyone who has not chosen, for mails to people without an account and for
+  the pages visitors see. Account offers **English, Deutsch (Sie), Deutsch
+  (du)**; the choice also decides the wording of the mails that person gets.
+- **Alert mails say what happened.** Subject and headline were the alert's
+  internal code ("Betriebswarnung: av_unhealthy"). They are a sentence in the
+  admin's language ("Der Virenscanner antwortet nicht - Uploads werden nicht
+  geprüft"), the code is one small row, and the button opens the page the alert
+  is about instead of always the System page. A server-error mail's subject
+  says what failed.
+- **Scheduled tasks have names.** The page listed code names
+  (`cleanup_stale_uploads`) with an English sentence. Each task has a name and
+  one sentence in both languages, with the code name small beside it; alerts
+  about a task use the name too.
+- **Adding a language is one entry per part.** The web app, the server and the
+  desktop client each have one list of languages; pickers, date formats and
+  checks are read from it. A language may start partial and falls back to
+  English text by text. `docs/adding-a-language.md` is the procedure, and
+  `scripts/language_report.py <code>` lists what a language still lacks.
+
+**Fixed**
+
+- **English fragments in German mails.** The new-sign-in alert said "Chrome
+  135 on Windows" and "unknown", a download notice "3 files (ZIP)", update
+  notices whole English sentences. Each is worded in the reader's language.
+- **Three security mails showed a code nobody could read** as the "rough
+  source" of a sign-in ("~3fa2c"). The mails about a changed password, two-
+  factor sign-in switched on and a locked account show the address, as the
+  new-device mail always did.
+- **The mail test and the erasure receipt were English for everyone.** Both
+  are written in the language of the admin who asks for them, under the
+  instance's name. The receipt is the document that may end up in front of an
+  authority.
+- **The editor for imprint and privacy opened on the English tab**, whatever
+  the admin's language.
+- **One word for one thing in German:** "Administrator" (not Admin or
+  Administration), "Virenscanner" (not Antivirus or ClamAV, where the product
+  is not meant), "Kunde" and "Kunden" for the client role, "Konto", "Benutzer",
+  "SSO-Anbieter", "in Quarantäne"; one kind of quotation mark; no doubled
+  gender forms.
+
+**Changed defaults**
+
+- **German reads "Sie"** on every instance until an admin switches
+  "Address people informally" on (see above).
+- **German dates are written in numbers:** 27.12.2026, 14:30 on every page
+  (they read "27. Dez. 2026"). In mails: 27.12.2026, 14:30:00.
+- **Alert mails have a new subject** (a sentence instead of a code). A mail
+  filter that matched the old subjects "Betriebswarnung: <code>" or
+  "operations alert: <code>" needs the new wording; the prefix is unchanged.
+- **The Scheduled tasks API returns `title`** beside `description`, both in
+  the language of the admin who asks.
+
+**Upgrading**
+
+- One database migration adds a column to `users` (`formality`); it takes no
+  time.
+- Nothing to do on the host. `docker-compose.yml` is unchanged.
+- The desktop client's German texts and its language picker ship with
+  desktop client 1.8.0.
+
 # file:Heron v2.42.0
 
 **What outsiders see.** The pages a stranger lands on carry your company's

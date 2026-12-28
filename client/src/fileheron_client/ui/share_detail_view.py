@@ -44,7 +44,7 @@ from ._async import run_in_background, run_with_progress, transfer_slot
 from .add_files_dialog import AddFilesDialog
 from .expiry_dialog import ExpiryDialog
 from .limit_dialog import LimitDialog
-from .share_format import file_label, file_pill, public_link_facts, share_state, subject_text
+from .share_format import file_label, file_pill, public_link_facts, server_says, share_state, subject_text
 from .widgets import PillLabel, alive, copy_to_clipboard_with_feedback, human_size
 
 
@@ -151,6 +151,15 @@ class ShareDetailView(ctk.CTkFrame):
         if self._share is None:
             return False
         return self._me.role == "admin" or self._share.created_by_id == self._me.id
+
+    def _server_says(self, flag: str) -> bool:
+        """Whether this viewer may do it, as the SERVER decides (v2.41.0:
+        `viewer_can_change_lifetime`, `viewer_can_end`) - for a client's
+        upload every employee may, and the client who sent it may end it but
+        not move its expiry. An older server sends no flag, and the rule it
+        had is the one this client always applied."""
+        verdict = getattr(self._share, flag, None) if self._share is not None else None
+        return server_says(verdict, self._can_manage())
 
     def _build(self) -> None:
         # Top header with "← Back" + a textual breadcrumb. Sits above
@@ -424,7 +433,6 @@ class ShareDetailView(ctk.CTkFrame):
         return self._share is not None and self._share.created_by_id == self._me.id
 
     def _refresh_action_visibility(self) -> None:
-        manage = self._can_manage()
         active = self._share is not None and self._share.state == "active"
         # Add-files is OWNER-only (uploads reject non-owners, incl. admins) and
         # leads the row when shown.
@@ -433,12 +441,18 @@ class ShareDetailView(ctk.CTkFrame):
             self.add_files_btn.configure(state="normal" if active else "disabled")
         else:
             self.add_files_btn.pack_forget()
-        for btn in (self.edit_expiry_btn, self.edit_limit_btn, self.end_share_btn):
-            if manage:
+        lifetime = self._server_says("viewer_can_change_lifetime")
+        allowed = {
+            self.edit_expiry_btn: lifetime,
+            self.edit_limit_btn: lifetime,
+            self.end_share_btn: self._server_says("viewer_can_end"),
+        }
+        for btn, may in allowed.items():
+            if may:
                 btn.pack(side="left", padx=4)
             else:
                 btn.pack_forget()
-            btn.configure(state="normal" if (manage and active) else "disabled")
+            btn.configure(state="normal" if (may and active) else "disabled")
 
     def _add_files(self) -> None:
         s = self._share

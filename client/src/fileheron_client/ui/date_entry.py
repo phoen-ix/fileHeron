@@ -30,7 +30,11 @@ from typing import Optional
 
 import customtkinter as ctk
 
+from ..i18n import t
+
 _ISO = "%Y-%m-%d"
+# Monday first, as `calendar.Calendar()` lays the weeks out.
+_WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
 class DateEntry(ctk.CTkFrame):
@@ -156,10 +160,14 @@ class DateEntry(ctk.CTkFrame):
     def _render_month(self) -> None:
         for child in self._grid_holder.winfo_children():
             child.destroy()
-        self._header_label.configure(text=self._view.strftime("%B %Y"))
+        # Month and weekday names from the translation files: `strftime("%B")`
+        # and `calendar.weekheader` follow the C locale, which is English.
+        self._header_label.configure(text=f"{t(f'calendar.month.{self._view.month}')} {self._view.year}")
 
-        for col, name in enumerate(calendar.weekheader(2).split()):
-            ctk.CTkLabel(self._grid_holder, text=name, width=30).grid(row=0, column=col, padx=1, pady=1)
+        for col, day_key in enumerate(_WEEKDAYS):
+            ctk.CTkLabel(self._grid_holder, text=t(f"calendar.weekday.{day_key}"), width=30).grid(
+                row=0, column=col, padx=1, pady=1
+            )
 
         for r, week in enumerate(calendar.Calendar().monthdatescalendar(self._view.year, self._view.month), start=1):
             for c, day in enumerate(week):

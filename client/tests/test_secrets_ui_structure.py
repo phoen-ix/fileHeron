@@ -355,7 +355,7 @@ def test_the_tab_exists_only_when_secrets_are_on():
         and isinstance(n.func, ast.Attribute)
         and n.func.attr == "add"
         and n.args
-        and ast.unparse(n.args[0]) == "TAB_SECRETS"
+        and ast.unparse(n.args[0]) == "self._tab[TAB_SECRETS]"
     ]
     assert len(adds) == 1
     parents: dict[ast.AST, ast.AST] = {}

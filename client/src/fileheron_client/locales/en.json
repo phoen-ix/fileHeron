@@ -87,8 +87,6 @@
     "appearance_system": "System",
     "language": "Language",
     "language_auto": "Auto (from account)",
-    "language_en": "English",
-    "language_de": "Deutsch",
     "language_save_failed": "Couldn't save your language preference to the server: {detail}\n\nThe app will keep using {locale} until next launch.",
     "diagnostics": "Diagnostics",
     "diagnostics_switch": "Verbose logging (trace.log + app.log + heartbeats)",
@@ -155,7 +153,8 @@
     "status_err": "Error: {detail}",
     "no_subject": "(no subject)",
     "unknown": "(unknown)",
-    "no_party": "(none)"
+    "no_party": "(none)",
+    "load_more": "Load more"
   },
   "share_detail": {
     "back": "← Back",
@@ -249,12 +248,16 @@
     "err_invalid_time_body": "Use 00-23 for hour and 00-59 for minute.",
     "err_invalid_date_body": "Enter the date as YYYY-MM-DD (for example 2026-12-31), or pick it from the calendar.",
     "folder_not_added": "Folders can't be uploaded from the desktop app - add the files inside them, or upload the folder on the website.",
-    "err_invalid_limit_body":"Download limit must be a positive integer, or blank for unlimited.",
+    "err_invalid_limit_body": "Download limit must be a positive integer, or blank for unlimited.",
     "err_invalid_pl_limit_body": "Download limit must be a positive integer, or blank for unlimited.",
     "public_link_result_note": "Public link created. Copy it below - it's also on the share's detail page.",
     "status_uploading": "Share {short_id} created - uploading {n} file(s)…",
     "status_err": "Error: {detail}",
-    "upload_failed_toast": "Upload failed - {name}: {detail}"
+    "upload_failed_toast": "Upload failed - {name}: {detail}",
+    "kept_label": "How long it is kept",
+    "client_kept_day": "The company keeps your upload for {n} day. After that it is deleted here.",
+    "client_kept_days": "The company keeps your upload for {n} days. After that it is deleted here.",
+    "client_kept_until_ended": "The company keeps your upload until someone there ends it."
   },
   "upload_progress": {
     "title": "Uploading files",
@@ -835,5 +838,68 @@
     "WEBAUTHN_UNKNOWN_CREDENTIAL": "This passkey is not registered for this account.",
     "WEBAUTHN_VERIFY_FAILED": "The passkey could not be verified.",
     "generic": "Something didn't work. Please try again."
+  },
+  "tabs": {
+    "inbox": "Inbox",
+    "outbox": "Outbox",
+    "new_share": "New share",
+    "secrets": "Secrets"
+  },
+  "roles": {
+    "admin": "Administrator",
+    "employee": "Employee",
+    "client": "Client"
+  },
+  "calendar": {
+    "month": {
+      "1": "January",
+      "2": "February",
+      "3": "March",
+      "4": "April",
+      "5": "May",
+      "6": "June",
+      "7": "July",
+      "8": "August",
+      "9": "September",
+      "10": "October",
+      "11": "November",
+      "12": "December"
+    },
+    "weekday": {
+      "mon": "Mo",
+      "tue": "Tu",
+      "wed": "We",
+      "thu": "Th",
+      "fri": "Fr",
+      "sat": "Sa",
+      "sun": "Su"
+    }
+  },
+  "form_errors": {
+    "intro": "Please check:",
+    "reason": {
+      "missing": "is missing",
+      "too_short": "needs at least {n} characters",
+      "too_long": "may have at most {n} characters",
+      "invalid": "is not valid"
+    },
+    "field": {
+      "email": "Email",
+      "password": "Password",
+      "new_password": "New password",
+      "current_password": "Current password",
+      "display_name": "Display name",
+      "token": "Link",
+      "code": "Code",
+      "subject": "Subject",
+      "message": "Message",
+      "totp_code": "Code",
+      "recovery_code": "Recovery code",
+      "label": "Label",
+      "content": "Secret",
+      "passphrase": "Passphrase",
+      "expires_at": "Expiry",
+      "download_limit": "Download limit"
+    }
   }
 }

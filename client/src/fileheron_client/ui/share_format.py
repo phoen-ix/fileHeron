@@ -161,3 +161,33 @@ def party_options(items: Iterable[ShareListItem], box: str) -> dict[str, int]:
             label = f"{name} ({same.index(uid) + 1})"
         options[label] = uid
     return dict(sorted(options.items(), key=lambda kv: kv[0].casefold()))
+
+
+def merge_page(shown: list, fetched: list, page: int) -> list:
+    """The list after one more page arrived: page 1 replaces it, a later page
+    is appended - minus what the list already shows, since a share that
+    arrived meanwhile moved every later one down by a row."""
+    if page <= 1:
+        return list(fetched)
+    have = {item.id for item in shown}
+    return [*shown, *(item for item in fetched if item.id not in have)]
+
+
+def has_more(shown: int, total: int, fetched: int) -> bool:
+    """Whether "Load more" has anything to load: the server counts more than
+    the list shows, and the last request still brought something."""
+    return fetched > 0 and shown < total
+
+
+def server_says(verdict: bool | None, fallback: bool) -> bool:
+    """A permission as the server decides it; `fallback` for a server too old
+    to say (it sends no flag, and the rule it had is the fallback)."""
+    return fallback if verdict is None else bool(verdict)
+
+
+def client_kept_text(days: int) -> str:
+    """What a client reads in place of the expiry fields: how long the company
+    keeps the upload (the admin's setting; 0 = until someone ends it)."""
+    if days <= 0:
+        return t("upload.client_kept_until_ended")
+    return t("upload.client_kept_day" if days == 1 else "upload.client_kept_days", n=days)

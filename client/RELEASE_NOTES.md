@@ -1,3 +1,59 @@
+# Desktop client 1.8.0
+
+**German in both forms of address, a window that starts in your computer's
+language, and lists that reach past their first 200 entries.**
+
+Requires server **v2.6.1 or newer** (unchanged). "Deutsch (du)" and the choice
+between the two forms need server v2.43.0; with an older server German reads
+formally.
+
+---
+
+## Language
+
+- **German says "Sie" or "du".** Settings offers English, Deutsch (Sie) and
+  Deutsch (du). The choice is saved to your account, so the website and the
+  mails you get follow it. Until you choose, the form your administrator set
+  for the instance applies.
+- **The first start uses the language of Windows.** The window opened in
+  English on a German Windows until the first sign-in.
+- **The four tabs, the calendar and the role are translated.** The tabs read
+  "Inbox / Outbox / New share / Secrets" above an otherwise German window, the
+  calendar showed English month and weekday names, and the role was the
+  internal word ("client").
+- The German texts were revised with the website's: "Administrator",
+  "Virenscanner", "Firma", one kind of quotation mark.
+
+## Lists
+
+- **Load more.** Inbox and Outbox showed the newest 200 shares and stopped.
+  The line under the list now has a button that loads the next 200 of the same
+  search and filters.
+
+## Sending as a client
+
+- **A client is told how long the company keeps the upload** in place of the
+  expiry fields. Since server v2.41.0 the company sets that period once and a
+  client's own choice changed nothing. With an older server the fields stay.
+- **Change expiry, Change limit and End share follow the server.** On a
+  client's upload every employee may change them, and the client who sent it
+  may end it but not move its expiry; the app offered the buttons by its own,
+  older rule.
+
+## Messages
+
+- **A refused field is named.** A sign-in with a mistyped address said "the
+  server answered with an unexpected error (HTTP 422)"; it now says which
+  field and why, for example "Please check: Email is not valid". What was typed
+  is never part of the message.
+
+## Not in this release
+
+- A folder dropped on the upload area is still refused; send folders through
+  the website, which keeps their structure. The README says so now.
+
+---
+
 # Desktop client 1.7.0
 
 **Downloads that never overwrite a file, uploads that survive a break and can be

@@ -68,8 +68,12 @@ class ClientConfig:
     enable_diagnostic_logging: bool = False
     # v0.8.0: cached locale code from the last sign-in so the pre-login
     # screen renders in the user's language without a round trip.
-    # Empty = use server's users.locale at sign-in; valid: 'en', 'de'.
+    # Empty = never signed in: the first start uses the computer's language
+    # (i18n.system_locale). Valid codes: i18n.LANGUAGES.
     locale: str = ""
+    # v1.8.0: the form of address last in force ("formal" / "informal"), for
+    # the same reason; empty = formal.
+    formality: str = ""
     # v0.9.6: number of parallel connections for large downloads (segmented
     # HTTP Range). 1 disables segmenting (single stream). Clamped 1..8.
     download_connections: int = 4

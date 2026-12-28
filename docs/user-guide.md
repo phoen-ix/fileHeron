@@ -248,7 +248,7 @@ request expires at its time and you are told.
 
 A single scrollable page (left quick-nav with scroll-spy):
 
-- **Profile** - display name + UI language (EN/DE), save instantly.
+- **Profile** - display name and language, saved at once. The languages are English, **Deutsch (Sie)** and **Deutsch (du)**: German comes in both forms of address, and your choice also decides how the mails you get are worded. Until you choose, the form your administrator set applies.
 - **Default landing page** - where you go after login.
 - **Password** - checked against HaveIBeenPwned (k-anonymity, no plaintext sent).
 - **Sessions** - every active session (browser + last-seen IP, 24-h timestamps); revoke any. Per-user cap (default 10): an 11th sign-in evicts your oldest and notifies you.

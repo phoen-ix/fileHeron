@@ -28,13 +28,18 @@ import pytest
 from jinja2 import TemplateNotFound, nodes
 from jinja2.meta import find_undeclared_variables
 
+from app import languages
 from app.services import email as email_svc
 from app.services import email_placeholders as ep
 from app.services import mail_log
 from app.utils.timeutil import utc_now
 
 _ROOT = email_svc._TEMPLATE_ROOT
-_LOCALES = sorted(email_svc._LOCALE_CODES)  # Locale-derived, not a literal
+# Every COMPLETE language (languages.py), not a literal. A language still being
+# added is marked `complete=False`: its missing mails fall through to English
+# (email.render walks `languages.chain`), and `scripts/language_report.py`
+# lists what it still lacks instead of this file failing for each one.
+_LOCALES = sorted(code for code, lang in languages.LANGUAGES.items() if lang.complete)
 _KINDS = ("txt", "html")
 _APP_URL = "https://mail.test"
 _APP_NAME = "fileHeron"
@@ -150,7 +155,7 @@ _LEAK = re.compile(r"\{\{|\{%|\bUndefined\b|No caller defined")
 def test_the_matrix_is_not_empty():
     """If any of these hits zero, every assertion in this file is void."""
     assert len(SLUGS) >= 26, SLUGS
-    assert set(_LOCALES) == {"en", "de"}, _LOCALES
+    assert {"en", "de"} <= set(_LOCALES), _LOCALES
     assert len(_ALL) == len(SLUGS) * len(_LOCALES)
     assert _LAYOUT_BLOCKS, "the layout parse found no blocks - the scan reads nothing"
 

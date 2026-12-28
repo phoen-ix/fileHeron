@@ -50,8 +50,69 @@ class ApiError(Exception):
         """
         from ..i18n import has, t
 
+        if self.code == FIELD_ERRORS:
+            return _field_problems_text(self.details.get("fields") or [])
         key = f"errors.{self.code}"
         return t(key, status=self.status_code) if has(key) else (self.message or self.code)
+
+
+# A request the server refused for its SHAPE (FastAPI's own 422): which fields,
+# and what is wrong with each. The client's own code - the server sends none.
+FIELD_ERRORS = "FIELD_ERRORS"
+_NOT_A_FIELD = {"body", "query", "path", "header", "cookie"}
+_REASONS = {
+    "missing": "missing",
+    "string_too_short": "too_short",
+    "too_short": "too_short",
+    "string_too_long": "too_long",
+    "too_long": "too_long",
+}
+
+
+def field_problems(detail: Any) -> list[dict[str, Any]]:
+    """The fields a 422's `detail` names, as `{field, reason, n?}`.
+
+    Each entry also echoes the refused value in `input` and inside `msg` - a
+    password included - so only `loc`, `type` and the numeric limit are read."""
+    problems: list[dict[str, Any]] = []
+    if not isinstance(detail, list):
+        return problems
+    for entry in detail:
+        if not isinstance(entry, dict):
+            continue
+        loc = entry.get("loc")
+        names = [x for x in loc if isinstance(x, str) and x not in _NOT_A_FIELD] if isinstance(loc, list) else []
+        if not names or any(p["field"] == names[-1] for p in problems):
+            continue
+        reason = _REASONS.get(str(entry.get("type")), "invalid")
+        problem: dict[str, Any] = {"field": names[-1], "reason": reason}
+        ctx = entry.get("ctx")
+        limit = (
+            ctx.get({"too_short": "min_length", "too_long": "max_length"}.get(reason, ""))
+            if isinstance(ctx, dict)
+            else None
+        )
+        if isinstance(limit, int):
+            problem["n"] = limit
+        problems.append(problem)
+    return problems
+
+
+def _field_problems_text(fields: list[dict[str, Any]]) -> str:
+    """ "Please check: Email is not valid; Password needs at least 12 characters"."""
+    from ..i18n import has, t
+
+    parts: list[str] = []
+    for problem in fields:
+        name = str(problem.get("field") or "")
+        label = t(f"form_errors.field.{name}") if has(f"form_errors.field.{name}") else name.replace("_", " ")
+        reason = str(problem.get("reason") or "invalid")
+        if "n" not in problem and reason in ("too_short", "too_long"):
+            reason = "invalid"
+        parts.append(f"{label} {t(f'form_errors.reason.{reason}', n=problem.get('n', ''))}")
+    if not parts:
+        return t("errors.HTTP_ERROR", status=422)
+    return f"{t('form_errors.intro')} {'; '.join(parts)}"
 
 
 class SessionExpiredError(ApiError):
@@ -79,6 +140,13 @@ def _envelope_from_response(resp: httpx.Response) -> ApiError:
         # 502 page, or FastAPI's 422 `{"detail": [...]}`, which also echoes the
         # value it refused - a passphrase included. Both used to be shown raw
         # (audit 2026-12, C1-10); the code picks a localized text instead.
+        if resp.status_code == 422:
+            # ... but WHICH field, and why, is for a person: a sign-in with a
+            # mistyped address said only "the server answered with an
+            # unexpected error" (promotion analysis F-019).
+            fields = field_problems(body.get("detail"))
+            if fields:
+                return ApiError(status_code=422, code=FIELD_ERRORS, message="HTTP 422", details={"fields": fields})
         code = "SERVER_UNAVAILABLE" if resp.status_code in (502, 503, 504) else "HTTP_ERROR"
         return ApiError(status_code=resp.status_code, code=code, message=f"HTTP {resp.status_code}")
     return ApiError(

@@ -15,7 +15,9 @@ import customtkinter as ctk
 from .. import __version__
 from ..api import ApiClient
 from ..config import load_config, update_config
-from ..i18n import set_locale, t
+from ..i18n import choices as language_choices
+from ..i18n import current as current_language
+from ..i18n import role_label, set_locale, t
 from ..models import MeResponse
 from ._async import run_in_background
 from .app import set_appearance_mode
@@ -46,15 +48,6 @@ class SettingsOverlay(ctk.CTkFrame):
         self._esc_targets: list = []
         self._build()
 
-    # Map for the Language picker: display label → server-side
-    # locale code. "Auto" passes the user's existing users.locale
-    # through; the SPA's equivalent dropdown uses the same shape.
-    _LOCALE_LABELS = (
-        ("settings.language_auto", ""),
-        ("settings.language_en", "en"),
-        ("settings.language_de", "de"),
-    )
-
     def _build(self) -> None:
         card = ctk.CTkFrame(self, fg_color=("gray92", "gray16"), corner_radius=12)
         card.place(relx=0.5, rely=0.5, anchor="center")
@@ -71,7 +64,7 @@ class SettingsOverlay(ctk.CTkFrame):
         rows = [
             (t("settings.row_server"), self._api.server_url),
             (t("settings.row_account"), f"{self._me.display_name}  ({self._me.email})"),
-            (t("settings.row_role"), self._me.role),
+            (t("settings.row_role"), role_label(self._me.role)),
             (t("settings.row_version"), __version__),
         ]
         base = 1
@@ -154,15 +147,28 @@ class SettingsOverlay(ctk.CTkFrame):
             padx=(0, 12),
             pady=(12, 4),
         )
-        self._lang_label_to_code = {t(k): v for (k, v) in self._LOCALE_LABELS}
-        self._lang_code_to_label = {v: k for (k, v) in self._lang_label_to_code.items()}
+        # The picker's entries, label -> (locale, formality): "Auto" keeps
+        # what the account says, then one entry per language of the client
+        # (i18n.LANGUAGES) - two where a language has two forms of address,
+        # "Deutsch (Sie)" and "Deutsch (du)".
+        self._lang_choices: dict[str, tuple[str, str | None]] = {t("settings.language_auto"): ("", None)}
+        for label, code, formality in language_choices():
+            self._lang_choices[label] = (code, formality)
         current_code = (self._me.locale or "").lower()
-        current_label = self._lang_code_to_label.get(current_code, t("settings.language_auto"))
+        in_force = current_language()[1]
+        current_label = next(
+            (
+                label
+                for label, (code, formality) in self._lang_choices.items()
+                if code == current_code and formality in (None, in_force)
+            ),
+            t("settings.language_auto"),
+        )
         self._lang_var = ctk.StringVar(value=current_label)
         lang_menu = ctk.CTkOptionMenu(
             outer,
             variable=self._lang_var,
-            values=list(self._lang_label_to_code.keys()),
+            values=list(self._lang_choices.keys()),
             command=self._on_language,
             width=200,
         )
@@ -326,9 +332,14 @@ class SettingsOverlay(ctk.CTkFrame):
         is unreachable."""
         from .. import api as api_pkg
 
-        code = self._lang_label_to_code.get(label, "")
+        code, formality = self._lang_choices.get(label, ("", None))
         applied = code or (self._me.locale or "en")
-        set_locale(applied)
+        set_locale(applied, formality)
+        # The next start opens in this language before anyone has signed in.
+        try:
+            update_config(locale=applied, formality=current_language()[1])
+        except Exception:
+            pass  # the choice still applies to this run
         self._status_var.set("")
         api = self._api
 
@@ -337,7 +348,8 @@ class SettingsOverlay(ctk.CTkFrame):
         # server was unreachable - and the structural guard that exists for
         # exactly this only knew the two call names it was written for.
         def _save():
-            return api_pkg.patch_locale(api, applied)
+            # A language with one form leaves the stored form of address alone.
+            return api_pkg.patch_locale(api, applied, formality)
 
         def _done(updated) -> None:
             self._me = updated

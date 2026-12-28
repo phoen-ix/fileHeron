@@ -367,9 +367,15 @@ def test_a_422_without_an_envelope_shows_localized_text_not_the_body(german):
     )
     err = client_mod._envelope_from_response(resp)
     shown = err.localized()
-    assert err.code == "HTTP_ERROR"
-    assert shown == i18n.t("errors.HTTP_ERROR", status=422)
-    assert "422" in shown and "hunter2" not in shown and "detail" not in shown
+    # Since v1.8.0 the field is named (which one, and why) - still without a
+    # word of what was typed.
+    assert err.code == client_mod.FIELD_ERRORS
+    assert shown == "Bitte prüfen: Passphrase ist ungültig"
+    assert "hunter2" not in shown and "detail" not in shown and "hunter2" not in repr(err)
+    # A 422 naming no field keeps the generic sentence.
+    bare = client_mod._envelope_from_response(httpx.Response(422, json={"detail": "hunter2"}))
+    assert bare.code == "HTTP_ERROR"
+    assert bare.localized() == i18n.t("errors.HTTP_ERROR", status=422) and "hunter2" not in bare.localized()
 
 
 def test_a_proxy_page_reads_as_server_unavailable(german):

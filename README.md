@@ -183,7 +183,7 @@ admin mail log keeps a masked copy. Full operator walkthrough: [First install](d
   - **maintenance mode + drain-before-update**, **config backup/restore**
   - a runtime **settings registry** (knobs tunable live) and admin-tunable **cron schedules**
   - dated backups + optional `restic`, and continuously-drilled restore
-- **i18n** EN + DE everywhere; **24-hour timestamps** in an admin-set IANA timezone across UI and email. Pluggable storage: local bind-mount (default) or any **S3-compatible** store.
+- **i18n** English and German everywhere, German in both forms of address ("Sie" / "du": an instance default, and each person's own choice); a further language is one entry per part ([adding a language](docs/adding-a-language.md)); **24-hour timestamps** in an admin-set IANA timezone across UI and email. Pluggable storage: local bind-mount (default) or any **S3-compatible** store.
 
 ## Documentation
 
@@ -211,7 +211,8 @@ Everything a signed-in user does, page by page: [User guide](docs/user-guide.md)
 - **[In-browser preview](docs/user-guide.md#in-browser-preview)** - PDFs, images and text from a strict allowlist, without spending the download budget.
 - **[Share approval](docs/user-guide.md#share-approval-four-eyes)** - the optional four-eyes check before a share is delivered.
 - **[Secrets](docs/user-guide.md#secrets-secrets)** - send or request a password or short text that is destroyed after its view limit or expiry.
-- **[Account page](docs/user-guide.md#account-page-account)** - profile and language, password, sessions, 2FA, passkeys, SSO, email address, notifications, API tokens.
+- **[Kurzanleitung für Kunden](docs/client-guide.de.md)** - one page in German for a company to hand to its clients.
+- **[Account page](docs/user-guide.md#account-page-account)** - profile and language (English, German as "Sie" or "du"), password, sessions, 2FA, passkeys, SSO, email address, notifications, API tokens.
 
 ## Administration
 

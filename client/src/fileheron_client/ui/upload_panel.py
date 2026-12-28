@@ -20,6 +20,7 @@ from ..i18n import t
 from ..models import MeResponse, ShareResponse
 from .date_entry import DateEntry
 from .recipient_picker import RecipientPickerWidget
+from .share_format import client_kept_text
 from .upload_progress_view import UploadProgressView
 from .widgets import alive, human_size
 
@@ -43,6 +44,9 @@ class UploadPanel(ctk.CTkFrame):
         # Clients submit to the whole company - no recipient picker, kind=inbound.
         # Staff pick recipients and send outbound. Mirrors the web SPA.
         self._is_client = me.role == "client"
+        # A client is not asked how long the upload is kept: the company sets
+        # that once (server v2.41.0), and the form's fields changed nothing.
+        self._client_kept_days = me.client_upload_retention_days if self._is_client else None
         # Policy from /me, like the web app's ShareCreate: an account the
         # public-link policy excludes used to be offered the checkbox anyway
         # and learn of the refusal as 403 PUBLIC_LINK_NOT_ALLOWED after
@@ -156,7 +160,13 @@ class UploadPanel(ctk.CTkFrame):
 
         right_col = ctk.CTkFrame(two_col, fg_color="transparent")
         right_col.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
-        self._build_expiry_section(right_col)
+        if self._client_kept_days is not None:
+            self._build_client_kept_note(right_col)
+            # The fields still exist, unshown, so everything that reads them
+            # keeps working; the server takes the company's period regardless.
+            self._build_expiry_section(ctk.CTkFrame(right_col))
+        else:
+            self._build_expiry_section(right_col)
 
         # Public link - one compact inline row instead of a boxed
         # 4-row sub-form. Saves ~110 px of vertical space.
@@ -193,6 +203,15 @@ class UploadPanel(ctk.CTkFrame):
         )
         self._empty_label.bind("<Button-1>", lambda _e: self._on_add())
         self._empty_label.pack(pady=12)
+
+    def _build_client_kept_note(self, parent) -> None:
+        text = client_kept_text(self._client_kept_days or 0)
+        ctk.CTkLabel(parent, text=t("upload.kept_label"), anchor="w").pack(fill="x")
+        box = ctk.CTkFrame(parent, border_width=1, fg_color="transparent")
+        box.pack(fill="x")
+        ctk.CTkLabel(box, text=text, anchor="w", text_color="gray", wraplength=320, justify="left").pack(
+            fill="x", padx=6, pady=6
+        )
 
     def _build_expiry_section(self, parent) -> None:
         ctk.CTkLabel(parent, text=t("upload.expires_label"), anchor="w").pack(fill="x")

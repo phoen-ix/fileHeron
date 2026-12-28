@@ -38,6 +38,14 @@ class MeResponse(_Base):
     display_name: str
     role: str
     locale: str
+    # "formal" / "informal" where the language has two forms of address
+    # (German "Sie" / "du"); None = the instance's default. Server v2.43.0.
+    formality: Optional[str] = None
+    # How long the company keeps a client's upload, in days (0 = until someone
+    # ends it): the admin's setting, which a client's upload takes whatever
+    # the form sends. None = a server before v2.41.0, which still honours the
+    # form's own expiry.
+    client_upload_retention_days: Optional[int] = None
     quota_bytes: Optional[int] = None
     requires_2fa: bool = False
     can_create_public_link: bool = True
@@ -155,6 +163,10 @@ class ShareResponse(_Base):
     # state, only meaningful when `download_limit` is set.
     download_limit: Optional[int] = None
     downloads_remaining: Optional[int] = None
+    # Who may move the expiry or the limit, and who may end the share, as the
+    # server decides (v2.41.0). None = an older server, which sent neither.
+    viewer_can_change_lifetime: Optional[bool] = None
+    viewer_can_end: Optional[bool] = None
     # v0.5.3: present only on the response to POST /api/shares when
     # the request body included ``public_link``. Pydantic would
     # silently drop the server's field if we didn't declare it,

@@ -12,6 +12,24 @@ until *Show* and is dropped from the window when you leave it.
 Windows-first. Linux + macOS source-runs the same; only the
 release-build pipeline is Windows-only for now.
 
+**Languages:** English and German, German in both forms of address
+("Deutsch (Sie)" / "Deutsch (du)", chosen in Settings and saved to the account).
+The first start uses the language of Windows. The client's languages are one
+list in `src/fileheron_client/i18n.py`; adding one is described in
+[`docs/adding-a-language.md`](../docs/adding-a-language.md).
+
+**What the website does and this app does not:**
+
+- **Folders.** A folder dropped on the upload area is refused; the app sends
+  single files. Send a folder through the website, which keeps its structure.
+  (A folder share you *receive* is saved with its folders.)
+- **Two-factor set-up and passkeys.** Both are set up on the website. An
+  account that signs in with a passkey uses an API token here.
+- **Admin pages.** There are none; the app is for sending and receiving.
+
+Inbox and Outbox load 200 shares at a time; **Load more** under the list
+fetches the next 200 of the same search and filters.
+
 ## Install (end users)
 
 Grab the latest `fileheron-client.exe` from the
@@ -81,7 +99,7 @@ python3 -m venv .venv
 . .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install --require-hashes --no-deps -r requirements-dev.lock
 pip install --no-deps -e .
-pytest                        # 399 tests across 40 files (no GUI, no network), gated at 25% coverage
+pytest                        # the whole suite: no GUI, no network, gated at 25% coverage
 pytest tests/test_tus.py --no-cov   # a few files: without the coverage gate
 python -m fileheron_client    # launches the GUI against the server URL the config dialog asks for
 ```

@@ -18,7 +18,7 @@ import customtkinter as ctk
 
 from .. import api as api_pkg
 from ..api import ApiClient
-from ..i18n import t
+from ..i18n import role_label, t
 from ..models import GroupItem
 from ._async import run_in_background
 from .widgets import alive
@@ -157,7 +157,7 @@ class _InlineUserSearch(_InlineMultiSelectPanel):
         def _done(resp):
             if mine != self._seq or not alive(self):
                 return
-            rows = [(u.user_id, f"{u.display_name}  ·  {u.email}  ·  {u.role}") for u in resp.items]
+            rows = [(u.user_id, f"{u.display_name}  ·  {u.email}  ·  {role_label(u.role)}") for u in resp.items]
             self._populate(rows)
             if not rows:
                 self.empty_var.set(t("common.no_matches") if q else t("recipient_picker.no_users"))

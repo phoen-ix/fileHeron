@@ -105,6 +105,11 @@ Notifications** (off / email / in-app / both) - one row each, grouped as below. 
 be changed there, never by a one-tap unsubscribe from a mail. Repeats are limited:
 at most one alert per type per hour while a condition lasts.
 
+An alert mail's subject and headline say what happened, in the language of the admin
+who gets it ("Der Virenscanner antwortet nicht - Uploads werden nicht geprüft"); the
+alert's internal name is one small row ("Kennung"), and the button opens the page the
+alert is about.
+
 | Group | Alert | Default |
 |---|---|---|
 | Antivirus | An upload could not be scanned (ClamAV answered an error, or the scan crashed; the file stays "Scanning" and is retried hourly) | email + bell |
@@ -137,8 +142,10 @@ pruned by retention.
 
 ## Scheduled tasks (`/admin/scheduled-tasks`)
 
-Every background cron with its live status; set each to *every N minutes* or *daily at
-HH:MM* (site timezone) or disable it, and **Run now** on demand. Defaults reproduce the
+Every background task with its live status; set each to *every N minutes* or *daily at
+HH:MM* (site timezone) or disable it, and **Run now** on demand. A row shows the task's
+name and what it does, in your language, with its code name small beside it - the code
+name is what a log line and an alert's detail row call the task. Defaults reproduce the
 historical cadence. On the *Testing* release channel the release check runs at least every
 60 minutes unless it is disabled; its row notes that. See [ARQ workers + cron](developer-guide.md#arq-workers--cron).
 
@@ -238,7 +245,7 @@ always pass.
 | Email templates | `/admin/settings/email-templates` | Per-(template, language) subject/body overrides in a **ProseMirror HTML** editor; placeholders, live preview, test-send, reset-to-default. Auth-link templates can't drop their required link. |
 | Share approval | `/admin/settings/share-approval` | The four-eyes workflow (who approves, which shares, content review, self-approval). **Approvers are employees and admins only**: the list of additional approvers offers no client, a client in a listed group never approves, and saving a client on the list is refused. |
 | Email-change policy | `/admin/settings/email-change` (the *Email change* tab of **Sign-in policies**) | Whether users may change their own sign-in email and the verification mode (`immediate` / `verify_new` / `verify_both`) + what happens to an OIDC binding on change. |
-| Branding & legal | `/admin/settings/branding` · `/admin/settings/legal` | Two tabs. Branding: logo (magic-byte-validated; per-surface toggles), optional logo link, application name. The pages outsiders see (a public link, a public secret) carry that name at the top and a small "powered by file:Heron" link at the foot, which a switch here turns off. Legal pages: the imprint/privacy pages (per-language ProseMirror, nh3-sanitised). |
+| Branding & legal | `/admin/settings/branding` · `/admin/settings/legal` | Two tabs. Branding: logo (magic-byte-validated; per-surface toggles), optional logo link, application name. The pages outsiders see (a public link, a public secret) carry that name at the top and a small "powered by file:Heron" link at the foot, which a switch here turns off. **Address people informally** decides how German addresses everyone who has not chosen a form under Account, people without an account and visitors: off is "Sie", on is "du" (English has one form). Legal pages: the imprint/privacy pages (per-language ProseMirror, nh3-sanitised). |
 | Site | `/admin/settings/general` | Site URL (overrides `APP_URL` for links) + IANA timezone (drives 24-h timestamps). A section of **General**, not its own route. |
 | Quarantine alerts / Home / MOTD | the Quarantine page's *Alerts & scanner* tab (`/admin/settings/quarantine`), and sections of `/admin/settings/general` | Single-knob toggles. Home page and MOTD are sections of **General**. The start page (`/`) is **off** unless you switch it on; off, people land on Received after signing in. Admins are told of a quarantined file unless you switch that off. |
 | Sign-in policies | `/admin/settings/sign-in` | Account lockout, per-address sign-in/registration limits, the HIBP breach check; *Email change* is its second tab. |

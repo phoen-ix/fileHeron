@@ -11,17 +11,22 @@ from ..models import MeResponse
 from .client import ApiClient
 
 
-def patch_locale(api: ApiClient, locale: str) -> MeResponse:
-    """PATCH ``/api/account/locale`` body ``{locale: "en"|"de"}``.
+def patch_locale(api: ApiClient, locale: str, formality: str | None = None) -> MeResponse:
+    """PATCH ``/api/account/locale`` body ``{locale, formality?}``.
 
-    Backend persists to ``users.locale``; subsequent ``/me`` calls
-    return the new value. Returns the updated MeResponse so the
-    caller can refresh in-memory state without a second round trip.
+    Backend persists to ``users.locale`` (and ``users.formality`` when a form
+    of address is sent - "formal" / "informal"; leaving it out keeps the
+    stored one); subsequent ``/me`` calls return the new values. Returns the
+    updated MeResponse so the caller can refresh in-memory state without a
+    second round trip. A server before v2.43.0 ignores ``formality``.
     """
+    body: dict[str, str] = {"locale": locale}
+    if formality is not None:
+        body["formality"] = formality
     out = api.request_or_raise(
         "PATCH",
         "/api/account/locale",
-        json={"locale": locale},
+        json=body,
     )
     return MeResponse.model_validate(out)
 

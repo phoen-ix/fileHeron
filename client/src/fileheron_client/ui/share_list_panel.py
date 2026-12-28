@@ -27,7 +27,7 @@ from ..models import MeResponse, ShareListItem
 from ._async import run_in_background
 from .row_pool import RowPool
 from .share_detail_view import ShareDetailView
-from .share_format import STATE_FILTERS, list_cells, party_options, share_state
+from .share_format import STATE_FILTERS, has_more, list_cells, merge_page, party_options, share_state
 from .widgets import PillLabel
 
 # Column-header i18n keys + grid weights. Resolved at build time so
@@ -42,6 +42,8 @@ _COL_KEYS = (
     "share_list.col_state",
 )
 _COL_WEIGHTS = (4, 3, 1, 1, 2, 2, 1)
+# How many shares one request asks for; "Load more" asks for the next that many.
+_PAGE_SIZE = 200
 
 
 # v0.7.2: sort options match the SPA's GET /api/shares ?sort= values.
@@ -190,8 +192,16 @@ class ShareListPanel(ctk.CTkFrame):
             self._scroll.grid_columnconfigure(col_idx, weight=weight, uniform="cols")
         self._row_pool = RowPool(lambda r: _ShareRow(self._scroll, r, self._drill_in))
 
+        footer = ctk.CTkFrame(self._list_frame, fg_color="transparent")
+        footer.pack(fill="x", padx=8, pady=(0, 8))
         self.status_var = ctk.StringVar(value="")
-        ctk.CTkLabel(self._list_frame, textvariable=self.status_var, anchor="w").pack(fill="x", padx=8, pady=(0, 8))
+        ctk.CTkLabel(footer, textvariable=self.status_var, anchor="w").pack(side="left")
+        # Shown only while the server has more than the list does: the list
+        # stopped at its first 200 entries with no way to the older ones.
+        self._more_btn = ctk.CTkButton(footer, text=t("share_list.load_more"), width=140, command=self._load_more)
+        # The query the rows on screen answer, and how far into it they reach.
+        self._query: Optional[dict] = None
+        self._page = 1
 
     def _toggle_direction(self) -> None:
         self._direction = "asc" if self._direction == "desc" else "desc"
@@ -231,31 +241,47 @@ class ShareListPanel(ctk.CTkFrame):
         # depending on which box we're showing.
         sender_user_id: Optional[int] = party_id if self._box == "inbox" else None
         recipient_user_id: Optional[int] = party_id if self._box == "outbox" else None
+        self._load(
+            {
+                "box": self._box,
+                "q": q,
+                "states": states,
+                "sort": sort_value,
+                "direction": self._direction,
+                "sender_user_id": sender_user_id,
+                "recipient_user_id": recipient_user_id,
+            },
+            page=1,
+        )
+
+    def _load_more(self) -> None:
+        """The next page of the SAME query the rows on screen answer - not of
+        whatever the filters read by now."""
+        if self._query is not None:
+            self._load(self._query, page=self._page + 1)
+
+    def _load(self, query: dict, *, page: int) -> None:
         self.status_var.set(t("common.loading"))
+        self._more_btn.configure(state="disabled")
         self._load_seq += 1
         mine = self._load_seq
 
         def _fetch():
-            return api_pkg.list_shares(
-                self._api,
-                box=self._box,
-                q=q,
-                states=states,
-                page=1,
-                page_size=200,
-                sort=sort_value,
-                direction=self._direction,
-                sender_user_id=sender_user_id,
-                recipient_user_id=recipient_user_id,
-            )
+            return api_pkg.list_shares(self._api, page=page, page_size=_PAGE_SIZE, **query)
 
         def _done(resp):
             if mine != self._load_seq:
-                return  # superseded by a newer refresh()
-            self._items = resp.items
+                return  # superseded by a newer load
+            self._items = merge_page(self._items, resp.items, page)
+            self._query, self._page = query, page
             self.status_var.set(
-                t("share_list.status_count", shown=len(resp.items), total=resp.total),
+                t("share_list.status_count", shown=len(self._items), total=resp.total),
             )
+            self._more_btn.configure(state="normal")
+            if has_more(len(self._items), resp.total, len(resp.items)):
+                self._more_btn.pack(side="right")
+            else:
+                self._more_btn.pack_forget()
             self._rebuild_party_options()
             # v0.6.2: skip re-grid while drilled in. The list frame is
             # pack_forgot during drill-in, so a render() during that
@@ -268,6 +294,7 @@ class ShareListPanel(ctk.CTkFrame):
         def _failed(exc):
             if mine != self._load_seq:
                 return
+            self._more_btn.configure(state="normal")
             msg = exc.localized() if hasattr(exc, "localized") else str(exc)
             self.status_var.set(t("share_list.status_err", detail=msg))
 

@@ -41,7 +41,7 @@ from pathlib import Path
 from fileheron_client._trace import enable_diagnostic_logging, report, trace, write_crash
 from fileheron_client._trace import init as init_trace
 from fileheron_client.config import load_config, log_dir
-from fileheron_client.i18n import set_locale
+from fileheron_client.i18n import set_locale, system_locale
 from fileheron_client.ui._async import init_async
 from fileheron_client.ui.app import build_root
 from fileheron_client.ui.controller import AppController
@@ -194,8 +194,10 @@ def main(argv: list[str] | None = None) -> int:
 
     # v0.8.0: apply the cached locale (from the previous sign-in) so the
     # login window already renders in the user's language. Updated below
-    # in _on_signin once we have the server-side users.locale.
-    set_locale(cfg.locale or "en")
+    # in _on_signin once we have the server-side users.locale. Before the very
+    # first sign-in there is nothing cached: start in the computer's language
+    # (the window opened in English on a German Windows).
+    set_locale(cfg.locale or system_locale(), cfg.formality or None)
 
     # Layer 2 (gated on cfg.enable_diagnostic_logging, default OFF):
     # trace.log breadcrumbs + app.log + heartbeat polling.

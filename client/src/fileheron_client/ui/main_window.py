@@ -16,7 +16,7 @@ from typing import Callable, Optional
 import customtkinter as ctk
 
 from ..api import ApiClient
-from ..i18n import t
+from ..i18n import role_label, t
 from ..models import MeResponse
 from .app import reassert_visible
 from .secrets_panel import SecretsPanel
@@ -27,15 +27,16 @@ from .upload_panel import UploadPanel
 from .upload_worker import stop_all_uploads
 from .widgets import Toast
 
-# Tab keys - the lookup keys CTk uses for tab switching and that
-# ``_on_tab_changed`` matches against. The displayed label is the same
-# string for now (localised labels would require remapping the segmented
-# button text without changing the lookup key).
-TAB_INBOX = "Inbox"
-TAB_OUTBOX = "Outbox"
-TAB_NEW_SHARE = "New share"
+# The four tabs. CTk uses one string as a tab's lookup key AND as its label,
+# so the key a window uses is the label in the language it was built in
+# (`MainWindow._tab`) - the tabs read "Inbox / Outbox / New share / Secrets"
+# above an otherwise German window. These are the tabs' own names: the
+# translation key under `tabs.`.
+TAB_INBOX = "inbox"
+TAB_OUTBOX = "outbox"
+TAB_NEW_SHARE = "new_share"
 # Present only when the server has secrets switched on (/me secrets_enabled).
-TAB_SECRETS = "Secrets"
+TAB_SECRETS = "secrets"
 
 
 class MainWindow:
@@ -65,7 +66,7 @@ class MainWindow:
         # _load_branding_logo; refs held to survive Tk image GC.
         self._logo_label: Optional[ctk.CTkLabel] = None
         self._logo_image: Optional[tk.PhotoImage] = None
-        root.title(t("app.title_template", name=me.display_name, role=me.role, version=self._version))
+        root.title(t("app.title_template", name=me.display_name, role=role_label(me.role), version=self._version))
         # v0.4.27: removed the tk.Menu menu bar. On Windows the menu
         # bar strip is a Win32 control that ignores DWM dark-mode and
         # stayed light below the (now dark) title bar - broke the
@@ -99,9 +100,12 @@ class MainWindow:
         # the drilled-in detail view can reach it via the flash callback.
         self._toast = Toast(self._app_root)
 
-        inbox_tab = self.tabs.add(TAB_INBOX)
-        outbox_tab = self.tabs.add(TAB_OUTBOX)
-        upload_tab = self.tabs.add(TAB_NEW_SHARE)
+        # Fixed for this window's life: a language change in Settings applies
+        # to what is opened next, and the tabs keep the keys they were added by.
+        self._tab = {name: t(f"tabs.{name}") for name in (TAB_INBOX, TAB_OUTBOX, TAB_NEW_SHARE, TAB_SECRETS)}
+        inbox_tab = self.tabs.add(self._tab[TAB_INBOX])
+        outbox_tab = self.tabs.add(self._tab[TAB_OUTBOX])
+        upload_tab = self.tabs.add(self._tab[TAB_NEW_SHARE])
 
         self.inbox = ShareListPanel(
             inbox_tab,
@@ -138,7 +142,7 @@ class MainWindow:
         # rather than offering routes the server lacks.
         self.secrets: Optional[SecretsPanel] = None
         if self._me.secrets_enabled:
-            secrets_tab = self.tabs.add(TAB_SECRETS)
+            secrets_tab = self.tabs.add(self._tab[TAB_SECRETS])
             self.secrets = SecretsPanel(
                 secrets_tab,
                 self._app_root,
@@ -176,11 +180,11 @@ class MainWindow:
             pass
 
     def _on_tab_changed(self, name: str) -> None:
-        if name == TAB_INBOX:
+        if name == self._tab[TAB_INBOX]:
             self.inbox.refresh()
-        elif name == TAB_OUTBOX:
+        elif name == self._tab[TAB_OUTBOX]:
             self.outbox.refresh()
-        elif name == TAB_SECRETS and self.secrets is not None:
+        elif name == self._tab[TAB_SECRETS] and self.secrets is not None:
             self.secrets.refresh()
 
     def _go_to_outbox(self) -> None:
@@ -188,7 +192,7 @@ class MainWindow:
         view's 'View in Outbox' action. Uses the public CTkTabview.set (not the
         wrapped _segmented_button command); .set doesn't fire that wrapped
         auto-refresh callback, so refresh explicitly."""
-        self.tabs.set(TAB_OUTBOX)
+        self.tabs.set(self._tab[TAB_OUTBOX])
         self.outbox.refresh()
 
     def _open_settings(self) -> None:

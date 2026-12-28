@@ -816,7 +816,7 @@ def test_states_read_in_the_users_language(german):
     uploading = _file("x.bin").model_copy(update={"state": "uploading"})
     assert file_pill(uploading) == ("Wird hochgeladen", "warn")
     assert file_pill(_file("x.bin").model_copy(update={"state": "ready_unscanned"}))[0] == "Wird geprüft"
-    assert recipient_text(ShareRecipientRef(kind="company", id=0, label="Company")) == "Unternehmen"
+    assert recipient_text(ShareRecipientRef(kind="company", id=0, label="Company")) == "Firma"
     assert share_state("brand_new")[0] == "brand_new", "an unknown state still shows something"
 
 

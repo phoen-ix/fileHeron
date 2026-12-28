@@ -1,12 +1,4 @@
-import {
-  THE_ADMIN,
-  browserOf,
-  expect,
-  given,
-  mailed,
-  test,
-  toast,
-} from './lib';
+import { THE_ADMIN, browserOf, expect, given, mailed, test, toast } from './lib';
 
 /* German has two forms of address. The instance has a default that the admin
  * sets, and a person may choose their own (promotion analysis D-003). What is

@@ -1,118 +1,100 @@
-"""Phase 10 data migration: legacy app_settings.oidc.* rows are pulled
-into a "Default (migrated)" provider row, and any users with an
-oidc_subject get their oidc_provider_id populated.
+"""Phase 10 data migration: legacy app_settings.oidc.* rows are pulled into a
+"Default (migrated)" provider row, and any users with an oidc_subject get their
+oidc_provider_id populated.
 
-We exercise the helper functions from the migration directly against
-an in-memory SQLite to verify the SQL works without spinning up
-alembic for the test suite."""
+Both tests here used to carry a COPY of the migration's steps in the test body
+and assert on what the copy had done; the revision itself was never run, so
+they passed whatever it did. They now run the revision's own `upgrade()`
+against an in-memory SQLite, the way `test_migration_reruns.py` does.
+"""
 
 from __future__ import annotations
 
+import importlib.util
+import pathlib
+
 import sqlalchemy as sa
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+
+_REVISION = (
+    pathlib.Path(__file__).resolve().parents[1] / "alembic" / "versions" / "202605020922_phase10_oidc_providers.py"
+)
+
+# The schema as the revision before it left it. The composite unique index is
+# already there because SQLite cannot ADD CONSTRAINT; the revision asks for it
+# by name and skips that step, which leaves the part under test - the data.
+_BEFORE = [
+    "CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(254), oidc_subject VARCHAR(255),"
+    " oidc_provider_id VARCHAR(36))",
+    "CREATE UNIQUE INDEX uq_users_provider_subject ON users (oidc_provider_id, oidc_subject)",
+    "CREATE INDEX ix_users_oidc_provider_id ON users (oidc_provider_id)",
+    "CREATE TABLE app_settings (`key` VARCHAR(120) PRIMARY KEY, value TEXT,"
+    " is_encrypted BOOLEAN NOT NULL DEFAULT 0, updated_at DATETIME)",
+    "INSERT INTO users (id, email, oidc_subject) VALUES (1, 'legacy@test.local', 'legacy-sub-1')",
+    "INSERT INTO users (id, email, oidc_subject) VALUES (2, 'local@test.local', NULL)",
+    "INSERT INTO app_settings (`key`, value) VALUES ('site.url', 'https://files.example.org')",
+]
+
+_LEGACY_SSO = [
+    "INSERT INTO app_settings (`key`, value) VALUES ('oidc.issuer_url', 'https://legacy-idp.example.com')",
+    "INSERT INTO app_settings (`key`, value) VALUES ('oidc.client_id', 'legacy-client')",
+    "INSERT INTO app_settings (`key`, value, is_encrypted) VALUES ('oidc.client_secret', 'gAAAA-ciphertext', 1)",
+]
 
 
-def test_migration_pulls_kv_into_provider(engine, db, make_user):
-    """End-to-end: insert legacy KV rows + a user with oidc_subject,
-    then call the migration function to verify a provider row appears
-    and the user gets repointed."""
-    from datetime import datetime, timezone
+def _upgraded(setup: list[str]):
+    spec = importlib.util.spec_from_file_location("rev_202605020922", _REVISION)
+    assert spec and spec.loader
+    revision = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(revision)
 
-    from app.models.oidc_provider import OIDCProvider
-    from app.models.user import UserRole
-    from app.utils.crypto import encrypt_setting
+    engine = sa.create_engine("sqlite://")
+    conn = engine.connect()
+    for statement in setup:
+        conn.execute(sa.text(statement))
+    conn.commit()
+    with Operations.context(MigrationContext.configure(conn)):
+        revision.upgrade()
+    conn.commit()
+    return engine, conn
 
-    # Seed the legacy state - Phase 9 left these rows in app_settings.
-    user = make_user(email="legacy@test.local", role=UserRole.employee)
-    user.oidc_subject = "legacy-sub-1"
-    db.commit()
 
-    db.execute(
-        sa.text(
-            "INSERT INTO app_settings (`key`, value, is_encrypted, "
-            "updated_at) VALUES "
-            "('oidc.issuer_url', 'https://legacy-idp.example.com', 0, '2026-01-01 00:00:00')"
+def _settings(conn) -> dict[str, str]:
+    return dict(conn.execute(sa.text("SELECT `key`, value FROM app_settings")).fetchall())
+
+
+def test_migration_pulls_kv_into_provider():
+    engine, conn = _upgraded(_BEFORE + _LEGACY_SSO)
+    try:
+        [provider] = conn.execute(
+            sa.text(
+                "SELECT id, name, preset, issuer_url, client_id, client_secret_encrypted, enabled FROM oidc_providers"
+            )
+        ).fetchall()
+        assert tuple(provider[1:]) == (
+            "Default (migrated)",
+            "custom",
+            "https://legacy-idp.example.com",
+            "legacy-client",
+            # Moved as it was stored: the ciphertext, not a re-encryption.
+            "gAAAA-ciphertext",
+            1,
         )
-    )
-    db.execute(
-        sa.text(
-            "INSERT INTO app_settings (`key`, value, is_encrypted, "
-            "updated_at) VALUES "
-            "('oidc.client_id', 'legacy-client', 0, '2026-01-01 00:00:00')"
-        )
-    )
-    secret_ct = encrypt_setting("legacy-secret")
-    db.execute(
-        sa.text(
-            "INSERT INTO app_settings (`key`, value, is_encrypted, "
-            "updated_at) VALUES "
-            f"('oidc.client_secret', '{secret_ct}', 1, '2026-01-01 00:00:00')"
-        )
-    )
-    db.commit()
-
-    # Now perform the data-move portion of the migration directly.
-    # (The schema portion already ran via Base.metadata.create_all.)
-    rows = db.execute(sa.text("SELECT `key`, value FROM app_settings WHERE `key` LIKE 'oidc.%'")).fetchall()
-    kv = {r[0]: r[1] for r in rows}
-
-    issuer = kv.get("oidc.issuer_url", "")
-    if issuer:
-        import uuid
-
-        from app.models.oidc_provider import OIDCPreset
-
-        provider_id = str(uuid.uuid4())
-        now = datetime.now(tz=timezone.utc).replace(tzinfo=None)
-        p = OIDCProvider(
-            id=provider_id,
-            name="Default (migrated)",
-            preset=OIDCPreset.custom,
-            issuer_url=issuer,
-            client_id=kv.get("oidc.client_id", ""),
-            client_secret_encrypted=kv.get("oidc.client_secret", ""),
-            redirect_uri=kv.get("oidc.redirect_uri", "") or "",
-            enabled=True,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(p)
-        db.flush()
-        db.execute(
-            sa.text("UPDATE users SET oidc_provider_id = :pid WHERE oidc_subject IS NOT NULL"),
-            {"pid": provider_id},
-        )
-    db.execute(sa.text("DELETE FROM app_settings WHERE `key` LIKE 'oidc.%'"))
-    db.commit()
-
-    # Verify a provider row exists with the migrated data.
-    providers = db.query(OIDCProvider).all()
-    assert len(providers) == 1
-    p = providers[0]
-    assert p.name == "Default (migrated)"
-    assert p.issuer_url == "https://legacy-idp.example.com"
-    assert p.client_id == "legacy-client"
-    # Encrypted secret round-trips.
-    from app.utils.crypto import decrypt_setting
-
-    assert decrypt_setting(p.client_secret_encrypted) == "legacy-secret"
-
-    # And the user now points at it.
-    db.refresh(user)
-    assert user.oidc_provider_id == p.id
-    assert user.oidc_subject == "legacy-sub-1"
-
-    # No more legacy rows.
-    leftover = db.execute(sa.text("SELECT COUNT(*) FROM app_settings WHERE `key` LIKE 'oidc.%'")).scalar()
-    assert leftover == 0
+        linked = dict(conn.execute(sa.text("SELECT email, oidc_provider_id FROM users")).fetchall())
+        assert linked == {"legacy@test.local": provider[0], "local@test.local": None}
+        assert _settings(conn) == {"site.url": "https://files.example.org"}, "only the oidc.* rows go"
+    finally:
+        conn.close()
+        engine.dispose()
 
 
-def test_migration_skips_when_no_legacy_kv(db):
-    """If no `oidc.*` KV rows exist, the migration should be a no-op."""
-    import sqlalchemy as sa
-
-    from app.models.oidc_provider import OIDCProvider
-
-    rows = db.execute(sa.text("SELECT `key` FROM app_settings WHERE `key` LIKE 'oidc.%'")).fetchall()
-    assert rows == []
-    # No provider rows materialise out of thin air.
-    assert db.query(OIDCProvider).count() == 0
+def test_migration_skips_when_no_legacy_kv():
+    engine, conn = _upgraded(_BEFORE)
+    try:
+        assert conn.execute(sa.text("SELECT COUNT(*) FROM oidc_providers")).scalar() == 0
+        assert conn.execute(sa.text("SELECT COUNT(*) FROM users WHERE oidc_provider_id IS NOT NULL")).scalar() == 0
+        assert _settings(conn) == {"site.url": "https://files.example.org"}
+    finally:
+        conn.close()
+        engine.dispose()

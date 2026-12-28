@@ -183,10 +183,10 @@ def test_a_freshly_issued_token_carries_that_ttl():
     assert int(exp) - int(iat) == unsubscribe_token.DEFAULT_TTL_SEC
 
 
-def test_legacy_three_part_tokens_still_report_iat_none():
-    """They are in mail already delivered; reporting the epoch instead would make
-    every one of them look older than any revocation mark and lock the whole
-    population out."""
+def test_a_fresh_token_reports_its_issue_time():
+    """The other half - a legacy three-part token reports None, never the
+    epoch - is `test_unsubscribe_token.py::test_a_legacy_token_reports_no_issue_time`.
+    (This test carried that one's name and never built a legacy token.)"""
     _uid, iat = unsubscribe_token.verify_full(unsubscribe_token.issue(1))
     assert iat is not None, "a fresh four-part token must report its issue time"
 

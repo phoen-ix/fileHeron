@@ -124,6 +124,34 @@ def test_every_hint_the_mail_tests_answer_with_exists_and_none_is_left_over():
     assert named == {key for key in english if key.startswith("hint.")}
 
 
+_FORMAL = re.compile(r"\b(Ihnen|Ihr|Ihre[mnrs]?)\b|\bSie\b")
+_INFORMAL = re.compile(r"\b(du|dich|dir|dein|deine[mnrs]?|Du|Dich|Dir|Dein|Deine[mnrs]?)\b")
+
+
+def _wordings(entry) -> list[str]:
+    return list(entry.values()) if isinstance(entry, dict) else [entry]
+
+
+def test_an_informal_phrase_book_holds_only_what_differs_and_each_form_its_own_pronouns():
+    """The mails' check for this reads the templates; a phrase is worded in
+    the same two forms and had no check at all."""
+    with_overlay = [lang for lang in languages.LANGUAGES.values() if lang.informal]
+    assert with_overlay, "no language has an informal form any more - nothing was checked"
+    for lang in with_overlay:
+        formal, informal = _book(lang.code), _book(lang.informal)
+        assert informal, f"{lang.informal}/phrases.json is empty"
+        assert set(informal) <= set(formal), "a phrase only the informal form has"
+        assert not [key for key, entry in informal.items() if formal[key] == entry], "the same in both forms"
+        for key, entry in formal.items():
+            for wording in _wordings(entry):
+                assert not _INFORMAL.search(wording), f"{lang.code}: {key} says du"
+                if _FORMAL.search(wording):
+                    assert key in informal, f"{key} addresses the reader as Sie and has no informal wording"
+        for key, entry in informal.items():
+            for wording in _wordings(entry):
+                assert not _FORMAL.search(wording), f"{lang.informal}: {key} says Sie"
+
+
 def test_an_alert_about_a_task_names_it_by_what_it_does():
     subject, text, _html = email_svc.render_email(
         "de", "ops_alert", {"reason": "cron_failed", "job_name": "expire_files"}

@@ -1844,7 +1844,7 @@
     "invite_email_help": "Wir senden einen einmaligen Einladungslink.",
     "invite_valid_days": "Er ist {n} Tag gültig. | Er ist {n} Tage gültig.",
     "invite_valid_hours": "Er ist {n} Stunde gültig. | Er ist {n} Stunden gültig.",
-    "invite_no_mail": "Es ist kein Mailserver eingerichtet, daher wird keine Einladungs-E-Mail gesendet. Die Einladung wird trotzdem angelegt: Unter „Offene Einladungen“ liefert „Neuer Link“ einen Link zum Weitergeben. Der Mailversand wird unter Einstellungen > E-Mail eingerichtet.",
+    "invite_no_mail": "Es ist kein Mailserver eingerichtet, daher wird keine Einladungs-E-Mail gesendet. Die Einladung wird trotzdem angelegt: Unter „Offene Einladungen“ liefert „Neuer Link“ einen Link zum Weitergeben. Der Mailversand wird unter E-Mail & Benachrichtigungen > Ausgehende E-Mail (SMTP) eingerichtet.",
     "invite_email_help_direct": "Es wird keine E-Mail gesendet - das Konto wird sofort erstellt.",
     "invite_display_name_label": "Anzeigename",
     "invite_display_name_help": "Wie sie in der Einladungs-E-Mail angesprochen werden.",

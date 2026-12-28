@@ -1844,7 +1844,7 @@
     "invite_email_help": "We'll send a single-use invite link.",
     "invite_valid_days": "It is valid for {n} day. | It is valid for {n} days.",
     "invite_valid_hours": "It is valid for {n} hour. | It is valid for {n} hours.",
-    "invite_no_mail": "No mail server is set up, so no invitation mail will be sent. The invitation is still created: under “Pending invites”, “New link” gives you a link to hand over yourself. Mail is set up under Settings > Email.",
+    "invite_no_mail": "No mail server is set up, so no invitation mail will be sent. The invitation is still created: under “Pending invites”, “New link” gives you a link to hand over yourself. Mail is set up under Email & notifications > Outgoing mail (SMTP).",
     "invite_email_help_direct": "No email is sent - the account is created immediately.",
     "invite_display_name_label": "Display name",
     "invite_display_name_help": "How they'll be addressed in the invite email.",

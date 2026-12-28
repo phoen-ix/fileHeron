@@ -127,7 +127,7 @@ async def test_a_queued_mail_with_no_mail_server_is_logged_as_not_sent(db, monke
     row = db.get(EmailLog, eid)
     assert row.status == EmailStatus.failed
     assert row.error_class == NOT_CONFIGURED_ERROR_CLASS
-    assert "No mail server is configured" in row.error_message and "Settings > Email" in row.error_message
+    assert "No mail server is configured" in row.error_message and "Outgoing mail (SMTP)" in row.error_message
     assert row.via != EmailVia.dev_fallback, "a mail that can be resent once mail works must stay resendable"
     # Nothing is wrong with the address: no undeliverable alarm per mail.
     assert db.query(AuditLog).filter(AuditLog.event_type == AuditEventType.email_undeliverable.value).count() == 0

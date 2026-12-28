@@ -41,7 +41,10 @@ class Delivery(str, enum.Enum):
 
 # The mail log's account of a `Delivery.not_configured` mail.
 NOT_CONFIGURED_ERROR_CLASS = "MailNotConfigured"
-NOT_CONFIGURED_MESSAGE = "No mail server is configured, so nothing was sent. Set one under Admin > Settings > Email."
+# Names the page as the admin console names it: there is no "Settings > Email".
+NOT_CONFIGURED_MESSAGE = (
+    "No mail server is configured, so nothing was sent. Set one under Email & notifications > Outgoing mail (SMTP)."
+)
 
 
 @dataclass(frozen=True)
@@ -198,7 +201,7 @@ async def send_email(
         # The shipped default noreply@fileheron.local: no mail server takes it.
         raise ValueError(
             f"From address {cfg.from_email!r} is a placeholder: set a real one "
-            "under Admin > Settings > Email (or SMTP_FROM_EMAIL)"
+            "under Email & notifications > Outgoing mail (SMTP) (or SMTP_FROM_EMAIL)"
         )
 
     msg = build_message(

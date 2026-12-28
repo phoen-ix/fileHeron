@@ -3,7 +3,7 @@ Hi {{ owner_name|default("there") }},
 Someone just downloaded a file from the public link to your share "{{ subject|default("(no subject)") }}".
 
 File: {{ filename }}
-Size: {{ size_bytes }} bytes
+Size: {{ size_bytes|size_locale(locale) }}
 At:   {{ at|dt_locale(locale) }}
 {% if downloads_remaining is not none %}Downloads left: {{ downloads_remaining }}
 {% endif %}

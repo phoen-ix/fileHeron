@@ -96,6 +96,17 @@ def _format_dt_locale(jctx, value, locale_code: str = "en") -> str:
 
 
 _env.filters["dt_locale"] = _format_dt_locale
+
+
+def _format_size_locale(value, locale_code: str = "en") -> str:
+    """Jinja filter: a byte count as "38.6 MB" in the reader's number format
+    (`email_placeholders.format_size`, shared with the override-render path)."""
+    from . import email_placeholders as ep
+
+    return ep.format_size(value, locale_code)
+
+
+_env.filters["size_locale"] = _format_size_locale
 _ALLOWED_TAGS = {
     "p",
     "strong",

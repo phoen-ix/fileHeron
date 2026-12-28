@@ -2,7 +2,7 @@ Hi {{ recipient_name|default("there") }},
 
 A reminder: the share "{{ subject|default("(no subject)") }}" expires {{ expires_at|dt_locale(locale) }}.
 
-After that, the files will be hard-deleted from {{ app_name }}.
+After that, the files are deleted from {{ app_name }} for good.
 
 Open: {{ share_url }}
 

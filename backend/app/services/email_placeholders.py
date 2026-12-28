@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from babel.dates import format_date, format_time
+from babel.numbers import format_decimal
 
 from .. import languages
 
@@ -39,7 +40,7 @@ class Placeholder:
     label: str
     description: str
     context_key: str  # key in the render ctx this maps to
-    kind: str = "text"  # "text" | "url" | "datetime"
+    kind: str = "text"  # "text" | "url" | "datetime" | "size"
     required: bool = False  # PUT validation rejects a body missing this token
     auth_link: bool = False  # value is a one-time-token link (keep canonical path)
 
@@ -200,7 +201,13 @@ REGISTRY: dict[str, TemplateSpec] = {
             Placeholder("[OWNER]", "Owner name", "Display name of the share owner.", "owner_name"),
             _SUBJECT,
             Placeholder("[FILENAME]", "File name", "Name of the downloaded file.", "filename"),
-            Placeholder("[FILE_SIZE]", "File size", "Size of the file in bytes.", "size_bytes"),
+            Placeholder(
+                "[FILE_SIZE]",
+                "File size",
+                "Size of the file, written for a reader (38.6 MB).",
+                "size_bytes",
+                kind="size",
+            ),
             Placeholder("[DOWNLOADED_AT]", "Downloaded at", "When the download happened.", "at", kind="datetime"),
             Placeholder(
                 "[DOWNLOADS_REMAINING]",
@@ -590,6 +597,26 @@ def format_dt_locale(value, locale_code: str = "en", tz_name: str | None = None)
     return f"{rendered} ({name})"
 
 
+_SIZE_UNITS = ("B", "KB", "MB", "GB", "TB")
+
+
+def format_size(value, locale_code: str = "en") -> str:
+    """A byte count as a person reads it, in the reader's number format:
+    "38.6 MB", German "38,6 MB". Whole numbers for bytes and from 100 up, one
+    decimal below - the web app's rule (`utils/bytes.ts`). A mail said
+    "Size: 40476672 bytes". Anything that is not a number passes through."""
+    try:
+        size = float(value)
+    except TypeError, ValueError:
+        return "" if value is None else str(value)
+    unit = 0
+    while size >= 1024 and unit < len(_SIZE_UNITS) - 1:
+        size /= 1024
+        unit += 1
+    pattern = "#,##0" if unit == 0 or size >= 100 else "#,##0.0"
+    return f"{format_decimal(size, format=pattern, locale=languages.babel_of(locale_code))} {_SIZE_UNITS[unit]}"
+
+
 # ---------------------------------------------------------------------------
 # Public helpers
 # ---------------------------------------------------------------------------
@@ -653,6 +680,8 @@ def _format_value(p: Placeholder, ctx: dict, *, locale_code: str, tz_name: str, 
         return ""
     if p.kind == "datetime":
         return format_dt_locale(raw, locale_code, tz_name)
+    if p.kind == "size":
+        return format_size(raw, locale_code)
     return str(raw)
 
 

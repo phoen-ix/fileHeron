@@ -2,7 +2,7 @@
 {% import "_components.html.j2" as ui %}
 {% block subject %}{{ invitee_name }} just joined{% endblock %}
 {% block content %}
-  {{ ui.eyebrow("Invite consumed") }}
+  {{ ui.eyebrow("Invitation accepted") }}
   {{ ui.headline(invitee_name ~ " just joined " ~ app_name) }}
   {% call ui.specs() %}
     {{ ui.spec("role", invitee_role) }}

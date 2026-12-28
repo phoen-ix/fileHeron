@@ -6,7 +6,7 @@
   {{ ui.headline("Eine Datei aus deinem öffentlichen Link wurde heruntergeladen") }}
   {% call ui.specs() %}
     {{ ui.spec("Datei", filename) }}
-    {{ ui.spec("Größe", size_bytes ~ " Bytes") }}
+    {{ ui.spec("Größe", size_bytes|size_locale(locale)) }}
     {{ ui.spec("Wann", at|dt_locale(locale)) }}
     {% if downloads_remaining is not none %}{{ ui.spec("Verbleibend", downloads_remaining) }}{% endif %}
   {% endcall %}

@@ -244,3 +244,39 @@ def test_subjects_render_per_locale(slug, locale, expect_in_subject):
     }
     subject = email_svc.resolve_subject(locale, slug, common)
     assert expect_in_subject.lower() in subject.lower()
+
+
+@pytest.mark.parametrize(
+    "size, english, german",
+    [
+        (0, "0 B", "0 B"),
+        (999, "999 B", "999 B"),
+        (2048, "2.0 KB", "2,0 KB"),
+        (40476672, "38.6 MB", "38,6 MB"),
+        (536870912000, "500 GB", "500 GB"),
+    ],
+)
+def test_a_file_size_is_written_for_a_reader_in_their_number_format(size, english, german):
+    """The download notice said "Size: 40476672 bytes"."""
+    from app.services import email_placeholders as ep
+
+    assert ep.format_size(size, "en") == english
+    assert ep.format_size(size, "de") == german
+    payload = {
+        "owner_name": "Bea",
+        "subject": "Plans",
+        "filename": "a.pdf",
+        "size_bytes": size,
+        "at": "2027-01-05T14:30:00",
+    }
+    for locale, expected in (("en", english), ("de", german)):
+        _subject, text, html = email_svc.render_email(locale, "public_link_downloaded", payload)
+        assert expected in text and expected in html
+        assert f"{size} bytes" not in text and f"{size} Bytes" not in text
+
+
+def test_a_size_that_is_no_number_passes_through():
+    from app.services import email_placeholders as ep
+
+    assert ep.format_size(None) == ""
+    assert ep.format_size("[FILE_SIZE]") == "[FILE_SIZE]"

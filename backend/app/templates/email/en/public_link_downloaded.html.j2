@@ -6,7 +6,7 @@
   {{ ui.headline("A file from your public link was just downloaded") }}
   {% call ui.specs() %}
     {{ ui.spec("file", filename) }}
-    {{ ui.spec("size", size_bytes ~ " bytes") }}
+    {{ ui.spec("size", size_bytes|size_locale(locale)) }}
     {{ ui.spec("at", at|dt_locale(locale)) }}
     {% if downloads_remaining is not none %}{{ ui.spec("left", downloads_remaining) }}{% endif %}
   {% endcall %}

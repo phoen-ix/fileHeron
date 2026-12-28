@@ -24,10 +24,14 @@ pytestmark = pytest.mark.skipif(not _SCRIPT.is_file(), reason="needs the reposit
 
 def _run(*args: str) -> subprocess.CompletedProcess:
     # From a foreign cwd: the script finds the files from its own location.
-    return subprocess.run([sys.executable, str(_SCRIPT), *args], capture_output=True, text=True, cwd="/", check=False)
+    return subprocess.run(  # noqa: S603 - our own script, arguments from this file
+        [sys.executable, str(_SCRIPT), *args], capture_output=True, text=True, cwd="/", check=False
+    )
 
 
-@pytest.mark.parametrize("code", [c for c, lang in languages.LANGUAGES.items() if lang.complete and c != languages.BASE])
+@pytest.mark.parametrize(
+    "code", [c for c, lang in languages.LANGUAGES.items() if lang.complete and c != languages.BASE]
+)
 def test_a_complete_language_lacks_nothing_anywhere(code):
     out = _run(code, "--strict")
     assert out.returncode == 0, out.stdout[-3000:]

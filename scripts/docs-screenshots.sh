@@ -32,6 +32,9 @@ throwaway_stack_guards docs-screenshots
 export APP_FRONTEND_PORT="$PORT_BASE" APP_BACKEND_PORT="$((PORT_BASE + 3))"
 # Shown on the General settings page; the demo domain, whatever the port.
 export APP_URL=https://files.heron-demo.example
+# What an install has: .env.example sets the brand's spelling, the compose
+# default is the code name - the public pages head with this name.
+export APP_NAME="file:Heron"
 # Compose requires these (${VAR:?}); test-only values.
 export DB_ROOT_PASSWORD=docs-root-not-a-secret DB_PASSWORD=docs-db-not-a-secret
 export JWT_SECRET=docs-jwt-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

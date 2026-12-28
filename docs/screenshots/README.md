@@ -212,15 +212,15 @@ Employees and clients with role, status, 2FA, storage and last sign-in.
 
 ## A user (`/admin/users/…`)
 
-One account: its address, role and 2FA state, and the profile form - display name, role, quota and the switch that disables it. Sessions, connections and the account actions follow further down.
+One account: its address, role and 2FA state, and the profile form - display name, role, quota and the switch that disables it. Sessions, what the person still has out, their files and mails, and the account actions follow further down.
 
 <img src="admin-user-detail.png" alt="A user: the address, role and 2FA state, and the profile form with display name, role, quota and the switch that disables the account." width="800">
 
 ## Groups (`/admin/groups`)
 
-Groups address several people at once and act as company inboxes.
+Groups address several people at once; a group can also let its clients see each other's uploads.
 
-<img src="admin-groups.png" alt="Groups: groups address several people at once and act as company inboxes." width="800">
+<img src="admin-groups.png" alt="Groups: groups address several people at once; a group can also let its clients see each other's uploads." width="800">
 
 ## A group (`/admin/groups/…`)
 
@@ -314,9 +314,9 @@ One mail: its status, recipient, time, category and delivery attempts, and the R
 
 ## General (`/admin/settings/general`)
 
-Site URL, timezone, home page, message of the day, previews and share defaults.
+Site URL, time zone, the start page and the announcement on the sign-in page.
 
-<img src="admin-general.png" alt="General: site URL, timezone, home page, message of the day, previews and share defaults." width="800">
+<img src="admin-general.png" alt="General: site URL, time zone, the start page and the announcement on the sign-in page." width="800">
 
 ## Branding & legal (`/admin/settings/branding`)
 
@@ -404,6 +404,6 @@ Every background job with its schedule, last run and a run-now button.
 
 ## Status & updates (`/admin/system`)
 
-The running version and the update check, then the live checks of the database, Redis and the virus scanner.
+The running version and the update check, then the live checks of the database, Redis, the virus scanner and the background worker, and the last backup.
 
-<img src="admin-system.png" alt="Status & updates: the running version and the update check, then the live checks of the database, Redis and the virus scanner." width="800">
+<img src="admin-system.png" alt="Status & updates: the running version and the update check, then the live checks of the database, Redis, the virus scanner and the background worker, and the last backup." width="800">

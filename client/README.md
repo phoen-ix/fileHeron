@@ -1,10 +1,9 @@
 # file:Heron desktop client
 
-CustomTkinter desktop client for the file:Heron platform (migrated off
-PySide6 in v0.4.0 - pure-Python GUI, ~10 MB of deps vs Qt6's ~150 MB).
-Talks to the same REST API as the SPA - login (email/password + TOTP or
-API token), browse Inbox & Outbox, download files, and create new
-shares (direct multipart for ≤100 MB, TUS resumable for larger). With a
+The desktop client for file:Heron on Windows: sign in (email and password with
+TOTP, or an API token), browse Inbox and Outbox, download files and send new
+shares - small files in one request, large ones resumable. It talks to the same
+REST API as the web app and is built with CustomTkinter (pure Python). With a
 server v2.24.0 or newer that has secrets switched on, a **Secrets** tab
 sends, requests, reveals and answers secrets; a revealed secret is masked
 until *Show* and is dropped from the window when you leave it.
@@ -42,8 +41,7 @@ stored at `%LOCALAPPDATA%\fileHeron\config.json` (logs alongside it in
 with one, is held in Windows Credential Manager (the OS keyring). A
 password sign-in keeps its refresh cookie in memory for the life of the
 process only - nothing about that session survives a restart, so you sign in
-again next launch. (This said the refresh token was stored in Credential
-Manager; it never has been - audit 2026-07-30, client-9.)
+again next launch.
 
 ### Behind a corporate proxy or TLS inspection
 

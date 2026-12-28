@@ -29,8 +29,10 @@ python -m pytest -q         # or: make test-backend
 ```
 
 The hashed locks (`requirements.lock` for the image, `requirements-dev.lock` = it plus the
-dev tools) come from `pyproject.toml`; after changing a dependency there, regenerate them
-from the repository root:
+dev tools) come from `pyproject.toml`. You only need this after changing a dependency
+there: regenerate the locks from the repository root with `uv` 0.13.13 (the version is
+pinned so that everyone gets the same files; `mise x uv@0.13.13 --` runs exactly that
+version without installing it, plain `uv` of that version on your PATH works as well):
 
 ```bash
 mise x uv@0.13.13 -- bash scripts/lock.sh backend
@@ -50,8 +52,9 @@ npm run lint                # eslint, type-aware; old findings parked in eslint-
 ### End-to-end (Playwright, against a real compose stack)
 
 **`COMPOSE_PROJECT_NAME` is not optional here.** `docker-compose.yml` names
-the project `fileheron` - i.e. the *live* project - whatever the checkout's
-directory. Without it this command recreates your running stack
+the project `fileheron` whatever the checkout's directory - the same name a real
+install has. On a machine that also runs an instance, this command without the
+variable would therefore recreate THAT instance's containers
 with the e2e overrides: `AV_SKIP=true`, `ENVIRONMENT=development`,
 `COOKIE_SECURE=false`, a login rate limit of 1000, and two seeded accounts with
 published credentials. It is also what makes the teardown safe to run.

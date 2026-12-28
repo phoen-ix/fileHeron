@@ -19,7 +19,7 @@ proxies external HTTPS to those local ports.
 2. **TLS terminates at Traefik.** Secure cookies come from `COOKIE_SECURE`,
    which `ENVIRONMENT=production` forces to true - the backend never reads
    `X-Forwarded-Proto` for that decision, so stripping the header does NOT
-   break login. (This doc said it did; it never has.) The header still
+   break login. The header still
    matters, but for tusd: nginx maps it into `$fh_proto` and tusd builds its
    upload `Location` from it, so stripping it makes TUS PATCH redirect
    http->https mid-upload and large uploads fail. Forward it (the snippet
@@ -40,7 +40,7 @@ proxies external HTTPS to those local ports.
    downloads. TUS (`/uploads/`) must likewise stream, not buffer.
    Attach `fileheron-large-body` ONLY to a dedicated
    `Path('/api/uploads/direct')` router (see below).
-5. **Don't let clients spoof their IP via `X-Forwarded-For` (audit H5).**
+5. **Don't let clients spoof their IP via `X-Forwarded-For`.**
    The backend trusts the left-most `X-Forwarded-For` value (uvicorn
    `--proxy-headers --forwarded-allow-ips="${FORWARDED_ALLOW_IPS:-*}"`, so
    `*` unless `.env` says otherwise) for the per-IP login
@@ -175,7 +175,7 @@ http:
         # reads this header for that (see point 2 above; COOKIE_SECURE decides).
         # It matters for tusd: nginx maps it into $fh_proto and tusd builds its
         # upload Location from it, so dropping it makes TUS PATCH redirect
-        # http->https mid-upload (audit 2026-07-30, docs-14).
+        # http->https mid-upload.
         customRequestHeaders:
           X-Forwarded-Proto: "https"
 
@@ -289,8 +289,7 @@ providers:
 - [ ] `curl -I https://files.example.com/` → `Strict-Transport-Security`
       **only if you added the headers middleware below.** Neither the sample
       `dynamic.yml` in docs/operator-guide.md nor the frontend nginx emits HSTS, so this
-      check failed on a correctly-installed stack until you add it
-      (audit 2026-07-30):
+      check fails on a correctly installed stack until you add it:
 
       ```yaml
       http:

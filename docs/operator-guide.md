@@ -12,9 +12,7 @@ your choice on the host for HTTPS (not in compose).
 - `git` and `openssl` on the host (the install directory is a git clone, see below).
 - Linux host with Docker Engine ≥ 24 and **Docker Compose ≥ 2.24**. The
   compose file uses the long-form `env_file:` with `required: false`, which
-  older Compose v2 releases reject outright - so "Compose v2" was not a
-  sufficient requirement and an operator on 2.20 met the documented floor and
-  still could not start the stack (audit 2026-07-30).
+  older Compose v2 releases reject outright: on 2.20 the stack does not start.
 - ~2 GB RAM minimum (clamd holds ~1.5 GB of signatures in memory).
 - Disk: ~500 MB for images + signatures + DB; the rest is uploads.
 - Outbound HTTPS for ClamAV `freshclam` updates and HIBP checks, and to Docker Hub, the
@@ -267,15 +265,8 @@ no longer write.
 
 `data/valkey/` holds only working state: the ARQ job queue, rate-limit and lockout
 windows, the quota counters (seeded again from the database on first use) and SSE
-pubsub. A queued mail is in it with its full text until it has been sent (up to
-v2.37.2 for an hour longer), so treat `redis.rdb` in a backup like `db.sql`:
-owner-only, and encrypted wherever it is copied. Up to v2.34.0 the `redis` service ran Redis on `data/redis/`. Valkey loads an
-RDB written by Redis 7.4 or newer only under `rdb-version-check relaxed`, so the first
-release on Valkey starts on an empty `data/valkey/`: jobs still queued at that moment
-are dropped and rate-limit windows start over; nothing in the database or `data/files/`
-is touched. The pre-update backup still holds the last Redis snapshot (`redis.rdb`),
-which `scripts/restore.sh` loads with `relaxed`. Once the stack runs on Valkey,
-`data/redis/` (uid 999) is no longer read: `sudo rm -rf data/redis`.
+pubsub. A queued mail is in it with its full text until it has been sent, so treat
+`redis.rdb` in a backup like `db.sql`: owner-only, and encrypted wherever it is copied.
 
 Valkey logs `WARNING Memory overcommit must be enabled!` at every start on a host whose
 `vm.overcommit_memory` is `0`, the kernel default. It concerns the fork Valkey makes for
@@ -366,8 +357,7 @@ every night. `files.index` and `quarantine.index` hold every file's sha256 and
 **The host needs `rsync` 3.1.3 or newer** (`apt install rsync`); the backup fails
 without it. The first run after upgrading copies and hashes the whole store once, which
 needs the 6 h limit of the current unit (re-copy it, below). Never edit a file inside a backup in place: it is the same inode in every night
-that links it. Backups taken before v2.37.0 (`files.tar.gz` + `quarantine.tar.gz`) still
-restore and drill.
+that links it.
 
 > **Back up `.env` separately - the backup does not contain it, and a restore
 > without it is unrecoverable.**
@@ -405,21 +395,6 @@ copy was NOT written - password missing, `restic` not installed, or the push fai
 exits **1** after the local backup and its retention are done, so the systemd unit's
 `OnFailure=` alert fires instead of a nightly silent gap.
 
-> **Upgrading to v2.12.0 with an existing restic repo:** snapshots written by
-> earlier versions carry only the per-run tag, so retention will skip them and
-> they will accumulate. Nothing was ever pruned before this release either, so
-> this is not new - but to bring the backlog under the policy, adopt them once
-> (needs `jq`):
->
-> ```bash
-> restic --repo "$BACKUP_RESTIC_REPO" snapshots --json \
->   | jq -r '.[] | select(any(.tags[]?; startswith("fileheron-"))) | .short_id' \
->   | xargs -r restic --repo "$BACKUP_RESTIC_REPO" tag --add fileheron
-> ```
->
-> The next nightly run then applies keep-daily 7 / weekly 4 / monthly 12 to
-> them. Check what it would drop first with `forget --dry-run`.
-
 Schedule it nightly. `install.sh` offers this at its end; at any later time:
 
 ```bash
@@ -445,8 +420,7 @@ Or via host cron:
 ```
 
 `restore.sh` reads the manifest before it asks anything: a full backup (`db.sql`,
-`redis.rdb` and the `files/` + `quarantine/` trees with their indexes - or, from before
-v2.37.0, `files.tar.gz` + `quarantine.tar.gz`) replaces the database, Redis and
+`redis.rdb` and the `files/` + `quarantine/` trees with their indexes) replaces the database, Redis and
 `data/files` + `data/quarantine`; a **pre-update backup** (`db.sql` + `redis.rdb`,
 see below) replaces the database and Redis only and leaves the files alone. A
 manifest of neither shape stops before anything is touched. A full backup's trees are
@@ -618,7 +592,7 @@ backup has succeeded:
    kept down while ClamAV loads its signatures. A failure only adds a warning.
    Then it recreates the updater-shim.
 
-**What the updater trusts.** Every server image published from v2.29.0 on is
+**What the updater trusts.** Every server image is
 signed when it is built (Sigstore cosign, keyless, under the identity of this
 repository's release workflow on the release tag it was built for). The updater-shim verifies that
 signature on the updater image for the requested version before running it, and
@@ -630,8 +604,7 @@ changes. The shim also refuses an
 Update to a version older than the one running (it asks Docker, not the
 request), and lets a Rollback return only to the version that was running before
 the last update - it records that itself in `data/updater-private/`, a
-root-owned directory the app containers never see (the first Rollback after
-v2.29.0 has no record yet and is allowed with a warning). **If you publish your
+root-owned directory the app containers never see. **If you publish your
 own images** (a fork), set `GHCR_OWNER` in `.env` to your registry owner (the
 app images in `docker-compose.yml`, the updater, and `scripts/deploy.sh` and
 `scripts/rollback.sh`, which both read `.env` first, all follow it) and either `SHIM_REQUIRE_SIGNATURE=false` - you are
@@ -670,11 +643,6 @@ or when `updates.infra_sync` is off. Keep site settings in `.env`, not in
 (copies) stay manual. If the host reboots while the data layer is being
 recreated, bring the rest back with `docker compose up -d`.
 
-**The first update from a version without this** (v2.18.0 and older) already runs
-the new updater - the shim always runs the target release's executor - so it syncs
-infra and backs up before a database upgrade; the checkbox itself appears in the
-Update dialog from the following update on.
-
 **Scripted deploy / rollback (bootstrap + hotpatch).** `scripts/deploy.sh` pulls
 the GHCR images for `FH_TAG`, taken from the environment first and `.env` second
 (so `FH_TAG=v1.2.3 scripts/deploy.sh` works), defaulting to `latest`. For a release
@@ -682,7 +650,7 @@ the GHCR images for `FH_TAG`, taken from the environment first and `.env` second
 read from the registry) it first verifies every image's signature for that release as
 above and exits **4** with nothing pulled if any is missing or was made for another
 release, or **3** when the registry cannot be asked which release `latest` is; `dev-*` builds are never signed as a release and need
-`SHIM_REQUIRE_SIGNATURE=false`. Releases before v2.29.0 carry no signature. `local-*`
+`SHIM_REQUIRE_SIGNATURE=false`. `local-*`
 tags build and are never checked.
 
 If the pull fails it does **not** blindly build: with every image already present
@@ -772,3 +740,40 @@ defaults: [ARQ workers + cron](developer-guide.md#arq-workers--cron).
   after a crash), update `.env`, restart backend + worker. Rotating *without* it
   locks out every TOTP user and breaks SSO, the stored SMTP password,
   public-link re-view and every active secret. The script ends every session in the same transaction (revokes every refresh token and stamps `sessions_invalidated_at`), so every user signs in again - plan a window. API tokens are NOT affected (unkeyed hashes); revoke them on the API-tokens page if they may have leaked too.
+
+## Coming from an older version
+
+Notes that matter only to an install that has been running for a while. A new
+install needs none of them; each release's own steps are in
+[RELEASE_NOTES.md](../RELEASE_NOTES.md).
+
+- **Backups in the older format** (`files.tar.gz` + `quarantine.tar.gz`, written
+  before v2.37.0) still restore and drill; `restore.sh` reads the manifest and takes
+  either form.
+- **`data/redis/`** is left over from before v2.35.0, when the `redis` service ran
+  Redis. The first release on Valkey started on an empty `data/valkey/` (jobs queued
+  at that moment were dropped, rate-limit windows started over), because Valkey
+  loads an RDB written by Redis 7.4 or newer only under `rdb-version-check relaxed`;
+  `scripts/restore.sh` passes that for a backup taken before the move. The directory
+  is no longer read: `sudo rm -rf data/redis`.
+- **A queued mail** stayed in `redis.rdb` for an hour after it was sent up to
+  v2.37.2; a backup from then holds those mails' text.
+- **Image signatures** exist from v2.29.0 on. An older release cannot be verified,
+  and the first Rollback after updating past v2.29.0 has no record of the previous
+  version yet: it is allowed with a warning.
+- **Updating from v2.18.0 or older**: the shim always runs the target release's
+  executor, so that first update already syncs the infrastructure and backs up
+  before a database upgrade; the checkbox for it appears in the Update dialog from
+  the following update on.
+- **restic snapshots from before v2.12.0** carry only the per-run tag, so retention
+  skips them and they accumulate. To bring them under the policy, adopt them once
+  (needs `jq`):
+
+  ```bash
+  restic --repo "$BACKUP_RESTIC_REPO" snapshots --json \
+    | jq -r '.[] | select(any(.tags[]?; startswith("fileheron-"))) | .short_id' \
+    | xargs -r restic --repo "$BACKUP_RESTIC_REPO" tag --add fileheron
+  ```
+
+  The next nightly run then applies keep-daily 7 / weekly 4 / monthly 12 to them.
+  Check what it would drop first with `forget --dry-run`.

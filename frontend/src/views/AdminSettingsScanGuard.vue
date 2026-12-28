@@ -180,6 +180,7 @@ function submit() {
           <span>{{ t('admin_scan_guard.threshold_label') }}</span>
           <input v-model.number="threshold" type="number" class="fh-input" min="1" max="1000" />
         </label>
+        <p class="fh-field-help">{{ t('admin_scan_guard.threshold_help', { n: threshold }, threshold) }}</p>
         <label class="num-field">
           <span>{{ t('admin_scan_guard.window_label') }}</span>
           <input v-model.number="windowSec" type="number" class="fh-input" min="30" max="86400" />

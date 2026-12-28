@@ -418,6 +418,69 @@ async def test_the_shed_body_is_the_backends_404_envelope(conf, client):
     assert re.search(r"default_type\s+(\S+);", shed).group(1) == r.headers["content-type"]
 
 
+def _bait_ending_re(conf: str) -> re.Pattern[str]:
+    """The file endings nginx hands to the backend as probes, as a Python
+    pattern (the nginx one is `location ~* \\.(a|b|...)$`)."""
+    name = next(n for n in _bait_locations(conf) if n.startswith("~*"))
+    pattern = name.split(None, 1)[1].strip()
+    return re.compile(pattern, re.IGNORECASE)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/backup.sql.gz",
+        "/site.tar",
+        "/www.zip",
+        "/db.7z",
+        "/dump.rar",
+        "/backup.tar.bz2",
+        "/a.xz",
+        "/db.dump",
+        "/x.TGZ",
+    ],
+)
+def test_a_request_for_a_backup_archive_is_bait(conf, path):
+    """`GET /backup.sql.gz` was answered 200 with the app's page: a scanner that
+    reads only the status takes that for a hit, and the request was neither
+    logged as a probe nor counted (promotion analysis F-006)."""
+    assert _bait_ending_re(conf).search(path), path
+
+
+def test_nothing_the_app_serves_ends_in_a_bait_ending(conf):
+    """The bait location is a regex, so it wins over `location /api/` and over
+    the SPA: a real route or asset ending in a listed ending would be answered
+    by the probe limiter with its headers stripped."""
+    from app.main import app
+    from tests._route_helpers import iter_api_routes
+
+    bait = _bait_ending_re(conf)
+    paths = [route.path for route in iter_api_routes(app)]
+    assert len(paths) > 200
+    # A path parameter can hold anything, so only a literal last segment counts.
+    literal = [p for p in paths if not p.rstrip("/").rsplit("/", 1)[-1].startswith("{")]
+    assert not [p for p in literal if bait.search(p)]
+    # What the web image serves itself: the build's asset kinds and the files
+    # in the SPA's root.
+    for name in (
+        "app.js",
+        "app.css",
+        "app.js.map",
+        "font.woff2",
+        "font.woff",
+        "logo.png",
+        "favicon.ico",
+        "heron.svg",
+        "site.webmanifest",
+        "robots.txt",
+        "sitemap.xml",
+        "index.html",
+        "x.wasm",
+        "config.json",
+    ):
+        assert not bait.search("/" + name), name
+
+
 def test_both_bait_locations_shed_with_the_404(conf):
     """Without `limit_req_status 404` nginx sheds with its default 503 and an HTML
     page; without the error_page that 404 is nginx's own HTML one."""

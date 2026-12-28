@@ -163,10 +163,14 @@ whether repeat offenders are blocked for longer, how many new blocks it may make
 minute (60 by default - a ceiling that keeps a flood of forged client addresses from
 filling the block list), and whether you are notified on every block.
 
-- **Probes for files that don't belong here** (on by default once enabled). One
-  hit is enough - these paths have no legitimate use, and a scanner typically
-  tries a hundred of them in seconds. Needs no list to maintain, though you can
-  add your own patterns.
+- **Probes for files that don't belong here** (on by default once enabled). Each
+  one counts as an offence - these paths have no legitimate use. A source is
+  blocked when it commits **more** offences than the number set under "When to
+  block" within the counting window: with the shipped 3, its fourth such
+  request in an hour is the block. A scanner typically tries a hundred paths in
+  seconds and is caught; one that sends two or three and leaves is recorded in
+  the error log, not blocked. Needs no list to maintain, though you can add
+  your own patterns.
 - **Repeated unknown API paths** (off). An expired share link also returns 404,
   so this one can reach a real recipient. Public share links are never counted
   regardless, and it only fires after many *different* paths.

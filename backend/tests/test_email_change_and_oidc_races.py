@@ -157,24 +157,28 @@ def test_cancelling_a_live_change_still_works(db, user):
 # --- oidc-7 -----------------------------------------------------------------
 
 
-def test_authorize_url_actually_encodes_its_parameters():
+@pytest.mark.asyncio
+async def test_authorize_url_actually_encodes_its_parameters(db, make_provider, monkeypatch):
     """`httpx.QueryParams({k: v})[k]` gives the value back DECODED, so the old
-    expression encoded nothing and a state or redirect_uri containing & or =
-    would have split the query."""
-    import httpx
+    expression encoded nothing and a value containing & or = split the query.
+    (One test here exercised httpx alone and one read the service's source;
+    this builds the URL with such a value and reads it back.)"""
+    from urllib.parse import parse_qs, urlsplit
 
-    params = {"state": "a&b=c", "redirect_uri": "https://x.test/cb?x=1"}
-    encoded = str(httpx.QueryParams(params))
-    assert "a%26b%3Dc" in encoded
-    # and the old approach demonstrably did not:
-    assert httpx.QueryParams({"state": "a&b=c"})["state"] == "a&b=c"
-
-
-def test_the_service_uses_the_encoding_form():
     from app.services import oidc
 
-    src = inspect.getsource(oidc.build_authorize_url)
-    assert "str(httpx.QueryParams(params))" in src
+    provider = make_provider(client_id="portal&admin=1")
+
+    async def _doc(_provider):
+        return {"authorization_endpoint": "https://idp.test/authorize"}
+
+    monkeypatch.setattr(oidc, "discovery", _doc)
+    url, state, nonce = await oidc.build_authorize_url(provider)
+    query = parse_qs(urlsplit(url).query, strict_parsing=True)
+    assert query["client_id"] == ["portal&admin=1"]
+    assert "admin" not in query, "the client id's own & started a second parameter"
+    assert (query["state"], query["nonce"]) == ([state], [nonce])
+    assert urlsplit(url)._replace(query="").geturl() == "https://idp.test/authorize"
 
 
 # --- oidc-5 -----------------------------------------------------------------

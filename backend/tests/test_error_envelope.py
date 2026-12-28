@@ -8,7 +8,14 @@ import pytest
 
 
 def _is_envelope(body: dict) -> bool:
-    return isinstance(body.get("error"), str) and isinstance(body.get("code"), str)
+    """The three keys every 4xx/5xx carries (`details` only when there are
+    any) - this used to look for two."""
+    return (
+        isinstance(body.get("error"), str)
+        and isinstance(body.get("code"), str)
+        and isinstance(body.get("request_id"), str)
+        and set(body) <= {"error", "code", "details", "request_id"}
+    )
 
 
 @pytest.mark.asyncio
@@ -66,7 +73,7 @@ async def test_validation_error_has_envelope_shape_or_422(client):
 async def test_request_id_present_in_app_error(client):
     r = await client.post("/api/auth/refresh")
     assert r.status_code == 401
-    assert "request_id" in r.json() or "X-Request-Id" in r.headers
+    assert r.json()["request_id"] == r.headers["x-request-id"]
 
 
 @pytest.mark.asyncio

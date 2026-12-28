@@ -234,18 +234,45 @@ def _tab_panel_views() -> set[str]:
     return out
 
 
+_ERROR_NOTICE = re.compile(
+    r"<(?:div|p|span)\b[^>]*(?:\sdata-tone=\"error\"|\s:data-tone=\"[^\"]*'error'[^\"]*\")[^>]*>", re.S
+)
+
+
+def _silent_error_notices(src: str) -> list[str]:
+    return [
+        " ".join(tag.split())[:80]
+        for tag in _ERROR_NOTICE.findall(src)
+        if "role=" not in tag and "aria-live" not in tag
+    ]
+
+
 def test_error_notices_are_live_regions():
     """58 of 67 were not, so a failed public-link unlock, 2FA setup or password
     change was announced to nobody - and on the public link page a few silent
     retries trip the brute-force counter, locking every OTHER recipient out of
-    that share."""
+    that share.
+
+    A notice whose tone is CHOSEN (`:data-tone="ok ? 'success' : 'error'"`) is
+    an error notice too: the three connection tests (mail out, mail in, SSO)
+    answered that way and the scan, which read only the fixed attribute, did
+    not see them."""
     offenders: list[str] = []
+    seen = 0
     for path in list(FRONTEND.rglob("*.vue")):
         src = path.read_text()
-        for tag in re.findall(r"<(?:div|p)\b[^>]*data-tone=\"(?:error|danger)\"[^>]*>", src, re.S):
-            if "role=" not in tag and "aria-live" not in tag:
-                offenders.append(f"{path.name}: {tag[:60].strip()}")
+        seen += len(_ERROR_NOTICE.findall(src))
+        offenders += [f"{path.name}: {tag}" for tag in _silent_error_notices(src)]
+    assert seen >= 40, f"only {seen} error notices found - the scan rotted"
     assert offenders == [], f"{len(offenders)} error notice(s) announced to nobody"
+
+
+def test_the_notice_scan_sees_a_fixed_and_a_chosen_tone():
+    assert _silent_error_notices('<div class="fh-notice" data-tone="error">x</div>')
+    assert _silent_error_notices("""<div class="fh-notice" :data-tone="ok ? 'success' : 'error'">x</div>""")
+    assert not _silent_error_notices('<div class="fh-notice" data-tone="error" role="alert">x</div>')
+    assert not _silent_error_notices("""<p :role="ok ? 'status' : 'alert'" :data-tone="ok ? 'success' : 'error'">""")
+    assert not _silent_error_notices('<div class="fh-notice" data-tone="success">x</div>')
 
 
 def test_toggle_groups_expose_their_selected_state():

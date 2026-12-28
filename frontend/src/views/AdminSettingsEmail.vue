@@ -343,7 +343,12 @@ onMounted(load);
           @cancel="stepUpOpen = false"
         />
 
-        <div v-if="testResult" class="fh-notice" :data-tone="testResult.ok ? 'success' : 'error'">
+        <div
+          v-if="testResult"
+          class="fh-notice"
+          :role="testResult.ok ? 'status' : 'alert'"
+          :data-tone="testResult.ok ? 'success' : 'error'"
+        >
           <strong v-if="testResult.ok">{{ t('admin_email.test_ok') }}</strong>
           <strong v-else>{{ t('admin_email.test_failed') }}</strong>
           <div v-if="!testResult.ok" class="test-detail fh-mono">

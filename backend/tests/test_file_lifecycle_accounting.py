@@ -194,17 +194,6 @@ def test_active_is_not_reclaimable():
     assert ShareState.active not in reclaim.ORPHAN_SHARE_STATES
 
 
-def test_reject_stamps_a_terminal_time():
-    """reclaim ages off `terminated_at`; without the stamp the state change
-    alone is not enough."""
-    import inspect
-
-    from app.services import share as share_svc
-
-    src = inspect.getsource(share_svc.reject_share)
-    assert "terminated_at" in src
-
-
 # --- files-10: quarantine and the approval queue ----------------------------
 
 

@@ -388,6 +388,9 @@ async def test_reject_keeps_files_then_resubmit(make_user, db, client, login_as,
     db.refresh(share)
     db.refresh(file_row)
     assert share.state == ShareState.rejected
+    # reclaim ages a rejected share's files off `terminated_at`; the state
+    # change alone would leave them with no clock.
+    assert share.terminated_at is not None
     # Files are KEPT on reject.
     assert file_row.state == FileState.clean
     assert Path(file_row.storage_path).exists()

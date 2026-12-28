@@ -295,7 +295,12 @@ onMounted(load);
         </button>
       </div>
 
-      <div v-if="testResult" class="fh-notice" :data-tone="testResult.ok ? 'success' : 'error'">
+      <div
+        v-if="testResult"
+        class="fh-notice"
+        :role="testResult.ok ? 'status' : 'alert'"
+        :data-tone="testResult.ok ? 'success' : 'error'"
+      >
         <strong>{{ testResult.ok ? t('admin_imap.test_ok') : t('admin_imap.test_fail') }}</strong>
         <template v-if="testResult.ok">
           <span> - {{ t('admin_imap.folders') }}: {{ testResult.folders.join(', ') }}</span>

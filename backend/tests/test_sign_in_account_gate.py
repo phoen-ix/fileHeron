@@ -11,7 +11,6 @@ locked-only check (see the gate's docstring), so they are not listed here.
 
 from __future__ import annotations
 
-import inspect
 from datetime import timedelta
 
 import pytest
@@ -19,7 +18,6 @@ import pytest
 from app.middleware.errors import AppError
 from app.models.login_attempt import LoginAttempt, LoginOutcome
 from app.models.user import UserRole
-from app.routers import webauthn as webauthn_router
 from app.services import auth as auth_svc
 from app.services import webauthn as webauthn_svc
 from app.utils.timeutil import utc_now
@@ -29,13 +27,32 @@ def _attempts(db, outcome: LoginOutcome) -> int:
     return db.query(LoginAttempt).filter(LoginAttempt.outcome == outcome.value).count()
 
 
-def test_the_three_sign_in_flows_use_the_shared_gate():
-    for fn in (
-        auth_svc.authenticate_first_factor,
-        auth_svc.login_with_passkey,
-        webauthn_router.auth_complete,
-    ):
-        assert "assert_account_may_sign_in(" in inspect.getsource(fn), fn.__name__
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("state", "code", "outcome"),
+    [
+        ("disabled", "ACCOUNT_DISABLED", LoginOutcome.account_disabled),
+        ("unverified", "EMAIL_NOT_VERIFIED", LoginOutcome.email_not_verified),
+    ],
+)
+async def test_the_password_flow_refuses_a_closed_account_and_records_it(db, client, make_user, state, code, outcome):
+    """One of the three flows that pass the gate; the passkey-only one is in
+    test_passkey_signin.py and the password+passkey route below. What had
+    drifted was the row, so each is asked for its row, not for a word in its
+    source."""
+    make_user(
+        email="closed@test.local",
+        password="Pass12345678!",
+        is_disabled=(state == "disabled"),
+        email_verified=(state != "unverified"),
+    )
+
+    r = await client.post("/api/auth/login", json={"email": "closed@test.local", "password": "Pass12345678!"})
+
+    assert (r.status_code, r.json()["code"]) == (403, code)
+    assert "fh_refresh" not in r.headers.get("set-cookie", "")
+    db.expire_all()
+    assert _attempts(db, outcome) == 1
 
 
 @pytest.mark.parametrize(

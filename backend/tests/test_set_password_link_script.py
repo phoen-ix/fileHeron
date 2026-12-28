@@ -66,7 +66,7 @@ async def test_the_printed_link_sets_a_password_once(monkeypatch, client, db, ma
     new = await client.post("/api/auth/login", json={"email": "chefin@test.local", "password": NEW_PW})
     assert new.status_code == 200 and new.json()["access_token"], new.text
     again = await client.post("/api/auth/reset-password", json={"token": link.group(2), "new_password": OLD_PW})
-    assert again.status_code >= 400, "a link works once"
+    assert (again.status_code, again.json()["code"]) == (410, "RESET_TOKEN_USED"), "a link works once"
 
 
 def test_the_link_is_built_on_the_sites_address(monkeypatch, db, make_user, capsys):

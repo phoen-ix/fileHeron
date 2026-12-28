@@ -333,19 +333,46 @@ async def test_two_downloads_of_one_share_are_byte_identical(client, db, public_
 def test_the_member_order_is_total(db, make_user, tmp_path):
     """`created_at` alone ties for files uploaded in the same second, and the
     database may break the tie either way between two queries - which would
-    reorder members mid-resume."""
-    import inspect
+    reorder members mid-resume. The files here share one second and are stored
+    against the order of their ids, so only the id can order them: this used to
+    read the source for the tiebreaker and then sort files that never tied."""
+    from datetime import datetime
 
     from app.services import file as file_svc
 
-    src = inspect.getsource(file_svc._downloadable_rows)
-    assert "File.id.asc()" in src
-
     owner = make_user(email="o@test.local", role=UserRole.employee)
-    sh = _make_share(db, owner, tmp_path)
+    sh = Share(created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active)
+    db.add(sh)
+    db.flush()
+    same_second = datetime(2026, 6, 1, 12, 0, 0)
+    stored_in_this_order = ["cc", "aa", "dd", "bb"]
+    for tail in stored_in_this_order:
+        path = tmp_path / f"{tail}.bin"
+        path.write_bytes(b"x")
+        db.add(
+            File(
+                id=f"00000000-0000-0000-0000-0000000000{tail}",
+                share_id=sh.id,
+                original_filename=f"{tail}.bin",
+                mime_type="application/octet-stream",
+                size_bytes=1,
+                storage_path=str(path),
+                state=FileState.clean,
+                uploaded_by_id=owner.id,
+                created_at=same_second,
+            )
+        )
+        db.flush()
     db.commit()
-    ids = [f.id for f in file_svc.downloadable_files(db, sh.id)]
-    assert ids == sorted(ids)
+
+    def members() -> list[str]:
+        return [f.id[-2:] for f in file_svc.downloadable_files(db, sh.id)]
+
+    assert members() == ["aa", "bb", "cc", "dd"]
+
+    db.query(File).filter(File.id.endswith("dd")).update({File.created_at: datetime(2026, 6, 1, 11, 0, 0)})
+    db.commit()
+    assert members() == ["dd", "aa", "bb", "cc"], "the time still comes first"
 
 
 # --- the authenticated route -------------------------------------------------

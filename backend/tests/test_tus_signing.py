@@ -83,19 +83,13 @@ async def test_verify_rejects_unknown_version():
 
 
 @pytest.mark.asyncio
-async def test_parse_upload_metadata_round_trip():
+@pytest.mark.parametrize("filename", ["hi.txt", "Übersicht, final (1).pdf"])
+async def test_the_metadata_header_carries_every_value_intact(filename):
+    """A comma or a space in a name would end its entry in tusd's header
+    format, which is why every value travels as base64."""
     env = _good_envelope()
     payload_b64, sig = ts.sign_envelope(env)
-    header = ts.build_upload_metadata_header(payload_b64=payload_b64, sig_hex=sig, filename="hi.txt")
+    header = ts.build_upload_metadata_header(payload_b64=payload_b64, sig_hex=sig, filename=filename)
+    assert len(header.split(",")) == 3, header
     parsed = _parse_upload_metadata(header)
-    assert parsed["filename"] == "hi.txt"
-    assert parsed["fh_payload"] == payload_b64
-    assert parsed["fh_sig"] == sig
-
-
-@pytest.mark.asyncio
-async def test_parse_upload_metadata_skips_bad_entries():
-    parsed = _parse_upload_metadata("filename aGVsbG8=,bare,broken !!!")
-    assert "filename" in parsed
-    assert parsed["filename"] == "hello"
-    # Malformed entries silently ignored.
+    assert parsed == {"filename": filename, "fh_payload": payload_b64, "fh_sig": sig}

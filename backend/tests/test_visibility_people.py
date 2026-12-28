@@ -459,7 +459,7 @@ async def test_an_invite_says_when_the_address_already_has_an_account(org):
         return r.status_code, r.json().get("code")
 
     assert await invite("anna", "dora@test.local") == (409, "USER_EXISTS")
-    assert (await invite("anna", "new.person@test.local"))[0] in (200, 201)
+    assert (await invite("anna", "new.person@test.local"))[0] == 201
     assert await invite("ben", "new.person@test.local") == (409, "INVITE_PENDING")
     # A client invites nobody.
     assert (await invite("carl", "someone@test.local"))[0] == 403

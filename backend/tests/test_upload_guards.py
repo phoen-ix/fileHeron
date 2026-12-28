@@ -207,16 +207,52 @@ def test_post_receive_links_the_row_to_the_tusd_upload(db, make_user):
     assert row.tus_upload_id == "live-99", "an in-flight row still has no tus id, so the sweeper guard cannot match"
 
 
-def test_the_sweeper_guard_has_something_to_match_on():
-    """Pins the pairing: the sweeper queries on (tus_upload_id, uploading), so
-    the stamp has to happen while the row is still in that state."""
-    import inspect
+def _tusd_files(upload_dir, tus_id: str, *, age_days: float):
+    """What tusd keeps for one upload: the bytes and an `.info` sidecar."""
+    import os
+    import time
 
+    data, info = upload_dir / tus_id, upload_dir / f"{tus_id}.info"
+    data.write_bytes(b"partial bytes")
+    info.write_text("{}")
+    when = time.time() - age_days * 86400
+    for path in (data, info):
+        os.utime(path, (when, when))
+    return data, info
+
+
+def test_the_sweeper_keeps_an_old_upload_whose_row_is_still_uploading(db, make_user, tmp_path, monkeypatch):
+    """The pairing the stamp above exists for: age alone would delete a paused
+    30 GB upload the client can still resume. This read the worker's source for
+    two expressions; the sweep of tusd's own files had no test at all."""
+    import asyncio
+
+    from app.config import settings as cfg
+    from app.models.file import File, FileState
+    from app.services import tus_hooks
     from app.workers import cleanup_abandoned_uploads as cau
 
-    src = inspect.getsource(cau)
-    assert "File.tus_upload_id == tus_id" in src
-    assert "FileState.uploading" in src
+    monkeypatch.setattr(cfg, "TUS_UPLOAD_DIR", str(tmp_path))
+    owner = _seed_pending_upload(db, make_user)
+    tus_hooks.handle_post_receive(db, _signed_body(owner.id, upload_id="live-99"))
+    db.commit()
+    live = _tusd_files(tmp_path, "live-99", age_days=30)
+    orphan = _tusd_files(tmp_path, "nobody-knows-me", age_days=30)
+    recent = _tusd_files(tmp_path, "just-started", age_days=0)
+
+    out = asyncio.run(cau.cleanup_abandoned_uploads(None))
+
+    assert all(p.exists() for p in live), "a resumable upload was swept while its row is still uploading"
+    assert not any(p.exists() for p in orphan), "an upload no row points at was left on disk"
+    assert all(p.exists() for p in recent), "an upload younger than the threshold was swept"
+    assert (out["deleted"], out["skipped_active"]) == (1, 1)
+
+    # Once the row has left `uploading`, nothing will resume it: the files go.
+    db.query(File).filter(File.id == _UPLOAD_FILE_ID).update({File.state: FileState.deleted})
+    db.commit()
+    out = asyncio.run(cau.cleanup_abandoned_uploads(None))
+    assert not any(p.exists() for p in live)
+    assert (out["deleted"], out["skipped_active"]) == (1, 0)
 
 
 # --- files-6: the .part leak ------------------------------------------------

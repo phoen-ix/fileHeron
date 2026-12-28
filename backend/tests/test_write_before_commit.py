@@ -28,8 +28,6 @@ From the 2026-07-30 audit.
 
 from __future__ import annotations
 
-import inspect
-
 from app.database import run_after_rollback
 from app.services import analytics, quota
 from app.services import file as file_svc
@@ -37,34 +35,63 @@ from app.services import file as file_svc
 # --- data-11 / flow-upload-3 -------------------------------------------------
 
 
-def test_the_locator_is_recorded_before_the_bytes_move():
-    """Ordering is the whole fix: the row must name the locator before the
-    irreversible move, so a failure on either side leaves something findable."""
-    src = inspect.getsource(file_svc.finalize_to_disk)
-    record_at = src.index("file.storage_path = locator")
-    move_at = src.index("backend.finalize(str(src), locator)")
-    assert record_at < move_at, "the tusd file is still consumed before the row knows where it went"
+def test_at_the_moment_the_bytes_move_the_row_names_the_locator_and_is_not_yet_servable(
+    db, make_user, tmp_path, monkeypatch
+):
+    """Ordering is the whole fix, on both sides: the row names the locator
+    before the irreversible move, and is marked ready only after it. Asked of
+    the row at the moment the bytes move, where it was once asked of the
+    position of two lines in the source. That the locator also survives a
+    failed commit is test_erasure_and_finalize_durability.py."""
+    from pathlib import Path
 
+    from app.config import settings
+    from app.models.file import File, FileState
+    from app.models.share import Share, ShareKind, ShareState
+    from app.models.user import UserRole
+    from app.services import storage_backend as sb
 
-def test_the_state_flip_still_happens_after_the_move():
-    """Control: recording the intent early must not mark the file servable
-    before its bytes are actually there."""
-    src = inspect.getsource(file_svc.finalize_to_disk)
-    move_at = src.index("backend.finalize(str(src), locator)")
-    # The flip lives in mark_finalized. The one call before the move is the
-    # lost-commit retry, which first checks the bytes are whole at the locator.
-    ready_at = src.index("mark_finalized(db, file=file, when=when")
-    assert move_at < ready_at
-    assert "file.state = FileState.ready_unscanned" in inspect.getsource(file_svc.mark_finalized)
+    tus_dir = tmp_path / "tus"
+    tus_dir.mkdir()
+    monkeypatch.setattr(settings, "TUS_UPLOAD_DIR", str(tus_dir))
+    monkeypatch.setattr(settings, "STORAGE_ROOT", str(tmp_path / "files"))
+    owner = make_user(email="up@test.local", role=UserRole.employee)
+    share = Share(created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active)
+    db.add(share)
+    db.flush()
+    row = File(
+        id="00000000-0000-0000-0000-0000000wbc01",
+        share_id=share.id,
+        original_filename="a.bin",
+        mime_type="application/octet-stream",
+        size_bytes=4,
+        state=FileState.uploading,
+        uploaded_by_id=owner.id,
+    )
+    db.add(row)
+    db.commit()
+    (tus_dir / "up1").write_bytes(b"DATA")
+
+    backend = sb.get_storage_backend()
+    real_finalize = backend.finalize
+    at_the_move: dict = {}
+
+    def moving(src: str, locator: str) -> None:
+        stored = db.query(File.storage_path, File.state).filter(File.id == row.id).one()
+        at_the_move.update(recorded=stored[0], state=stored[1], locator=locator)
+        real_finalize(src, locator)
+
+    monkeypatch.setattr(backend, "finalize", moving)
+    file_svc.finalize_to_disk(db, file=row, tus_upload_id="up1")
+    db.commit()
+
+    assert at_the_move["recorded"] == at_the_move["locator"], "the bytes moved before the row knew where to"
+    assert at_the_move["state"] == FileState.uploading, "the file was servable before its bytes were there"
+    db.refresh(row)
+    assert (row.state, Path(row.storage_path).read_bytes()) == (FileState.ready_unscanned, b"DATA")
 
 
 # --- data-10 / flow-inbound-9 ------------------------------------------------
-
-
-def test_a_rollback_compensation_hook_exists():
-    """`run_after_commit` defers a side-effect until the data is durable. Its
-    mirror image is needed where the write must happen FIRST."""
-    assert callable(run_after_rollback)
 
 
 def test_a_rolled_back_session_fires_the_compensation(db):
@@ -101,11 +128,65 @@ def test_a_committed_session_does_not(db, make_user):
     assert fired == []
 
 
-def test_inbound_attachments_register_the_compensation():
-    from app.services import inbound_mail
+_MAIL_WITH_ATTACHMENT = (
+    b"From: Bob <bob@example.com>\r\n"
+    b"To: inbox@files.example\r\n"
+    b"Subject: doc\r\n"
+    b"Message-ID: <wbc-att@example.com>\r\n"
+    b"MIME-Version: 1.0\r\n"
+    b'Content-Type: multipart/mixed; boundary="B"\r\n'
+    b"\r\n"
+    b"--B\r\n"
+    b"Content-Type: text/plain\r\n"
+    b"\r\n"
+    b"see attached\r\n"
+    b"--B\r\n"
+    b"Content-Type: application/pdf\r\n"
+    b'Content-Disposition: attachment; filename="report.pdf"\r\n'
+    b"Content-Transfer-Encoding: base64\r\n"
+    b"\r\n"
+    b"JVBERi0xLjQK\r\n"
+    b"--B--\r\n"
+)
 
-    src = inspect.getsource(inbound_mail)
-    assert "run_after_rollback" in src, "an inbound attachment blob can still be orphaned by a failed poll commit"
+
+def _ingest_one_attachment(db, monkeypatch, tmp_path):
+    from app.config import settings
+    from app.models.inbound_attachment import InboundAttachment
+    from app.services import av_scan, inbound_mail, inbound_parse
+    from app.services import settings as settings_svc
+    from app.services import storage_backend as sb
+
+    settings_svc.set_value(db, key=settings_svc.Keys.IMAP_REQUIRE_KNOWN_SENDER, value="false", actor=None)
+    db.commit()
+    monkeypatch.setattr(settings, "STORAGE_ROOT", str(tmp_path / "files"))
+    monkeypatch.setattr(av_scan, "scan_stream", lambda _fh: av_scan.ScanResult(state="clean", signature=None, raw="ok"))
+    monkeypatch.setattr(av_scan, "scan_path", lambda _p: av_scan.ScanResult(state="clean", signature=None, raw="ok"))
+    msg = inbound_mail.ingest(db, inbound_parse.parse(_MAIL_WITH_ATTACHMENT), uid=1, uidvalidity=1)
+    db.flush()
+    att = db.query(InboundAttachment).filter_by(message_id=msg.id).one()
+    backend = sb.get_storage_backend()
+    assert backend.exists(att.storage_key), "vacuity: the attachment's bytes are on the storage backend"
+    return backend, att.storage_key
+
+
+def test_an_inbound_attachment_whose_poll_never_commits_leaves_no_blob(db, monkeypatch, tmp_path):
+    """The commit belongs to run_poll, several layers above the store. This
+    read the module's source for the hook's name; nothing ever rolled one back."""
+    backend, key = _ingest_one_attachment(db, monkeypatch, tmp_path)
+
+    db.rollback()
+
+    assert not backend.exists(key), "an inbound attachment blob was orphaned by a failed poll commit"
+
+
+def test_a_committed_inbound_attachment_keeps_its_blob(db, monkeypatch, tmp_path):
+    backend, key = _ingest_one_attachment(db, monkeypatch, tmp_path)
+
+    db.commit()
+    db.rollback()  # a later, unrelated rollback on the same session
+
+    assert backend.exists(key)
 
 
 # --- tests-18 ---------------------------------------------------------------
@@ -114,12 +195,6 @@ def test_inbound_attachments_register_the_compensation():
 def test_the_stored_state_list_has_one_definition():
     """Not 'the two lists happen to be equal today' - the same object."""
     assert analytics._STORED_STATES is quota.STORED_STATES
-
-
-def test_quota_uses_the_shared_definition():
-    src = inspect.getsource(quota._used_bytes_query)
-    assert "STORED_STATES" in src
-    assert "FileState.ready_unscanned" not in src, "the list was re-declared inline"
 
 
 def test_no_module_re_declares_the_stored_state_list_inline():
@@ -206,22 +281,54 @@ def test_that_scan_can_actually_see_an_inline_copy():
 # --- admin-11 / dos-7 -------------------------------------------------------
 
 
-def test_the_daily_bucket_query_streams():
+def test_the_daily_buckets_are_counted_in_chunks_and_by_the_sites_day(db, make_user, monkeypatch):
     """A 90-day window on a busy instance must not land in memory to produce
-    ninety integers."""
-    src = inspect.getsource(analytics._daily)
-    assert "yield_per" in src
-    # Strip the docstring: it describes the old `.all()` behaviour, and matching
-    # raw source flags the explanation as if it were the code. Same trap the
-    # nginx config test hit.
-    body = src.split('"""', 2)[-1]
-    assert ".all()" not in body
+    ninety integers, and a day is the SITE's day. The function is run: it asks
+    the database for chunks, never for every row, and puts a download made at
+    23:30 UTC on the next day in Vienna. (Moving the bucketing into SQL was
+    tried and reverted; the docstring of `_daily` says why.)"""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
 
+    from sqlalchemy.orm import Query
 
-def test_bucketing_stays_in_python():
-    """Pinned deliberately. Moving it into SQL was tried: CONVERT_TZ is
-    MariaDB-only, and shifting the column by a fixed offset and grouping on
-    func.date() does not survive SQLite, which has no interval arithmetic and
-    silently does numeric addition on the string instead."""
-    src = inspect.getsource(analytics._daily)
-    assert "astimezone(tz)" in src
+    from app.models.download_log import DownloadLog
+    from app.models.file import File, FileState
+    from app.models.share import Share, ShareKind, ShareState
+    from app.models.user import UserRole
+
+    owner = make_user(email="o@test.local", role=UserRole.employee)
+    share = Share(created_by_id=owner.id, kind=ShareKind.outbound, state=ShareState.active)
+    db.add(share)
+    db.flush()
+    f = File(
+        share_id=share.id,
+        original_filename="a.bin",
+        mime_type="application/octet-stream",
+        size_bytes=1,
+        state=FileState.clean,
+        uploaded_by_id=owner.id,
+    )
+    db.add(f)
+    db.flush()
+    for when in (datetime(2026, 6, 1, 23, 30), datetime(2026, 6, 2, 8, 0), datetime(2026, 6, 2, 9, 0)):
+        db.add(DownloadLog(file_id=f.id, share_id=share.id, accessed_by_user_id=owner.id, accessed_at=when))
+    db.commit()
+
+    chunks: list[int] = []
+    real_yield_per = Query.yield_per
+
+    def yield_per(self, count):
+        chunks.append(count)
+        return real_yield_per(self, count)
+
+    def everything(self):
+        raise AssertionError("the whole window was loaded to count it")
+
+    monkeypatch.setattr(Query, "yield_per", yield_per)
+    monkeypatch.setattr(Query, "all", everything)
+
+    counts = analytics._daily(db, DownloadLog.accessed_at, start_dt=datetime(2026, 5, 1), tz=ZoneInfo("Europe/Vienna"))
+
+    assert counts == {"2026-06-02": 3}
+    assert chunks == [analytics._DAILY_CHUNK]

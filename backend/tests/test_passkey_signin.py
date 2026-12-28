@@ -238,6 +238,45 @@ async def test_every_bad_passkey_gets_the_same_answer_and_locks_nothing(db, clie
 
 
 @pytest.mark.asyncio
+async def test_a_credential_used_twice_at_once_signs_in_only_one(db, client, make_user, monkeypatch):
+    """Two requests that both read sign count N cannot both write: the second
+    finds the count moved and fails closed - what an authenticator and its
+    clone look like. The old test of this ran two UPDATE statements of its own
+    and never called the product."""
+    from sqlalchemy import update
+
+    from app.services import webauthn as webauthn_svc
+
+    user, pk = _with_passkey(db, make_user, "race@test.local")
+    _switch(db, True)
+    real_verify = webauthn_svc.verify_authentication_response
+
+    def verified_while_the_other_request_finished(**kw):
+        out = real_verify(**kw)
+        db.execute(
+            update(UserWebAuthnCredential)
+            .where(UserWebAuthnCredential.user_id == user.id)
+            .values(sign_count=UserWebAuthnCredential.sign_count + 1)
+        )
+        db.commit()
+        return out
+
+    monkeypatch.setattr(webauthn_svc, "verify_authentication_response", verified_while_the_other_request_finished)
+    lost = await _passkey_only(client, pk)
+
+    assert (lost.status_code, lost.json()["code"]) == (401, "PASSKEY_SIGNIN_FAILED")
+    assert "fh_refresh" not in lost.headers.get("set-cookie", "")
+    db.expire_all()
+    cred = db.query(UserWebAuthnCredential).filter(UserWebAuthnCredential.user_id == user.id).one()
+    assert cred.sign_count == 1, "the losing request overwrote the count the other one wrote"
+
+    # Control: alone, the same passkey signs in.
+    monkeypatch.setattr(webauthn_svc, "verify_authentication_response", real_verify)
+    alone = await _passkey_only(client, pk)
+    assert alone.status_code == 200, alone.text
+
+
+@pytest.mark.asyncio
 async def test_a_signin_challenge_is_single_use(db, client, make_user):
     _user, pk = _with_passkey(db, make_user, "once@test.local")
     _switch(db, True)
@@ -259,7 +298,9 @@ async def test_a_signin_challenge_is_single_use(db, client, make_user):
         ("unverified", 403, "EMAIL_NOT_VERIFIED"),
     ],
 )
-async def test_a_valid_passkey_does_not_open_a_closed_account(db, client, make_user, state, status, code):
+async def test_a_valid_passkey_does_not_open_a_closed_account_and_records_it(
+    db, client, make_user, state, status, code
+):
     """The login lock is not among these: a passkey uses no password
     (test_login_lock_gates_password_paths_only.py)."""
     user, pk = _with_passkey(db, make_user, "closed@test.local")
@@ -275,6 +316,9 @@ async def test_a_valid_passkey_does_not_open_a_closed_account(db, client, make_u
     assert r.status_code == status, r.text
     assert r.json()["code"] == code
     assert "fh_refresh" not in r.headers.get("set-cookie", "")
+    # The row the shared account gate writes; this flow once refused without it.
+    outcome = LoginOutcome.account_disabled if state == "disabled" else LoginOutcome.email_not_verified
+    assert _attempts(db, outcome) == 1
 
 
 @pytest.mark.asyncio

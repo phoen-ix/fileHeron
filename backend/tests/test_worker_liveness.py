@@ -166,15 +166,23 @@ async def test_the_system_page_is_told(client, make_user, login_as, path):
     assert (await client.get(path, headers=headers)).json()["live"]["worker"]["status"] == "ok"
 
 
-def test_the_public_health_route_is_left_alone():
+@pytest.mark.asyncio
+async def test_a_stopped_worker_does_not_make_the_backend_unhealthy(client, monkeypatch):
     """`/api/health` is the backend container's own healthcheck and what the
     updater waits on: a stopped WORKER must not make the backend unhealthy, or
-    an update would roll back over it."""
-    import inspect
+    an update would roll back over it. Asked of the route with no beat on
+    record, and with a Redis that does not answer."""
+    assert wl.read()["status"] == "down", "vacuity: no worker has beaten"
+    r = await client.get("/api/health")
+    assert (r.status_code, r.json()["status"]) == (200, "ok")
+    assert "worker" not in r.text
 
-    from app.routers import health
+    def refuse():
+        raise ConnectionError("redis:6379 refused")
 
-    assert "worker_liveness" not in inspect.getsource(health)
+    monkeypatch.setattr(wl, "get_redis", refuse)
+    r = await client.get("/api/health")
+    assert (r.status_code, r.json()["status"]) == (200, "ok")
 
 
 # --- the container healthcheck ---------------------------------------------------

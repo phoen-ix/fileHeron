@@ -171,7 +171,7 @@ async def test_a_taken_email_is_refused_before_the_breach_check(db, make_user, m
             password="a-long-enough-password",
             display_name="Dup",
         )
-    assert exc.value.code in ("EMAIL_TAKEN", "SETUP_ALREADY_COMPLETE")
+    assert exc.value.code == "EMAIL_TAKEN"
     assert not called, "the outbound breach check ran for an email we were rejecting"
 
 

@@ -329,27 +329,36 @@ def test_the_clips_match_the_declared_column_widths():
             assert clip <= widths[col], f"{col} is clipped to {clip} but the column holds {widths[col]}"
 
 
-def test_an_overlong_subject_lands_at_the_column_width():
+def test_an_overlong_subject_lands_at_the_column_width(db):
     """The assertion that works on any engine: the value itself, straight
-    through the ingest mapping."""
+    through the ingest mapping. (It built the message and then sliced the
+    subject in the test - `ingest` was never called.)"""
     from app.models.inbound_message import InboundMessage
+    from app.services import inbound_mail
+    from app.services import settings as settings_svc
     from app.services.inbound_classify import MessageClass
     from app.services.inbound_parse import ParsedMessage
 
-    width = InboundMessage.__table__.columns["subject"].type.length
+    widths = {c.name: c.type.length for c in InboundMessage.__table__.columns if getattr(c.type, "length", None)}
     parsed = ParsedMessage(
-        sender_email="sender@test.local",
-        sender_name=None,
-        to_addr="inbox@test.local",
-        subject="S" * (width * 8),
-        message_id="<m@test.local>",
-        in_reply_to=None,
+        sender_email="s" * 400 + "@test.local",
+        sender_name="N" * 2000,
+        to_addr="t" * 400 + "@test.local",
+        subject="S" * (widths["subject"] * 8),
+        message_id="<" + "m" * 2000 + "@test.local>",
+        in_reply_to="<" + "r" * 2000 + "@test.local>",
         received_at=None,
         classification=MessageClass.normal,
         body_text="hi",
         body_html=None,
     )
-    assert len(parsed.subject[:width]) == width
+    settings_svc.set_value(db, key=settings_svc.Keys.IMAP_REQUIRE_KNOWN_SENDER, value="false", actor=None)
+    db.commit()
+    row = inbound_mail.ingest(db, parsed, uid=1, uidvalidity=1)
+    db.commit()
+    assert row is not None
+    stored = {col: len(getattr(row, col)) for col in ("subject", "sender_name", "message_id", "in_reply_to")}
+    assert stored == {col: widths[col] for col in stored}
 
 
 # --- tests-11: the SSE slot is released --------------------------------------

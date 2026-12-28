@@ -20,8 +20,6 @@ clean success every five minutes.
 
 from __future__ import annotations
 
-import contextlib
-
 import pytest
 
 from app.services import imap_poll as imap_poll_svc
@@ -189,9 +187,10 @@ async def test_not_configured_is_not_an_error(monkeypatch):
     from app.workers import imap_poll as worker
 
     monkeypatch.setattr(worker.imap_poll_svc, "run_poll", lambda **_kw: {"ok": False, "error": "not_configured"})
-    with contextlib.suppress(AttributeError):
-        result = await worker.imap_poll.__wrapped__(None)
-        assert result["error"] == "not_configured"
+    # No `suppress(AttributeError)` around this: with it, a job that lost its
+    # `__wrapped__` passed this control without running a line of it.
+    result = await worker.imap_poll.__wrapped__(None)
+    assert result["error"] == "not_configured"
 
 
 def test_parse_survives_an_8bit_from():

@@ -99,7 +99,7 @@ python3 -m venv .venv
 . .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install --require-hashes --no-deps -r requirements-dev.lock
 pip install --no-deps -e .
-pytest                        # the whole suite: no GUI, no network, gated at 25% coverage
+pytest                        # ~600 tests (no GUI, no network), gated at 25% coverage
 pytest tests/test_tus.py --no-cov   # a few files: without the coverage gate
 python -m fileheron_client    # launches the GUI against the server URL the config dialog asks for
 ```

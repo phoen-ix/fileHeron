@@ -317,28 +317,33 @@ def test_the_docs_do_not_claim_the_refresh_token_is_stored(path):
 
 def test_the_client_test_count_in_the_readme_is_real():
     """It said "~15 unit tests" for a suite ten times that size, in the file a
-    contributor reads to decide whether the suite is worth trusting."""
-    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
-    actual = sum(
-        len(
-            [
-                n
-                for n in ast.walk(ast.parse(f.read_text(encoding="utf-8")))
-                if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")
-            ]
-        )
-        for f in Path(__file__).resolve().parent.glob("test_*.py")
-    )
-    assert actual > 100
-    # A number in the README goes stale on the next test added, so assert the
-    # ORDER OF MAGNITUDE is honest rather than pinning an exact count. "~15"
-    # for a 160-test suite is what this exists to catch.
+    contributor reads to decide whether the suite is worth trusting - and later
+    "399 tests" while the suite had 570 (promotion analysis F-039)."""
     import re
+    import subprocess
+    import sys
 
+    root = Path(__file__).resolve().parents[1]
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    # What pytest itself counts, parametrized cases included: the number a
+    # reader sees when they run the suite.
+    listed = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts="],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    counted = re.search(r"(\d+) tests? collected", listed.stdout)
+    assert counted, listed.stdout[-400:]
+    actual = int(counted.group(1))
+    assert actual > 100
+    # An exact number goes stale on the next test added, so the README gives a
+    # round one ("~600") and this keeps it within 15%.
     claimed = re.search(r"pytest\s+#\s*~?(\d+)", readme) or re.search(r"(\d+)\s+tests", readme)
     assert claimed, "the README no longer states a test count at all"
     stated = int(claimed.group(1))
-    assert stated >= actual * 0.5, f"README claims {stated} tests; there are {actual}"
+    assert abs(stated - actual) <= actual * 0.15, f"README claims {stated} tests; pytest collects {actual}"
 
 
 def test_the_conftest_names_the_toolkit_the_client_actually_uses():

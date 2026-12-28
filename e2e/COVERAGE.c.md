@@ -115,6 +115,7 @@ already decided before the hand-over - the share approved, the file added - come
 | U33 | Admin switches off a person who left | the client still has what they were sent and the public link still opens; the admin's page lists what is out and what hangs on a link; "End all" - the share is ended for the client and the link shows no file | `U33 a person leaves: what they sent stays for the client until the admin ends it all` |
 | U34 | An employee's newsletter link | the sender gives it a readable address (the form warns it can be guessed); a visitor opens that address and downloads; the sender reads "1 time"; Replace swaps the file; both addresses then give the new file and not the old | `U34 a newsletter link gets a readable address and a count, and its file is replaced without the link breaking` |
 | U35 | Admin sets the company's name; switches the product line off | a visitor of a public link reads the company's name at the top and "powered by file:Heron" at the foot; after the switch the line is gone and the name stays | `U35 the page a stranger sees carries the company's name, and the product's line can be switched off` |
+| U36 | Admin switches the instance to "du"; a person chose "Sie" | a visitor's German sign-in page says "Ihr Passwort" before and "Dein Passwort" after the switch; the person who picked Deutsch (Sie) in her account still reads "Sie" on her page after a reload, and the mail about a share sent to her says "hat Ihnen" |
 
 ## Who sees what - `visibility.spec.ts`
 

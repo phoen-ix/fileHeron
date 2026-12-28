@@ -1,0 +1,58 @@
+name: Something does not work
+description: A fault in the server, the web app, the desktop client or the installer.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Please do not paste passwords, tokens, the contents of `.env` or links from a mail: a share link or a reset link still works for whoever reads it here.
+
+        A security problem does not belong in a public issue. Report it privately: **Security → Report a vulnerability**.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead. The exact wording of an error message helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it again
+      description: The shortest list of steps that shows the fault, if you know one.
+      placeholder: |
+        1. Sign in as a client
+        2. Open "New share" and add a 3 GB file
+        3. …
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown on the admin's Status & updates page, and in the desktop client's Settings.
+      placeholder: v2.43.0 / desktop client 1.8.0
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where
+      options:
+        - Web app
+        - Desktop client (Windows)
+        - Mails
+        - Installing or updating
+        - Backup or restore
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Your setup
+      description: Only what could matter - the browser, the reverse proxy in front (Traefik, Caddy, nginx), local storage or S3.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines or the error's request ID
+      description: An error page and the admin's error log show a request ID. `docker compose logs backend worker --since 15m` gives the lines around it. Remove addresses and names you do not want public.
+      render: text

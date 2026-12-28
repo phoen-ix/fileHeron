@@ -22,7 +22,7 @@ import pytest
 from app.utils.emailing import SmtpConfig, build_message
 
 
-def _cfg(name: str = "file:Heron", addr: str = "fileheron@monumental.at") -> SmtpConfig:
+def _cfg(name: str = "file:Heron", addr: str = "fileheron@firma.example") -> SmtpConfig:
     return SmtpConfig(host="smtp.example.com", port=587, user="", password="", from_email=addr, from_name=name)
 
 
@@ -30,7 +30,7 @@ def _sent(cfg: SmtpConfig | None = None, **kw):
     """Build, serialise, and parse back - what the receiving server sees."""
     msg = build_message(
         cfg or _cfg(),
-        to="fh@monumental.at",
+        to="fh@firma.example",
         subject="An alert",
         text_body="text",
         html_body=kw.pop("html_body", "<p>html</p>"),
@@ -42,11 +42,11 @@ def _sent(cfg: SmtpConfig | None = None, **kw):
 
 def test_from_is_one_quoted_mailbox_not_a_group():
     raw, back = _sent()
-    assert b'From: "file:Heron" <fileheron@monumental.at>\n' in raw
-    assert b"fileheron@monumental.at>;" not in raw
+    assert b'From: "file:Heron" <fileheron@firma.example>\n' in raw
+    assert b"fileheron@firma.example>;" not in raw
     header = back["From"]
     assert header.defects == ()
-    assert [(a.display_name, a.addr_spec) for a in header.addresses] == [("file:Heron", "fileheron@monumental.at")]
+    assert [(a.display_name, a.addr_spec) for a in header.addresses] == [("file:Heron", "fileheron@firma.example")]
     # A plain mailbox is one unnamed group; a named one is what the bug produced.
     assert [g.display_name for g in header.groups] == [None]
 
@@ -55,7 +55,7 @@ def test_from_is_one_quoted_mailbox_not_a_group():
 def test_any_display_name_round_trips(name):
     _raw, back = _sent(_cfg(name=name))
     [addr] = back["From"].addresses
-    assert (addr.display_name, addr.addr_spec) == (name, "fileheron@monumental.at")
+    assert (addr.display_name, addr.addr_spec) == (name, "fileheron@firma.example")
     assert back["From"].defects == ()
 
 
@@ -70,7 +70,7 @@ def test_date_is_present_and_utc():
 def test_message_id_uses_the_sender_domain_and_is_unique():
     _raw, first = _sent()
     _raw, second = _sent()
-    assert first["Message-ID"].endswith("@monumental.at>")
+    assert first["Message-ID"].endswith("@firma.example>")
     assert first["Message-ID"].startswith("<")
     assert first["Message-ID"] != second["Message-ID"]
 
@@ -95,7 +95,7 @@ def test_only_the_top_level_carries_mime_version():
 
 
 def test_a_text_only_mail_has_the_same_headers():
-    msg = build_message(_cfg(), to="fh@monumental.at", subject="s", text_body="t")
+    msg = build_message(_cfg(), to="fh@firma.example", subject="s", text_body="t")
     for header in ("From", "Date", "Message-ID", "Auto-Submitted", "X-Auto-Response-Suppress"):
         assert msg[header], header
 
@@ -126,13 +126,13 @@ def sent_kwargs(monkeypatch):
 async def _send(cfg: SmtpConfig) -> None:
     from app.utils.emailing import send_email
 
-    await send_email(cfg=cfg, to="fh@monumental.at", subject="s", text_body="t")
+    await send_email(cfg=cfg, to="fh@firma.example", subject="s", text_body="t")
 
 
 @pytest.mark.asyncio
 async def test_ehlo_name_defaults_to_the_from_domain_not_the_container(sent_kwargs):
     await _send(_cfg())
-    assert sent_kwargs["local_hostname"] == "monumental.at"
+    assert sent_kwargs["local_hostname"] == "firma.example"
     # aiosmtplib verifies the certificate unless told otherwise; nothing here tells it.
     assert "validate_certs" not in sent_kwargs and "tls_context" not in sent_kwargs
     assert (sent_kwargs["use_tls"], sent_kwargs["start_tls"]) == (False, True)
@@ -142,8 +142,8 @@ async def test_ehlo_name_defaults_to_the_from_domain_not_the_container(sent_kwar
 async def test_an_explicit_ehlo_name_wins(sent_kwargs):
     from dataclasses import replace
 
-    await _send(replace(_cfg(), helo_hostname="mx.monumental.at"))
-    assert sent_kwargs["local_hostname"] == "mx.monumental.at"
+    await _send(replace(_cfg(), helo_hostname="mx.firma.example"))
+    assert sent_kwargs["local_hostname"] == "mx.firma.example"
 
 
 @pytest.mark.asyncio

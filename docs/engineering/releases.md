@@ -265,28 +265,7 @@ audit on three anyio CVEs; tags are immutable, so the same commits shipped as
 v2.17.1 plus the anyio bump). **v2.17.1 shipped a sidebar showing nothing but
 "Overview"** (a `v-if` on the Overview link captured the categories' `v-else`;
 no test mounted AdminLayout); v2.17.2 is that one-line fix plus
-`tests/components/AdminLayout.test.ts`. **The reference host runs v2.33.2**
-(seen in `docker ps` on 2026-11-29: an automatic update that night at 02:32 UTC; v2.33.1 the same way about 2026-11-23, v2.32.0 on 2026-11-21 02:32 UTC, v2.31.0 the same way the night before - its `updates.auto_scope` is `minor` and
-`updates.auto_min_age_hours` 0, so minor releases install there too; v2.30.2 came by
-`scripts/deploy.sh` on 2026-11-15, after the nightly backup unit run by hand, as for v2.30.1
-the same morning; `CSP_ENFORCE=true` there since v2.30.1, so its SPA policy is enforced: no `csp` row in its error log from 2026-08-16 to
-2026-11-14). Its move to v2.29.0 was
-a manual Update from v2.28.0 (2026-10-30 22:55 UTC: the new executor verified
-every image's signature and recreated db, redis and clamav onto the digest pins;
-tusd kept its old container, without the capability drop, because the checkout
-was already at the tag, so the definition check compared the file with itself -
-recreated by hand on 2026-10-31, and the reason for v2.29.1; encryption at rest is
-off there). v2.26.0 and later are MINOR
-releases, which the default patch scope never installs - they wait for a click on
-Update. The working tree's `scripts/` are live there
-as always. Its infra has been on `mariadb:12.3.3` /
-`redis:8.10.2` / `clamav:1.5.4` since the v2.19.0 update (API down ~70 s); db and
-clamav were recreated by hand on 2026-10-10 on Docker Hub's same-tag rebuilds, which
-the updater never pulls (it compares tags, not digests). The
-default moves of v2.16.0, v2.19.0 and v2.25.2 (sessions end 30 days after
-sign-in) are live there; v2.17.x, v2.18.0 and v2.19.1 through v2.25.1 move no
-default.
-`data/updater/rollback_target.json` holds the version BEFORE last, not the
+`tests/components/AdminLayout.test.ts`. `data/updater/rollback_target.json` holds the version BEFORE last, not the
 running one. Images and working tree can diverge without any deploy - see `docs/engineering/deploy-and-backups.md` §Ops
 on which half of a fix is live.
 

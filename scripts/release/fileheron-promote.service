@@ -3,8 +3,11 @@
 # promote the pre-release this host runs, which takes a login that may start
 # this repository's workflows.
 #
-# Install (adapt User=/paths; these match the reference install at /opt/fileHeron):
-#   sudo cp scripts/release/fileheron-promote.{service,timer} /etc/systemd/system/
+# A template, like the units in scripts/ops/: @INSTALL_DIR@, @USER@ and @GROUP@
+# are filled in at install time. From the checkout, as the user who runs it:
+#   sed -e "/^#/!s|@INSTALL_DIR@|$PWD|g" -e "/^#/!s|@USER@|$(id -un)|g" -e "/^#/!s|@GROUP@|$(id -gn)|g" \
+#     scripts/release/fileheron-promote.service | sudo tee /etc/systemd/system/fileheron-promote.service >/dev/null
+#   sudo cp scripts/release/fileheron-promote.timer /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now fileheron-promote.timer
 #   gh auth status        # as the User= below: logged in, token may start workflows
 #   scripts/promote_when_soaked.sh --dry-run   # what it would do right now
@@ -27,14 +30,14 @@ Requires=docker.service
 OnFailure=fileheron-alert-failure@%n.service
 # A checkout from before the script (the timer installed ahead of the update
 # that brings it) is skipped, not failed: no alert for a release not yet there.
-ConditionPathExists=/opt/fileHeron/scripts/promote_when_soaked.sh
+ConditionPathExists=@INSTALL_DIR@/scripts/promote_when_soaked.sh
 
 [Service]
 Type=oneshot
-User=getafix
-Group=getafix
-WorkingDirectory=/opt/fileHeron
-ExecStart=/opt/fileHeron/scripts/promote_when_soaked.sh
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@INSTALL_DIR@
+ExecStart=@INSTALL_DIR@/scripts/promote_when_soaked.sh
 # /var/lib/fileheron-promote, owned by User=: which release was asked for and
 # which hold was already reported.
 StateDirectory=fileheron-promote

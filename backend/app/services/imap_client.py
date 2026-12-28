@@ -286,7 +286,7 @@ def _connect_failure(cfg: ImapConfig, exc: OSError) -> OSError:
     dual-stack host that is whichever family sorts last, not necessarily the one
     carrying the real fault: 77 of this instance's 97 poll failures recorded
     "[Errno 101] Network is unreachable", the classic IPv6-no-route error, while
-    `mail.monumental.at` resolves IPv4 FIRST and IPv6 second - so the operator
+    a mail host that resolves IPv4 FIRST and IPv6 second - so the operator
     was handed a diagnosis pointing at the leg that was not the problem.
     Name every resolved address and say which one the errno belongs to.
     """

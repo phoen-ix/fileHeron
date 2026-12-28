@@ -1,0 +1,20 @@
+name: A question or an idea
+description: How to do something, whether file:Heron fits your case, or something you miss.
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Questions are welcome here. The guides answer many of them: [using it](https://github.com/phoen-ix/fileHeron/blob/main/docs/user-guide.md), [administering it](https://github.com/phoen-ix/fileHeron/blob/main/docs/admin-guide.md), [installing and running it](https://github.com/phoen-ix/fileHeron/blob/main/docs/operator-guide.md), [every setting](https://github.com/phoen-ix/fileHeron/blob/main/docs/configuration.md).
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question or idea
+      description: For an idea, say what you want to get done rather than how - there may already be a way.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Your situation
+      description: Roughly how many people and clients, and what you use today, if that helps to answer.

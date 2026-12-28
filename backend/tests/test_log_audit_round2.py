@@ -198,7 +198,7 @@ def test_legacy_three_part_tokens_still_report_iat_none():
 
 def test_imap_connect_error_names_every_resolved_address(monkeypatch):
     """`socket.create_connection` walks every getaddrinfo result and re-raises
-    only the LAST one's exception. mail.monumental.at resolves IPv4 FIRST and
+    only the LAST one's exception. a mail host that resolves IPv4 FIRST and
     IPv6 second, so 77 of this instance's 97 poll failures reported
     "[Errno 101] Network is unreachable" - the IPv6 leg - while the operator
     needed to look at the IPv4 one."""

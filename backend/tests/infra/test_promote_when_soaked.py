@@ -377,8 +377,12 @@ def test_the_unit_runs_the_script_and_alerts_from_the_unit_section() -> None:
     # systemd reads OnFailure= in [Unit] only (fileheron-backup.service says how that was learnt).
     assert "OnFailure=fileheron-alert-failure@%n.service" in unit_section
     # Installed ahead of the release that brings the script, the unit is skipped, not failed.
-    assert "ConditionPathExists=/opt/fileHeron/scripts/promote_when_soaked.sh" in unit_section
-    assert "ExecStart=/opt/fileHeron/scripts/promote_when_soaked.sh" in service_section
+    assert "ConditionPathExists=@INSTALL_DIR@/scripts/promote_when_soaked.sh" in unit_section
+    assert "ExecStart=@INSTALL_DIR@/scripts/promote_when_soaked.sh" in service_section
+    # A template like the operator's units: no install path and no user name of
+    # the host it was written on (it carried both).
+    assert "User=@USER@" in service_section and "Group=@GROUP@" in service_section
+    assert "/opt/" not in body
     assert "StateDirectory=fileheron-promote" in service_section
     timer = (ROOT / "scripts" / "release" / "fileheron-promote.timer").read_text(encoding="utf-8")
     assert "OnCalendar=hourly" in timer and "Persistent=true" in timer and "WantedBy=timers.target" in timer

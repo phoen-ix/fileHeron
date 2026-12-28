@@ -95,13 +95,14 @@ async def test_changing_your_password_does_not_lock_you_out(make_user, client, l
         json={"current_password": PW, "new_password": "BrandNewPass9876!"},
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert resp.status_code in (200, 204), resp.text
+    assert resp.status_code == 200, resp.text
 
-    # Whatever token the response hands back must actually work.
-    new_token = (resp.json() or {}).get("access_token") if resp.status_code == 200 else None
-    if new_token:
-        me = await client.get("/api/account/me", headers={"Authorization": f"Bearer {new_token}"})
-        assert me.status_code == 200, me.text
+    # The token the response hands back must actually work. This was checked
+    # only "if there is one", so a change that stopped handing one back - the
+    # user signed straight out - passed.
+    new_token = resp.json()["access_token"]
+    me = await client.get("/api/account/me", headers={"Authorization": f"Bearer {new_token}"})
+    assert me.status_code == 200, me.text
 
 
 @pytest.mark.asyncio

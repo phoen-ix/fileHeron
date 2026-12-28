@@ -722,6 +722,7 @@ def test_every_counted_download_route_identifies_what_it_is_serving():
     from app.routers import files as files_router
     from app.routers import public as public_router
 
+    checked = 0
     for mod in (files_router, public_router):
         src = inspect.getsource(mod)
         for m in re.finditer(r"count=True,?", src):
@@ -729,6 +730,8 @@ def test_every_counted_download_route_identifies_what_it_is_serving():
             if "zip_streaming_response" in src[max(0, m.start() - 400) : m.start()]:
                 continue  # an archive has no single file to name
             assert "file_id=" in call_tail, f"{mod.__name__}: a counted response does not identify what it serves"
+            checked += 1
+    assert checked, "no counted single-file response found - the scan matched nothing"
 
 
 def test_a_csp_report_is_not_gated_on_the_4xx_capture_switch(db):

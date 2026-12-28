@@ -61,8 +61,8 @@ def test_no_option_shows_its_stored_value() -> None:
 
 
 def test_every_role_has_a_name_in_every_language() -> None:
-    for book in sorted((FRONTEND / "i18n" / "locales").glob("*.json")):
-        if "-" in book.stem:
-            continue  # an overlay holds only what differs from its language
+    books = [b for b in sorted((FRONTEND / "i18n" / "locales").glob("*.json")) if "-" not in b.stem]
+    assert len(books) >= 2, "found fewer than two language files - nothing was checked"
+    for book in books:  # an overlay (de-du) holds only what differs from its language
         names = json.loads(book.read_text())["account"]["role"]
         assert {r.value for r in UserRole} <= set(names), book.name

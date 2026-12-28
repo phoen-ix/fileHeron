@@ -559,7 +559,9 @@ def _settings(unit: Path) -> str:
 
 
 def test_the_unit_templates_name_no_server() -> None:
-    for unit in _OPS.glob("fileheron-*.service"):
+    units = sorted(_OPS.glob("fileheron-*.service"))
+    assert units, "no unit template found - nothing was checked"
+    for unit in units:
         body = "\n".join(ln for ln in unit.read_text(encoding="utf-8").splitlines() if not ln.startswith("#"))
         assert "/opt/" not in body and "/home/" not in body, unit.name
         assert re.search(r"^User=@USER@$", body, re.M) and re.search(r"^Group=@GROUP@$", body, re.M), unit.name

@@ -184,9 +184,12 @@ def test_editable_locales_track_locale_enum():
 def test_auth_link_placeholders_match_masking_regex():
     # Every auth_link placeholder's sample value must still match the mail-log
     # masking regex, so a customized auth email never leaks a live token.
+    checked = 0
     for slug, spec in ep.REGISTRY.items():
         ctx = ep.sample_ctx(slug, app_url="https://x.test")
         for p in spec.placeholders:
             if p.auth_link:
                 val = ctx[p.context_key]
                 assert mail_log._AUTH_LINK_RE.search(val), (slug, p.token, val)
+                checked += 1
+    assert checked, "no placeholder is marked auth_link any more - nothing was checked"

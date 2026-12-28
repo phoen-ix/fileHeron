@@ -170,10 +170,11 @@ def test_the_informal_overlay_holds_only_what_differs_and_nothing_of_its_own():
     import json
 
     root = email_svc._TEMPLATE_ROOT
-    for lang in languages.LANGUAGES.values():
-        if not lang.informal:
-            continue
+    with_overlay = [lang for lang in languages.LANGUAGES.values() if lang.informal]
+    assert with_overlay, "no language has an informal form any more - nothing was checked"
+    for lang in with_overlay:
         overlay, full = root / lang.informal, root / lang.code
+        assert any(overlay.glob("*.j2")), f"{lang.informal}/ holds no mail"
         for path in sorted(overlay.glob("*.j2")):
             twin = full / path.name
             assert twin.is_file(), f"{path.name} exists only in the informal overlay"

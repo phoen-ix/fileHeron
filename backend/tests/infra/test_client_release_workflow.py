@@ -45,11 +45,10 @@ def test_the_build_installs_from_the_hashed_lock():
 
 
 def test_every_action_is_pinned_to_a_commit():
-    for job in _workflow()["jobs"].values():
-        for step in job["steps"]:
-            uses = step.get("uses")
-            if uses:
-                assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", uses), uses
+    used = [step["uses"] for job in _workflow()["jobs"].values() for step in job["steps"] if step.get("uses")]
+    assert used, "the workflow uses no action at all - the check below would pass on nothing"
+    for uses in used:
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", uses), uses
 
 
 def test_the_lock_hashes_every_requirement_and_covers_the_runtime_deps():

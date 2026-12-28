@@ -182,8 +182,10 @@ def test_upstreams_are_resolved_per_request(conf):
 def test_every_proxy_pass_carries_the_request_uri(conf):
     """Naming the upstream through a variable disables proxy_pass's implicit URI
     handling. Forgetting $request_uri sends every request to `/`."""
-    for m in re.finditer(r"proxy_pass\s+(http://\$[^;]+);", conf):
-        assert "$request_uri" in m.group(1), m.group(1)
+    targets = re.findall(r"proxy_pass\s+(http://\$[^;]+);", conf)
+    assert targets, "no proxy_pass names its upstream through a variable any more - nothing was checked"
+    for target in targets:
+        assert "$request_uri" in target, target
 
 
 # --- files-9 ----------------------------------------------------------------

@@ -100,6 +100,13 @@ def test_the_backend_runtime_image_has_no_compiler():
             "from source the answer is a builder stage, not a compiler in "
             "production"
         )
+    # The image installs no OS package any more, so the lines above match
+    # nothing: what would bring a compiler in today is the base. The runtime
+    # stage is the LAST one and must stay a slim image; the full one that the
+    # `deps` stage builds wheels on ships gcc.
+    stages = re.findall(r"^FROM (\S+)", dockerfile, re.M)
+    assert len(stages) >= 2, f"expected a build stage and a runtime stage, found {stages}"
+    assert "-slim" in stages[-1], f"the runtime stage is {stages[-1]}: a non-slim python image carries a compiler"
 
 
 def test_the_backend_cmd_execs_so_uvicorn_becomes_pid_1():

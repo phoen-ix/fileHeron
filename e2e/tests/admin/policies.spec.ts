@@ -290,7 +290,7 @@ test('scan guard: switched on with its thresholds, a contradiction is refused', 
     await page.getByRole('spinbutton', { name: 'First block (minutes)' }).fill('30');
     await page.getByRole('spinbutton', { name: 'Longest block (minutes)' }).fill('10');
     await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
-    await expect(page.locator('.fh-notice[data-tone="warning"]').first()).toBeVisible();
+    await expect(page.locator('.fh-notice[data-tone="warn"]').first()).toBeVisible();
     await page.getByRole('spinbutton', { name: 'Longest block (minutes)' }).fill('120');
     await page.getByRole('radio', { name: /^Every block/ }).check();
     await page.getByRole('button', { name: 'Save' }).click();

@@ -187,7 +187,7 @@ test.describe('backup & restore', () => {
     await page.getByRole('textbox', { name: /^Passphrase \(only if/ }).fill(pass);
     await page.getByRole('button', { name: 'Preview changes' }).click();
     await expect(page.getByRole('heading', { name: 'Preview - nothing has changed yet' })).toBeVisible();
-    await expect(page.getByText(/^Categories: settings_branding/)).toBeVisible();
+    await expect(page.getByText(/^Categories: Settings & branding/)).toBeVisible();
 
     await page.getByTestId('backup-import').click();
     await stepUp(page, PASSWORD);

@@ -257,7 +257,7 @@ test.describe('file history', () => {
     // one-file share went with it).
     await shareState.selectOption('');
     await page.getByRole('checkbox', { name: 'Show deleted / abandoned' }).check();
-    await expect(rows.filter({ hasText: `alpha-${s}.txt` })).toContainText('deleted');
+    await expect(rows.filter({ hasText: `alpha-${s}.txt` })).toContainText('Deleted');
   });
 
   test('an orphaned file is flagged and reclaimed; the uploader filter clears', async ({ admin: page }) => {

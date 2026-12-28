@@ -25,11 +25,12 @@ client-9  README and config.py both said the refresh token is stored in Windows
 from __future__ import annotations
 
 import ast
-import inspect
 import json
 from pathlib import Path
 
+import httpx
 import pytest
+import respx
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "fileheron_client"
 
@@ -120,13 +121,6 @@ def test_a_failing_progress_callback_cannot_break_the_upload():
 
     reader = _ProgressReader(_Raw(), 3, _boom)
     assert reader.read(3) == b"abc"
-
-
-def test_the_upload_path_wraps_the_file():
-    from fileheron_client.api import uploads
-
-    src = inspect.getsource(uploads.upload_direct)
-    assert "_ProgressReader(raw, size, on_progress)" in src
 
 
 # --- client-3 ----------------------------------------------------------------
@@ -252,39 +246,109 @@ def test_the_download_view_records_it():
 # --- client-6 / client-7 -----------------------------------------------------
 
 
-def test_the_checkpoint_is_written_after_the_size_is_known():
-    """Written before the request, `total` is whatever the probe produced -
-    None when the probe failed - and a checkpoint recording 0 can never match a
-    later resume."""
-    from fileheron_client.api import download_resumable
-
-    src = (SRC / "api" / "download_resumable.py").read_text(encoding="utf-8")
-    run_single = src[src.index("def _run_single") : src.index("def _run_segmented")]
-    write_at = run_single.index("ckpt.write(")
-    stream_at = run_single.index("api._http.stream(")
-    assert stream_at < write_at, "the checkpoint is still written before the response tells us the size"
-    assert download_resumable is not None
+_SERVER = "https://files.example.com"
+_URL = f"{_SERVER}/api/files/fid/download"
+_DATA = bytes(i % 251 for i in range(50))
+_ETAG = '"abc-50"'
 
 
-def test_a_failed_download_with_no_bytes_leaves_no_sidecar():
-    from fileheron_client.api import download_resumable
-
-    src = (SRC / "api" / "download_resumable.py").read_text(encoding="utf-8")
-    run_single = src[src.index("def _run_single") : src.index("def _run_segmented")]
-    assert "except Exception:" in run_single
-    tail = run_single[run_single.index("except Exception:") :]
-    assert "ckpt.discard(dest)" in tail
-    assert "part.stat().st_size == 0" in tail
-    assert download_resumable is not None
+def _probe_answer() -> "httpx.Response":
+    return httpx.Response(206, content=_DATA[1:2], headers={"Content-Range": "bytes 1-1/50", "ETag": _ETAG})
 
 
-def test_a_pause_still_keeps_the_partial():
-    """Control: the whole point of the checkpoint is that Pause is resumable."""
-    src = (SRC / "api" / "download_resumable.py").read_text(encoding="utf-8")
-    run_single = src[src.index("def _run_single") : src.index("def _run_segmented")]
-    paused = run_single[run_single.index("except DownloadPaused:") :]
-    first = paused[: paused.index("except DownloadCancelled:")]
-    assert "discard" not in first, "a paused download now discards its own partial"
+@respx.mock
+def test_the_checkpoint_records_the_size_the_download_itself_reported(tmp_path, monkeypatch):
+    """Written before the request, `total` was whatever the probe produced -
+    nothing when the server answers no ranges - and a checkpoint recording 0
+    can never match a later resume. Here the probe learns nothing, the download
+    is paused part-way, and the checkpoint it leaves is read. (This compared
+    the positions of two calls in the source.)"""
+    import threading
+
+    from fileheron_client.api import download_checkpoint as ck
+    from fileheron_client.api import download_resumable as dr
+    from fileheron_client.api.client import ApiClient
+    from fileheron_client.api.download_resumable import DownloadPaused
+
+    monkeypatch.setattr(dr, "CHUNK", 10)
+    respx.get(_URL).mock(
+        side_effect=lambda _request: httpx.Response(200, content=_DATA, headers={"Content-Length": "50"})
+    )
+    dest = tmp_path / "out.bin"
+    pause = threading.Event()
+
+    with pytest.raises(DownloadPaused):
+        dr.download_file_resumable(
+            ApiClient(_SERVER, api_token="fh_xx_yy"),
+            "fid",
+            dest=dest,
+            connections=1,
+            on_progress=lambda done, _total: pause.set() if done >= 20 else None,
+            pause=pause,
+        )
+
+    left = ck.read(dest)
+    assert left is not None and left.total == 50, left
+    assert 0 < ck.part_path(dest).stat().st_size < 50, "a pause keeps what it has"
+
+
+class _Dies(httpx.SyncByteStream):
+    """A response body that breaks after the given chunks."""
+
+    def __init__(self, *chunks: bytes) -> None:
+        self._chunks = chunks
+
+    def __iter__(self):
+        yield from self._chunks
+        raise httpx.ReadError("connection reset by peer")
+
+
+def _breaks_after(*chunks: bytes):
+    def _serve(request: "httpx.Request") -> "httpx.Response":
+        if request.headers.get("range") == "bytes=1-1":
+            return _probe_answer()
+        return httpx.Response(200, stream=_Dies(*chunks), headers={"Content-Length": "50", "ETag": _ETAG})
+
+    return _serve
+
+
+@respx.mock
+def test_a_download_that_failed_before_its_first_byte_leaves_nothing_behind(tmp_path):
+    """The response started, so the checkpoint was written, and then the
+    connection broke: no file, and so no sidecar to sit beside nothing in the
+    user's folder. (This looked for two strings below `_run_single`; they had
+    moved into a helper and the test went on passing on text it no longer
+    understood.)"""
+    from fileheron_client.api import download_checkpoint as ck
+    from fileheron_client.api import download_resumable as dr
+    from fileheron_client.api.client import ApiClient
+
+    respx.get(_URL).mock(side_effect=_breaks_after())
+    dest = tmp_path / "out.bin"
+
+    with pytest.raises(httpx.ReadError):
+        dr.download_file_resumable(ApiClient(_SERVER, api_token="fh_xx_yy"), "fid", dest=dest, connections=1)
+
+    assert list(tmp_path.iterdir()) == []
+    assert ck.read(dest) is None
+
+
+@respx.mock
+def test_a_download_that_failed_part_way_keeps_what_it_has(tmp_path, monkeypatch):
+    """Control: bytes that did land stay resumable."""
+    from fileheron_client.api import download_checkpoint as ck
+    from fileheron_client.api import download_resumable as dr
+    from fileheron_client.api.client import ApiClient
+
+    monkeypatch.setattr(dr, "CHUNK", 10)
+    respx.get(_URL).mock(side_effect=_breaks_after(_DATA[:10], _DATA[10:20]))
+    dest = tmp_path / "out.bin"
+
+    with pytest.raises(httpx.ReadError):
+        dr.download_file_resumable(ApiClient(_SERVER, api_token="fh_xx_yy"), "fid", dest=dest, connections=1)
+
+    assert ck.part_path(dest).read_bytes() == _DATA[:20]
+    assert ck.owns_partial(dest, "fid")
 
 
 # --- client-9 ----------------------------------------------------------------

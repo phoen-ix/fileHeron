@@ -41,9 +41,9 @@ def test_registry_covers_all_jobs():
     # release_check defaults to ~daily so it doesn't poll GitHub hourly.
     assert cs.REGISTRY["release_check"].default_interval_min == 1440
     assert "announce_ready_shares" in cs.REGISTRY
-    if scheduled:
-        missing = {n for n in cs.REGISTRY if n not in scheduled and n != "cron_dispatch"}
-        assert missing == set(), f"in the registry but not scheduled: {missing}"
+    assert len(scheduled) >= 20, "the worker's function list read as empty - the check below would pass for nothing"
+    missing = {n for n in cs.REGISTRY if n not in scheduled and n != "cron_dispatch"}
+    assert missing == set(), f"in the registry but not scheduled: {missing}"
 
 
 def test_interval_due():

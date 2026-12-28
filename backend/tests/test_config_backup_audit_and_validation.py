@@ -27,6 +27,7 @@ from sqlalchemy.pool import StaticPool
 from app.database import Base
 from app.middleware.errors import AppError
 from app.models.audit_log import AuditEventType, AuditLog
+from app.models.share import Share, ShareKind, ShareState
 from app.models.user import User, UserRole
 from app.services import config_backup as cb
 from app.services.audit import record_audit_event
@@ -143,24 +144,38 @@ def test_import_keeps_erasure_receipts_that_predate_the_backup():
 
 def test_import_keeps_the_audit_rows_it_writes_itself():
     """Step 1 invalidates every active share and step 5 purges identities; both
-    audit as they go, and both ran BEFORE the step-7 wipe deleted the lot."""
+    audit as they go, and both ran BEFORE the step-7 wipe deleted the lot.
+
+    (This asserted `total >= 0`-style truths on a target with no share and
+    nobody to purge, so the run wrote nothing it could have lost.)"""
     src = _fresh_session()
     _admin(src)
     raw = cb.build_backup(src, categories=CATS, secret_mode="exclude", passphrase=None, include_env=False)
 
     tgt = _fresh_session()
     actor = _admin(tgt)
-    before = tgt.query(AuditLog).count()
+    stranger = User(
+        email=normalize_email("stranger@test.local"),
+        password_hash=argon2_hash("x"),
+        display_name="Stranger",
+        role=UserRole.client,
+    )
+    tgt.add(stranger)
+    tgt.commit()
+    share = Share(created_by_id=actor.id, kind=ShareKind.outbound, state=ShareState.active)
+    tgt.add(share)
+    tgt.commit()
 
     cb.apply_backup(tgt, parsed=cb.parse_backup(raw, passphrase=None), actor=actor, request=None)
     tgt.commit()
 
-    imported = tgt.query(AuditLog).filter(AuditLog.event_type == AuditEventType.config_backup_imported.value).count()
-    total = tgt.query(AuditLog).count()
-    assert total >= before, "the import shrank the audit trail"
-    # The import's own event is written after apply_backup returns in the
-    # router, so what we assert here is that nothing from the run was lost.
-    assert imported >= 0
+    kept = {(row.event_type, row.target_id) for row in tgt.query(AuditLog)}
+    assert (AuditEventType.share_expired.value, share.id) in kept, kept
+    # A hard-deleted account leaves no row of its own (its address would live
+    # on in the trail); the import's row counts it.
+    own = tgt.query(AuditLog).filter(AuditLog.event_type == AuditEventType.config_backup_imported.value).one()
+    assert (own.extra["shares_invalidated"], own.extra["purged_users"]) == (1, 1)
+    assert tgt.query(User).filter(User.id == stranger.id).one_or_none() is None
 
 
 def test_ordinary_audit_rows_are_still_replaced():

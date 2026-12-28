@@ -292,12 +292,18 @@ def test_quarantine_releases_quota_and_audits(make_user, db, tmp_path, monkeypat
     _, file, _ = _seed_file_for_scan(db, sender, recipient, tmp_path, content=b"x" * 1234)
     monkeypatch.setattr("app.config.settings.QUARANTINE_DIR", str(tmp_path / "q"))
 
+    from app.services import quota as quota_svc
+
+    assert quota_svc.storage_used_bytes(db, user_id=sender.id) == 1234
+
     quarantine_file(db, file=file, signature="Test-Sig")
     db.commit()
 
     db.expire_all()
     f_after = db.query(File).filter(File.id == file.id).one()
     assert f_after.state == FileState.infected
+    # The name promised the quota and nothing here looked at it.
+    assert quota_svc.storage_used_bytes(db, user_id=sender.id) == 0
 
     from app.models.audit_log import AuditEventType, AuditLog
 
@@ -313,4 +319,6 @@ def test_quarantine_releases_quota_and_audits(make_user, db, tmp_path, monkeypat
         )
         .all()
     )
-    assert len(audits) >= 2
+    assert sorted(a.event_type for a in audits) == sorted(
+        [AuditEventType.file_quarantined.value, AuditEventType.share_revoked.value]
+    )

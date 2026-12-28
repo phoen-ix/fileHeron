@@ -92,18 +92,46 @@ def test_redis_being_down_does_not_stop_ingestion(monkeypatch):
     assert imap_poll._acquire_poll_lock() is not None
 
 
-def test_the_lock_is_taken_inside_run_poll_not_the_router():
+def _mailbox_on(db) -> None:
+    from app.services import settings as settings_svc
+
+    for key, value in (
+        (settings_svc.Keys.IMAP_ENABLED, "true"),
+        (settings_svc.Keys.IMAP_HOST, "imap.example.com"),
+        (settings_svc.Keys.IMAP_REQUIRE_KNOWN_SENDER, "false"),
+    ):
+        settings_svc.set_value(db, key=key, value=value, actor=None)
+    db.commit()
+
+
+def test_a_poll_that_finds_the_mailbox_held_says_so_and_opens_no_connection(db, monkeypatch):
     """Guarding only `fetch-now` would leave the cron-versus-cron overlap
     unguarded, and ARQ enqueues without a job id so nothing else deduplicates
-    it."""
-    src = inspect.getsource(imap_poll.run_poll)
-    assert "_acquire_poll_lock()" in src
-    assert "_release_poll_lock" in src
+    it - so the lock is `run_poll`'s own, and a skip is reported, not silent.
+    (Two tests here looked for those names in `run_poll`'s source.)"""
+    fake = _FakeRedis()
+    monkeypatch.setattr(imap_poll, "get_redis", lambda: fake)
+    _mailbox_on(db)
+    held = imap_poll._acquire_poll_lock()
+    assert held is not None
+
+    def _must_not_connect(_cfg):
+        raise AssertionError("a second poll opened the mailbox while one held it")
+
+    assert imap_poll.run_poll(db=db, session_opener=_must_not_connect) == {"ok": True, "skipped": "already_running"}
+    assert fake.get(imap_poll._POLL_LOCK_KEY) == held, "the skipped run released the other run's claim"
 
 
-def test_the_skip_is_reported_rather_than_silent():
-    src = inspect.getsource(imap_poll.run_poll)
-    assert '"skipped": "already_running"' in src
+def test_a_poll_gives_the_mailbox_back_when_it_is_done(db, monkeypatch):
+    from tests.test_inbound_mail import _FakeSession, _opener
+
+    fake = _FakeRedis()
+    monkeypatch.setattr(imap_poll, "get_redis", lambda: fake)
+    _mailbox_on(db)
+    result = imap_poll.run_poll(db=db, session_opener=_opener(_FakeSession({})))
+    assert result["ok"] is True and result.get("skipped") is None
+    assert fake.get(imap_poll._POLL_LOCK_KEY) is None
+    assert imap_poll._acquire_poll_lock() is not None
 
 
 # --- flow-publiclink-2 ------------------------------------------------------

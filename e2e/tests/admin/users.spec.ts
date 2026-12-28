@@ -35,7 +35,7 @@ test.describe('invites', () => {
     await send.click();
     await expect(toast(page, `Invite sent to`)).toBeVisible();
     const row = inviteRow(page, email);
-    await expect(row).toContainText('employee');
+    await expect(row).toContainText('Employee');
     await expect(row).toContainText('pending');
     // The group is applied when the invite is accepted; Details lists it.
     await row.getByRole('button', { name: 'Details' }).click();
@@ -76,7 +76,7 @@ test.describe('invites', () => {
     await inviteRow(page, a).getByRole('button', { name: 'Details' }).click();
     const details = page.getByRole('dialog', { name: 'Invite details' });
     await expect(details).toContainText(a);
-    await expect(details).toContainText('client');
+    await expect(details).toContainText('Client');
     await details.getByRole('button', { name: 'Close' }).click();
     await expect(details).toHaveCount(0);
 

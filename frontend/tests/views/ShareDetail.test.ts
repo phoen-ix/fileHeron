@@ -116,7 +116,7 @@ describe('ShareDetail - the people it was sent to', () => {
     expect(block.exists()).toBe(true);
     expect(block.text()).toContain(en.share_detail.targeted_people);
     const chips = block.findAll('.group-chip').map((c) => c.text().replace(/\s+/g, ' '));
-    expect(chips).toEqual(['◆ Adam Colleague employee', '◆ Zoe Client client']);
+    expect(chips).toEqual(['◆ Adam Colleague Employee', '◆ Zoe Client Client']);
     // The neighbouring blocks still render - the new v-if did not capture them.
     expect(w.text()).toContain('Finance');
     expect(w.find('.message').text()).toBe('See attached.');

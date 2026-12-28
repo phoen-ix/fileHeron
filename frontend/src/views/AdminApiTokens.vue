@@ -232,7 +232,7 @@ onMounted(load);
           <li v-for="u in userSuggestions" :key="u.user_id">
             <button type="button" class="user-suggest" @click="pickUser(u)">
               <span class="row-name">{{ u.display_name }}</span>
-              <span class="fh-mono row-hint">{{ u.email }} · {{ u.role }}</span>
+              <span class="fh-mono row-hint">{{ u.email }} · {{ t(`account.role.${u.role}`) }}</span>
             </button>
           </li>
         </ul>
@@ -382,7 +382,7 @@ onMounted(load);
               </td>
               <td>
                 <div class="row-name">{{ item.owner_display_name }}</div>
-                <div class="fh-mono row-hint">{{ item.owner_email }} · {{ item.owner_role }}</div>
+                <div class="fh-mono row-hint">{{ item.owner_email }} · {{ t(`account.role.${item.owner_role}`) }}</div>
               </td>
               <td>
                 <span class="fh-pill" :data-state="item.status">

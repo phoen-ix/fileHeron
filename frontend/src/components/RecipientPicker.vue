@@ -72,7 +72,7 @@
             <span class="fh-sr-only">{{ t('recipient.section_users') }}</span>
             <span class="row-name">{{ u.display_name }}</span>
             <span class="row-hint fh-mono">{{ u.email }}</span>
-            <span class="row-role fh-mono">{{ u.role }}</span>
+            <span class="row-role fh-mono">{{ t(`account.role.${u.role}`) }}</span>
           </button>
         </div>
 

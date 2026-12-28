@@ -668,7 +668,7 @@ onBeforeUnmount(() => {
         <span class="group-eyebrow">{{ t('share_detail.targeted_people') }}</span>
         <span v-for="p in share.recipient_users" :key="p.id" class="group-chip">
           ◆ {{ p.label }}
-          <span v-if="p.role" class="inbox-flag fh-mono">{{ p.role }}</span>
+          <span v-if="p.role" class="inbox-flag fh-mono">{{ t(`account.role.${p.role}`) }}</span>
         </span>
       </div>
 

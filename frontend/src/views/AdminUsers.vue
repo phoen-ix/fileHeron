@@ -414,7 +414,7 @@ onMounted(() => {
               <tr v-for="inv in invites" :key="inviteRowKey(inv)">
                 <td class="fh-mono">{{ inv.email }}</td>
                 <td>
-                  <span class="fh-mono role">{{ inv.target_role }}</span>
+                  <span class="fh-mono role">{{ t(`account.role.${inv.target_role}`) }}</span>
                 </td>
                 <td>
                   <span class="fh-pill" :data-state="inv.state === 'pending' ? 'warn' : 'danger'">
@@ -504,7 +504,7 @@ onMounted(() => {
                 <div class="row-hint fh-mono">{{ u.email }}</div>
               </td>
               <td>
-                <span class="fh-mono role">{{ u.role }}</span>
+                <span class="fh-mono role">{{ t(`account.role.${u.role}`) }}</span>
               </td>
               <td>
                 <span v-if="u.is_disabled" class="fh-pill" data-state="danger">{{
@@ -551,7 +551,7 @@ onMounted(() => {
         <dt>{{ t('admin_users.invites.details.email') }}</dt>
         <dd class="fh-mono">{{ detailsInvite.email }}</dd>
         <dt>{{ t('admin_users.invites.details.target_role') }}</dt>
-        <dd class="fh-mono">{{ detailsInvite.target_role }}</dd>
+        <dd class="fh-mono">{{ t(`account.role.${detailsInvite.target_role}`) }}</dd>
         <dt>{{ t('admin_users.invites.details.state') }}</dt>
         <dd>
           <span class="fh-pill" :data-state="detailsInvite.state === 'pending' ? 'warn' : 'danger'">

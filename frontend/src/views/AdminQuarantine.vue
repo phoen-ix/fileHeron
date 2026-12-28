@@ -154,7 +154,7 @@ onMounted(load);
             <td class="numeric fh-mono">{{ formatBytes(it.size_bytes) }}</td>
             <td>
               <div class="row-name">{{ it.uploader.display_name }}</div>
-              <div class="fh-mono row-hint">{{ it.uploader.email }} · {{ it.uploader.role }}</div>
+              <div class="fh-mono row-hint">{{ it.uploader.email }} · {{ t(`account.role.${it.uploader.role}`) }}</div>
             </td>
             <td>
               <div class="row-name">{{ it.share_subject || '-' }}</div>

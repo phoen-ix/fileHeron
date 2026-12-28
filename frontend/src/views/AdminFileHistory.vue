@@ -255,7 +255,7 @@ onMounted(load);
             </td>
             <td>
               <div class="row-name">{{ it.uploader.display_name }}</div>
-              <div class="fh-mono row-hint">{{ it.uploader.email }} · {{ it.uploader.role }}</div>
+              <div class="fh-mono row-hint">{{ it.uploader.email }} · {{ t(`account.role.${it.uploader.role}`) }}</div>
             </td>
             <td>
               <div class="row-name">{{ it.share_subject || t('share_list.no_subject') }}</div>

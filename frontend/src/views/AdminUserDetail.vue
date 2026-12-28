@@ -453,7 +453,7 @@ onMounted(load);
       </AdminPageHeader>
       <p class="meta-line">
         <span class="fh-mono">{{ user.email }}</span>
-        <span class="fh-mono role">{{ user.role }}</span>
+        <span class="fh-mono role">{{ t(`account.role.${user.role}`) }}</span>
         <span v-if="user.has_2fa" class="fh-pill" data-state="active">2FA on</span>
         <span v-else class="fh-pill">2FA off</span>
         <span v-if="user.is_disabled" class="fh-pill" data-state="danger">disabled</span>

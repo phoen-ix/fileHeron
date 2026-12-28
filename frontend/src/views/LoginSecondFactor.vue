@@ -123,7 +123,7 @@ function toggleRecovery() {
         <input
           v-model="code"
           class="fh-field-input fh-field-mono"
-          :type="useRecovery ? 'text' : 'text'"
+          type="text"
           :inputmode="useRecovery ? 'text' : 'numeric'"
           :autocomplete="useRecovery ? 'off' : 'one-time-code'"
           autofocus

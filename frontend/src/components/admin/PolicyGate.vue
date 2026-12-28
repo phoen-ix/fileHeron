@@ -85,7 +85,7 @@ function toggleGroup(g: PolicyGateGroup) {
       <ul v-if="modelValue.users.length > 0" class="picked-list">
         <li v-for="u in modelValue.users" :key="u.id" class="picked-row">
           <span class="row-name">{{ u.display_name }}</span>
-          <span class="fh-mono row-hint">{{ u.email }} · {{ u.role }}</span>
+          <span class="fh-mono row-hint">{{ u.email }} · {{ t(`account.role.${u.role}`) }}</span>
           <span
             v-if="staffOnly && u.role === 'client' && labels.notStaff"
             class="fh-field-error not-staff"
@@ -109,7 +109,7 @@ function toggleGroup(g: PolicyGateGroup) {
         <li v-for="u in suggestions" :key="u.user_id">
           <button type="button" class="user-suggest" @click="addUser(u)">
             <span class="row-name">{{ u.display_name }}</span>
-            <span class="fh-mono row-hint">{{ u.email }} · {{ u.role }}</span>
+            <span class="fh-mono row-hint">{{ u.email }} · {{ t(`account.role.${u.role}`) }}</span>
           </button>
         </li>
       </ul>

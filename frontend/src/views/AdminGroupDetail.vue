@@ -212,7 +212,7 @@ onMounted(load);
           >
             <span class="ar-name">{{ u.display_name }}</span>
             <span class="ar-hint fh-mono">{{ u.email }}</span>
-            <span class="ar-role fh-mono">{{ u.role }}</span>
+            <span class="ar-role fh-mono">{{ t(`account.role.${u.role}`) }}</span>
             <button type="button" class="fh-btn-text" :disabled="adding" @click="onAdd(u)">
               {{ t('admin_group_detail.add') }}
             </button>
@@ -225,7 +225,7 @@ onMounted(load);
           <div class="member-name">{{ m.display_name }}</div>
           <div class="member-meta">
             <span class="fh-mono">{{ m.email }}</span>
-            <span class="fh-mono role">{{ m.role }}</span>
+            <span class="fh-mono role">{{ t(`account.role.${m.role}`) }}</span>
             <span class="fh-mono since">
               {{ t('admin_group_detail.since', { d: formatDate(m.joined_at) }) }}
             </span>

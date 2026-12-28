@@ -16,7 +16,7 @@ const auth = useAuthStore();
       </div>
       <div class="welcome-line">
         <span class="fh-kv-label">/ role</span>
-        <span class="fh-kv-value">{{ auth.user?.role }}</span>
+        <span class="fh-kv-value">{{ $t(`account.role.${auth.user?.role}`) }}</span>
       </div>
       <div class="welcome-actions">
         <RouterLink :to="{ name: 'share-create' }" class="fh-btn">

@@ -106,4 +106,6 @@ async def test_an_email_at_the_limit_is_accepted(client, make_user, login_as):
         },
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert r.status_code != 422, f"a 254-char address was refused: {r.text}"
+    # "Not a 422" would also pass on the 500 this file exists to rule out.
+    assert r.status_code == 201, f"a 254-char address was refused: {r.status_code} {r.text}"
+    assert r.json()["email"] == addr

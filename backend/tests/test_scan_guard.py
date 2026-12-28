@@ -620,6 +620,26 @@ def test_is_blocked_honours_expiry_release_and_allowlist(db, make_user):
     sg.reset_cache()
     assert sg.is_blocked(PUBLIC_IP) is False, "an expired block must lapse on its own"
 
+    # The name promises three ways out; only the first was ever walked.
+    row.expires_at = utc_now() + timedelta(hours=1)
+    db.commit()
+    sg.reset_cache()
+    assert sg.is_blocked(PUBLIC_IP) is True, "control: the block is live again"
+    sg.allowlist_add(db, entry=PUBLIC_IP, actor=admin)
+    db.commit()
+    sg.reset_cache()
+    assert sg.is_blocked(PUBLIC_IP) is False, "an allowlisted address stayed blocked"
+
+    other = "45.148.10.68"
+    second = sg.apply_block(db, subject=other, reason="probe_path", snap=_snap())
+    db.commit()
+    sg.reset_cache()
+    assert sg.is_blocked(other) is True
+    sg.release(db, block_id=second.id, actor_id=admin.id)
+    db.commit()
+    sg.reset_cache()
+    assert sg.is_blocked(other) is False, "a released block still refused its address"
+
 
 def test_an_expired_network_block_needs_fresh_evidence_to_return(db):
     """The hair-trigger bug: a wide block that snapped back on one address.

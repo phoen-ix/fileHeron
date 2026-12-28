@@ -8,6 +8,8 @@ since they both terminate at `_create_refresh_token`.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from app.models.audit_log import AuditEventType, AuditLog
@@ -38,6 +40,13 @@ async def test_session_cap_evicts_oldest_on_overflow(make_user, db, client, logi
     )
     assert active == 3
 
+    # MariaDB stores these times to the second, so sign-ins tie; this database
+    # keeps microseconds and would never show the tie the cap once broke at
+    # random. Make it: all three signed in in the same second.
+    same_second = datetime.now(tz=timezone.utc).replace(tzinfo=None, microsecond=0)
+    db.query(RefreshToken).filter(RefreshToken.user_id == user.id).update({RefreshToken.created_at: same_second})
+    db.commit()
+
     # Fourth login → oldest got evicted, still 3 active.
     await login_as("cap@test.local", "Pass12345678!")
     db.expire_all()
@@ -50,6 +59,10 @@ async def test_session_cap_evicts_oldest_on_overflow(make_user, db, client, logi
         .count()
     )
     assert active == 3
+
+    # The name says "oldest", and nothing looked at WHICH one went.
+    chain = db.query(RefreshToken).filter(RefreshToken.user_id == user.id).order_by(RefreshToken.id).all()
+    assert [t.revoked_at is not None for t in chain] == [True, False, False, False]
 
     # And exactly one eviction was audited.
     rows = (
@@ -84,8 +97,6 @@ async def test_session_cap_does_not_evict_when_under_limit(make_user, db, client
 async def test_session_cap_ignores_revoked_and_expired(make_user, db, client, login_as, monkeypatch):
     """An old revoked or expired token should NOT count toward the
     cap - only currently-active sessions do."""
-    from datetime import datetime, timedelta, timezone
-
     monkeypatch.setattr("app.config.settings.MAX_ACTIVE_SESSIONS_PER_USER", 2)
     user = make_user(
         email="mix@test.local",

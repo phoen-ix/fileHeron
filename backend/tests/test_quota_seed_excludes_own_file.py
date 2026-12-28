@@ -198,24 +198,3 @@ def test_a_successful_reservation_is_still_charged_only_once(db, uploading_row, 
     assert first == _SIZE
     assert second is None, "a replay re-charged the same file"
     assert int(fake_redis.store[quota_svc._key(owner.id)]) == _SIZE
-
-
-# --- the docstring that caused it -------------------------------------------
-
-
-def test_the_reconcile_worker_no_longer_claims_uploading_is_invisible():
-    """It said the seed "only seeds from finalized files". `uploading` is in
-    STORED_STATES. Believing that is what produced the double-charge."""
-    import inspect
-
-    from app.workers import quota_reconcile
-
-    src = inspect.getsource(quota_reconcile)
-    # The old sentence may survive as a QUOTED retraction - that is the point of
-    # writing down what was wrong - but it must not still be asserted.
-    if "only seeds from finalized files" in src:
-        assert "used to say" in src, (
-            "the reconcile docstring still asserts that in-flight uploading "
-            "rows are invisible to the seed; they are in STORED_STATES"
-        )
-    assert FileState.uploading in quota_svc.STORED_STATES

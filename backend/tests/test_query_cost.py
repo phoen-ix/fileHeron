@@ -21,8 +21,6 @@ From the 2026-07-30 audit.
 
 from __future__ import annotations
 
-import inspect
-
 import pytest
 
 from app.models.group import Group
@@ -412,35 +410,179 @@ def test_the_admin_stream_has_its_own_budget():
     sse_svc.release_admin_stream(1)
 
 
-def test_the_route_acquires_and_releases():
-    from app.routers.admin import system
+PW = "LongCorrectHorse123!"
 
-    src = inspect.getsource(system.system_stream)
-    assert "try_acquire_admin_stream" in src
-    assert "TOO_MANY_STREAMS" in src
-    assert "release_admin_stream" in src
-    assert "finally:" in src, "the slot leaks on disconnect"
+
+@pytest.fixture
+def admin_stream(client, make_user, login_as, monkeypatch):
+    """The admin, a GET of the stream as them, and an empty slot table."""
+    from app.services import sse as sse_svc
+
+    monkeypatch.setattr(sse_svc, "_active_admin_streams", {})
+
+    async def _open():
+        admin = make_user(email="streams@test.local", role=UserRole.admin, password=PW)
+        token, _ = await login_as("streams@test.local", PW)
+
+        async def get():
+            return await client.get("/api/admin/system/stream", headers={"Authorization": f"Bearer {token}"})
+
+        return admin, get
+
+    return _open
+
+
+def _free_slots(user_id: int) -> int:
+    from app.services import sse as sse_svc
+
+    taken = 0
+    while sse_svc.try_acquire_admin_stream(user_id):
+        taken += 1
+    for _ in range(taken):
+        sse_svc.release_admin_stream(user_id)
+    return taken
+
+
+@pytest.mark.asyncio
+async def test_the_route_takes_a_slot_and_refuses_when_none_is_left(admin_stream, monkeypatch):
+    from app.services import sse as sse_svc
+
+    admin, get = await admin_stream()
+    held: list[int] = []
+
+    async def one_frame():
+        held.append(sse_svc.MAX_STREAMS_PER_USER - _free_slots(admin.id))
+        yield b"event: ping\ndata: {}\n\n"
+
+    monkeypatch.setattr(sse_svc, "stream_admin_events", one_frame)
+
+    r = await get()
+    assert r.status_code == 200 and b"event: ping" in r.content
+    assert held == [1], "the open stream held no slot"
+    assert _free_slots(admin.id) == sse_svc.MAX_STREAMS_PER_USER, "a finished stream kept its slot"
+
+    for _ in range(sse_svc.MAX_STREAMS_PER_USER):
+        assert sse_svc.try_acquire_admin_stream(admin.id)
+    refused = await get()
+    assert (refused.status_code, refused.json()["code"]) == (429, "TOO_MANY_STREAMS")
+
+
+@pytest.mark.asyncio
+async def test_a_stream_that_breaks_gives_its_slot_back(admin_stream, monkeypatch):
+    """A tab that closes ends the generator from outside; without the `finally`
+    each one cost a slot until the admin was locked out of the page."""
+    from app.services import sse as sse_svc
+
+    admin, get = await admin_stream()
+
+    async def breaks():
+        yield b": keepalive\n\n"
+        raise ConnectionError("the subscription went away")
+
+    monkeypatch.setattr(sse_svc, "stream_admin_events", breaks)
+    with pytest.raises(ConnectionError):
+        await get()
+    assert _free_slots(admin.id) == sse_svc.MAX_STREAMS_PER_USER
 
 
 # --- data-3 -----------------------------------------------------------------
 
 
-def test_the_pooled_connection_is_released_before_the_body_read():
+async def _uploader_and_share(db, make_user, login_as):
+    from datetime import timedelta
+
+    from app.models.share import ShareKind
+    from app.services import share as share_svc
+    from app.utils.timeutil import utc_now
+
+    sender = make_user(email="up@test.local", role=UserRole.employee, password=PW)
+    recipient = make_user(email="to@test.local", role=UserRole.client)
+    share = share_svc.create_share(
+        db,
+        created_by=sender,
+        kind=ShareKind.outbound,
+        recipient_user_ids=[recipient.id],
+        expires_at=utc_now() + timedelta(days=1),
+    )
+    db.commit()
+    token, _ = await login_as("up@test.local", PW)
+    return sender, share, {"Authorization": f"Bearer {token}"}
+
+
+async def _upload(client, share, headers):
+    return await client.post(
+        "/api/uploads/direct",
+        data={"share_id": share.id},
+        files={"file": ("hello.txt", b"hello world", "text/plain")},
+        headers=headers,
+    )
+
+
+@pytest.mark.asyncio
+async def test_no_transaction_is_open_while_the_body_arrives(db, client, make_user, login_as, monkeypatch):
+    """The request's session holds its pooled connection for as long as a
+    transaction is open on it, and the body read is minutes on a slow link."""
     from app.routers import uploads
 
-    src = inspect.getsource(uploads.direct_upload)
-    close_at = src.index("db.close()")
-    read_at = src.index("await file.read(")
-    assert close_at < read_at, "a slow 100 MB upload still pins a pool connection for its whole life"
+    _sender, share, headers = await _uploader_and_share(db, make_user, login_as)
+    request_session = []
+    real_get = uploads.share_svc.get_share_or_404
+    real_absorb = uploads._absorb
+    open_during_the_read: list[bool] = []
+
+    def get(session, share_id):
+        request_session.append(session)
+        return real_get(session, share_id)
+
+    def absorb(sha, out, chunk):
+        open_during_the_read.append(request_session[0].in_transaction())
+        return real_absorb(sha, out, chunk)
+
+    monkeypatch.setattr(uploads.share_svc, "get_share_or_404", get)
+    monkeypatch.setattr(uploads, "_absorb", absorb)
+
+    assert (await _upload(client, share, headers)).status_code == 201
+    assert open_during_the_read == [False], "a slow upload pins a pool connection for its whole life"
 
 
-def test_the_share_is_re_checked_after_the_upload():
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("meanwhile", "answer"),
+    [("revoked", (409, "SHARE_NOT_ACTIVE")), ("another owner", (403, "FORBIDDEN"))],
+)
+async def test_the_share_is_checked_again_once_the_bytes_are_in(
+    db, client, make_user, login_as, monkeypatch, tmp_path, meanwhile, answer
+):
     """Closing the session detaches `share`, and the window it opens is real:
     the share can be revoked while the bytes are still arriving."""
+    from app.config import settings
+    from app.models.file import File
+    from app.models.share import ShareState
     from app.routers import uploads
+    from app.services import quota as quota_svc
 
-    src = inspect.getsource(uploads.direct_upload)
-    assert src.count("get_share_or_404") == 2
-    # Two re-checks of the share; a third answers a row ended while its bytes moved.
-    assert src.count("SHARE_NOT_ACTIVE") == 3
-    assert src.count("Only the share owner can upload to it.") == 2
+    sender, share, headers = await _uploader_and_share(db, make_user, login_as)
+    other = make_user(email="other@test.local", role=UserRole.employee)
+    monkeypatch.setattr(settings, "TUS_UPLOAD_DIR", str(tmp_path / "staging"))
+    real_get = uploads.share_svc.get_share_or_404
+    reads: list[int] = []
+
+    def get(session, share_id):
+        reads.append(1)
+        if len(reads) == 2:  # the bytes are in; the share moved under them
+            if meanwhile == "revoked":
+                share.state = ShareState.revoked
+            else:
+                share.created_by_id = other.id
+            db.commit()
+        return real_get(session, share_id)
+
+    monkeypatch.setattr(uploads.share_svc, "get_share_or_404", get)
+
+    r = await _upload(client, share, headers)
+    assert (r.status_code, r.json()["code"]) == answer
+    assert len(reads) == 2, "vacuity: the share was not read a second time"
+    db.expire_all()
+    assert db.query(File).filter(File.share_id == share.id).count() == 0
+    assert quota_svc.storage_used_bytes(db, user_id=sender.id) == 0
+    assert list((tmp_path / "staging").iterdir()) == [], "the staged bytes were left behind"

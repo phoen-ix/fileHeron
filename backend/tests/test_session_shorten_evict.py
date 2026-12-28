@@ -144,7 +144,7 @@ async def test_cap_eviction_dispatches_notification(make_user, db, client, login
         )
         .count()
     )
-    assert n >= 1
+    assert n == 1
 
 
 # ---- sign out all other sessions ------------------------------------------
@@ -161,7 +161,7 @@ async def test_revoke_others_keeps_current(make_user, db, client, login_as):
         headers={"Authorization": f"Bearer {token2}"},
     )
     assert r.status_code == 200, r.text
-    assert r.json()["revoked"] >= 1
+    assert r.json()["revoked"] == 1
 
     db.expire_all()
     active = db.query(RefreshToken).filter(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)).count()

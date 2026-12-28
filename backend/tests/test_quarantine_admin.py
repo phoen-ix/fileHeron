@@ -97,6 +97,10 @@ def test_release_restores_file_share_and_quota(make_user, db, tmp_path, monkeypa
     # Sanity preconditions.
     assert file.state == FileState.infected
     assert share.state == ShareState.revoked
+    # The name promises the quota; nothing here looked at it.
+    from app.services import quota as quota_svc
+
+    assert quota_svc.storage_used_bytes(db, user_id=sender.id) == 0
     quarantined_path = Path(file.storage_path)
     assert quarantined_path.is_file()
 
@@ -112,6 +116,7 @@ def test_release_restores_file_share_and_quota(make_user, db, tmp_path, monkeypa
 
     assert file.state == FileState.clean
     assert share.state == ShareState.active
+    assert quota_svc.storage_used_bytes(db, user_id=sender.id) == file.size_bytes > 0
     assert not quarantined_path.is_file()
     assert Path(file.storage_path).is_file()
 

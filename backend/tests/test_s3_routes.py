@@ -155,14 +155,22 @@ async def test_an_exhausted_budget_refuses_before_presigning(client, login_as, s
 
 
 @pytest.mark.asyncio
-async def test_a_preview_also_redirects(client, login_as, s3_file):
+async def test_a_preview_also_redirects(client, login_as, s3_file, db):
     token, _ = await login_as("owner@test.local", PW)
     resp = await client.get(
         f"/api/files/{s3_file.id}/preview",
         headers={"Authorization": f"Bearer {token}"},
         follow_redirects=False,
     )
-    assert resp.status_code in (307, 200), resp.text
+    assert resp.status_code == 307, resp.text
+    from urllib.parse import parse_qs, urlsplit
+
+    asked = parse_qs(urlsplit(resp.headers["location"]).query)
+    assert asked["response-content-disposition"][0].startswith("inline"), "a preview that saves instead of showing"
+    assert asked["response-content-type"] == ["text/plain"]
+    # A look is not a take, on this path too.
+    assert db.query(Share).filter(Share.id == s3_file.share_id).one().downloads_remaining == 3
+    assert db.query(DownloadLog).filter(DownloadLog.file_id == s3_file.id).count() == 0
 
 
 @pytest.mark.asyncio

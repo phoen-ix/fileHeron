@@ -176,6 +176,62 @@ def test_the_previous_release_can_still_create_a_group_after_the_uploads_switch_
 
 
 @_SKIP
+def test_a_group_is_created_with_and_without_the_retired_inbox_column_named():
+    """`groups.is_company_inbox` leaves in two steps (migration `202612280002`).
+    This release's model no longer maps the column, so its INSERT does not name
+    it - the column is NOT NULL and needs the server default the migration
+    gives it. The previous release, which a Rollback starts on this schema,
+    still names it and still reads it: both must work."""
+    import sqlalchemy as sa
+    from alembic.command import upgrade
+    from alembic.config import Config
+
+    from app.config import settings
+
+    cfg = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
+    upgrade(cfg, "head")
+    engine = sa.create_engine(settings.database_url)
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO users (email, password_hash, display_name, role, is_disabled, "
+                    "email_verified, locale, created_at) VALUES "
+                    "('inbox-column@test.invalid', 'x', 'Inbox', 'admin', 0, 1, 'en', NOW())"
+                )
+            )
+            # What this release's model emits: the column is not named.
+            conn.execute(
+                sa.text(
+                    "INSERT INTO `groups` (name, name_normalized, description, members_see_uploads, "
+                    "created_by_id, created_at) SELECT 'Made now', 'made now', NULL, 0, id, NOW() "
+                    "FROM users WHERE email = 'inbox-column@test.invalid'"
+                )
+            )
+            # What the previous release's model emits after a Rollback.
+            conn.execute(
+                sa.text(
+                    "INSERT INTO `groups` (name, name_normalized, description, is_company_inbox, "
+                    "members_see_uploads, created_by_id, created_at) SELECT 'Made by v2.43', 'made by v2.43', "
+                    "NULL, 0, 0, id, NOW() FROM users WHERE email = 'inbox-column@test.invalid'"
+                )
+            )
+        with engine.connect() as conn:
+            rows = conn.execute(
+                sa.text(
+                    "SELECT name_normalized, is_company_inbox FROM `groups` "
+                    "WHERE name_normalized IN ('made now', 'made by v2.43') ORDER BY name_normalized"
+                )
+            ).all()
+        assert [tuple(r) for r in rows] == [("made by v2.43", 0), ("made now", 0)]
+    finally:
+        with engine.begin() as conn:
+            conn.execute(sa.text("DELETE FROM `groups` WHERE name_normalized IN ('made now', 'made by v2.43')"))
+            conn.execute(sa.text("DELETE FROM users WHERE email = 'inbox-column@test.invalid'"))
+        engine.dispose()
+
+
+@_SKIP
 def test_the_previous_release_can_still_create_a_public_link_after_the_name_and_count_migration():
     """The same Rollback case for `public_links.slug` and `download_count`
     (migration 202612270002): the v2.41.0 model names neither column. The
@@ -298,6 +354,13 @@ _IGNORED_TABLES: set[str] = set()
 # reads is simply not there in production.
 _STRUCTURAL_OPS = frozenset({"add_table", "remove_table", "add_column", "remove_column"})
 
+# Columns the database still has and no model maps, on purpose: a column leaves
+# in two releases, because a Rollback starts the previous release on the new
+# schema and that release still reads it. The first release stops mapping it
+# (and lists it here); the next drops it - and must delete its line, or the
+# stale-entry check below fails.
+_RETIRING_COLUMNS = frozenset({("groups", "is_company_inbox")})
+
 
 @_SKIP
 def test_models_match_the_migrated_schema():
@@ -342,10 +405,21 @@ def test_models_match_the_migrated_schema():
     finally:
         engine.dispose()
 
-    structural = [e for e in _flatten(diff) if e and e[0] in _STRUCTURAL_OPS]
+    def _retiring(entry) -> tuple[str, str] | None:
+        # ("remove_column", schema, table, Column): in the database, in no model.
+        if entry[0] == "remove_column" and (entry[2], entry[3].name) in _RETIRING_COLUMNS:
+            return (entry[2], entry[3].name)
+        return None
+
+    found = [e for e in _flatten(diff) if e and e[0] in _STRUCTURAL_OPS]
+    structural = [e for e in found if _retiring(e) is None]
     assert not structural, (
         "the models and the migrated schema disagree on tables/columns - a "
         "model change is missing a migration (or vice versa):\n" + "\n".join(f"  {_describe(e)}" for e in structural)
+    )
+    still_there = {_retiring(e) for e in found} - {None}
+    assert still_there == _RETIRING_COLUMNS, (
+        f"listed as leaving but no longer in the database (delete the line): {sorted(_RETIRING_COLUMNS - still_there)}"
     )
 
 

@@ -5,9 +5,12 @@ no group: a client's upload goes to the whole company. Whether the CLIENTS of a
 group also see each other's uploads is the group's `members_see_uploads`, off
 unless an admin turns it on.
 
-`is_company_inbox` decides nothing any more and is on no page and in no API
-answer. The column stays for one more release, because a Rollback starts the
-previous release on this schema and its model writes the column.
+The table still has a column `is_company_inbox` that this model no longer maps:
+the mark decides nothing since v2.41.0. It leaves in two steps, because a
+Rollback starts the previous release on this schema and THAT release's model
+still reads and writes the column - migration `202612280002` gave it a server
+default so that an INSERT from here, which does not name it, is accepted, and
+the release after this one drops it.
 """
 
 from __future__ import annotations
@@ -49,7 +52,6 @@ class Group(Base):
     # writer (group.create / group.update both set both columns together).
     name_normalized: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    is_company_inbox: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
     members_see_uploads: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
     created_by_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)

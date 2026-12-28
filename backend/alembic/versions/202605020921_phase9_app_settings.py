@@ -10,6 +10,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 
 from alembic import op
+from app.db_guards import _has_table
 
 revision: str = "202605020921"
 down_revision: str | None = "202605020920"
@@ -18,20 +19,22 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.create_table(
-        "app_settings",
-        sa.Column("key", sa.String(120), primary_key=True),
-        sa.Column("value", sa.Text(), nullable=False),
-        sa.Column(
-            "is_encrypted",
-            sa.Boolean(),
-            nullable=False,
-            server_default=sa.false(),
-        ),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("updated_by_id", sa.Integer(), nullable=True),
-        sa.ForeignKeyConstraint(["updated_by_id"], ["users.id"], ondelete="SET NULL"),
-    )
+    bind = op.get_bind()
+    if not _has_table(bind, "app_settings"):
+        op.create_table(
+            "app_settings",
+            sa.Column("key", sa.String(120), primary_key=True),
+            sa.Column("value", sa.Text(), nullable=False),
+            sa.Column(
+                "is_encrypted",
+                sa.Boolean(),
+                nullable=False,
+                server_default=sa.false(),
+            ),
+            sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+            sa.Column("updated_by_id", sa.Integer(), nullable=True),
+            sa.ForeignKeyConstraint(["updated_by_id"], ["users.id"], ondelete="SET NULL"),
+        )
 
 
 def downgrade() -> None:

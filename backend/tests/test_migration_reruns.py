@@ -126,6 +126,116 @@ def test_no_revision_nests_an_index_or_not_null_inside_a_create_guard():
     )
 
 
+_CREATES = {"create_table", "create_index", "add_column"}
+
+
+def _unguarded_creates(tree: ast.AST) -> list[str]:
+    """`op.create_table` / `create_index` / `add_column` calls in `upgrade()`
+    that nothing asks about first: not inside an `if` that calls a `_has_*`
+    guard, and not behind an earlier `if _has_*(...): return`."""
+    upgrade = next(
+        (n for n in getattr(tree, "body", []) if isinstance(n, ast.FunctionDef) and n.name == "upgrade"), None
+    )
+    if upgrade is None:
+        return []
+    parents: dict[ast.AST, ast.AST] = {}
+    for node in ast.walk(upgrade):
+        for child in ast.iter_child_nodes(node):
+            parents[child] = node
+
+    def asks(test: ast.AST) -> bool:
+        return any(name.startswith("_has_") for name in _calls_in(test))
+
+    returns_early = [
+        st.lineno
+        for st in upgrade.body
+        if isinstance(st, ast.If) and asks(st.test) and any(isinstance(b, ast.Return) for b in st.body)
+    ]
+    out: list[str] = []
+    for node in ast.walk(upgrade):
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in _CREATES
+            and getattr(node.func.value, "id", "") == "op"
+        ):
+            continue
+        cur, guarded = parents.get(node), False
+        while cur is not None and not guarded:
+            guarded = isinstance(cur, ast.If) and asks(cur.test)
+            cur = parents.get(cur)
+        if not guarded and not any(line < node.lineno for line in returns_early):
+            out.append(f"{node.lineno}::{node.func.attr}")
+    return out
+
+
+def test_no_revision_creates_a_table_an_index_or_a_column_without_asking_first():
+    """The 21 oldest revisions had no guard at all: `create_table`, then its
+    indexes, bare. MariaDB commits each statement, and alembic records a
+    revision only when it returns - so a first install interrupted between two
+    of them (a restart while the chain runs) answered "Table 'users' already
+    exists" at every later start, until someone dropped the database. Found on
+    the line-by-line read of the upgrade steps, 2026-12-28.
+
+    A revision that creates through its own helper (`_index`, `_add_column`)
+    passes: the helper holds the guard and the `op.*` call sits inside it,
+    outside `upgrade()`."""
+    offenders = {
+        f.name: found
+        for f in sorted(VERSIONS.glob("*.py"))
+        if (found := _unguarded_creates(ast.parse(f.read_text(encoding="utf-8"))))
+    }
+    assert not offenders, f"created without asking whether it is already there: {offenders}"
+
+
+def test_the_unguarded_scan_sees_a_bare_create_and_accepts_the_two_guard_shapes():
+    bare = "def upgrade():\n    op.create_table('t')\n    op.create_index('ix', 't', ['c'])\n"
+    assert _unguarded_creates(ast.parse(bare)) == ["2::create_table", "3::create_index"]
+    guarded = (
+        "def upgrade():\n    bind = op.get_bind()\n"
+        "    if not _has_table(bind, 't'):\n        op.create_table('t')\n"
+        "    for name in ('a', 'b'):\n        if not _has_index(bind, 't', name):\n            op.create_index(name, 't', ['c'])\n"
+    )
+    assert _unguarded_creates(ast.parse(guarded)) == []
+    early = "def upgrade():\n    if _has_table(op.get_bind(), 't'):\n        return\n    op.create_table('t')\n"
+    assert _unguarded_creates(ast.parse(early)) == []
+
+
+@pytest.mark.parametrize(
+    ("module", "table", "setup"),
+    [
+        ("202605020900_initial_users", "users", []),
+        (
+            "202605020918_phase6a_notifications",
+            "notifications",
+            ["CREATE TABLE users (id INTEGER PRIMARY KEY)", "CREATE TABLE shares (id VARCHAR(36) PRIMARY KEY)"],
+        ),
+    ],
+)
+def test_an_interrupted_first_install_can_be_started_again(module, table, setup):
+    """Run the revision, drop one of its indexes - the state a crash before
+    that statement leaves - and run it again: the second pass must finish and
+    put the index back."""
+    import importlib
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    engine, conn = _apply(module, setup, times=1)
+    try:
+        before = {ix["name"] for ix in sa.inspect(conn).get_indexes(table)}
+        assert before
+        conn.execute(sa.text(f"DROP INDEX {sorted(before)[0]}"))
+        conn.commit()
+        with Operations.context(MigrationContext.configure(conn)):
+            importlib.import_module(f"alembic.versions.{module}").upgrade()
+            conn.commit()
+        assert {ix["name"] for ix in sa.inspect(conn).get_indexes(table)} == before
+    finally:
+        conn.close()
+        engine.dispose()
+
+
 def test_the_nesting_scan_sees_an_index_column_and_a_backfill():
     """Control for the two shapes the scan learned in B8-07 (no revision has
     them any more, so the scan over the real tree cannot show it sees them)."""

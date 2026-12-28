@@ -24,6 +24,7 @@ from ..models.user import User
 from ..utils.client_ip import get_client_ip
 from ..utils.timeutil import utc_now
 from . import notification as notif_svc
+from . import phrases
 
 logger = logging.getLogger("fileheron.login_alert")
 
@@ -43,23 +44,28 @@ def fire_new_device_alert(
         from . import site as site_svc
 
         account_url = f"{site_svc.get_site_url(db)}/account"
+        payload = {
+            "display_name": user.display_name,
+            "via": via,
+            # Real client IP (request.client.host is the true client IP -
+            # uvicorn runs --proxy-headers and Traefik overwrites XFF). The
+            # /24 geohash still backs new-device dedup in auth.py; only the
+            # alert surfaces the raw IP.
+            "ip_address": ip,
+            "user_agent": ua,  # raw header; template gates on truthiness
+            "at": utc_now(),
+            "account_url": account_url,
+        }
+        # Worded per reader: "Chrome 135 on Windows" stood in the German mail.
+        ua_key, ua_values = _ua_phrase(ua)
+        phrases.say(payload, "ua_summary", ua_key, **ua_values)
+        if not ip:
+            phrases.say(payload, "ip_address", "unknown")
         notif_svc.dispatch(
             db,
             user=user,
             category=NotificationCategory.login_alert,
-            payload={
-                "display_name": user.display_name,
-                "via": via,
-                # Real client IP (request.client.host is the true client IP -
-                # uvicorn runs --proxy-headers and Traefik overwrites XFF). The
-                # /24 geohash still backs new-device dedup in auth.py; only the
-                # alert surfaces the raw IP.
-                "ip_address": ip or "unknown",
-                "ua_summary": _summarize_ua(ua),
-                "user_agent": ua,  # raw header; template gates on truthiness
-                "at": utc_now(),
-                "account_url": account_url,
-            },
+            payload=payload,
             link_url=account_url,
             email_to=user.email,
         )
@@ -78,14 +84,14 @@ _UA_VERSION_RES = {
 }
 
 
-def _summarize_ua(ua: str) -> str:
-    """Reduce a User-Agent header to a short, audit-friendly label.
-    Includes the browser MAJOR version when detectable; the OS *version* is
-    intentionally omitted (browsers freeze/spoof it).
-    Examples: "Firefox 128 on Windows", "Chrome on macOS", "unknown browser"."""
+def _ua_parts(ua: str) -> tuple[str | None, str | None]:
+    """(browser, system) read from a User-Agent header, each None when it is
+    not recognised. The browser carries its MAJOR version when detectable; the
+    system's *version* is intentionally omitted (browsers freeze/spoof it)."""
     if not ua:
-        return "unknown browser"
+        return None, None
     lower = ua.lower()
+    browser: str | None
     if "firefox" in lower:
         browser = "Firefox"
     elif "edg" in lower:
@@ -95,9 +101,10 @@ def _summarize_ua(ua: str) -> str:
     elif "safari" in lower:
         browser = "Safari"
     else:
-        browser = "Browser"
+        browser = None
     # iOS UAs carry "like Mac OS X", so the iPhone/iPad check MUST precede the
     # macOS check or every iOS device is mislabelled macOS.
+    os_name: str | None
     if "iphone" in lower or "ipad" in lower or "ios" in lower:
         os_name = "iOS"
     elif "mac os" in lower or "macos" in lower:
@@ -109,8 +116,25 @@ def _summarize_ua(ua: str) -> str:
     elif "linux" in lower:
         os_name = "Linux"
     else:
-        os_name = "unknown OS"
-    pattern = _UA_VERSION_RES.get(browser)
+        os_name = None
+    pattern = _UA_VERSION_RES.get(browser or "")
     m = pattern.search(ua) if pattern else None
-    label = f"{browser} {m.group(1)}" if m else browser
-    return f"{label} on {os_name}"
+    return (f"{browser} {m.group(1)}" if browser and m else browser), os_name
+
+
+def _ua_phrase(ua: str) -> tuple[str, dict]:
+    """The phrase (key, values) that words a User-Agent for a reader:
+    "Firefox 128 on Windows", "a browser on macOS", "unknown browser"."""
+    browser, os_name = _ua_parts(ua)
+    if not ua:
+        return "ua.unknown_browser", {}
+    return "ua.on", {
+        "browser": browser or phrases.recipe("ua.browser"),
+        "os": os_name or phrases.recipe("ua.unknown_os"),
+    }
+
+
+def _summarize_ua(ua: str) -> str:
+    """The English wording, for logs and audit rows."""
+    key, values = _ua_phrase(ua)
+    return phrases.text("en", key, **values)

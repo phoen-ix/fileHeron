@@ -806,7 +806,9 @@ def test_every_block_mails_the_admins(db, make_user, monkeypatch):
     payload = calls[0]["payload"]
     # The template renders `detail`/`at`; without them the mail names the subject
     # and drops why it was blocked and until when.
-    assert payload["detail"].startswith("probe_path, blocked until ")
+    assert payload["detail"].startswith("Reason: probe_path. Blocked until ")
+    # ... and each admin reads that sentence in their own language.
+    assert payload["_phrases"]["detail"]["key"] == "ops.detail.scan_guard"
     assert payload["at"] == row.created_at.isoformat()
     assert payload["subject"] == PUBLIC_IP
 

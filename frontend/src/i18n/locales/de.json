@@ -1071,7 +1071,7 @@
     "role": {
       "admin": "Administratoren",
       "employee": "Mitarbeiter",
-      "client": "Clients"
+      "client": "Kunden"
     },
     "groups_heading": "Pflichtige Gruppen",
     "groups_help": "Mitglieder einer aktivierten Gruppe müssen 2FA aktivieren - zusätzlich zur Rollenliste.",
@@ -1405,8 +1405,8 @@
     "saved_toast": "Freigabe-Genehmigungsrichtlinie gespeichert.",
     "scope": {
       "outbound": "Nur ausgehend (Team → Empfänger)",
-      "all": "Alle Freigaben (auch Client-Uploads)",
-      "outbound_to_clients": "Nur ausgehend an Clients"
+      "all": "Alle Freigaben (auch Kunden-Uploads)",
+      "outbound_to_clients": "Nur ausgehend an Kunden"
     },
     "scope_label": "Welche Freigaben brauchen Genehmigung",
     "users_label": "Benutzer",
@@ -1419,7 +1419,7 @@
       "everyone": "Alle",
       "everyone_help": "Jeder angemeldete Benutzer kann öffentliche Links anlegen.",
       "employees_admins": "Mitarbeiter und Administratoren",
-      "employees_admins_help": "Clients dürfen keine öffentlichen Links anlegen.",
+      "employees_admins_help": "Kunden dürfen keine öffentlichen Links anlegen.",
       "admins_only": "Nur Administratoren",
       "admins_only_help": "Nur Administratoren dürfen öffentliche Links anlegen."
     },
@@ -1491,7 +1491,7 @@
       "everyone": "Alle",
       "everyone_help": "Jeder angemeldete Benutzer kann Tokens anlegen.",
       "employees_admins": "Mitarbeiter und Administratoren",
-      "employees_admins_help": "Clients dürfen keine Tokens anlegen.",
+      "employees_admins_help": "Kunden dürfen keine Tokens anlegen.",
       "admins_only": "Nur Administratoren",
       "admins_only_help": "Nur Administratoren dürfen Tokens anlegen."
     },
@@ -1629,7 +1629,7 @@
       "release_available": "fileHeron {version} ist verfügbar.",
       "server_error": "Serverfehler: {code} ({path})",
       "ops_alert": {
-        "cron_failed": "Cron-Job {job_name} fehlgeschlagen.",
+        "cron_failed": "Die geplante Aufgabe „{job_title}“ ist fehlgeschlagen.",
         "update_triggered": "Update auf {target_tag} gestartet.",
         "rollback_triggered": "Rollback auf {target_tag} gestartet.",
         "update_auto_scheduled": "Automatisches Update auf {target_tag} geplant.",

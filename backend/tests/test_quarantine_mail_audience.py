@@ -24,7 +24,7 @@ from app.utils.timeutil import utc_now
 # What only the uploader may be told, per locale.
 _TO_THE_UPLOADER = {
     Locale.en: ("Hi Grace", "you uploaded", "contact an admin"),
-    Locale.de: ("Hallo Grace", "du hochgeladen hast", "wende dich an einen Admin"),
+    Locale.de: ("Guten Tag Grace", "die Sie hochgeladen haben", "wenden Sie sich an einen Administrator"),
 }
 
 

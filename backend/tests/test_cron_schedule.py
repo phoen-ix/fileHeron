@@ -13,7 +13,6 @@ def _res(**kw):
     base = {
         "name": "x",
         "group": "g",
-        "description": "d",
         "enabled": True,
         "kind": "interval",
         "interval_minutes": 60,

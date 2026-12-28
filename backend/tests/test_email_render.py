@@ -48,6 +48,36 @@ def test_an_ops_alert_subject_names_its_reason(locale, word):
     assert subject.endswith(": backup_failed")
 
 
+@pytest.mark.parametrize(
+    "locale, sentence",
+    [
+        ("en", "The virus scanner is not answering - uploads are not being scanned"),
+        ("de", "Der Virenscanner antwortet nicht - Uploads werden nicht geprüft"),
+    ],
+)
+def test_an_ops_alert_says_what_happened_in_the_readers_language(locale, sentence):
+    """Subject and headline were the reason's internal code, `av_unhealthy`, in
+    every language; the code stays as one small row (F-007)."""
+    subject, text, html = email_svc.render_email(locale, "ops_alert", {"reason": "av_unhealthy"})
+    assert subject.endswith(f": {sentence}")
+    assert sentence in text and sentence in html
+    assert "av_unhealthy" not in subject
+    assert "av_unhealthy" in text and "av_unhealthy" in html
+
+
+def test_an_ops_alert_links_to_the_page_it_is_about():
+    """Every alert mail linked to the System page, whatever it was about."""
+    ctx = {
+        "reason": "scan_guard_block",
+        "subject": "203.0.113.7",
+        "page_url": "https://x.test/admin/settings/scan-guard",
+    }
+    subject, text, html = email_svc.render_email("de", "ops_alert", ctx)
+    assert subject.endswith(": Der Scan-Schutz hat 203.0.113.7 gesperrt")
+    assert "https://x.test/admin/settings/scan-guard" in text and "https://x.test/admin/settings/scan-guard" in html
+    assert "/admin/system" not in text
+
+
 def test_an_ops_alert_without_a_reason_has_a_clean_subject():
     subject, _text, _html = email_svc.render_email("en", "ops_alert", {"detail": "x"})
     assert "{" not in subject and not subject.rstrip().endswith(":")
@@ -81,7 +111,7 @@ def test_subject_tidying_is_linear_in_user_text():
     import time
 
     started = time.monotonic()
-    subject = email_svc.resolve_subject("en", "ops_alert", {"reason": " " * 200_000 + "x"})
+    subject = email_svc.resolve_subject("en", "ops_alert", {"headline": " " * 200_000 + "x"})
     assert time.monotonic() - started < 1.0
     assert subject.endswith("x")
 

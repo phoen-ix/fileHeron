@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 
 from ..database import SessionLocal
-from ..services import admin_alerts, job_queue, worker_liveness
+from ..services import admin_alerts, job_queue, phrases, worker_liveness
 from ..services import cron_schedule as cs
 from ..services import site as site_svc
 from ..services.cron_tracker import exc_summary
@@ -32,7 +32,7 @@ def _alarm(db, name: str, exc: Exception) -> None:
         admin_alerts.ops_alert(
             db,
             reason="cron_failing",
-            detail=f"{name} could not be dispatched: {exc_summary(exc)}",
+            detail=phrases.recipe("ops.detail.not_dispatched", name=name, error=exc_summary(exc)),
             link_url="/admin/scheduled-tasks",
         )
         db.commit()

@@ -29,7 +29,7 @@ from ..models.notification import Notification, NotificationCategory
 from ..models.user import User
 from ..models.user_notification_preference import NotificationChannel
 from . import email as email_svc
-from . import job_queue
+from . import job_queue, phrases
 
 logger = logging.getLogger("fileheron.notification")
 
@@ -227,6 +227,14 @@ def dispatch(
 
     channel = _channel_for(db, user.id, category, payload)
 
+    # What the code worded itself ("3 files (ZIP)", an alert's sentence) is
+    # worded for THIS reader before the row is kept: the bell shows a row's
+    # values as they are, and one alert goes to admins of several languages.
+    if payload.get(phrases.RECIPES):
+        from . import site as site_svc
+
+        payload = phrases.localize(payload, email_svc.reader_locale(db, user), tz=site_svc.get_site_timezone(db))
+
     notif: Notification | None = None
     # Always write an in-app row when the channel is email-only too; the bell
     # becomes a permanent log of what was emailed. Only the explicit `off`
@@ -270,10 +278,16 @@ def dispatch(
             # and enqueued (unmasked, for the real send) - never re-rendered, so
             # the stored body matches what was sent. render_email injects the
             # Manage/Unsubscribe footer for this recipient + category.
+            # The page this notification is about, for a mail's button: every
+            # alert mail used to link to the System page, whatever it was about.
+            mail_ctx = payload
+            if link_url and "page_url" not in payload:
+                page_url = link_url if link_url.startswith(("http://", "https://")) else f"{site_url}{link_url}"
+                mail_ctx = {**payload, "page_url": page_url}
             subject, text, html = email_svc.render_email(
                 user.locale,
                 slug,
-                payload,
+                mail_ctx,
                 app_url=site_url,
                 site_timezone=site_svc.get_site_timezone(db),
                 app_name=site_svc.get_app_name(db),

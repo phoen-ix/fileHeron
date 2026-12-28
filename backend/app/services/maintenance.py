@@ -22,6 +22,7 @@ from ..models.audit_log import AuditEventType
 from ..models.user import User
 from ..utils.http_range import is_partial_continuation
 from ..utils.timeutil import utc_now
+from . import phrases
 from . import settings as settings_svc
 from .audit import record_audit_event
 
@@ -271,16 +272,21 @@ def report_handoff_outcome(db: Session) -> str | None:
     try:
         from . import admin_alerts
 
+        detail_key, detail_values = _outcome_detail(state, tag, origin)
         admin_alerts.notify_admins(
             db,
             link_url="/admin/system",
-            payload={
-                "reason": "update_completed" if healthy else "update_failed",
-                "target_tag": tag,
-                "via": origin,
-                "error": error,
-                "detail": _outcome_detail(state, tag, origin),
-            },
+            payload=phrases.say(
+                {
+                    "reason": "update_completed" if healthy else "update_failed",
+                    "target_tag": tag,
+                    "via": origin,
+                    "error": error,
+                },
+                "detail",
+                detail_key,
+                **detail_values,
+            ),
         )
         db.commit()
     except Exception:
@@ -289,17 +295,14 @@ def report_handoff_outcome(db: Session) -> str | None:
     return state
 
 
-def _outcome_detail(state: str, tag: str, origin: str) -> str:
-    what = {"auto": "The automatic update", "direct": "The update"}.get(origin, "The postponed update")
-    if state == "healthy":
-        return f"{what} to {tag} finished; the new version is running."
-    if state == "rolled_back":
-        return f"{what} to {tag} failed and the previous version was restored automatically." + (
-            " It will not be retried automatically." if origin == "auto" else ""
-        )
-    return f"{what} to {tag} failed; check Status & updates." + (
-        " It will not be retried automatically." if origin == "auto" else ""
-    )
+def _outcome_detail(state: str, tag: str, origin: str) -> tuple[str, dict]:
+    """The phrase (key, values) that tells an admin how a handed-off update
+    ended, worded per reader (`services/phrases.py`)."""
+    what = phrases.recipe(f"ops.detail.update_what.{origin if origin in ('auto', 'direct') else 'postponed'}")
+    outcome = {"healthy": "update_done", "rolled_back": "update_rolled_back"}.get(state, "update_failed")
+    if origin == "auto" and state != "healthy":
+        outcome += "_auto"
+    return f"ops.detail.{outcome}", {"what": what, "tag": tag}
 
 
 def get_rollback_job(db: Session) -> dict | None:
@@ -373,16 +376,16 @@ def report_rollback_outcome(db: Session) -> str | None:
         admin_alerts.notify_admins(
             db,
             link_url="/admin/system",
-            payload={
-                "reason": "rollback_completed" if healthy else "rollback_failed",
-                "target_tag": tag,
-                "error": error,
-                "detail": (
-                    f"The rollback to {tag} finished; that version is running."
-                    if healthy
-                    else f"The rollback to {tag} failed; check Status & updates."
-                ),
-            },
+            payload=phrases.say(
+                {
+                    "reason": "rollback_completed" if healthy else "rollback_failed",
+                    "target_tag": tag,
+                    "error": error,
+                },
+                "detail",
+                "ops.detail.rollback_done" if healthy else "ops.detail.rollback_failed",
+                tag=tag,
+            ),
         )
         db.commit()
     except Exception:

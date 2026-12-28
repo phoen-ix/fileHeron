@@ -818,13 +818,18 @@ def compute_erasure_summary(db: Session, *, target: User) -> dict:
     }
 
 
-def generate_receipt_pdf(audit_event) -> bytes:
+def generate_receipt_pdf(audit_event, *, locale: str = "en", app_name: str | None = None) -> bytes:
     """Build a one-page PDF receipt for an erasure event. Used as a
     verifiable artifact the admin can hand back to the erased user.
+
+    Written in `locale` (the language of the admin who downloads it) and under
+    the instance's name: it is the one document that may end up in front of an
+    authority, and it was English for everyone (F-038).
 
     Dependencies on `reportlab` are kept inside this function so the
     module imports cheaply at startup."""
     from io import BytesIO
+    from xml.sax.saxutils import escape
 
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
@@ -839,6 +844,14 @@ def generate_receipt_pdf(audit_event) -> bytes:
         TableStyle,
     )
 
+    from ..config import settings as app_settings
+    from . import phrases
+
+    name = app_name or app_settings.APP_NAME
+
+    def say(key: str) -> str:
+        return phrases.text(locale, f"receipt.{key}", app_name=name)
+
     buf = BytesIO()
     doc = SimpleDocTemplate(
         buf,
@@ -847,7 +860,7 @@ def generate_receipt_pdf(audit_event) -> bytes:
         rightMargin=20 * mm,
         topMargin=20 * mm,
         bottomMargin=20 * mm,
-        title="fileHeron erasure receipt",
+        title=say("doc_title"),
     )
     styles = getSampleStyleSheet()
     title_style = styles["Title"]
@@ -859,25 +872,20 @@ def generate_receipt_pdf(audit_event) -> bytes:
     when = audit_event.created_at.strftime("%Y-%m-%d %H:%M:%S UTC") if audit_event.created_at else "?"
 
     body: list[Flowable] = []
-    body.append(Paragraph("file:Heron - Right-to-erasure receipt", title_style))
+    # A Paragraph reads markup: the instance's name is an admin's free text.
+    body.append(Paragraph(escape(say("title")), title_style))
     body.append(Spacer(1, 4 * mm))
-    body.append(
-        Paragraph(
-            "This document confirms that the user record below has been "
-            "irreversibly erased from this fileHeron instance.",
-            body_style,
-        )
-    )
+    body.append(Paragraph(escape(say("intro")), body_style))
     body.append(Spacer(1, 6 * mm))
 
     rows = [
-        ["Erasure event ID", str(audit_event.id)],
-        ["Erased user ID", str(target_id)],
-        ["Performed by (admin user ID)", str(actor_id) if actor_id else "system"],
-        ["When (UTC)", when],
-        ["Request ID", str(audit_event.request_id or "n/a")],
-        ["Files hard-deleted", str(extra.get("deleted_files", "0"))],
-        ["Bytes hard-deleted", str(extra.get("deleted_bytes", "0"))],
+        [say("event_id"), str(audit_event.id)],
+        [say("user_id"), str(target_id)],
+        [say("performed_by"), str(actor_id) if actor_id else say("system")],
+        [say("when"), when],
+        [say("request_id"), str(audit_event.request_id or say("none"))],
+        [say("files"), str(extra.get("deleted_files", "0"))],
+        [say("bytes"), str(extra.get("deleted_bytes", "0"))],
     ]
     table = Table(rows, colWidths=[60 * mm, 110 * mm])
     table.setStyle(
@@ -894,13 +902,6 @@ def generate_receipt_pdf(audit_event) -> bytes:
     )
     body.append(table)
     body.append(Spacer(1, 8 * mm))
-    body.append(
-        Paragraph(
-            "<i>Verifiability: this receipt's contents are derivable from "
-            "the corresponding audit_log row at the time of generation. "
-            "If the receipt and the audit row diverge, trust the audit row.</i>",
-            body_style,
-        )
-    )
+    body.append(Paragraph(f"<i>{escape(say('note'))}</i>", body_style))
     doc.build(body)
     return buf.getvalue()

@@ -19,6 +19,7 @@ import logging
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 import nh3
 from jinja2 import (
@@ -36,7 +37,7 @@ from ..database import SessionLocal
 from ..models.user import Locale
 from ..utils.emailing import NOT_CONFIGURED_ERROR_CLASS, NOT_CONFIGURED_MESSAGE, Delivery, SmtpConfig, send_email
 from ..version import VERSION
-from . import richtext
+from . import phrases, richtext
 
 DEFAULT_TIMEZONE = "UTC"
 
@@ -308,6 +309,58 @@ def _formality_of(db: Session | None, user_id: int | None) -> str:
     return site_svc.effective_formality(db, stored)
 
 
+def _ops_headline(ctx: dict, code: str) -> str:
+    """What an ops alert is about, as a sentence in the reader's language: its
+    subject and headline were the reason's internal code ("av_unhealthy"), the
+    same in every language (F-007). A reason no phrase knows keeps its code -
+    an alarm is never dropped or blurred over a missing line."""
+    from .admin_alerts import HEADLINE_VALUES
+
+    reason = ctx.get("reason")
+    key = f"ops.{reason}"
+    if reason and phrases.has(key):
+        values = {name: ctx.get(name) for name in HEADLINE_VALUES}
+        values["job_name"] = _task_name(code, values.get("job_name"))
+        return phrases.text(code, key, **values)
+    return str(reason) if reason else phrases.text(code, "ops.generic")
+
+
+# How much of a request path a mail's subject carries.
+_SUBJECT_PATH_MAX = 80
+
+
+def _task_name(code: str, task: Any) -> Any:
+    """A scheduled task by what it does, with its code name beside it for
+    whoever matches the mail to a log line; anything else as it is."""
+    if task and phrases.has(f"task.{task}.title"):
+        return phrases.text(code, "task.named", title=phrases.recipe(f"task.{task}.title"), name=task)
+    return task
+
+
+def _error_what(ctx: dict, code: str) -> str:
+    """What a server-error mail is about, for its subject: it used to be the
+    error's code alone ("error (CRON_FAILED)"). Derived here, from the facts
+    every sender hands over (the alert pipeline, `scripts/send_ops_alert.py`)."""
+    source = ctx.get("source")
+    if source in ("ops", "worker"):
+        return phrases.text(code, f"error.{source}", job_name=_task_name(code, ctx.get("job_name")))
+    status = ctx.get("status_code")
+    kind = "client" if isinstance(status, int) and status < 500 else "server"
+    path = str(ctx.get("path") or "")[:_SUBJECT_PATH_MAX]
+    return phrases.text(code, f"error.{kind}", status_code=status, method=ctx.get("method"), path=path)
+
+
+def reader_locale(db: Session | None, user) -> str:
+    """The message locale an account reads: its language, and for a language
+    with two forms of address the one this person or the instance chose."""
+    from . import site as site_svc
+
+    code = _resolve_locale(user.locale)
+    if code not in languages.LANGUAGES:
+        return code
+    return languages.message_locale(code, site_svc.effective_formality(db, user.formality))
+
+
 def _resolve_recipient_user_id(
     recipient_user_id: int | None, recipient_email: str | None, db: Session | None
 ) -> int | None:
@@ -544,6 +597,14 @@ def render_email(
         # dates - not as an English body under the recipient's own subject and
         # footer, which is what a German recipient got.
         code = language = override.locale
+    # What the code worded itself (a browser's name, an alert's sentence) is
+    # worded here, where the reader's language is finally known.
+    ctx = phrases.localize(ctx, code, tz=site_timezone)
+    if slug == "ops_alert" and not ctx.get("headline"):
+        ctx = {**ctx, "headline": _ops_headline(ctx, code)}
+    elif slug == "server_error" and not ctx.get("what"):
+        ctx = {**ctx, "what": _error_what(ctx, code)}
+    if override is not None:
         subject, text, html = render_override(
             override,
             slug,
@@ -813,11 +874,15 @@ async def test_send(
     *,
     to: str,
     override: SmtpConfig | None = None,
+    reader=None,
 ) -> dict:
     """Synchronously attempt one test email through `aiosmtplib`. If
     `override` is supplied (admin testing unsaved values) it's used
     instead of the persisted config. Returns a structured diagnostic
-    that the SPA renders inline."""
+    that the SPA renders inline.
+
+    `reader` is the admin who sends it: the mail is written in their language
+    and under the instance's name. It was English for everyone."""
     cfg = override or resolve_smtp_config(db)
     if not cfg.is_configured:
         return {
@@ -830,12 +895,13 @@ async def test_send(
     from . import site as site_svc
 
     ctx = {"now": datetime.now(tz=timezone.utc).replace(microsecond=0)}
-    locale_code = "en"
+    locale_code = reader_locale(db, reader) if reader is not None else languages.BASE
     tz = site_svc.get_site_timezone(db)
-    subject = resolve_subject(locale_code, "smtp_test", ctx)
-    text = render(locale_code, "smtp_test", "txt", ctx, site_timezone=tz)
+    named = {"app_url": site_svc.get_site_url(db), "site_timezone": tz, "app_name": _site_app_name(db)}
+    subject = resolve_subject(locale_code, "smtp_test", ctx, named["app_name"])
+    text = render(locale_code, "smtp_test", "txt", ctx, **named)
     try:
-        html = render(locale_code, "smtp_test", "html", ctx, site_timezone=tz)
+        html = render(locale_code, "smtp_test", "html", ctx, **named)
     except TemplateNotFound:
         html = None
     except Exception:
@@ -892,6 +958,15 @@ def _log_test_send(to: str, subject: str, text: str, html: str | None, *, exc: E
 # in place - they're called from auth flows that should not depend on
 # the queue being up. Each opens its own SMTP-config resolution session.
 # -------------------------------------------------------------------------
+
+
+def or_unknown(ctx: dict, field: str) -> dict:
+    """A fact the mail has no value for reads "unknown" in the reader's
+    language - the code used to fill in the English word, so the German
+    template's own never showed (F-011)."""
+    if not ctx.get(field):
+        phrases.say(ctx, field, "unknown")
+    return ctx
 
 
 def _app_url(explicit: str | None) -> str:
@@ -1041,12 +1116,15 @@ async def send_lockout_warning_email(
 ) -> None:
     base = _app_url(app_url)
     tz = _site_tz(site_timezone)
-    ctx = {
-        "display_name": display_name,
-        "locked_until": locked_until_iso,
-        "ip_hint": ip_hint or "unknown",
-        "reset_url": f"{base}/forgot-password",
-    }
+    ctx = or_unknown(
+        {
+            "display_name": display_name,
+            "locked_until": locked_until_iso,
+            "ip_hint": ip_hint,
+            "reset_url": f"{base}/forgot-password",
+        },
+        "ip_hint",
+    )
     subject, body, html = render_email(
         locale,
         "lockout_warning",
@@ -1076,11 +1154,10 @@ async def send_password_changed_email(
     emitting a manage-subscriptions token in a mail that doesn't need one."""
     base = _app_url(app_url)
     tz = _site_tz(site_timezone)
-    ctx = {
-        "display_name": display_name,
-        "ip_hint": ip_hint or "unknown",
-        "reset_url": f"{base}/forgot-password",
-    }
+    ctx = or_unknown(
+        {"display_name": display_name, "ip_hint": ip_hint, "reset_url": f"{base}/forgot-password"},
+        "ip_hint",
+    )
     subject, body, html = render_email(
         locale,
         "password_changed",

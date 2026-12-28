@@ -30,7 +30,7 @@ from ..database import SessionLocal
 from ..models.audit_log import AuditEventType, AuditLog
 from ..models.cron_run import CronRun, CronRunStatus
 from ..redis_client import get_redis
-from ..services import admin_alerts, alert_dedup
+from ..services import admin_alerts, alert_dedup, phrases
 from ..services.cron_tracker import mark_failed, track_cron
 from ..utils.timeutil import utc_now
 
@@ -53,7 +53,7 @@ def _dedup_seen(reason: str) -> bool:
     return alert_dedup.seen_recently(f"fh:ops:alert:{reason}", _DEDUP_TTL_SEC)
 
 
-def _alert_admins(db, *, reason: str, detail: str) -> admin_alerts.FanOut:
+def _alert_admins(db, *, reason: str, detail: str | dict) -> admin_alerts.FanOut:
     if _dedup_seen(reason):
         return admin_alerts.FanOut()
     return admin_alerts.ops_alert(db, reason=reason, detail=detail, dedup=False)
@@ -104,7 +104,7 @@ def _check_redis() -> str | None:
         return f"Redis ping raised: {e}"
 
 
-def _check_failing_crons(db) -> str | None:
+def _check_failing_crons(db) -> dict | None:
     """Crons that failed repeatedly and recently.
 
     This docstring used to say ops_check runs "after the other crons have had a
@@ -135,13 +135,14 @@ def _check_failing_crons(db) -> str | None:
     if not rows:
         return None
     worst = sorted(rows, key=lambda r: -r[1])
-    return "; ".join(
-        f"{name} failed {n} times in the last {int(_CRON_FAILURE_LOOKBACK.total_seconds() // 3600)}h"
-        for name, n in worst
+    hours = int(_CRON_FAILURE_LOOKBACK.total_seconds() // 3600)
+    return phrases.recipe(
+        "ops.detail.list",
+        items=[phrases.recipe("ops.detail.cron_failing", name=name, n=n, hours=hours) for name, n in worst],
     )
 
 
-def _check_smtp(db) -> str | None:
+def _check_smtp(db) -> dict | None:
     cutoff = utc_now() - _SMTP_FAILURE_LOOKBACK
     n = (
         db.query(AuditLog)
@@ -153,7 +154,7 @@ def _check_smtp(db) -> str | None:
     )
     if n == 0:
         return None
-    return f"{n} email_undeliverable audit event(s) in the last hour"
+    return phrases.recipe("ops.detail.smtp_failing", n=n)
 
 
 @track_cron("ops_check")
@@ -172,7 +173,9 @@ async def ops_check(_ctx) -> dict:
         for key, reason, err in checks:
             if not err:
                 continue
-            summary[key] = err
+            # The run's own record is the English wording; each admin's alert
+            # is worded in theirs.
+            summary[key] = phrases.text("en", err["key"], **err["args"]) if isinstance(err, dict) else err
             fan = _alert_admins(db, reason=reason, detail=err)
             dispatched += fan.sent
             failed += fan.failed

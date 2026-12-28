@@ -34,7 +34,7 @@ from sqlalchemy import update
 from ..database import SessionLocal
 from ..models.file import File
 from ..models.share import Share
-from ..services import admin_alerts
+from ..services import admin_alerts, phrases
 from ..services.cron_tracker import exc_summary, mark_failed, track_cron
 from ..services.file_admin import ORPHAN_FILE_STATES, ORPHAN_SHARE_STATES
 from ..utils.timeutil import utc_now
@@ -44,14 +44,14 @@ logger = logging.getLogger("fileheron.workers.reclaim_orphaned_files")
 
 def _notify_admins(db, *, count: int, bytes_freed: int, days: int) -> admin_alerts.FanOut:
     mb = bytes_freed / 1_000_000
-    payload = {
-        "reason": "orphaned_files_reclaimed",
-        "detail": (
-            f"Reclaimed {count} orphaned file(s) ({mb:.1f} MB) from shares revoked, rejected or deleted "
-            f"at least {days} day(s) ago."
-        ),
-        "at": utc_now().isoformat(),
-    }
+    payload = phrases.say(
+        {"reason": "orphaned_files_reclaimed", "at": utc_now().isoformat()},
+        "detail",
+        "ops.detail.orphans",
+        n=count,
+        mb=f"{mb:.1f}",
+        days=days,
+    )
     return admin_alerts.notify_admins(db, payload=payload, link_url="/admin/file-history")
 
 

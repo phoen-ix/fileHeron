@@ -11,6 +11,7 @@ const LIST = {
     {
       name: 'expire_files',
       group: 'shares',
+      title: 'End expired shares',
       description: 'Expire shares.',
       enabled: true,
       kind: 'interval',
@@ -27,6 +28,7 @@ const LIST = {
     {
       name: 'prune_history',
       group: 'maintenance',
+      title: 'Trim the logs',
       description: 'Prune history.',
       enabled: true,
       kind: 'daily',
@@ -112,6 +114,10 @@ describe('AdminScheduledTasks', () => {
     const w = makeWrapper();
     await flushPromises();
     expect(getCrons).toHaveBeenCalled();
+    // What the task is called, what it does, and its code name small beside it
+    // (the page showed the code name alone, with an English sentence).
+    expect(w.find('.task-title').text()).toBe('End expired shares');
+    expect(w.text()).toContain('Expire shares.');
     expect(w.text()).toContain('expire_files');
     expect(w.text()).toContain('prune_history');
     expect(w.text()).toContain('Shares & files');

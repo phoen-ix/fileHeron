@@ -463,7 +463,7 @@ REGISTRY: dict[str, TemplateSpec] = {
         _p(
             Placeholder("[RECIPIENT]", "Recipient name", "Display name of the recipient.", "display_name"),
             Placeholder("[LOCKED_UNTIL]", "Locked until", "When the lockout expires.", "locked_until", kind="datetime"),
-            Placeholder("[IP]", "IP hint", "Approximate IP that triggered the lockout.", "ip_hint"),
+            Placeholder("[IP]", "IP address", "The address the failed sign-ins came from.", "ip_hint"),
             Placeholder(
                 "[RESET_LINK]", "Password help link", "Link to the forgot-password page.", "reset_url", kind="url"
             ),

@@ -14,8 +14,11 @@ class CronCounts(APIBaseModel):
 
 
 class CronScheduleItem(APIBaseModel):
+    # `name` is the task's code name (what logs and settings call it); `title`
+    # and `description` are worded in the admin's language.
     name: str
     group: str
+    title: str
     description: str
     enabled: bool
     kind: str  # interval | daily

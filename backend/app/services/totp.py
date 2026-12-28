@@ -206,7 +206,10 @@ async def send_enabled_notice(
         subject, body, html = email_svc.render_email(
             locale,
             "totp_enabled",
-            {"display_name": display_name, "ip_hint": ip_hint or "unknown", "reset_url": f"{app_url}/forgot-password"},
+            email_svc.or_unknown(
+                {"display_name": display_name, "ip_hint": ip_hint, "reset_url": f"{app_url}/forgot-password"},
+                "ip_hint",
+            ),
             app_url=app_url,
             site_timezone=site_timezone,
             db=db,

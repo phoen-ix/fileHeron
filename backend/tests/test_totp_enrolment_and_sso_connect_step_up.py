@@ -127,7 +127,13 @@ async def test_the_notice_is_the_totp_enabled_security_mail(monkeypatch):
     assert rendered == [
         (
             "totp_enabled",
-            {"display_name": "Tina", "ip_hint": "unknown", "reset_url": "https://files.example.com/forgot-password"},
+            {
+                "display_name": "Tina",
+                # No address: "unknown", worded for the reader when the mail is rendered.
+                "ip_hint": "unknown",
+                "reset_url": "https://files.example.com/forgot-password",
+                "_phrases": {"ip_hint": {"key": "unknown", "args": {}}},
+            },
         )
     ]
     assert [(s["to"], s["category"]) for s in sent] == [("t@test.local", "totp_enabled")]

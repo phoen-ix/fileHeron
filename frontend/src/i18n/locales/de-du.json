@@ -12,7 +12,7 @@
     "features_intro": "Alle vier sind anfangs ausgeschaltet. Wähle, was du vom ersten Tag an haben möchtest. Jede lässt sich später im Admin-Bereich ein- oder ausschalten."
   },
   "errors": {
-    "API_TOKEN_NOT_ALLOWED": "Deine Administration hat das Anlegen von API-Tokens eingeschränkt.",
+    "API_TOKEN_NOT_ALLOWED": "Dein Administrator hat das Anlegen von API-Tokens eingeschränkt.",
     "APPROVAL_POLICY_INERT": "Diese Kombination würde nichts zur Genehmigung einreihen. Erweitere den Kreis der Genehmiger oder den Geltungsbereich.",
     "APPROVAL_REQUIRED": "Ein öffentlicher Link auf dieser Freigabe muss erst genehmigt werden. Bitte einen Administrator, ihn anzuhängen.",
     "CANNOT_DISABLE_SELF": "Du kannst dein eigenes Konto nicht deaktivieren.",
@@ -26,7 +26,7 @@
     "FILE_RECORD_MISSING": "Dieser Upload ist nicht mehr registriert. Bitte starte ihn erneut.",
     "FORBIDDEN_KIND": "Du kannst diese Art von Freigabe nicht erstellen.",
     "GROUP_NAME_REQUIRED": "Gib einen Gruppennamen ein.",
-    "HOME_PAGE_DISABLED": "Die Startseite wurde von deiner Administration deaktiviert.",
+    "HOME_PAGE_DISABLED": "Die Startseite wurde von deinem Administrator deaktiviert.",
     "INTERNAL_ERROR": "Auf dem Server ist ein Fehler aufgetreten. Bitte versuche es erneut.",
     "INVALID_DISPLAY_NAME": "Gib einen Anzeigenamen ein.",
     "INVALID_EXPIRY": "Der Ablaufzeitpunkt muss in der Zukunft liegen. Verwende „Jetzt ablaufen“ für sofortiges Ablaufen.",
@@ -41,7 +41,7 @@
     "OIDC_LINK_FROM_ACCOUNT": "Mitarbeiterkonten verbinden Single Sign-on einmalig in den Kontoeinstellungen: melde dich mit deinem Passwort an und verbinde es dort.",
     "PUBLIC_LINK_EXISTS": "Diese Freigabe hat bereits einen öffentlichen Link. Widerrufe ihn zuerst.",
     "EXTERNAL_RECIPIENT_NEEDS_LINK": "Empfänger ohne Konto sind nur über einen öffentlichen Link erreichbar. Aktiviere den öffentlichen Link und versuche es erneut.",
-    "PUBLIC_LINK_NOT_ALLOWED": "Deine Administration hat das Anlegen öffentlicher Links eingeschränkt.",
+    "PUBLIC_LINK_NOT_ALLOWED": "Dein Administrator hat das Anlegen öffentlicher Links eingeschränkt.",
     "PUBLIC_LINK_RATE_LIMITED": "Zu viele Versuche. Bitte warte und versuche es erneut.",
     "QUARANTINE_BYTES_MISSING": "Die Datei in Quarantäne liegt nicht mehr auf der Platte - nichts zum Herunterladen. Verwende „Löschen“, um den Eintrag zu entfernen.",
     "QUOTA_EXCEEDED": "Dieser Upload würde dein Speicherlimit überschreiten.",
@@ -307,7 +307,7 @@
   },
   "twofa": {
     "intro": "Verwende eine Authenticator-App - 1Password, Authy, Bitwarden, Google Authenticator - und scanne den QR-Code unten.",
-    "forced_banner": "Deine Administration verlangt Zwei-Faktor-Authentifizierung für dein Konto. Scanne den Code unten, um die Einrichtung abzuschließen und fortzufahren.",
+    "forced_banner": "Deinen Administrator verlangt Zwei-Faktor-Authentifizierung für dein Konto. Scanne den Code unten, um die Einrichtung abzuschließen und fortzufahren.",
     "manual_secret_label": "Oder gib diesen Schlüssel von Hand ein",
     "verify_help": "Gib den sechsstelligen Code ein, den deine App jetzt anzeigt.",
     "saved_codes_intro": "Jeder Code funktioniert genau einmal. Sie helfen dir, falls du den Authenticator verlierst. Wir zeigen sie nicht erneut an.",

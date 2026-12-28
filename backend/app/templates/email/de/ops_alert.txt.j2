@@ -1,4 +1,4 @@
-{{ app_name }} Betriebswarnung{% if reason %} - {{ reason }}{% endif %}.
+{{ app_name }}: {{ headline|default("operations alert" if locale == "en" else "Betriebswarnung") }}.
 
 {% if job_name %}Aufgabe:      {{ job_name }}
 {% endif %}{% if type %}Typ:          {{ type }}
@@ -10,9 +10,9 @@
 {% endif %}{% if error %}Fehler:       {{ error }}
 {% endif %}{% if detail %}Detail:       {{ detail }}
 {% endif %}{% if at %}Zeitpunkt:    {{ at|dt_locale(locale) }}
+{% endif %}{% if reason %}Kennung:      {{ reason }}
 {% endif %}Version:      {{ app_version }}
 
-Admin-Bereich öffnen: {{ app_url }}/admin/system
-Je nach Warnung stehen die Details im Audit-Log oder auf der betreffenden Seite.
+Seite öffnen: {{ page_url|default(app_url ~ "/admin/system") }}
 
 - {{ app_name }}

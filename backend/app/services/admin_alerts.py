@@ -36,7 +36,7 @@ from ..models.notification import NotificationCategory
 from ..models.user import User, UserRole
 from ..models.user_notification_preference import NotificationChannel
 from ..utils.timeutil import utc_now
-from . import alert_dedup
+from . import alert_dedup, phrases
 from . import notification as notif_svc
 
 logger = logging.getLogger("fileheron.admin_alerts")
@@ -91,6 +91,10 @@ OPS_REASONS: dict[str, OpsReason] = {
 # missing registry line.
 STRICT_REASONS = False
 
+# The payload values an alert's sentence may name ("The update to {target_tag}
+# failed"); every `ops.<reason>` phrase uses only these.
+HEADLINE_VALUES = ("job_name", "target_tag", "subject")
+
 _OPS_DEDUP_TTL_SEC = 3600
 
 
@@ -138,6 +142,7 @@ def notify_admins(
             logger.warning("ops alert with an unregistered reason: %r", reason)
         if not payload.get("at"):
             payload = {**payload, "at": utc_now().isoformat()}
+
     pick_email = email_for or (lambda admin: admin.email)
     sent = failed = 0
     first_error: str | None = None
@@ -165,11 +170,14 @@ def ops_alert(
     db: Session,
     *,
     reason: str,
-    detail: str,
+    detail: str | dict[str, Any],
     link_url: str | None = "/admin/system",
     dedup: bool = True,
 ) -> FanOut:
     """One operational alert to every admin, plus the ops webhook. Caller commits.
+
+    `detail` is a technical line as it is (an error's text), or a
+    `phrases.recipe(...)` for a sentence each admin reads in their language.
 
     `dedup` (default): at most one per reason per hour (services/alert_dedup),
     so a condition that persists - or hits a hundred files at once - alarms
@@ -177,7 +185,11 @@ def ops_alert(
     False."""
     if dedup and alert_dedup.seen_recently(f"fh:ops:alert:{reason}", _OPS_DEDUP_TTL_SEC):
         return FanOut()
-    payload = {"reason": reason, "detail": detail[:500], "at": utc_now().isoformat()}
+    payload: dict[str, Any] = {"reason": reason, "at": utc_now().isoformat()}
+    if isinstance(detail, dict):
+        phrases.say(payload, "detail", detail["key"], **(detail.get("args") or {}))
+    else:
+        payload["detail"] = detail[:500]
     out = notify_admins(db, payload=payload, link_url=link_url)
 
     from . import webhook as webhook_svc

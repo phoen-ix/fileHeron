@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.models.audit_log import AuditEventType, AuditLog
-from app.models.user import UserRole
+from app.models.user import Locale, UserRole
 from app.services import settings as s
 
 PW = "Pass12345678!"
@@ -32,6 +32,42 @@ async def test_list_crons(make_user, client, login_as):
     assert "rescan_inbound_attachments" in names  # audit L18
     ef = next(i for i in body["items"] if i["name"] == "expire_files")
     assert ef["kind"] == "interval" and ef["interval_minutes"] == 60 and ef["enabled"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "locale, title, sentence",
+    [
+        ("en", "End expired shares", "Ends shares past their expiry and deletes their files."),
+        (
+            "de",
+            "Abgelaufene Freigaben beenden",
+            "Beendet Freigaben, deren Ablaufzeit erreicht ist, und löscht ihre Dateien.",
+        ),
+    ],
+)
+async def test_a_task_is_named_and_described_in_the_admins_language(
+    make_user, db, client, login_as, locale, title, sentence
+):
+    """The page showed every task by its code name with an English sentence,
+    on an otherwise German page (promotion analysis F-021)."""
+    admin = make_user(email="admin@test.local", role=UserRole.admin, password=PW)
+    admin.locale = Locale(locale)
+    db.commit()
+    token = (await login_as("admin@test.local", PW))[0]
+    items = (await client.get("/api/admin/crons", headers=_h(token))).json()["items"]
+    row = next(i for i in items if i["name"] == "expire_files")
+    assert (row["title"], row["description"]) == (title, sentence)
+    # No row falls back to a phrase's key or to its code name.
+    assert all(i["title"] and "." not in i["title"] and i["title"] != i["name"] for i in items)
+    # A save answers with the same wording.
+    saved = await client.put(
+        "/api/admin/crons/expire_files",
+        headers=_h(token),
+        json={"enabled": True, "kind": "interval", "interval_minutes": 60, "daily_time": "02:00"},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["title"] == title
 
 
 @pytest.mark.asyncio

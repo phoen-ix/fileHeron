@@ -317,14 +317,12 @@ async def change_password(
         import logging
 
         from ..services import site as site_svc
-        from ..utils.geohash import ip_geohash5
 
-        geo = ip_geohash5(ip) if ip else None
         await email_svc.send_password_changed_email(
             to=user.email,
             locale=user.locale,
             display_name=user.display_name,
-            ip_hint=f"~{geo}" if geo else None,
+            ip_hint=ip or None,
             app_url=site_svc.get_site_url(db),
             site_timezone=site_svc.get_site_timezone(db),
             db=db,
@@ -606,19 +604,17 @@ def totp_enable(
     account by someone else locks its owner out."""
     from ..services import site as site_svc
     from ..services.step_up import verify_password_or_403
-    from ..utils.geohash import ip_geohash5
 
     verify_password_or_403(db, user, payload.password, request=request)
     codes = totp_svc.confirm_enable(db, user=user, code=payload.code, request=request)
     db.commit()
     ip = get_client_ip(request)
-    geo = ip_geohash5(ip) if ip else None
     background.add_task(
         totp_svc.send_enabled_notice,
         to=user.email,
         locale=user.locale,
         display_name=user.display_name,
-        ip_hint=f"~{geo}" if geo else None,
+        ip_hint=ip or None,
         app_url=site_svc.get_site_url(db),
         site_timezone=site_svc.get_site_timezone(db),
     )

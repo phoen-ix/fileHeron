@@ -69,6 +69,10 @@ _NON_EDITABLE_CTX: dict[str, dict] = {
     "smtp_test": {},  # `now` lives in sample_ctx
     "inbound_message": {"sender": "sender@example.test", "classification": "reply"},
     "ops_alert": {
+        # `headline` is worded by render_email from the reason; `page_url` is
+        # the notification's own link, added by notification.dispatch.
+        "headline": "The virus scanner is not answering",
+        "page_url": "https://files.example.test/admin/system",
         "reason": "cron_failed",
         "job_name": "expire_files",
         "type": "worker",

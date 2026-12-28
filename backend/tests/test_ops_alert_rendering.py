@@ -48,6 +48,8 @@ def test_an_ops_alert_renders_no_literal_none(locale):
     assert "None" not in (html or "")
     assert "None" not in subject
     assert "RESTORE_DRILL_FAILED" in subject
+    # ... and the subject says what happened, not only its code.
+    assert "fileheron-restore-drill.service" in subject
 
 
 @pytest.mark.parametrize("locale", ["en", "de"])

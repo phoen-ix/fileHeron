@@ -1088,23 +1088,26 @@ def _maybe_notify_block(db: Session, row, snap: dict) -> None:
     if snap.get("notify_mode") != "every_block":
         return
     try:
-        from . import admin_alerts, rate_limit
+        from . import admin_alerts, phrases, rate_limit
 
         # `detail` and `at` are the generic slots ops_alert.txt.j2 already
         # renders; without them the mail would name the subject and drop why it
         # was blocked and until when. The structured keys stay for the in-app row.
-        payload = {
-            "reason": "scan_guard_block",
-            "subject": row.subject,
-            "block_reason": row.reason,
-            "is_network": row.is_network,
-            "expires_at": row.expires_at.isoformat(),
-            "detail": (
-                f"{row.reason}{' (network)' if row.is_network else ''}"
-                f", blocked until {row.expires_at:%Y-%m-%d %H:%M} UTC"
-            ),
-            "at": row.created_at.isoformat(),
-        }
+        payload = phrases.say(
+            {
+                "reason": "scan_guard_block",
+                "subject": row.subject,
+                "block_reason": row.reason,
+                "is_network": row.is_network,
+                "expires_at": row.expires_at.isoformat(),
+                "at": row.created_at.isoformat(),
+            },
+            "detail",
+            "ops.detail.scan_guard",
+            reason=row.reason,
+            network=phrases.recipe("ops.detail.scan_guard_network") if row.is_network else "",
+            until=phrases.moment(row.expires_at),
+        )
         # Mail is capped; the in-app notification never is. Losing a mail costs
         # an admin one line of context, and the bell + /admin/settings/scan-guard
         # still carry every block.

@@ -222,5 +222,5 @@ async def test_email_send(
         from ....utils.net import assert_safe_host
 
         assert_safe_host(override.host, override.port)
-    result = await email_svc.test_send(db, to=payload.to, override=override)
+    result = await email_svc.test_send(db, to=payload.to, override=override, reader=admin)
     return TestEmailResponse(**result)

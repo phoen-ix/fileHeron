@@ -33,7 +33,10 @@ const headline = computed(() => {
   // Each category has its own template under notif_bell.headline.{category}
   // with the payload spread. Use $t with arguments - fall back to the
   // generic line if the key is missing entirely.
-  const payload = props.item.payload || {};
+  // A task is named by what it does (`job_title`); a row written before that
+  // existed, or about a task with no name, falls back to its code name.
+  const raw = props.item.payload || {};
+  const payload = { job_title: raw.job_name, ...raw };
   // A few categories carry a field that picks the sub-template: ops_alert's
   // `reason` (cron_failed / update_triggered / rollback_triggered...), and a
   // secret's `via` (who viewed it) and `reason` (how it ended).

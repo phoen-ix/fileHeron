@@ -56,7 +56,7 @@ from ..utils.crypto import (
 from ..utils.dbresult import updated_rows
 from ..utils.timeutil import utc_now
 from . import notification as notif_svc
-from . import settings_registry
+from . import phrases, settings_registry
 from . import site as site_svc
 from .audit import record_audit_event
 
@@ -647,12 +647,15 @@ def _notify_owner(
     db: Session,
     link: PublicLink,
     *,
-    filename: str,
+    filename: str | None = None,
+    archive_files: int | None = None,
     size_bytes: int,
     downloads_remaining: int | None,
 ) -> None:
     """The one `public_link_downloaded` dispatch both notify paths send; they
-    differ only in what the payload names (audit 2026-11-08)."""
+    differ only in what the payload names (audit 2026-11-08): one file's name,
+    or for the archive how many files it held - worded per reader, "3 files
+    (ZIP)" stood in the German mail and bell as it was."""
     if not link.notify_on_download:
         return
     share = db.query(Share).filter(Share.id == link.share_id).one()
@@ -661,19 +664,22 @@ def _notify_owner(
     if owner is None or owner.is_disabled:
         return
     share_url = f"{site_svc.get_site_url(db)}/share/{share.id}"
+    payload = {
+        "owner_name": owner.display_name,
+        "subject": share.subject,
+        "filename": filename,
+        "size_bytes": size_bytes,
+        "at": utc_now(),
+        "downloads_remaining": downloads_remaining,
+        "share_url": share_url,
+    }
+    if archive_files is not None:
+        phrases.say(payload, "filename", "files_zip", n=archive_files)
     notif_svc.dispatch(
         db,
         user=owner,
         category=NotificationCategory.public_link_downloaded,
-        payload={
-            "owner_name": owner.display_name,
-            "subject": share.subject,
-            "filename": filename,
-            "size_bytes": size_bytes,
-            "at": utc_now(),
-            "downloads_remaining": downloads_remaining,
-            "share_url": share_url,
-        },
+        payload=payload,
         link_url=share_url,
         email_to=owner.email,
     )
@@ -717,7 +723,7 @@ def notify_owner_on_archive_download(
     _notify_owner(
         db,
         link,
-        filename=f"{file_count} files (ZIP)",
+        archive_files=file_count,
         size_bytes=total_bytes,
         downloads_remaining=downloads_remaining,
     )

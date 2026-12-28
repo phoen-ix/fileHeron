@@ -1,4 +1,4 @@
-{{ app_name }} operations alert{% if reason %} - {{ reason }}{% endif %}.
+{{ app_name }}: {{ headline|default("operations alert" if locale == "en" else "Betriebswarnung") }}.
 
 {% if job_name %}Task:    {{ job_name }}
 {% endif %}{% if type %}Type:    {{ type }}
@@ -10,9 +10,9 @@
 {% endif %}{% if error %}Error:   {{ error }}
 {% endif %}{% if detail %}Detail:  {{ detail }}
 {% endif %}{% if at %}When:    {{ at|dt_locale(locale) }}
+{% endif %}{% if reason %}Code:    {{ reason }}
 {% endif %}Version: {{ app_version }}
 
-Open the admin area: {{ app_url }}/admin/system
-Depending on the alert, the detail may be in the audit log or on the relevant page.
+Open the page: {{ page_url|default(app_url ~ "/admin/system") }}
 
 - {{ app_name }}

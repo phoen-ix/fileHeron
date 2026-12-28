@@ -7,7 +7,7 @@
   {{ ui.para("Guten Tag " ~ display_name ~ ",") }}
   {{ ui.para("Für Ihr " ~ app_name ~ "-Konto wurde gerade die Zwei-Faktor-Authentifizierung aktiviert. Bei der Anmeldung wird jetzt zusätzlich ein Code aus der eingerichteten Authenticator-App abgefragt.") }}
   {% call ui.specs() %}
-    {{ ui.spec("Quelle", ip_hint|default("unbekannt")) }}
+    {{ ui.spec("IP-Adresse", ip_hint|default("unbekannt")) }}
   {% endcall %}
   {{ ui.note("Falls Sie das waren, können Sie diese E-Mail ignorieren.") }}
   {% call ui.para() %}Falls <strong>nicht</strong>, hat jemand anderes Zugriff auf Ihr Konto. Setzen Sie Ihr Passwort sofort zurück - dabei werden auch alle Sitzungen beendet - und sagen Sie Ihrem Administrator, dass der Authenticator an Ihrem Konto nicht Ihrer ist.{% endcall %}

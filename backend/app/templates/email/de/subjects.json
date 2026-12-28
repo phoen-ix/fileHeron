@@ -24,7 +24,7 @@
   "account_created": "{invitee_name} ist {app_name} beigetreten",
   "login_alert": "Anmeldung von einem neuen Gerät",
   "oidc_linked": "Ein Anmelde-Anbieter wurde mit Ihrem {app_name}-Konto verknüpft",
-  "file_quarantined": "Eine infizierte Datei wurde unter Quarantäne gestellt",
+  "file_quarantined": "Eine infizierte Datei wurde in Quarantäne verschoben",
   "file_quarantine_released": "Eine Datei wurde aus der Quarantäne freigegeben",
   "file_quarantine_purged": "Eine Datei in Quarantäne wurde entfernt",
   "session_evicted": "Eine Sitzung wurde von Ihrem {app_name}-Konto abgemeldet",
@@ -34,7 +34,7 @@
   "email_change_verify_old": "Bestätigen Sie Ihre {app_name}-E-Mail-Änderung",
   "email_change_alert": "Ihre {app_name}-E-Mail-Adresse wird geändert",
   "email_change_completed": "Ihre {app_name}-Anmelde-E-Mail wurde geändert",
-  "server_error": "{app_name} - Fehler ({code})",
-  "ops_alert": "{app_name} - Betriebswarnung: {reason}",
+  "server_error": "{app_name} - Fehler: {what} ({code})",
+  "ops_alert": "{app_name} - Betriebswarnung: {headline}",
   "inbound_message": "{app_name} - neue eingehende Nachricht"
 }

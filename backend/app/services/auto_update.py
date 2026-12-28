@@ -33,6 +33,7 @@ from ..models.audit_log import AuditEventType
 from ..models.user import User
 from ..schemas.updates_settings import UpdateChannel
 from ..utils.timeutil import to_naive_utc, utc_now
+from . import phrases
 from . import settings as settings_svc
 from .audit import record_audit_event
 
@@ -205,15 +206,13 @@ def schedule(db: Session) -> dict:
         admin_alerts.notify_admins(
             db,
             link_url="/admin/system",
-            payload={
-                "reason": "update_auto_scheduled",
-                "target_tag": tag,
-                "via": "auto",
-                "detail": (
-                    f"Automatic update to {tag}: new transfers are paused and it "
-                    f"starts once running ones finish, at the latest {deadline[:16]} UTC."
-                ),
-            },
+            payload=phrases.say(
+                {"reason": "update_auto_scheduled", "target_tag": tag, "via": "auto"},
+                "detail",
+                "ops.detail.auto_scheduled",
+                tag=tag,
+                deadline=phrases.moment(deadline),
+            ),
         )
         db.commit()
     except Exception:

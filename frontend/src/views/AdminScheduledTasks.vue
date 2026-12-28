@@ -128,7 +128,7 @@ async function onRun(it: CronScheduleItem) {
   runningName.value = it.name;
   try {
     await runCron(it.name);
-    ui.pushToast(t('admin_scheduled_tasks.run_queued', { name: it.name }), 'success');
+    ui.pushToast(t('admin_scheduled_tasks.run_queued', { name: it.title || it.name }), 'success');
     if (reloadTimer) clearTimeout(reloadTimer);
     // The same timer the stream uses, so unmount clears it (it outlived the
     // page before, audit 2026-11-08).
@@ -206,15 +206,17 @@ onBeforeUnmount(() => {
                 <td class="task-cell">
                   <label class="enable">
                     <input v-model="it.enabled" type="checkbox" />
-                    <!-- A line may break after each underscore: the long names ran into
-                         the schedule column. <wbr> keeps the copied name intact. -->
-                    <code
-                      ><template v-for="(part, i) in it.name.split('_')" :key="i"
-                        >{{ i ? '_' : '' }}<wbr v-if="i" />{{ part }}</template
-                      ></code
-                    >
+                    <span class="task-title">{{ it.title || it.name }}</span>
                   </label>
                   <span class="desc">{{ it.description }}</span>
+                  <!-- The code name, small: it is what a log line and an alert
+                       call the task. A line may break after each underscore;
+                       <wbr> keeps the copied name intact. -->
+                  <code class="task-code"
+                    ><template v-for="(part, i) in it.name.split('_')" :key="i"
+                      >{{ i ? '_' : '' }}<wbr v-if="i" />{{ part }}</template
+                    ></code
+                  >
                   <label v-if="errorAlertsEnabled" class="alert-toggle">
                     <input v-model="it.alert_on_failure" type="checkbox" />
                     <span>{{ t('admin_scheduled_tasks.alert_on_failure') }}</span>
@@ -225,7 +227,7 @@ onBeforeUnmount(() => {
                     <select
                       v-model="it.kind"
                       class="fh-field-input kind"
-                      :aria-label="`${it.name}: ${t('admin_scheduled_tasks.col_schedule')}`"
+                      :aria-label="`${it.title || it.name}: ${t('admin_scheduled_tasks.col_schedule')}`"
                     >
                       <option value="interval">
                         {{ t('admin_scheduled_tasks.kind_interval') }}
@@ -235,7 +237,7 @@ onBeforeUnmount(() => {
                     <span v-if="it.kind === 'interval'" class="sched-input">
                       <input
                         v-model.number="it.interval_minutes"
-                        :aria-label="`${it.name}: ${t('admin_scheduled_tasks.kind_interval')} (${t('admin_scheduled_tasks.minutes')})`"
+                        :aria-label="`${it.title || it.name}: ${t('admin_scheduled_tasks.kind_interval')} (${t('admin_scheduled_tasks.minutes')})`"
                         type="number"
                         class="fh-field-input num"
                         :min="it.min_interval_minutes"
@@ -248,7 +250,7 @@ onBeforeUnmount(() => {
                         v-model="it.daily_time"
                         type="time"
                         class="fh-field-input time"
-                        :aria-label="`${it.name}: ${t('admin_scheduled_tasks.kind_daily')}`"
+                        :aria-label="`${it.title || it.name}: ${t('admin_scheduled_tasks.kind_daily')}`"
                       />
                     </span>
                   </div>
@@ -349,6 +351,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: var(--fh-space-2);
+}
+.task-title {
+  font-weight: 600;
+}
+.task-code {
+  display: block;
+  color: var(--fh-ink-soft);
+  font-size: var(--fh-text-mono-sm);
+  margin-top: var(--fh-space-1);
 }
 .desc {
   display: block;

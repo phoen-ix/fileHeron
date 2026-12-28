@@ -1,8 +1,8 @@
 {% if for_admin %}Guten Tag,
 
-Eine Datei, die {{ uploader_name }} hochgeladen hat, wurde von unserem Virenscanner markiert und unter Quarantäne gestellt.{% else %}Guten Tag{% if uploader_name %} {{ uploader_name }}{% endif %},
+Eine Datei, die {{ uploader_name }} hochgeladen hat, wurde von unserem Virenscanner markiert und in Quarantäne verschoben.{% else %}Guten Tag{% if uploader_name %} {{ uploader_name }}{% endif %},
 
-Eine Datei, die Sie hochgeladen haben, wurde von unserem Virenscanner markiert und unter Quarantäne gestellt.{% endif %}
+Eine Datei, die Sie hochgeladen haben, wurde von unserem Virenscanner markiert und in Quarantäne verschoben.{% endif %}
 
 Datei: {{ filename }}
 Signatur: {{ signature|default("unbekannt") }}

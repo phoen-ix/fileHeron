@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from ... import languages
 from ...dependencies import get_current_admin, get_db
 from ...middleware.errors import AppError
 from ...models.audit_log import AuditEventType, AuditLog
@@ -32,6 +33,7 @@ from ...services import email_change as email_change_svc
 from ...services import erasure as erasure_svc
 from ...services import file as file_svc
 from ...services import share as share_svc
+from ...services import site as site_svc
 from ...services import step_up
 from ...services import user_management as um_svc
 
@@ -368,7 +370,7 @@ def erase_preflight(
 def erasure_receipt_pdf(
     audit_id: int,
     db: Session = Depends(get_db),
-    _admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_admin),
 ) -> Response:
     """Generate a verifiable PDF receipt of a past erasure. The admin
     UI offers a download button after a successful erasure, but any
@@ -383,7 +385,9 @@ def erasure_receipt_pdf(
     )
     if row is None:
         raise AppError(404, "ERASURE_AUDIT_NOT_FOUND", "No erasure audit event with that id.")
-    pdf_bytes = erasure_svc.generate_receipt_pdf(row)
+    pdf_bytes = erasure_svc.generate_receipt_pdf(
+        row, locale=languages.code_of(admin.locale), app_name=site_svc.get_app_name(db)
+    )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

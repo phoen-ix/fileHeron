@@ -25,7 +25,8 @@ from ...schemas.cron_settings import (
     UpdateCronScheduleRequest,
 )
 from ...services import cron_schedule as cs
-from ...services import cron_tracker
+from ...services import cron_tracker, phrases
+from ...services import email as email_svc
 from ...services import settings as settings_svc
 from ...services import site as site_svc
 from ...services.audit import record_audit_event
@@ -34,11 +35,14 @@ from ...utils.timeutil import utc_now
 router = APIRouter()
 
 
-def _items(db: Session, names, tz: str, now) -> list[CronScheduleItem]:
+def _items(db: Session, names, tz: str, now, reader: User) -> list[CronScheduleItem]:
     """The rows for `names`, in a fixed number of queries: one settings read for
     every schedule (cron_schedule.snapshot), one for the newest run of every
     task, one grouped count. Built per task this was about nine queries each."""
     snap = cs.snapshot(db)
+    # A task's name and what it does, in the admin's language: the page showed
+    # the code name and an English sentence on an otherwise German page (F-021).
+    code = email_svc.reader_locale(db, reader)
     latest = cron_tracker.latest_runs(db)
     counts = cron_tracker.run_counts_since(db, now - timedelta(hours=24))
     out: list[CronScheduleItem] = []
@@ -56,7 +60,8 @@ def _items(db: Session, names, tz: str, now) -> list[CronScheduleItem]:
             CronScheduleItem(
                 name=name,
                 group=spec.group,
-                description=spec.description,
+                title=phrases.text(code, f"task.{name}.title"),
+                description=phrases.text(code, f"task.{name}.help"),
                 enabled=own.enabled,
                 kind=own.kind,
                 interval_minutes=own.interval_minutes,
@@ -88,12 +93,12 @@ def _items(db: Session, names, tz: str, now) -> list[CronScheduleItem]:
 @router.get("/crons", response_model=CronListResponse)
 def list_crons(
     db: Session = Depends(get_db),
-    _admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_admin),
 ) -> CronListResponse:
     tz = site_svc.get_site_timezone(db)
     now = utc_now()
     return CronListResponse(
-        items=_items(db, list(cs.REGISTRY), tz, now),
+        items=_items(db, list(cs.REGISTRY), tz, now, admin),
         site_timezone=tz,
         error_alerts_enabled=settings_svc.get_bool(db, settings_svc.Keys.ERROR_ALERT_ENABLED, default=False),
     )
@@ -152,4 +157,4 @@ def update_cron(
         request=request,
     )
     db.commit()
-    return _items(db, [name], site_svc.get_site_timezone(db), utc_now())[0]
+    return _items(db, [name], site_svc.get_site_timezone(db), utc_now(), admin)[0]

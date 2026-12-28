@@ -190,6 +190,11 @@ def _maybe_alert_admins(db: Session, job_name: str, error_msg: str) -> None:
         "error": error_msg[:500],
         "at": utc_now().isoformat(),
     }
+    # What the task is called, for the bell's sentence, in each admin's language.
+    from . import phrases
+
+    if phrases.has(f"task.{job_name}.title"):
+        phrases.say(payload, "job_title", f"task.{job_name}.title")
 
     # The same failure also goes through the error-alert pipeline (the
     # notify_admin_error enqueue in _record_failure). Where that will mail an
@@ -199,7 +204,7 @@ def _maybe_alert_admins(db: Session, job_name: str, error_msg: str) -> None:
     admin_alerts.notify_admins(
         db,
         payload=payload,
-        link_url="/admin/system",
+        link_url="/admin/scheduled-tasks",
         email_for=lambda admin: None if error_alert.mails_admin_for(db, error_event, admin) else admin.email,
     )
 

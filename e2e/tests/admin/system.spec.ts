@@ -93,7 +93,9 @@ test.describe('status & updates', () => {
 });
 
 test.describe('scheduled tasks', () => {
+  // The task's code name (the API, logs) and what the page calls it.
   const TASK = 'cleanup_read_notifications';
+  const TITLE = 'Remove old notifications';
 
   test('a task is rescheduled, switched to a daily time, and put back', async ({ admin: page }) => {
     const before = (await api<{ items: Record<string, unknown>[] }>('/api/admin/crons')).items.find(
@@ -101,21 +103,24 @@ test.describe('scheduled tasks', () => {
     )!;
     try {
       await page.goto('/admin/scheduled-tasks');
-      const kind = page.getByRole('combobox', { name: `${TASK}: Schedule` });
+      const kind = page.getByRole('combobox', { name: `${TITLE}: Schedule` });
       await kind.selectOption('interval');
-      await page.getByRole('spinbutton', { name: `${TASK}: Every (min)` }).fill('720');
+      await page.getByRole('spinbutton', { name: `${TITLE}: Every (min)` }).fill('720');
       const r = page.locator('tr', { has: kind });
+      // A row says what the task does, and shows its code name small beside it.
+      await expect(r.getByText('Deletes old notifications that have been read.')).toBeVisible();
+      await expect(r.locator('code')).toHaveText(TASK);
       await r.getByRole('button', { name: 'Save' }).click();
       await expect(toast(page, 'Schedule saved')).toBeVisible();
       await page.reload();
-      await expect(page.getByRole('spinbutton', { name: `${TASK}: Every (min)` })).toHaveValue('720');
+      await expect(page.getByRole('spinbutton', { name: `${TITLE}: Every (min)` })).toHaveValue('720');
 
       await kind.selectOption('daily');
-      await page.getByLabel(`${TASK}: Daily at`).fill('04:15');
+      await page.getByLabel(`${TITLE}: Daily at`).fill('04:15');
       await r.getByRole('button', { name: 'Save' }).click();
       await expect(toast(page, 'Schedule saved')).toBeVisible();
       await page.reload();
-      await expect(page.getByLabel(`${TASK}: Daily at`)).toHaveValue('04:15');
+      await expect(page.getByLabel(`${TITLE}: Daily at`)).toHaveValue('04:15');
 
       // Disabled, the next run reads "disabled".
       await r.locator('input[type=checkbox]').first().uncheck();
@@ -138,11 +143,11 @@ test.describe('scheduled tasks', () => {
 
   test('run now queues a task and its run is recorded', async ({ admin: page }) => {
     await page.goto('/admin/scheduled-tasks');
-    const kind = page.getByRole('combobox', { name: `${TASK}: Schedule` });
+    const kind = page.getByRole('combobox', { name: `${TITLE}: Schedule` });
     const r = page.locator('tr', { has: kind });
     const okBefore = Number(await r.locator('.counts .ok').textContent());
     await r.getByRole('button', { name: 'Run now' }).click();
-    await expect(toast(page, `${TASK} queued`)).toBeVisible();
+    await expect(toast(page, `${TITLE} queued`)).toBeVisible();
     await expect
       .poll(
         async () => {

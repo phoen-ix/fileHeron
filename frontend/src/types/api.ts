@@ -1452,8 +1452,11 @@ export interface CronCounts {
 }
 
 export interface CronScheduleItem {
+  /** The task's code name: what logs and settings call it. */
   name: string;
   group: string;
+  /** What the task is called and does, in the admin's language. */
+  title: string;
   description: string;
   enabled: boolean;
   kind: 'interval' | 'daily';

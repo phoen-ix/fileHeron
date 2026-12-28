@@ -422,7 +422,9 @@ def _send_lockout_email(db: Session, *, user: User, request: Request | None, via
         "locale": user.locale,
         "display_name": user.display_name,
         "locked_until_iso": user.locked_until.isoformat() if user.locked_until else "soon",
-        "ip_hint": f"~{ip_geohash5(ip)}" if ip else None,
+        # The address itself: the mail goes to the account's own holder, and a
+        # fingerprint of its network ("~3fa2c") told them nothing (F-013).
+        "ip_hint": ip or None,
         "app_url": site_svc.get_site_url(db),
         "site_timezone": site_svc.get_site_timezone(db),
     }

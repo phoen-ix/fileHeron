@@ -1,9 +1,9 @@
 {% extends "layout.html.j2" %}
 {% import "_components.html.j2" as ui %}
-{% block subject %}{% if for_admin %}Eine Datei wurde unter Quarantäne gestellt{% else %}Eine hochgeladene Datei wurde unter Quarantäne gestellt{% endif %}{% endblock %}
+{% block subject %}{% if for_admin %}Eine Datei wurde in Quarantäne verschoben{% else %}Eine hochgeladene Datei wurde in Quarantäne verschoben{% endif %}{% endblock %}
 {% block content %}
   {{ ui.eyebrow("Hinweis des Virenscanners", tone="danger") }}
-  {{ ui.headline("Eine Datei wurde unter Quarantäne gestellt") }}
+  {{ ui.headline("Eine Datei wurde in Quarantäne verschoben") }}
   {% call ui.specs() %}
     {{ ui.spec("datei", filename) }}
     {% if for_admin %}{{ ui.spec("hochgeladen von", uploader_name) }}{% endif %}

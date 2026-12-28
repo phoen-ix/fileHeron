@@ -244,7 +244,7 @@ def _send_to_admins(db: Session, payload: dict[str, Any]) -> int:
     from . import admin_alerts
 
     fanout = admin_alerts.notify_admins(
-        db, payload=payload, link_url="/admin/system", category=NotificationCategory.server_error
+        db, payload=payload, link_url="/admin/error-log", category=NotificationCategory.server_error
     )
     # Commit so the dispatcher's after-commit hooks (email enqueue + bell SSE) fire.
     db.commit()

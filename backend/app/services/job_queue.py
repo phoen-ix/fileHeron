@@ -78,7 +78,7 @@ async def aenqueue_many(jobs: list[tuple[str, tuple, dict]]) -> None:
 
 # Enqueue args routinely carry secrets: `send_email_job` is called with the
 # fully rendered `text_body`/`html_body` and a `list_unsubscribe` header
-# embedding a 180-day manage-subscriptions token. Logging `%r` of args and
+# embedding a manage-subscriptions token that lives for 30 days. Logging `%r` of args and
 # kwargs on a Redis outage therefore wrote the whole email, the recipient
 # address and a live credential to container stdout - which is json-file
 # logged, rotated at 50-100 MB x3, and readable by anyone with the host

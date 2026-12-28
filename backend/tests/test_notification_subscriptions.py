@@ -181,7 +181,7 @@ async def test_a_manage_link_stops_working_after_the_user_revokes_everything(cli
 
     user = make_user(email="revoked@test.local")
     # Minted a minute ago, i.e. an email sent before the revocation - which is
-    # the real shape here, since these tokens live for 180 days. The comparison
+    # the real shape here, since these tokens live for 30 days. The comparison
     # is `<` at SECOND granularity on purpose (change_password revokes and
     # re-mints inside one request), so issuing and revoking in the same second
     # would legitimately not trip it and the test would prove nothing.

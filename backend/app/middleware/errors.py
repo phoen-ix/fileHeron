@@ -94,7 +94,7 @@ class AppError(Exception):
 
 
 # Two anonymous route families carry a live bearer secret in the PATH itself:
-# the public-link token (/api/public/<token>/...) and the 180-day
+# the public-link token (/api/public/<token>/...) and the 30-day
 # manage-notifications token. Anything captured here is persisted to
 # `error_log.path`, browsable at /admin/error-log, streamed by the CSV export,
 # and rendered into the server_error alert mail - which under

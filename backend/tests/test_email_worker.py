@@ -205,7 +205,7 @@ async def test_each_failed_try_waits_its_turn_until_the_last(error, monkeypatch)
 # 2026-12-13: `backups/pre-update/.../redis.rdb` on the reference host held two
 # `send_email_job` records, subject and recipient included. arq stores a finished
 # job's kwargs with its result for `keep_result` (an hour by default), the mail
-# job's kwargs ARE the mail - the bodies with their link tokens, the 180-day
+# job's kwargs ARE the mail - the bodies with their link tokens, the 30-day
 # unsubscribe token - and every backup copies Valkey's snapshot. `mail_log`
 # masks those tokens in `email_log`; the queue kept them readable beside it.
 

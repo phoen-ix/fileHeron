@@ -198,7 +198,7 @@ def t(key: str, **kwargs: Any) -> str:
         try:
             return val.format(**kwargs)
         except (KeyError, IndexError) as e:
-            _log.warning("i18n: format failed for %r (%s): %s", key, val, e)
+            _log.warning("i18n: format failed for %r: %s", key, e)
             return val
     return val
 

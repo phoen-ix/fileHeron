@@ -16,6 +16,8 @@ import ast
 import json
 from pathlib import Path
 
+from fileheron_client import i18n
+
 ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "src" / "fileheron_client"
 LOCALES = PKG / "locales"
@@ -98,3 +100,19 @@ def test_every_t_call_has_en_and_de_key() -> None:
         f"{p}: {k}" for p, k in missing_en
     )
     assert not missing_de, "Missing keys in locales/de.json:\n  " + "\n  ".join(f"{p}: {k}" for p, k in missing_de)
+
+
+def test_a_bad_text_logs_the_caller_not_the_key(monkeypatch, caplog) -> None:
+    """The caller's place, never the key: CodeQL takes a key such as
+    ``tabs.secrets`` for a secret, and its alert came back with every edit."""
+    monkeypatch.setattr(i18n, "_active_table", {"secrets": {"table": {"a": "b"}, "text": "{gone}"}})
+    for key, shown in (
+        ("secrets.none", "secrets.none"),
+        ("secrets.table", "secrets.table"),
+        ("secrets.text", "{gone}"),
+    ):
+        caplog.clear()
+        assert i18n.t(key, n=1) == shown
+        (record,) = caplog.records
+        assert "secrets" not in record.getMessage()
+        assert "test_a_bad_text_logs_the_caller_not_the_key" in (record.stack_info or "")

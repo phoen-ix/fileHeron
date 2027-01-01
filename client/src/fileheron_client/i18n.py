@@ -186,19 +186,22 @@ def t(key: str, **kwargs: Any) -> str:
     bugs show up loudly rather than silently rendering empty
     strings. ``tests/test_i18n.py`` asserts every t() callsite has a
     matching key, so this should only fire during dev iteration.
+
+    The log lines carry the caller (``stack_info``), never the key: CodeQL
+    takes a key such as ``tabs.secrets`` for a secret.
     """
     val = _find(key)
     if val is None:
-        _log.warning("i18n: missing key %r in both %s and %s", key, _active, _DEFAULT_LOCALE)
+        _log.warning("i18n: text missing in both %s and %s", _active, _DEFAULT_LOCALE, stack_info=True)
         return key
     if not isinstance(val, str):
-        _log.warning("i18n: key %r resolved to non-str %r", key, type(val))
+        _log.warning("i18n: a group of texts, not a text", stack_info=True)
         return key
     if kwargs:
         try:
             return val.format(**kwargs)
         except (KeyError, IndexError) as e:
-            _log.warning("i18n: format failed for %r: %s", key, e)
+            _log.warning("i18n: format failed: %r", e, stack_info=True)
             return val
     return val
 

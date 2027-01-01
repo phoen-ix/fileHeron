@@ -1,3 +1,28 @@
+# file:Heron v2.45.2
+
+**Updated images and libraries; nothing changes in how file:Heron works.** The
+virus scanner comes on a rebuilt image with current system packages.
+
+**Changed**
+
+- **ClamAV's image was rebuilt** on Alpine 3.25 with OpenSSL 3.5.10, which
+  fixes CVE-2026-124709, CVE-2026-107494, CVE-2026-121482, CVE-2026-84786 and
+  CVE-2026-107493. ClamAV itself stays at 1.5.5.
+- **Libraries:** boto3 1.45.11 and python-dotenv 1.2.5 on the server;
+  prosemirror-view 1.46.0 in the web app.
+
+**Upgrading**
+
+- A patch release: automatic updates install it. No migration, no default
+  change.
+- `docker-compose.yml` changes only the ClamAV image: once the new version is
+  up, the updater recreates `clamav`. Files uploaded while it restarts wait for
+  their scan. There is no forced database backup.
+- Where the updater cannot sync the infrastructure, ClamAV keeps its old image
+  until you run `git fetch --tags && git merge --ff-only v2.45.2 && docker
+  compose up -d --no-deps clamav`.
+- No desktop client release.
+
 # file:Heron v2.45.1
 
 **From reading every test.** Admin pages no longer carry English sentences the

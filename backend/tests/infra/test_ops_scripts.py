@@ -218,7 +218,10 @@ def test_the_e2e_stack_builds_every_image_this_repository_publishes() -> None:
 
     base = yaml.safe_load((_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
     e2e = yaml.safe_load((_ROOT / "docker-compose.e2e.yml").read_text(encoding="utf-8"))["services"]
-    ours = sorted(name for name, svc in base.items() if "/fileheron-" in svc["image"])
+    # Built per release. tusd's image is ours too, but pinned by digest: the stack runs the very image that ships.
+    ours = sorted(
+        name for name, svc in base.items() if "/fileheron-" in svc["image"] and "@sha256:" not in svc["image"]
+    )
     assert ours == ["backend", "frontend", "updater-shim", "worker"], ours
     for name in ours:
         svc = e2e.get(name) or {}

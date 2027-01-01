@@ -1,0 +1,86 @@
+name: Build & publish the tusd image (GHCR)
+
+# docker/tusd/Dockerfile says why this image exists and how to raise it. It is no part of a release:
+# docker-compose.yml pins it by digest, like the other infra images, so a published one changes nothing until
+# a commit pins it.
+on:
+  push:
+    branches: [main]
+    paths: [docker/tusd/Dockerfile]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tusd-image
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write   # push the image to ghcr.io
+      id-token: write   # cosign keyless signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Name the image
+        id: meta
+        run: |
+          set -euo pipefail
+          arg() { sed -n "s/^ARG $1=//p" docker/tusd/Dockerfile; }
+          ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/fileheron-tusd:$(arg TUSD_VERSION)-$(arg IMAGE_REVISION)"
+          [[ $ref =~ :v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]] || { echo "::error::no version in docker/tusd/Dockerfile: $ref"; exit 1; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      # A published tag is never rebuilt under another digest.
+      - name: The tag must be new
+        env:
+          REF: ${{ steps.meta.outputs.ref }}
+        run: |
+          if docker buildx imagetools inspect "$REF" >/dev/null 2>&1; then
+            echo "::error::$REF exists; raise IMAGE_REVISION in docker/tusd/Dockerfile"; exit 1
+          fi
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker/tusd
+          platforms: linux/amd64
+          load: true
+          provenance: false
+          tags: ${{ steps.meta.outputs.ref }}
+
+      - name: Start it as docker-compose.yml does
+        env:
+          REF: ${{ steps.meta.outputs.ref }}
+        run: |
+          set -euo pipefail
+          docker run -d --name tusd --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /data/uploads:uid=1000 \
+            "$REF" -upload-dir=/data/uploads -base-path=/uploads/ -disable-download -behind-proxy -disable-cors
+          for _ in $(seq 20); do
+            docker exec tusd wget -q --tries=1 --spider http://localhost:8080/metrics && ok=1 && break
+            sleep 1
+          done
+          [ "${ok:-}" = 1 ] || { docker logs tusd; echo "::error::tusd did not start"; exit 1; }
+          docker exec tusd wget -q -O /dev/null --header 'Tus-Resumable: 1.0.0' --header 'Upload-Length: 0' --post-data '' http://localhost:8080/uploads/
+          docker rm -f tusd
+
+      - name: Push and sign
+        env:
+          REF: ${{ steps.meta.outputs.ref }}
+        run: |
+          set -euo pipefail
+          docker push "$REF"
+          digest=$(docker buildx imagetools inspect "$REF" --format '{{.Manifest.Digest}}')
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $REF"; exit 1; }
+          cosign sign --yes "${REF%:*}@${digest}"
+          echo "\`$REF@$digest\`" >> "$GITHUB_STEP_SUMMARY"

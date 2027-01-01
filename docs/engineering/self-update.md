@@ -221,8 +221,9 @@ without a subject for that reason. The regexp and the opt-out arrive from
 the shim as `EXECUTOR_SIGNER_IDENTITY_RE` / `EXECUTOR_REQUIRE_SIGNATURE`; an
 older shim always passes its any-tag default, which `_custom_identity_re`
 treats as no override. Infra images (mariadb, redis, clamav,
-tusd) are not ours to sign: `docker-compose.yml` pins them `tag@sha256:` so a
-Docker Hub rebuild lands only as a commit, and `_running_matches_pinned_digest`
+tusd) are not checked for a signature: `docker-compose.yml` pins them
+`tag@sha256:` so a rebuild lands only as a commit (tusd's is our own build,
+`docker/tusd/Dockerfile`, and carries no release tag), and `_running_matches_pinned_digest`
 keeps `plan_infra` from recreating a container whose image already IS the
 pinned digest (`.Config.Image` differs for every container created before the
 pins). On the reference host on 2026-10-30 three of the four running builds

@@ -3,7 +3,7 @@
 name: fileheron
 
 # The infra images (db, redis, clamav, tusd) are pinned `tag@sha256:<index
-# digest>`: a tag on Docker Hub is re-pointed at rebuilds, and a tag-only pin
+# digest>`: a registry's tag is re-pointed at rebuilds, and a tag-only pin
 # follows them silently, where a digest pin moves only in a commit (tag and
 # digest bumped together). The in-app updater
 # treats a digest bump like a tag bump - the service is recreated, health-gated,
@@ -400,9 +400,10 @@ services:
         max-file: "3"
 
   tusd:
-    # Pinned - `:latest` is a moving pointer; tusd has had protocol-version
+    # Our own build of tusd's unchanged source on current Go and Alpine
+    # (docker/tusd/Dockerfile). Pinned: tusd has had protocol-version
     # bumps that can desync from @uppy/tus on the SPA side.
-    image: tusproject/tusd:v2.10.4@sha256:ec682f1113ec5a2855fd537a8c8316a6cef6060c945272396e5199a231693027
+    image: ghcr.io/phoen-ix/fileheron-tusd:v2.10.4-1@sha256:a874aec9d1c891a98d5c4f9015d5cfc00f0fb36ac565c66462bd49abe4fb0d77
     container_name: ${COMPOSE_PROJECT_NAME:-fileheron}-tusd
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]  # no setuid escalation (audit L23)

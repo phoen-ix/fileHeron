@@ -614,7 +614,7 @@ identity already follows `GHCR_OWNER`) and set
 repository. The signature must still be made on the image's own release tag: one
 that your workflow did not make on `refs/tags/<that tag>` is refused even when your
 expression matches it. The database, Redis, ClamAV and tusd images are pinned by digest in
-`docker-compose.yml`, so a rebuild on Docker Hub arrives only with a release
+`docker-compose.yml`, so a rebuild of one arrives only with a release
 that moves the pin, applied by the next update like any other infra change.
 
 `install.sh` and `scripts/deploy.sh` apply the same policy before they pull: cosign runs

@@ -1,13 +1,18 @@
 # file:Heron v2.45.2
 
 **Updated images and libraries; nothing changes in how file:Heron works.** The
-virus scanner comes on a rebuilt image with current system packages.
+virus scanner and the server for large uploads come on rebuilt images with
+current system packages.
 
 **Changed**
 
 - **ClamAV's image was rebuilt** on Alpine 3.25 with OpenSSL 3.5.10, which
   fixes CVE-2026-124709, CVE-2026-107494, CVE-2026-121482, CVE-2026-84786 and
   CVE-2026-107493. ClamAV itself stays at 1.5.5.
+- **tusd, the server for large uploads, comes from our own image**,
+  `ghcr.io/phoen-ix/fileheron-tusd`: the same tusd v2.10.4, built from its
+  source with Go 1.27.5 on Alpine 3.25.1. The project's own image still has
+  OpenSSL 3.5.9, with the CVEs above, and busybox with CVE-2026-140044.
 - **Libraries:** boto3 1.45.11 and python-dotenv 1.2.5 on the server;
   prosemirror-view 1.46.0 in the web app.
 
@@ -15,12 +20,15 @@ virus scanner comes on a rebuilt image with current system packages.
 
 - A patch release: automatic updates install it. No migration, no default
   change.
-- `docker-compose.yml` changes only the ClamAV image: once the new version is
-  up, the updater recreates `clamav`. Files uploaded while it restarts wait for
-  their scan. There is no forced database backup.
-- Where the updater cannot sync the infrastructure, ClamAV keeps its old image
+- `docker-compose.yml` changes only the ClamAV and tusd images: once the new
+  version is up, the updater recreates `clamav` and `tusd`. Files uploaded while
+  ClamAV restarts wait for their scan, and a large upload in progress resumes.
+  There is no forced database backup.
+- Where the updater cannot sync the infrastructure, both keep their old image
   until you run `git fetch --tags && git merge --ff-only v2.45.2 && docker
-  compose up -d --no-deps clamav`.
+  compose up -d --no-deps clamav tusd`.
+- A server that may reach only Docker Hub for images needs `ghcr.io` for tusd
+  too; file:Heron's own images come from there already.
 - No desktop client release.
 
 # file:Heron v2.45.1
